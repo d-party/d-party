@@ -330,11 +330,15 @@ new MutationObserver(syncWithDom).observe(document.documentElement, {
   subtree: true,
 });
 
-// フルスクリーン中はサイドバーを隠す（dアニメと同じ挙動）。
+// フルスクリーン中はサイドバーを隠し、戻ったら入る前の状態へ戻す（dアニメと同じ挙動）。
+// `mode` は URL の値なので判定に使えない。再生ページの「パーティールームを作成」から開いた
+// サイドバーは URL が normal のままで、それを見ると戻ったあとに表示されない。
+let visibleBeforeFullscreen = false;
 document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement) {
+    visibleBeforeFullscreen = sidebarStore.getSnapshot().visible;
     sidebarStore.hide();
-  } else if (mode !== "normal") {
+  } else if (visibleBeforeFullscreen) {
     sidebarStore.show();
   }
 });

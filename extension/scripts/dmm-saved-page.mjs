@@ -128,4 +128,25 @@ if (roomUrl) {
   await host.waitForTimeout(500);
   await shot(host, "5-host-history", { clip: { x: 960, y: 0, width: 320, height: 400 } });
 }
+// --- 通常視聴から「パーティールームを作成」で開いたサイドバーが、全画面の往復で消えないか ---
+const normal = await context.newPage();
+await normal.goto(`${PLAYBACK}${episode}`, { waitUntil: "domcontentloaded" });
+const partyButton = normal.locator('button[aria-label="パーティールームを作成"]');
+await partyButton.waitFor({ state: "attached", timeout: 15000 });
+await partyButton.evaluate((el) => el.click());
+await normal.waitForTimeout(1500);
+const sidebarRect = () => rectOf(normal, "#d-party-sidebar-host");
+console.log("normal → create sidebar:", JSON.stringify(await sidebarRect()));
+await shot(normal, "6-normal-create");
+// 全画面は user activation が要るので、クリックの中で requestFullscreen する。
+await normal.evaluate(() => {
+  document.addEventListener("pointerdown", () => void document.getElementById("vodWrapper").requestFullscreen(), { once: true, capture: true });
+});
+await normal.mouse.click(300, 300);
+await normal.waitForTimeout(1000);
+console.log("fullscreen:", await normal.evaluate(() => document.fullscreenElement?.id ?? null), JSON.stringify(await sidebarRect()));
+await normal.evaluate(() => document.exitFullscreen());
+await normal.waitForTimeout(1500);
+console.log("after exit:", await normal.evaluate(() => document.fullscreenElement?.id ?? null), JSON.stringify(await sidebarRect()));
+await shot(normal, "7-after-fullscreen");
 await context.close();
