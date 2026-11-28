@@ -8,6 +8,8 @@ from django.urls import reverse_lazy
 from django.utils.csp import CSP
 from django.utils.translation import gettext_lazy as _
 
+from d_party.logs import build_logging_config
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ["SECRET_KEY"]
@@ -23,6 +25,11 @@ CHROME_EXTENSION_REQUIRED_VERSION = os.environ.get("CHROME_EXTENSION_REQUIRED_VE
 
 # 統計 API のレスポンスをキャッシュする秒数。
 STATS_CACHE_SECONDS = int(os.environ.get("STATS_CACHE_SECONDS", "300"))
+
+# ログの閾値（logging のレベル名）。形は d_party/logs.py で決める。本番は 1 行 1 JSON を
+# stdout へ、dev はテキスト。
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
+LOGGING = build_logging_config(debug=DEBUG, level=LOG_LEVEL)
 
 ALLOWED_HOSTS = [MY_DOMAIN, f"www.{MY_DOMAIN}", "django"]
 if DEBUG:

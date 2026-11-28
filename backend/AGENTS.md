@@ -17,6 +17,7 @@ Django へ振り分ける。
 ```
 d_party/        settings.py · asgi.py（ProtocolTypeRouter / OriginValidator）· urls.py
                 · workers.py（gunicorn の worker。WebSocket の 1 メッセージの上限）
+                · logs.py（ログの形。settings.LOGGING と gunicorn の logconfig_dict の元）
 streamer/       同時視聴のコア
   consumers.py    AnimePartyConsumer（create / join / leave / video_operation / reaction …）
   format.py       pydantic のメッセージ定義（公開プロトコル。受信の検証と送信の形）
@@ -38,7 +39,21 @@ manage.py       /env_files/*.env があれば読む
 compose・nginx・env はルートが持ち、`backend/` は build context として参照される。
 ホストの解決先は env（`DATABASE_HOST` · `REDIS_HOST` など）で差し替える。
 env を読むのは `settings.py` だけにし、ほかは `django.conf.settings` から参照する。
-任意の env は `STATS_CACHE_SECONDS`（統計 API と shields バッジのキャッシュ秒数。既定 300）。
+任意の env は `STATS_CACHE_SECONDS`（統計 API と shields バッジのキャッシュ秒数。既定 300）と
+`LOG_LEVEL`（ログの閾値。`logging` のレベル名。既定 `INFO`）。
+
+## ログ
+
+- 形は `d_party/logs.py` の 1 か所で決め、`settings.LOGGING` と `gunicorn.conf.py` の
+  `logconfig_dict` がそこから組み立てる。本番（`DEBUG=0`）は 1 行 1 JSON を stdout へ
+  （`time`（UTC）· `level` · `logger` · `message` · `pid`。例外は `exception`）、dev は
+  テキスト。`kubectl logs` / `docker compose logs django` でそのまま読む。
+- root に 1 本のハンドラを付けて全部そこへ流す。Django の既定（本番で `ADMINS` へメール）は
+  使わない。`django.server`（runserver のアクセスログ）だけは Django の既定のまま。
+  HTTP のアクセスログは nginx が持つので、gunicorn / uvicorn のアクセスログは出さない。
+- 構造化したい値は `extra={"room_id": ...}` で渡す（JSON のトップレベルのキーになる）。
+  メッセージに f-string で埋め込まない。`print` は使わない（ruff の `T20`）。
+- ユーザーの入力（ユーザー名 · フレームの中身）や IP はログに書かない。
 
 ## 壊してはいけないもの
 
