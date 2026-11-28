@@ -118,6 +118,7 @@ export function SettingsPanel({
 
       <ToggleSection
         title="ユーティリティ設定"
+        badge="dアニメストア限定"
         icon={SlidersHorizontal}
         toggles={UTILITY_TOGGLES}
         settings={settings}
@@ -130,6 +131,7 @@ export function SettingsPanel({
 
 function ToggleSection({
   title,
+  badge,
   icon: Icon,
   toggles,
   settings,
@@ -139,6 +141,8 @@ function ToggleSection({
   children,
 }: {
   title: string;
+  /** 見出しの横に出す短い注記（「dアニメストア限定」など）。 */
+  badge?: string;
   icon: LucideIcon;
   toggles: Toggle[];
   settings: Settings;
@@ -161,6 +165,7 @@ function ToggleSection({
         >
           <Icon className="size-4 text-red-600" aria-hidden />
           <h2 className="text-sm font-semibold">{title}</h2>
+          {badge && <SectionBadge>{badge}</SectionBadge>}
           <ChevronDown
             className={cn(
               "ml-auto size-4 text-muted-foreground transition-transform",
@@ -173,6 +178,7 @@ function ToggleSection({
         <div className="flex items-center gap-2 px-2 py-1.5">
           <Icon className="size-4 text-red-600" aria-hidden />
           <h2 className="text-sm font-semibold">{title}</h2>
+          {badge && <SectionBadge>{badge}</SectionBadge>}
         </div>
       )}
       <AnimatePresence initial={false}>
@@ -202,6 +208,15 @@ function ToggleSection({
         )}
       </AnimatePresence>
     </section>
+  );
+}
+
+/** 対応サービスが限られるセクションの注記。色だけに頼らず文字で出す。 */
+function SectionBadge({ children }: { children: string }): React.JSX.Element {
+  return (
+    <span className="rounded-full border border-border bg-muted/60 px-1.5 py-px text-[10px] font-medium leading-4 text-muted-foreground">
+      {children}
+    </span>
   );
 }
 

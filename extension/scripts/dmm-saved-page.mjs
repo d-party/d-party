@@ -1,0 +1,131 @@
+/**
+ * 保存した DMM TV の再生ページを `https://tv.dmm.com/vod/playback/on-demand/` として偽装配信し、
+ * dev ビルドの拡張機能を読み込んだ headless Chromium で DMM 向けの content script を動かす。
+ * 実サイトは契約が要るので、サイドバーの配置・折りたたみ・ルーム作成・ロビー経由の参加までを
+ * これで確かめる（動画は blob なので再生の同期は見られない）。
+ *
+ * 前提: `docker compose up -d`（backend が http://localhost）と `pnpm build`（localhost 向けの dist/）。
+ *
+ *   node extension/scripts/dmm-saved-page.mjs "<ブラウザで完全保存した再生ページ.html>" [出力ディレクトリ]
+ *
+ * 保存した HTML は隣の `<名前>_files/` を `./<名前>_files/…` で参照する。名前に `#` などが入っていると
+ * そのままでは解決できないので、配信時に `./page_files/…` へ書き換える。DMM 自身の JS は返さない
+ * （hydration で DOM が入れ替わる）。
+ */
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright";
+
+const [htmlPath, outDir = "dmm-saved-page-out"] = process.argv.slice(2);
+if (!htmlPath) {
+  console.error("usage: node extension/scripts/dmm-saved-page.mjs <saved.html> [outDir]");
+  process.exit(1);
+}
+const DIST = path.resolve(import.meta.dirname, "../dist");
+const PLAYBACK = "https://tv.dmm.com/vod/playback/on-demand/";
+const FILES_DIR = htmlPath.replace(/\.html?$/i, "_files");
+const STATIC = /\.(css|jpe?g|png|webp|gif|svg|woff2?|ttf)$/i;
+const MIME = {
+  css: "text/css", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+  gif: "image/gif", svg: "image/svg+xml", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf",
+};
+mkdirSync(outDir, { recursive: true });
+
+// `./<名前>_files/` → `./page_files/`（HTML エスケープ済みの参照も）。
+const filesRef = `./${path.basename(FILES_DIR)}/`;
+const escapedRef = filesRef.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+const html = readFileSync(htmlPath, "utf8").replaceAll(filesRef, "./page_files/").replaceAll(escapedRef, "./page_files/");
+const episode = new URL(/property="og:url" content="([^"]+)"/.exec(html)?.[1].replaceAll("&amp;", "&") ?? PLAYBACK).search;
+
+const context = await chromium.launchPersistentContext(path.join(outDir, "chrome-profile"), {
+  channel: "chromium",
+  headless: true,
+  viewport: { width: 1280, height: 720 },
+  args: [
+    `--disable-extensions-except=${DIST}`,
+    `--load-extension=${DIST}`,
+    // 公開ページ（https）から localhost の backend へつなぐ。実機で chrome://flags を Disabled にするのと同じ。
+    "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests",
+  ],
+});
+await context.route("**/*", (route) => {
+  const url = new URL(route.request().url());
+  if (url.protocol === "chrome-extension:" || url.hostname === "localhost") return route.continue();
+  if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return route.continue();
+  if (url.hostname !== "tv.dmm.com") return route.abort();
+  if (url.pathname === "/vod/playback/on-demand/") {
+    return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html });
+  }
+  const asset = /\/page_files\/(.+)$/.exec(url.pathname);
+  if (asset && STATIC.test(url.pathname)) {
+    const file = path.join(FILES_DIR, decodeURIComponent(asset[1]));
+    if (existsSync(file)) {
+      const ext = file.split(".").pop().toLowerCase();
+      return route.fulfill({ status: 200, contentType: MIME[ext] ?? "application/octet-stream", body: readFileSync(file) });
+    }
+  }
+  return route.abort();
+});
+
+const shot = (page, name, options = {}) => page.screenshot({ path: path.join(outDir, `${name}.png`), ...options });
+const rectOf = (page, selector) =>
+  page.evaluate((s) => {
+    const r = document.querySelector(s)?.getBoundingClientRect();
+    return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+  }, selector);
+
+// --- ホスト: ?party=create で開き、サイドバーの配置・折りたたみ・ルーム作成を見る ---
+const host = await context.newPage();
+await host.goto(`${PLAYBACK}${episode}&party=create`, { waitUntil: "domcontentloaded" });
+const sidebar = host.locator("#d-party-sidebar-host");
+await sidebar.waitFor({ state: "attached", timeout: 15000 });
+await host.waitForTimeout(1500);
+console.log("player:", JSON.stringify(await rectOf(host, "#vodWrapper")));
+console.log("sidebar:", JSON.stringify(await rectOf(host, "#d-party-sidebar-host")));
+await shot(host, "1-create");
+
+const collapse = sidebar.locator('button[aria-label="サイドバーを縮小"]');
+await collapse.hover();
+await host.waitForTimeout(600);
+console.log("collapse tooltip:", await sidebar.getByRole("tooltip").innerText().catch(() => "(none)"));
+await collapse.click();
+// headless では framer-motion の遷移が遅いので長めに待つ。
+await host.waitForTimeout(2500);
+console.log("collapsed sidebar:", JSON.stringify(await rectOf(host, "#d-party-sidebar-host")));
+await shot(host, "2-collapsed");
+const expand = sidebar.locator('button[aria-label="サイドバーを開く"]');
+await expand.hover();
+await host.waitForTimeout(600);
+console.log("expand tooltip:", await sidebar.getByRole("tooltip").innerText().catch(() => "(none)"));
+await expand.click();
+await host.waitForTimeout(2500);
+
+await sidebar.getByRole("button", { name: /ルームを作成/ }).click();
+await host.waitForTimeout(3000);
+await host.evaluate(() => window.scrollTo(0, 0));
+await shot(host, "3-room");
+const controls = await host.evaluate(() => {
+  const c = document.getElementById("d-party-player-controls");
+  return c ? { parent: c.parentElement.className, after: c.previousElementSibling?.querySelector("button")?.getAttribute("aria-label") } : null;
+});
+console.log("controls:", JSON.stringify(controls));
+const roomUrl = await sidebar.locator("span[title]").first().getAttribute("title");
+console.log("room url:", roomUrl);
+
+// --- ゲスト: ロビー → 再生ページ（party=join）→ 参加 ---
+if (roomUrl) {
+  const guest = await context.newPage();
+  await guest.goto(roomUrl, { waitUntil: "domcontentloaded" });
+  await guest.waitForURL(/tv\.dmm\.com\/vod\/playback\/on-demand\/.*party=join/, { timeout: 40000 });
+  console.log("guest url:", guest.url());
+  const guestSidebar = guest.locator("#d-party-sidebar-host");
+  await guestSidebar.waitFor({ state: "attached", timeout: 15000 });
+  await guest.waitForTimeout(3000);
+  await guest.evaluate(() => window.scrollTo(0, 0));
+  await shot(guest, "4-guest");
+  console.log("guest header:", (await guestSidebar.locator("header").innerText()).replaceAll("\n", " / "));
+  await sidebar.getByRole("tab", { name: /履歴/ }).click();
+  await host.waitForTimeout(500);
+  await shot(host, "5-host-history", { clip: { x: 960, y: 0, width: 320, height: 400 } });
+}
+await context.close();

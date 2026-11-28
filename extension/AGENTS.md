@@ -120,6 +120,16 @@ content script は役割の分かる属性だけを頼りにする。セレク�
   `party=join&room_id=` 付きで移って入り直す（`PlayerControllerDmm.followEpisode`）。
   ホスト以外の操作には追従しない。dアニメストアの `next` / `prev` に当たる。
 
+DMM TV は、保存した再生ページで content script まで動かして確かめられる（`scripts/dmm-saved-page.mjs`）。
+保存した HTML を `https://tv.dmm.com/vod/playback/on-demand/` として偽装配信し、dev ビルドの `dist/` を
+読み込んだ headless Chromium でホストのルーム作成・サイドバーの折りたたみ・ロビー経由のゲストの参加まで
+通し、スクリーンショットを残す。backend は `docker compose up -d` の localhost を使う。動画は blob なので
+再生の同期だけは見られない。
+
+```bash
+pnpm build && node extension/scripts/dmm-saved-page.mjs "<完全保存した再生ページ.html>" /tmp/dmm-out
+```
+
 content script の DOM 操作は、dアニメストア・DMM TV の実ページ（視聴には契約が要る）でしか最終確認できない。
 実ページから localhost の backend へつなぐには `chrome://flags/#block-insecure-private-network-requests`
 を Disabled にする。

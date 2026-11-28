@@ -16,6 +16,11 @@ export default defineConfig(
   reactHooks.configs.flat.recommended,
   storybook.configs["flat/recommended"],
   {
+    // 開発用の node スクリプト（playwright でページを動かす）。
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     languageOptions: {
       globals: { ...globals.browser, ...globals.webextensions },
     },
