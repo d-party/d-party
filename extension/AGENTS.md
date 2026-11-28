@@ -120,6 +120,18 @@ content script は役割の分かる属性だけを頼りにする。セレク�
   `party=join&room_id=` 付きで移って入り直す（`PlayerControllerDmm.followEpisode`）。
   ホスト以外の操作には追従しない。dアニメストアの `next` / `prev` に当たる。
 
+dアニメストアの `content/party/index.ts` との対応。DMM で足りないものを足すときはここを更新する。
+
+| dアニメストア | DMM TV |
+| --- | --- |
+| 操作の通知（`operation_notification`）はコントロールのクリックとキー操作から出す | メディアイベントから出す（`playing` → 再生、`pause` → 停止、`seeked` → スキップ（1.5 秒で間引く）、`ratechange` → `ratechange<倍速>`）。他の参加者の操作を当てた直後 1.5 秒のイベントは反響として通知しない（`PlayerControllerDmm.recentlyApplied`） |
+| `next` / `prev` でゲストのプレイヤーも話を移す | ホストの操作に載る `part_id` の変化でゲストが再生ページを移る（上の追従）。通知は出さない |
+| `loadeddata` で `loaded` を送る | 同じ（話の切り替えで新しい `part_id` を早く知らせる） |
+| `?party=create` / `join` は URL だけで決まる | 通常視聴の再生ページにも「パーティールームを作成」を出し、その場でサイドバーを開く（URL は変わらない）。全画面の戻しは URL ではなく直前の表示状態で判断する |
+| 全画面中はサイドバーを隠す | 同じ |
+| 一覧の各話に「別タブで再生」「パーティールームを作成」、詳細モーダルに「別タブで視聴する」 | 作品ページ（`/vod/detail`）のお気に入り・シェアの行に「パーティールームを作成」だけ。話ごとのボタンは無い |
+| ユーティリティ設定（別タブで開く・PiP）・タイマー画面 | 無い（dアニメストア限定と表示する） |
+
 DMM TV は、保存した再生ページで content script まで動かして確かめられる（`scripts/dmm-saved-page.mjs`）。
 保存した HTML を `https://tv.dmm.com/vod/playback/on-demand/` として偽装配信し、dev ビルドの `dist/` を
 読み込んだ headless Chromium でホストのルーム作成・サイドバーの折りたたみ・ロビー経由のゲストの参加まで

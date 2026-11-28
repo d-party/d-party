@@ -56,6 +56,13 @@ const SELECTORS = {
 
 const CONTROLS_HOST_ID = "d-party-player-controls";
 
+// 通知（operation_notification）の元は、dアニメストアではコントロールのクリックとキー操作だが、
+// DMM ではプレイヤーのメディアイベントしか無い。他の参加者の操作を当てた直後に出るイベント
+// （play() のあとの playing、currentTime 代入のあとの seeking）を自分の操作として通知しない窓。
+const REMOTE_ECHO_MS = 1500;
+// シークバーのドラッグで seeked が連続するので、スキップの通知は間引く。
+const SKIP_NOTICE_THROTTLE_MS = 1500;
+
 // --- settings (kept live) ---------------------------------------------------
 const settingsRepo = new ChromeStorageSettingsRepository();
 let currentSettings: Settings = DEFAULT_SETTINGS;
@@ -388,11 +395,15 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
   // ルームへ操作を通知し（他の参加者へ operation_notification）、自己通知が無効なら
   // 送信者にもトーストを出す（dアニメの announce と同じ）。プレイヤーの sync 自体は
   // sendVideoOperation が担うので、ここでは「通知」だけを担当する。
+  // 他の参加者の操作を当てた直後のイベントは反響なので通知しない（同期の送信はする。
+  // 受け手で同じ状態になるだけで害は無い）。
   const announce = (operation: string) => {
+    if (player.recentlyApplied(REMOTE_ECHO_MS)) return;
     session.sendActionNotification(operation);
     if (!currentSettings.selfNotification)
       session.notifySentOperation(operation);
   };
+  let lastSkipNoticeAt = 0;
 
   v.addEventListener("playing", () => {
     if (active()) {
@@ -408,13 +419,31 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
     }
     guard.allow();
   });
+  // 話を切り替えたとき、再生が始まる前に新しい part_id をルームへ知らせる（ホストなら
+  // ルームの話が更新され、ゲストはこれで追従を始める）。dアニメの loadeddata と同じ。
+  v.addEventListener("loadeddata", () => {
+    if (active()) session.sendVideoOperation("loaded");
+    guard.allow();
+  });
   v.addEventListener("seeking", () => {
     if (active()) session.sendVideoOperation("seek");
     guard.allow();
   });
+  // スキップの通知は位置が定まった seeked で出す（dアニメのシークバー・送り戻しボタン・
+  // 矢印キーの「スキップ」に当たる。DMM では 10 秒送り戻しのボタンとキーもここに来る）。
+  v.addEventListener("seeked", () => {
+    if (!active()) return;
+    const now = Date.now();
+    if (now - lastSkipNoticeAt < SKIP_NOTICE_THROTTLE_MS) return;
+    lastSkipNoticeAt = now;
+    announce("skip");
+  });
   v.addEventListener("ratechange", () => {
-    if (active() && v.playbackRate !== 0)
+    if (active() && v.playbackRate !== 0) {
       session.sendVideoOperation("ratechange");
+      // dアニメの速度メニューの `ratechange1.5` と同じ形（履歴の「×1.5 倍速」になる）。
+      announce(`ratechange${v.playbackRate}`);
+    }
     guard.allow();
   });
 }

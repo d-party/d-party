@@ -117,6 +117,9 @@ export interface PlayerControllerDmmDeps {
 export class PlayerControllerDmm implements PlayerController {
   // 別の話へ移り始めたら、ページが切り替わるまで届く操作を無視する。
   private following = false;
+  // 他の参加者の操作を最後に当てた時刻。DMM では通知の元がプレイヤーのメディアイベントなので、
+  // 当てた操作の反響（play() のあとの playing など）を自分の操作として通知しないために見る。
+  private lastRemoteActionAt = 0;
 
   constructor(private readonly deps: PlayerControllerDmmDeps) {}
 
@@ -140,8 +143,14 @@ export class PlayerControllerDmm implements PlayerController {
     return `${dmmEpisodeTitle() || document.title} | DMM TV`;
   }
 
+  /** 直近 `windowMs` ミリ秒の間に他の参加者の操作を当てたか。 */
+  recentlyApplied(windowMs: number): boolean {
+    return Date.now() - this.lastRemoteActionAt < windowMs;
+  }
+
   onAction(operation: string, option: SyncOption, source?: ActionSource): void {
     if (this.following) return;
+    this.lastRemoteActionAt = Date.now();
     // 別の話の操作は自分のプレイヤーには当てない。ホストのものならその話へ移る。
     if (this.isOtherEpisode(option)) {
       if (source?.fromHost) this.followEpisode(option.part_id);

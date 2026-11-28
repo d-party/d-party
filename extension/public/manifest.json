@@ -112,7 +112,6 @@
     },
     {
       "resources": [
-        "assets/*",
         "js/sidebar-style.css"
       ],
       "matches": [
