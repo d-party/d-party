@@ -44,6 +44,10 @@ const MAX_PLAYBACK_RATE = 16;
 /** `season/content`（どちらも英数字の id）。他の参加者から届く値なので、形を確かめてから URL に使う。 */
 const PART_ID_PATTERN = /^[\w-]+(?:\/[\w-]+)?$/;
 
+function isNotAllowed(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "NotAllowedError";
+}
+
 export function findDmmVideo(): HTMLVideoElement | null {
   for (const selector of VIDEO_SELECTORS) {
     const el = document.querySelector<HTMLVideoElement>(selector);
@@ -112,11 +116,15 @@ export interface PlayerControllerDmmDeps {
   guard: ActionGuard;
   /** 今いるルームの id。別の話へ追従するときの URL に付ける。入室していなければ null。 */
   roomId: () => string | null;
+  /** 自動再生の制限で `play()` が拒まれ、ミュートで再生を始めたときに呼ぶ（利用者に知らせる）。 */
+  onAutoplayMuted?: () => void;
 }
 
 export class PlayerControllerDmm implements PlayerController {
   // 別の話へ移り始めたら、ページが切り替わるまで届く操作を無視する。
   private following = false;
+  // 自動再生の制限を避けるためにこちらでミュートしたか。利用者が自分で切った音は戻さない。
+  private mutedForAutoplay = false;
   // 他の参加者の操作を最後に当てた時刻。DMM では通知の元がプレイヤーのメディアイベントなので、
   // 当てた操作の反響（play() のあとの playing など）を自分の操作として通知しないために見る。
   private lastRemoteActionAt = 0;
@@ -223,13 +231,36 @@ export class PlayerControllerDmm implements PlayerController {
     }
   }
 
+  /**
+   * 自動再生の制限のためにミュートしていたら音を戻す。ユーザー操作（クリック・キー）の中で呼ぶ。
+   */
+  restoreSound(): void {
+    if (!this.mutedForAutoplay) return;
+    this.mutedForAutoplay = false;
+    const v = this.video();
+    if (v) v.muted = false;
+  }
+
   private play(): void {
     const v = this.video();
     if (!v || !v.paused) return;
     this.deps.guard.suppress();
-    // MSE/自動再生ポリシーで reject されることがあるため握りつぶす（ユーザーは
-    // create/join 時点で操作済みなので通常は許可される）。
-    void v.play().catch(() => {});
+    v.play().catch((error: unknown) => {
+      // ロビーから移ってきたゲストはまだページを操作していないので、ブラウザの自動再生の制限で
+      // 音ありの再生が拒まれる（NotAllowedError）。ミュートなら許されるので、ミュートで始めて
+      // 最初の操作で音を戻す（restoreSound）。ほかの失敗（MSE の状態など）は握りつぶす。
+      if (!isNotAllowed(error) || v.muted) return;
+      v.muted = true;
+      this.mutedForAutoplay = true;
+      this.deps.guard.suppress();
+      v.play().then(
+        () => this.deps.onAutoplayMuted?.(),
+        () => {
+          v.muted = false;
+          this.mutedForAutoplay = false;
+        },
+      );
+    });
   }
 
   private pause(): void {

@@ -96,7 +96,14 @@ const getPlayerContainer = (): HTMLElement | null =>
 
 const guard = new ActionGuard();
 const reactions = new ReactionViewReact(getPlayerContainer);
-const player = new PlayerControllerDmm({ guard, roomId: currentRoomId });
+const player = new PlayerControllerDmm({
+  guard,
+  roomId: currentRoomId,
+  onAutoplayMuted: () =>
+    notifier.info(
+      "ブラウザの制限でミュートのまま再生しています。画面を 1 度クリックすると音が出ます",
+    ),
+});
 const client = new PartyWebSocketClient(DMM_WEBSOCKET_ENDPOINT);
 
 // Mode comes from the URL (?party=create|join).
@@ -359,22 +366,27 @@ function shareTitle(): string {
  * 遷移してきたゲスト向けの自動再生ガード対策。
  *
  * ロビーからリダイレクトで来たゲストは、再生ページ上でまだユーザー操作をしていないため、
- * ブラウザの自動再生ポリシーにより join 時 sync の `play()` が拒否される（DMM は中央の
- * 「再生ボタン」を出したまま止まる）＝「一度自分でクリックしないと同期が始まらない」。
+ * ブラウザの自動再生ポリシーにより join 時 sync の音ありの `play()` が拒否される。
+ * `PlayerControllerDmm.play` はそのときミュートで再生を始める（ミュートなら許される）ので、
+ * 再生位置の同期は操作を待たずに始まる。
  *
- * そこで最初のユーザー操作（どこでもクリック/タップ）を一度だけ拾い、ホストの現在状態へ
- * sync し直す。その操作でブラウザの user activation が付与され、直後の `play()` が通る。
+ * 最初のユーザー操作（クリック／タップ／キー）を一度だけ拾い、ミュートを戻してホストの
+ * 現在状態へ sync し直す。その操作でブラウザの user activation が付与され、以後の `play()` も通る。
  * ゲスト自身の再生は video_operation "playing" を送るが、受信側の "playing" は `play()` を
  * 呼ぶだけで seek しないため、ホストや他参加者を巻き戻さない（無害）。
  */
 function armGuestAutoplayCatchUp(): void {
+  let done = false;
   const catchUp = (): void => {
+    if (done) return;
+    done = true;
+    window.removeEventListener("pointerdown", catchUp, true);
+    window.removeEventListener("keydown", catchUp, true);
+    player.restoreSound();
     if (session.inRoom) session.requestSync({ manual: false });
   };
-  window.addEventListener("pointerdown", catchUp, {
-    once: true,
-    capture: true,
-  });
+  window.addEventListener("pointerdown", catchUp, { capture: true });
+  window.addEventListener("keydown", catchUp, { capture: true });
 }
 
 // --- player event wiring ----------------------------------------------------
