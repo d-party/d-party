@@ -13,13 +13,14 @@ from django.db import transaction
 from django.db.models import Count, F, Sum
 from django.db.models.functions import TruncDate
 
-from .models import ANIME_STORE, SERVICES, Service
+from .models import SERVICES, Service
 
 
-def fold_room_reactions(room_id, *, service: Service = ANIME_STORE) -> None:
+def fold_room_reactions(room_id, *, service: Service) -> None:
     """ルームのリアクションを集計テーブルへ加算し、元の行を物理削除する。
 
-    ``service`` はルームが属するサービス（省略時は dアニメストア）。
+    ``service`` はルームが属するサービス。既定を置かないのは、DMM TV のルームを
+    dアニメストアの集計へ畳み込む呼び出しを型と実行時の両方で見つけるため。
 
     加算と削除を 1 トランザクションにして、途中で落ちても二重に数えない。ルームの行を
     ロックするので、同じルームの終了が重なっても（ホストの削除と猶予後の削除など）

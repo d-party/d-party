@@ -6,7 +6,7 @@ import pytest
 from django.utils import timezone
 
 from .factories import AnimeRoomFactory
-from .models import AnimeReaction, ReactionStat
+from .models import ANIME_STORE, AnimeReaction, ReactionStat
 from .reactions import fold_room_reactions
 
 
@@ -40,7 +40,7 @@ def test_fold_room_reactions_aggregates_and_hard_deletes():
     _make_reaction(room, "F", day1)
     _make_reaction(room, "S", day2)
 
-    fold_room_reactions(room.room_id)
+    fold_room_reactions(room.room_id, service=ANIME_STORE)
 
     assert AnimeReaction.objects.filter(room_id=room.room_id).count() == 0
     # day1: S=2, F=1 / day2: S=1。TruncDate は TIME_ZONE(JST) で切るため、
@@ -58,10 +58,10 @@ def test_fold_room_reactions_accumulates_into_existing_rows():
     room_a = AnimeRoomFactory()
     _make_reaction(room_a, "TU", day)
     _make_reaction(room_a, "TU", day)
-    fold_room_reactions(room_a.room_id)
+    fold_room_reactions(room_a.room_id, service=ANIME_STORE)
 
     room_b = AnimeRoomFactory()
     _make_reaction(room_b, "TU", day)
-    fold_room_reactions(room_b.room_id)
+    fold_room_reactions(room_b.room_id, service=ANIME_STORE)
 
     assert ReactionStat.objects.get(date=_day(day), reaction_type="TU").count == 3

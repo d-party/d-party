@@ -9,7 +9,12 @@ import { Clock, Download, PictureInPicture2 } from "lucide-react";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { TimerView } from "@/components/timer/TimerView";
 import { resolveLobby } from "@/infrastructure/lobby";
-import { CHROME_WEBSTORE_URL, type LobbyService, timerPath } from "@/lib/links";
+import {
+  CHROME_WEBSTORE_URL,
+  LOBBY_SERVICE_NAME,
+  type LobbyService,
+  timerPath,
+} from "@/lib/links";
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 30;
@@ -45,12 +50,6 @@ export function LobbySpinner(): React.JSX.Element {
     />
   );
 }
-
-/** 拡張機能が無いときの案内に出すサービス名。 */
-const SERVICE_NAME: Record<LobbyService, string> = {
-  "anime-store": "dアニメストア",
-  "dmm-tv": "DMM TV",
-};
 
 export interface LobbyViewProps {
   roomId: string;
@@ -224,7 +223,7 @@ export function LobbyView({
               <p className="text-muted-foreground">
                 {timer
                   ? "拡張機能なしでも、タイマーで再生状況を見られます。"
-                  : `${SERVICE_NAME[service]} で同時視聴するには d-party 拡張機能が必要です。`}
+                  : `${LOBBY_SERVICE_NAME[service]} で同時視聴するには d-party 拡張機能が必要です。`}
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">

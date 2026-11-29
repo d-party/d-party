@@ -86,19 +86,22 @@ class AnimeRoomAdmin(RoomModelAdmin):
     pass
 
 
-@admin.register(AnimeUser)
-class AnimeUserAdmin(LogicalDeletionModelAdmin):
+class UserModelAdmin(LogicalDeletionModelAdmin):
+    """参加ユーザー一覧の共通 Admin（``AnimeUser`` / ``DmmUser``）。"""
+
     # user_name は暗号化列なので、表示はできるが DB での並べ替え・検索はできない。
     list_display = ("user_name", "user_id", "is_host", "created_at", "deleted_at")
 
 
-@admin.register(AnimeReaction)
-class AnimeReactionAdmin(LogicalDeletionModelAdmin):
+class ReactionModelAdmin(LogicalDeletionModelAdmin):
+    """リアクション一覧の共通 Admin（``AnimeReaction`` / ``DmmReaction``）。"""
+
     list_display = ("reaction_id", "reaction_type", "created_at", "deleted_at")
 
 
-@admin.register(Setting)
-class SettingAdmin(ModelAdmin):
+class SettingModelAdmin(ModelAdmin):
+    """ルーム設定一覧の共通 Admin（``Setting`` / ``DmmSetting``）。"""
+
     list_display = (
         "room",
         "one_way",
@@ -107,6 +110,21 @@ class SettingAdmin(ModelAdmin):
         "updated_at",
     )
     ordering = ("-created_at",)
+
+
+@admin.register(AnimeUser)
+class AnimeUserAdmin(UserModelAdmin):
+    pass
+
+
+@admin.register(AnimeReaction)
+class AnimeReactionAdmin(ReactionModelAdmin):
+    pass
+
+
+@admin.register(Setting)
+class SettingAdmin(SettingModelAdmin):
+    pass
 
 
 # ---------------------------------------------------------------------------
@@ -120,25 +138,18 @@ class DmmRoomAdmin(RoomModelAdmin):
 
 
 @admin.register(DmmUser)
-class DmmUserAdmin(LogicalDeletionModelAdmin):
-    list_display = ("user_name", "user_id", "is_host", "created_at", "deleted_at")
+class DmmUserAdmin(UserModelAdmin):
+    pass
 
 
 @admin.register(DmmReaction)
-class DmmReactionAdmin(LogicalDeletionModelAdmin):
-    list_display = ("reaction_id", "reaction_type", "created_at", "deleted_at")
+class DmmReactionAdmin(ReactionModelAdmin):
+    pass
 
 
 @admin.register(DmmSetting)
-class DmmSettingAdmin(ModelAdmin):
-    list_display = (
-        "room",
-        "one_way",
-        "owner_leave_delete",
-        "disable_reaction",
-        "updated_at",
-    )
-    ordering = ("-created_at",)
+class DmmSettingAdmin(SettingModelAdmin):
+    pass
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

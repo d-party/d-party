@@ -130,6 +130,9 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
   onLeave: () => {
     if (!session.inRoom) return;
     session.leave();
+    // 再生ページの「パーティールームを作成」で開き直せるので、履歴や参加者を残したまま
+    // 隠すのではなく、作成前の状態へ戻してから隠す。
+    sidebarStore.resetToCreate();
     sidebarStore.hide();
   },
   onDeleteRoom: () => {

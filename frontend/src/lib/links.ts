@@ -24,6 +24,12 @@ export const FEEDBACK_FORM_URL = "https://forms.gle/kKPbAPGY96rbaKgK8";
 /** ロビーを持つ動画配信サービス。ロビーのパスの先頭（`/<service>/lobby/<roomId>`）でもある。 */
 export type LobbyService = "anime-store" | "dmm-tv";
 
+/** 利用者に見せるサービス名。 */
+export const LOBBY_SERVICE_NAME: Record<LobbyService, string> = {
+  "anime-store": "dアニメストア",
+  "dmm-tv": "DMM TV",
+};
+
 export function lobbyPath(
   roomId: string,
   service: LobbyService = "anime-store",

@@ -16,9 +16,9 @@ src/
   components/
     landing/ layout/ motion/ qa/ stats/
     docs/                       利用マニュアルの章立て（chapters.ts）· 本文の部品 · 画像の一覧（images.ts）
-    lobby/                      LobbyView（ロビーの client 部分。ページは metadata と Suspense だけ）
+    lobby/                      LobbyView（ロビーの client 部分）· lobbyPage（metadata と Suspense。サービスごとのページはこれを service 付きで呼ぶだけ）
     timer/                      TimerView · openTimerPopup
-    og/                         OGP カード（OgCard · SiteOgImage · RoomOgImage）
+    og/                         OGP カード（OgCard · SiteOgImage · RoomOgImage）· roomImageResponse（ロビーの opengraph-image の本体）
   infrastructure/               env.ts · api/（orval）· ws/timerClient.ts
   lib/metadata.ts               pageMetadata() · サイト名などの共通値
   lib/links.ts                  外部リンク · ロビー / タイマーのパス

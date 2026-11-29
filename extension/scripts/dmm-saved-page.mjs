@@ -18,7 +18,9 @@ import { chromium } from "playwright";
 
 const [htmlPath, outDir = "dmm-saved-page-out"] = process.argv.slice(2);
 if (!htmlPath) {
-  console.error("usage: node extension/scripts/dmm-saved-page.mjs <saved.html> [outDir]");
+  console.error(
+    "usage: node extension/scripts/dmm-saved-page.mjs <saved.html> [outDir]",
+  );
   process.exit(1);
 }
 const DIST = path.resolve(import.meta.dirname, "../dist");
@@ -26,48 +28,76 @@ const PLAYBACK = "https://tv.dmm.com/vod/playback/on-demand/";
 const FILES_DIR = htmlPath.replace(/\.html?$/i, "_files");
 const STATIC = /\.(css|jpe?g|png|webp|gif|svg|woff2?|ttf)$/i;
 const MIME = {
-  css: "text/css", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
-  gif: "image/gif", svg: "image/svg+xml", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf",
+  css: "text/css",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
 };
 mkdirSync(outDir, { recursive: true });
 
 // `./<名前>_files/` → `./page_files/`（HTML エスケープ済みの参照も）。
 const filesRef = `./${path.basename(FILES_DIR)}/`;
 const escapedRef = filesRef.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-const html = readFileSync(htmlPath, "utf8").replaceAll(filesRef, "./page_files/").replaceAll(escapedRef, "./page_files/");
-const episode = new URL(/property="og:url" content="([^"]+)"/.exec(html)?.[1].replaceAll("&amp;", "&") ?? PLAYBACK).search;
+const html = readFileSync(htmlPath, "utf8")
+  .replaceAll(filesRef, "./page_files/")
+  .replaceAll(escapedRef, "./page_files/");
+const episode = new URL(
+  /property="og:url" content="([^"]+)"/
+    .exec(html)?.[1]
+    .replaceAll("&amp;", "&") ?? PLAYBACK,
+).search;
 
-const context = await chromium.launchPersistentContext(path.join(outDir, "chrome-profile"), {
-  channel: "chromium",
-  headless: true,
-  viewport: { width: 1280, height: 720 },
-  args: [
-    `--disable-extensions-except=${DIST}`,
-    `--load-extension=${DIST}`,
-    // 公開ページ（https）から localhost の backend へつなぐ。実機で chrome://flags を Disabled にするのと同じ。
-    "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests",
-  ],
-});
+const context = await chromium.launchPersistentContext(
+  path.join(outDir, "chrome-profile"),
+  {
+    channel: "chromium",
+    headless: true,
+    viewport: { width: 1280, height: 720 },
+    args: [
+      `--disable-extensions-except=${DIST}`,
+      `--load-extension=${DIST}`,
+      // 公開ページ（https）から localhost の backend へつなぐ。実機で chrome://flags を Disabled にするのと同じ。
+      "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests",
+    ],
+  },
+);
 await context.route("**/*", (route) => {
   const url = new URL(route.request().url());
-  if (url.protocol === "chrome-extension:" || url.hostname === "localhost") return route.continue();
-  if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return route.continue();
+  if (url.protocol === "chrome-extension:" || url.hostname === "localhost")
+    return route.continue();
+  if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname))
+    return route.continue();
   if (url.hostname !== "tv.dmm.com") return route.abort();
   if (url.pathname === "/vod/playback/on-demand/") {
-    return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html });
+    return route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: html,
+    });
   }
   const asset = /\/page_files\/(.+)$/.exec(url.pathname);
   if (asset && STATIC.test(url.pathname)) {
     const file = path.join(FILES_DIR, decodeURIComponent(asset[1]));
     if (existsSync(file)) {
       const ext = file.split(".").pop().toLowerCase();
-      return route.fulfill({ status: 200, contentType: MIME[ext] ?? "application/octet-stream", body: readFileSync(file) });
+      return route.fulfill({
+        status: 200,
+        contentType: MIME[ext] ?? "application/octet-stream",
+        body: readFileSync(file),
+      });
     }
   }
   return route.abort();
 });
 
-const shot = (page, name, options = {}) => page.screenshot({ path: path.join(outDir, `${name}.png`), ...options });
+const shot = (page, name, options = {}) =>
+  page.screenshot({ path: path.join(outDir, `${name}.png`), ...options });
 const rectOf = (page, selector) =>
   page.evaluate((s) => {
     const r = document.querySelector(s)?.getBoundingClientRect();
@@ -76,27 +106,47 @@ const rectOf = (page, selector) =>
 
 // --- ホスト: ?party=create で開き、サイドバーの配置・折りたたみ・ルーム作成を見る ---
 const host = await context.newPage();
-await host.goto(`${PLAYBACK}${episode}&party=create`, { waitUntil: "domcontentloaded" });
+await host.goto(`${PLAYBACK}${episode}&party=create`, {
+  waitUntil: "domcontentloaded",
+});
 const sidebar = host.locator("#d-party-sidebar-host");
 await sidebar.waitFor({ state: "attached", timeout: 15000 });
 await host.waitForTimeout(1500);
 console.log("player:", JSON.stringify(await rectOf(host, "#vodWrapper")));
-console.log("sidebar:", JSON.stringify(await rectOf(host, "#d-party-sidebar-host")));
+console.log(
+  "sidebar:",
+  JSON.stringify(await rectOf(host, "#d-party-sidebar-host")),
+);
 await shot(host, "1-create");
 
 const collapse = sidebar.locator('button[aria-label="サイドバーを縮小"]');
 await collapse.hover();
 await host.waitForTimeout(600);
-console.log("collapse tooltip:", await sidebar.getByRole("tooltip").innerText().catch(() => "(none)"));
+console.log(
+  "collapse tooltip:",
+  await sidebar
+    .getByRole("tooltip")
+    .innerText()
+    .catch(() => "(none)"),
+);
 await collapse.click();
 // headless では framer-motion の遷移が遅いので長めに待つ。
 await host.waitForTimeout(2500);
-console.log("collapsed sidebar:", JSON.stringify(await rectOf(host, "#d-party-sidebar-host")));
+console.log(
+  "collapsed sidebar:",
+  JSON.stringify(await rectOf(host, "#d-party-sidebar-host")),
+);
 await shot(host, "2-collapsed");
 const expand = sidebar.locator('button[aria-label="サイドバーを開く"]');
 await expand.hover();
 await host.waitForTimeout(600);
-console.log("expand tooltip:", await sidebar.getByRole("tooltip").innerText().catch(() => "(none)"));
+console.log(
+  "expand tooltip:",
+  await sidebar
+    .getByRole("tooltip")
+    .innerText()
+    .catch(() => "(none)"),
+);
 await expand.click();
 await host.waitForTimeout(2500);
 
@@ -106,38 +156,66 @@ await host.evaluate(() => window.scrollTo(0, 0));
 await shot(host, "3-room");
 const controls = await host.evaluate(() => {
   const c = document.getElementById("d-party-player-controls");
-  return c ? { parent: c.parentElement.className, after: c.previousElementSibling?.querySelector("button")?.getAttribute("aria-label") } : null;
+  return c
+    ? {
+        parent: c.parentElement.className,
+        after: c.previousElementSibling
+          ?.querySelector("button")
+          ?.getAttribute("aria-label"),
+      }
+    : null;
 });
 console.log("controls:", JSON.stringify(controls));
-const roomUrl = await sidebar.locator("span[title]").first().getAttribute("title");
+const roomUrl = await sidebar
+  .locator("span[title]")
+  .first()
+  .getAttribute("title");
 console.log("room url:", roomUrl);
 
 // --- ゲスト: ロビー → 再生ページ（party=join）→ 参加 ---
 if (roomUrl) {
   const guest = await context.newPage();
   await guest.goto(roomUrl, { waitUntil: "domcontentloaded" });
-  await guest.waitForURL(/tv\.dmm\.com\/vod\/playback\/on-demand\/.*party=join/, { timeout: 40000 });
+  await guest.waitForURL(
+    /tv\.dmm\.com\/vod\/playback\/on-demand\/.*party=join/,
+    { timeout: 40000 },
+  );
   console.log("guest url:", guest.url());
   const guestSidebar = guest.locator("#d-party-sidebar-host");
   await guestSidebar.waitFor({ state: "attached", timeout: 15000 });
   await guest.waitForTimeout(3000);
   await guest.evaluate(() => window.scrollTo(0, 0));
   await shot(guest, "4-guest");
-  console.log("guest header:", (await guestSidebar.locator("header").innerText()).replaceAll("\n", " / "));
+  console.log(
+    "guest header:",
+    (await guestSidebar.locator("header").innerText()).replaceAll("\n", " / "),
+  );
   // リンクから参加したときも、操作ボタンは下部コントローラの音量の右（上部バーに落ちない）。
   const guestControls = await guest.evaluate(() => {
     const c = document.getElementById("d-party-player-controls");
-    return c ? { parent: c.parentElement.className, after: c.previousElementSibling?.querySelector("button")?.getAttribute("aria-label"), y: c.getBoundingClientRect().y } : null;
+    return c
+      ? {
+          parent: c.parentElement.className,
+          after: c.previousElementSibling
+            ?.querySelector("button")
+            ?.getAttribute("aria-label"),
+          y: c.getBoundingClientRect().y,
+        }
+      : null;
   });
   console.log("guest controls:", JSON.stringify(guestControls));
   await sidebar.getByRole("tab", { name: /履歴/ }).click();
   await host.waitForTimeout(500);
-  await shot(host, "5-host-history", { clip: { x: 960, y: 0, width: 320, height: 400 } });
+  await shot(host, "5-host-history", {
+    clip: { x: 960, y: 0, width: 320, height: 400 },
+  });
 }
 // --- 通常視聴から「パーティールームを作成」で開いたサイドバーが、全画面の往復で消えないか ---
 const normal = await context.newPage();
 await normal.goto(`${PLAYBACK}${episode}`, { waitUntil: "domcontentloaded" });
-const partyButton = normal.locator('button[aria-label="パーティールームを作成"]');
+const partyButton = normal.locator(
+  'button[aria-label="パーティールームを作成"]',
+);
 await partyButton.waitFor({ state: "attached", timeout: 15000 });
 await partyButton.evaluate((el) => el.click());
 await normal.waitForTimeout(1500);
@@ -146,13 +224,25 @@ console.log("normal → create sidebar:", JSON.stringify(await sidebarRect()));
 await shot(normal, "6-normal-create");
 // 全画面は user activation が要るので、クリックの中で requestFullscreen する。
 await normal.evaluate(() => {
-  document.addEventListener("pointerdown", () => void document.getElementById("vodWrapper").requestFullscreen(), { once: true, capture: true });
+  document.addEventListener(
+    "pointerdown",
+    () => void document.getElementById("vodWrapper").requestFullscreen(),
+    { once: true, capture: true },
+  );
 });
 await normal.mouse.click(300, 300);
 await normal.waitForTimeout(1000);
-console.log("fullscreen:", await normal.evaluate(() => document.fullscreenElement?.id ?? null), JSON.stringify(await sidebarRect()));
+console.log(
+  "fullscreen:",
+  await normal.evaluate(() => document.fullscreenElement?.id ?? null),
+  JSON.stringify(await sidebarRect()),
+);
 await normal.evaluate(() => document.exitFullscreen());
 await normal.waitForTimeout(1500);
-console.log("after exit:", await normal.evaluate(() => document.fullscreenElement?.id ?? null), JSON.stringify(await sidebarRect()));
+console.log(
+  "after exit:",
+  await normal.evaluate(() => document.fullscreenElement?.id ?? null),
+  JSON.stringify(await sidebarRect()),
+);
 await shot(normal, "7-after-fullscreen");
 await context.close();

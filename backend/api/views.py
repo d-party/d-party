@@ -19,7 +19,14 @@ from rest_framework.views import APIView
 
 from announcements import versions
 from announcements.models import Announcement
-from streamer.models import SERVICES, AnimeRoom, DmmRoom, ReactionType
+from streamer.models import (
+    ANIME_STORE,
+    DMM_TV,
+    SERVICES,
+    BaseRoom,
+    ReactionType,
+    Service,
+)
 from streamer.reactions import reaction_counts_by_type
 
 from .serializers import (
@@ -510,94 +517,90 @@ class ReactionCountShieldsAPI(_ShieldsView):
         }
 
 
-class AnimeStoreLobbyResolveAPI(APIView):
+class _LobbyResolveAPI(APIView):
+    """ルーム id から、そのサービスの再生ページ（``party=join`` 付き）の URL を引く。
+
+    フロントのロビー（``/<service>/lobby/<room_id>``）が、拡張機能の有無を確かめたあとに
+    どこへ移るかを得るために呼ぶ。応答の形（``LobbyRedirect``）はサービスで共通。
+    サブクラスは ``service`` と、ルームから再生ページの URL を組む ``redirect_url`` を持ち、
+    ``get`` を ``operation_id`` 付きで宣言する（TypeScript の関数名が view ごとに決まる）。
+    """
+
+    service: Service
+
+    def redirect_url(self, room: BaseRoom) -> str:
+        raise NotImplementedError
+
+    def respond(self, room_id) -> Response:
+        room = self.service.room.objects.filter(room_id=room_id).first()
+        if room is None:
+            return Response(
+                {"message": "ルームが見つかりません"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if room.is_dead():
+            return Response(
+                {"message": "ルームは終了しています"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(
+            {
+                "redirect_url": self.redirect_url(room),
+                "part_id": room.part_id,
+                "room_id": str(room_id),
+                "title": room.title,
+            }
+        )
+
+
+class AnimeStoreLobbyResolveAPI(_LobbyResolveAPI):
     """Resolve a room id to the dアニメストア redirect URL.
 
     Called by the frontend's lobby page (``/anime-store/lobby/<room_id>``).
     """
+
+    service = ANIME_STORE
+
+    def redirect_url(self, room: BaseRoom) -> str:
+        query = urllib.parse.urlencode(
+            {"partId": room.part_id, "party": "join", "room_id": str(room.room_id)}
+        )
+        return f"https://{settings.D_ANIME_STORE_DOMAIN}/animestore/sc_d_pc?{query}"
 
     @extend_schema(
         operation_id="lobbyResolve",
         responses={200: LobbyRedirectSerializer, 404: ApiMessageSerializer},
     )
     def get(self, request, room_id, format=None) -> Response:
-        anime_room = AnimeRoom.objects.filter(room_id=room_id).first()
-        if anime_room is None:
-            return Response(
-                {"message": "ルームが見つかりません"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        if anime_room.is_dead():
-            return Response(
-                {"message": "ルームは終了しています"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        query = urllib.parse.urlencode(
-            {"partId": anime_room.part_id, "party": "join", "room_id": str(room_id)}
-        )
-        return Response(
-            {
-                "redirect_url": (
-                    f"https://{settings.D_ANIME_STORE_DOMAIN}/animestore/sc_d_pc?{query}"
-                ),
-                "part_id": anime_room.part_id,
-                "room_id": str(room_id),
-                "title": anime_room.title,
-            }
-        )
+        return self.respond(room_id)
 
 
-class DmmTvLobbyResolveAPI(APIView):
+class DmmTvLobbyResolveAPI(_LobbyResolveAPI):
     """Resolve a room id to the DMM TV redirect URL.
 
-    ``AnimeStoreLobbyResolveAPI`` の DMM TV 版。フロントのルーム遷移ページ
-    （``/dmm-tv/lobby/<room_id>``）が、拡張機能のインストール確認後にユーザーを
-    どこへリダイレクトするか（＝再生ページ + party=join マーカー）を得るために呼ぶ。
-
-    DMM の再生ページ URL は ``?season=..&content=..`` の両方で再生対象が決まるため、
-    拡張機能は create 時に ``part_id`` へ ``season/content`` をまとめて格納する。ここでは
-    それを分解して再生ページ（``/vod/playback/on-demand/``）の URL を復元する。スラッシュを
-    含まない古い/最小データは content のみとして扱う。レスポンス契約（redirect_url /
-    part_id / room_id / title）は anime 版と共通。
+    Called by the frontend's lobby page (``/dmm-tv/lobby/<room_id>``).
     """
+
+    # docstring は OpenAPI の description になるので、実装の事情はコメントに書く。
+    # DMM の再生ページは ``?season=..&content=..`` の両方で再生する話が決まるので、拡張機能は
+    # ``part_id`` に ``season/content`` をまとめて載せる。スラッシュが無ければ content だけとして扱う。
+
+    service = DMM_TV
+
+    def redirect_url(self, room: BaseRoom) -> str:
+        season, _, content = room.part_id.rpartition("/")
+        params = {"content": content, "party": "join", "room_id": str(room.room_id)}
+        if season:
+            params["season"] = season
+        query = urllib.parse.urlencode(params)
+        return f"https://{settings.DMM_TV_DOMAIN}/vod/playback/on-demand/?{query}"
 
     @extend_schema(
         operation_id="dmmLobbyResolve",
         responses={200: LobbyRedirectSerializer, 404: ApiMessageSerializer},
     )
     def get(self, request, room_id, format=None) -> Response:
-        dmm_room = DmmRoom.objects.filter(room_id=room_id).first()
-        if dmm_room is None:
-            return Response(
-                {"message": "ルームが見つかりません"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        if dmm_room.is_dead():
-            return Response(
-                {"message": "ルームは終了しています"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        # part_id は "season/content"。スラッシュが無ければ content のみとして扱う。
-        if "/" in dmm_room.part_id:
-            season, content = dmm_room.part_id.split("/", 1)
-        else:
-            season, content = "", dmm_room.part_id
-
-        base_url = f"https://{settings.DMM_TV_DOMAIN}/vod/playback/on-demand/?"
-        params = {"content": content, "party": "join", "room_id": str(room_id)}
-        if season:
-            params["season"] = season
-        url_param = urllib.parse.urlencode(params)
-        return Response(
-            {
-                "redirect_url": base_url + url_param,
-                "part_id": dmm_room.part_id,
-                "room_id": str(room_id),
-                "title": dmm_room.title,
-            }
-        )
+        return self.respond(room_id)
 
 
 class AnnouncementsActiveAPI(APIView):
