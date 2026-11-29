@@ -44,11 +44,11 @@ import {
 const SELECTORS = {
   // 操作ボタン（sync + リアクション）を差し込むアンカー候補。先に見つかった要素の
   // セル（`div.group`）が属するコントロールの並び（`div.grid.grid-flow-col`）の末尾へ足す。
-  // コントロールバーは video 初期化後に現れる。
+  // 下部のコントロールバーは video より遅れて描かれるので、見つかるまで `syncWithDom` が
+  // 待つ。上部バーの「フルスクリーン」などを代わりにすると右上に出てしまうので、候補にしない。
   controlAnchors: [
     'button[name="再生・停止を切り替えるボタン"]',
     'button[aria-label="再生・停止を切り替えるボタン"]',
-    'button[aria-label="フルスクリーン"]',
   ],
   // プレイヤー全体。video・上下のコントローラ・中央の再生ボタンをすべて含む。
   player: "#vodWrapper",

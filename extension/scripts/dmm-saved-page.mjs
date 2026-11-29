@@ -124,6 +124,12 @@ if (roomUrl) {
   await guest.evaluate(() => window.scrollTo(0, 0));
   await shot(guest, "4-guest");
   console.log("guest header:", (await guestSidebar.locator("header").innerText()).replaceAll("\n", " / "));
+  // リンクから参加したときも、操作ボタンは下部コントローラの音量の右（上部バーに落ちない）。
+  const guestControls = await guest.evaluate(() => {
+    const c = document.getElementById("d-party-player-controls");
+    return c ? { parent: c.parentElement.className, after: c.previousElementSibling?.querySelector("button")?.getAttribute("aria-label"), y: c.getBoundingClientRect().y } : null;
+  });
+  console.log("guest controls:", JSON.stringify(guestControls));
   await sidebar.getByRole("tab", { name: /履歴/ }).click();
   await host.waitForTimeout(500);
   await shot(host, "5-host-history", { clip: { x: 960, y: 0, width: 320, height: 400 } });
