@@ -4,6 +4,7 @@ import asyncio
 import functools
 import json
 import logging
+import uuid
 
 from django.http import Http404
 from djangochannelsrestframework.consumers import AsyncAPIConsumer
@@ -98,7 +99,24 @@ def _schedule_room_delete(group: str, delay: float = ROOM_GRACE_SECONDS) -> None
     async def delete_after() -> None:
         try:
             await asyncio.sleep(delay)
-            await repository.close_room_if_empty(group)
+            try:
+                closed = await repository.close_room_if_empty(group)
+            # このタスクは誰も await しないので、ここで記録しないと例外は GC のときにしか出ない。
+            except Exception:
+                logger.exception(
+                    "failed to close empty room",
+                    extra={"event": "room_close_failed", "room_id": group},
+                )
+            else:
+                if closed:
+                    logger.info(
+                        "room closed",
+                        extra={
+                            "event": "room_closed",
+                            "room_id": group,
+                            "reason": "empty",
+                        },
+                    )
         finally:
             # 後から予約し直されたタスクを消さない。
             if _pending_room_deletes.get(group) is task:
@@ -114,6 +132,27 @@ def _group_of(room: AnimeRoom) -> str:
 
 def _wire_user(user: AnimeUser) -> User:
     return User.model_validate(user, from_attributes=True)
+
+
+# 入退室などの節目だけを INFO で記録する（``event`` で引ける）。video_operation / reaction /
+# sync は 1 ルーム N 人で増幅するので記録しない。``extra`` に載せるのは UUID と件数だけで、
+# ユーザー名などの入力は載せない。
+
+
+def _log_fields(room: AnimeRoom, user: AnimeUser | None = None, **fields) -> dict:
+    """節目のログの ``extra``。"""
+    fields["room_id"] = str(room.room_id)
+    if user is not None:
+        fields["user_id"] = str(user.user_id)
+    return fields
+
+
+def _requested_room_id(value: object) -> str | None:
+    """失敗した join / spectate のログ用。UUID として読めた値だけを載せる（それ以外は入力なので出さない）。"""
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        return None
 
 
 def _member_action(request_model: type[BaseModel] | None = None):
@@ -159,7 +198,7 @@ class AnimePartyConsumer(AsyncAPIConsumer):
         await self.accept()
 
     async def disconnect(self, close_code):
-        await self._leave()
+        await self._leave(close_code=close_code)
 
     async def receive(self, text_data=None, bytes_data=None, **kwargs):
         """壊れたフレームでも、後始末をしてから接続を閉じる。
@@ -216,7 +255,7 @@ class AnimePartyConsumer(AsyncAPIConsumer):
         """退室の後始末をしてから、``code`` で接続を閉じる。以後のフレームは ``receive`` が捨てる。"""
         self._closing = True
         try:
-            await self._leave()
+            await self._leave(close_code=code)
         finally:
             await self.close(code=code)
 
@@ -234,6 +273,7 @@ class AnimePartyConsumer(AsyncAPIConsumer):
             user_icon=request.user_icon,
         )
         await self._enter(room, user)
+        logger.info("room created", extra=_log_fields(room, user, event="room_created"))
         await self._reply(Create(room_id=room.room_id, user=_wire_user(user)))
         await self._broadcast_user_list(room)
         # 設定は既定値で作り、クライアントがこの後 update_setting で変える。
@@ -246,6 +286,13 @@ class AnimePartyConsumer(AsyncAPIConsumer):
         request = JoinRequest.model_validate(payload)
         room = await repository.get_alive_room(request.room_id)
         if room is None:
+            logger.info(
+                "join failed: room is not alive",
+                extra={
+                    "event": "join_failed",
+                    "room_id": _requested_room_id(request.room_id),
+                },
+            )
             await self._reply(ServerMessage(message_type="failed_join"))
             await self.close()
             return
@@ -254,6 +301,7 @@ class AnimePartyConsumer(AsyncAPIConsumer):
             room, user_name=request.user_name, user_icon=request.user_icon
         )
         await self._enter(room, user)
+        logger.info("user joined", extra=_log_fields(room, user, event="user_joined"))
         wire_user = _wire_user(user)
         await self._reply(Join(room_id=room.room_id, user=wire_user))
         await self._broadcast(room, UserAdd(user=wire_user))
@@ -272,10 +320,20 @@ class AnimePartyConsumer(AsyncAPIConsumer):
         request = SpectateRequest.model_validate(payload)
         room = await repository.get_alive_room(request.room_id)
         if room is None:
+            logger.info(
+                "spectate failed: room is not alive",
+                extra={
+                    "event": "spectate_failed",
+                    "room_id": _requested_room_id(request.room_id),
+                },
+            )
             await self._reply(ServerMessage(message_type="failed_spectate"))
             await self.close()
             return
         await self._enter(room, None)
+        logger.info(
+            "spectator joined", extra=_log_fields(room, event="spectator_joined")
+        )
         # 最初の video_operation が届く前に表示できるよう、現在の作品を返す。
         await self._reply(
             SpectateAck(room_id=room.room_id, part_id=room.part_id, title=room.title)
@@ -375,7 +433,7 @@ class AnimePartyConsumer(AsyncAPIConsumer):
         """ホストだけが実行できる。全員へ ``room_deleted`` を送ってから削除する。"""
         await repository.refresh(user)
         if user.is_host:
-            await self._close_room(room)
+            await self._close_room(room, reason="host_delete")
 
     @_member_action(RoomSetting)
     async def update_setting(self, room, user, request: RoomSetting):
@@ -385,6 +443,15 @@ class AnimePartyConsumer(AsyncAPIConsumer):
             return
         await repository.save_setting(room, request)
         self._setting = request
+        logger.info(
+            "room setting updated",
+            extra=_log_fields(
+                room,
+                user,
+                event="room_setting_updated",
+                setting=request.model_dump(exclude={"action"}),
+            ),
+        )
         await self._broadcast(room, request, SettingSend)
 
     # --- channel layer からの配信（``format.py`` の封筒の ``type``） ---------------
@@ -454,32 +521,55 @@ class AnimePartyConsumer(AsyncAPIConsumer):
         self._room, self._user = room, user
         await self.channel_layer.group_add(_group_of(room), self.channel_name)
 
-    async def _close_room(self, room: AnimeRoom) -> None:
+    async def _close_room(self, room: AnimeRoom, *, reason: str) -> None:
+        """``reason`` はログ用（``host_delete`` / ``owner_left``。猶予後の削除は ``empty``）。"""
         _cancel_pending_room_delete(_group_of(room))
         await self._broadcast(
             room, ServerMessage(message_type="room_deleted"), RoomSend
         )
         await repository.close_room(room)
+        logger.info(
+            "room closed", extra=_log_fields(room, event="room_closed", reason=reason)
+        )
 
-    async def _leave(self) -> None:
-        """退室の後始末。例外処理と ``disconnect`` の両方から呼ばれても 1 回しか走らない。"""
+    async def _leave(self, close_code: int | None = None) -> None:
+        """退室の後始末。例外処理と ``disconnect`` の両方から呼ばれても 1 回しか走らない。
+
+        ``close_code`` はログ用。クライアントが閉じた code か、こちらが閉じる code。
+        """
         room, user = self._room, self._user
         self._room = self._user = None
         if room is None:
             return
         await self.channel_layer.group_discard(_group_of(room), self.channel_name)
         if user is None:
+            logger.info(
+                "spectator left",
+                extra=_log_fields(room, event="spectator_left", close_code=close_code),
+            )
             return
 
         # 委譲されたまま何も送っていない接続は、手元の is_host が古い。
         await repository.refresh(user)
         remaining = await repository.remove_user(room, user)
+        logger.info(
+            "user left",
+            extra=_log_fields(
+                room,
+                user,
+                event="user_left",
+                is_host=user.is_host,
+                remaining=remaining,
+                close_code=close_code,
+            ),
+        )
         if user.is_host and self._setting.owner_leave_delete:
-            await self._close_room(room)
+            await self._close_room(room, reason="owner_left")
             return
         if remaining == 0:
             _schedule_room_delete(_group_of(room))
         elif user.is_host and await repository.promote_next_host(room):
+            logger.info("host changed", extra=_log_fields(room, event="host_changed"))
             await self._broadcast(
                 room, ServerMessage(message_type="host_change"), HostSend
             )

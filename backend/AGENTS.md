@@ -54,6 +54,13 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
 - 構造化したい値は `extra={"room_id": ...}` で渡す（JSON のトップレベルのキーになる）。
   メッセージに f-string で埋め込まない。`print` は使わない（ruff の `T20`）。
 - ユーザーの入力（ユーザー名 · フレームの中身）や IP はログに書かない。
+- WebSocket は入退室などの節目だけを INFO で記録し、`extra` の `event` で引けるようにする
+  （`consumers.py`）。`room_created` · `user_joined` · `join_failed` · `spectator_joined` ·
+  `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`）· `spectator_left` ·
+  `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
+  `host_delete` / `owner_left` / `empty`）· `room_close_failed`（ERROR）。載せるのは
+  `room_id` · `user_id`（UUID）と件数だけ。`video_operation` · `reaction` · `sync_*` ·
+  `operation_notification` は 1 ルーム N 人で増幅するので記録しない。
 
 ## 壊してはいけないもの
 
