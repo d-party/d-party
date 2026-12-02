@@ -182,7 +182,7 @@ UI コンポーネントの Storybook を GitHub Pages で公開しています�
 | `Frontend / Build` | next build · storybook · イメージを起動してページの応答を確認 |
 | `Extension / Build` | 本番ビルド · manifest が参照するファイルの存在確認 · zip · storybook |
 | `Infra / CI` | helm lint · helm template |
-| `Nginx / CI` | nginx テンプレートの構文チェック |
+| `WebServer / CI` | nginx テンプレートの構文チェック |
 | `Repo / CI` | actionlint · shellcheck · yamllint · CodeQL |
 | `Storybook / Deploy` | 2 つの Storybook を GitHub Pages に公開 |
 | `Release` | 全パッケージのリリース（手動実行） |
