@@ -33,17 +33,11 @@ export interface Notifier {
   alert(message: string): void;
 }
 
-/** 届いた操作の送り主。プレイヤーが「誰の操作か」で扱いを変えるときに見る。 */
-export interface ActionSource {
-  /** ホストの操作か。`sync_response` はホストからしか来ないので常に true。 */
-  fromHost: boolean;
-}
-
 /** Controls the service's player (dアニメストア / DMM TV) and reads its state. */
 export interface PlayerController {
   getOption(): PlayerOption;
   getTitle(): string;
-  onAction(operation: string, option: SyncOption, source?: ActionSource): void;
+  onAction(operation: string, option: SyncOption): void;
 }
 
 /** Renders the sidebar (share/history/users/control panels). */

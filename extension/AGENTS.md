@@ -116,16 +116,17 @@ content script は役割の分かる属性だけを頼りにする。セレク�
 - エピソードは `season/content` を `part_id` に載せる（backend の `DmmTvLobbyResolveAPI` が分解する）。
 - 話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、URL と video 要素が置き換わる。
   `syncWithDom` が video のイベント・操作ボタン・サイドバーの配置・話数名を付け直す。
-  ゲストはホストの操作に載る `part_id` が自分と違ったら、その話の再生ページへ
-  `party=join&room_id=` 付きで移って入り直す（`PlayerControllerDmm.followEpisode`）。
-  ホスト以外の操作には追従しない。dアニメストアの `next` / `prev` に当たる。
+  届いた操作の `part_id` が自分と違ったら、誰の操作でもその話へ移る（`PlayerControllerDmm.followEpisode`。
+  dアニメストアの `next` / `prev` に当たる）。移るのはページ自身のルーター（`spaNavigate` →
+  background の `chrome.scripting`、MAIN world で `window.next.router.push`）で、接続とホストの権限を
+  保つ。ルーターが無いときだけ、ゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らない。
 
 dアニメストアの `content/party/index.ts` との対応。DMM で足りないものを足すときはここを更新する。
 
 | dアニメストア | DMM TV |
 | --- | --- |
 | 操作の通知（`operation_notification`）はコントロールのクリックとキー操作から出す | メディアイベントから出す（`playing` → 再生、`pause` → 停止、`seeked` → スキップ（1.5 秒で間引く）、`ratechange` → `ratechange<倍速>`）。他の参加者の操作を当てた直後 1.5 秒のイベントは反響として通知しない（`PlayerControllerDmm.recentlyApplied`） |
-| `next` / `prev` でゲストのプレイヤーも話を移す | ホストの操作に載る `part_id` の変化でゲストが再生ページを移る（上の追従）。通知は出さない |
+| `next` / `prev` で全員のプレイヤーが話を移す | 操作に載る `part_id` が自分と違ったら、誰の操作でもその話へ移る（上の追従）。まずページのルーター（`window.next.router`。background が `chrome.scripting` の MAIN world で呼ぶ）で移り、接続とホストの権限を保つ。ルーターが無いゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らずにトーストで知らせる。自分で話を変えた直後 10 秒は、前の話に残る人の操作で引き戻されないようにする。通知は出さない |
 | `loadeddata` で `loaded` を送る | 同じ（話の切り替えで新しい `part_id` を早く知らせる） |
 | `?party=create` / `join` は URL だけで決まる | 通常視聴の再生ページにも「パーティールームを作成」を出し、その場でサイドバーを開く（URL は変わらない）。全画面の戻しは URL ではなく直前の表示状態で判断する |
 | 全画面中はサイドバーを隠す | 同じ |

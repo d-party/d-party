@@ -204,6 +204,31 @@ if (roomUrl) {
       : null;
   });
   console.log("guest controls:", JSON.stringify(guestControls));
+  // 話の追従: ホストの URL を別の話に変えると、5 秒ごとのハートビートに新しい part_id が載り、
+  // ゲストがページのルーター（ここでは偽物。pushState するだけ）で同じ話へ移る。
+  await guest.evaluate(() => {
+    window.next = {
+      router: {
+        push: (href) => {
+          history.pushState({}, "", href);
+          return Promise.resolve(true);
+        },
+      },
+    };
+  });
+  await host.evaluate(() =>
+    history.pushState(
+      {},
+      "",
+      "/vod/playback/on-demand/?season=iz0b5utb4v2uk33vooahvzets&content=followtest0000000000000001",
+    ),
+  );
+  await guest
+    .waitForURL(/content=followtest0000000000000001/, { timeout: 20000 })
+    .then(() =>
+      console.log("guest followed via router:", new URL(guest.url()).search),
+    )
+    .catch(() => console.log("guest did NOT follow:", guest.url()));
   await sidebar.getByRole("tab", { name: /履歴/ }).click();
   await host.waitForTimeout(500);
   await shot(host, "5-host-history", {

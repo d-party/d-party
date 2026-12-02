@@ -22,3 +22,19 @@ export interface AnnouncementsRequest {
 export interface AnnouncementsResponse {
   announcements: Announcement[];
 }
+
+/**
+ * DMM TV の再生ページで、ページ自身のルーター（Next.js の `window.next.router`）で別の URL へ
+ * 移る。ページを読み込み直さないので WebSocket の接続とホストの権限が保たれる。content script
+ * からはページの世界（MAIN world）に触れないので、background が `chrome.scripting` で呼ぶ。
+ */
+export interface SpaNavigateRequest {
+  type: "spaNavigate";
+  /** 同じオリジンのパスとクエリ（`/vod/playback/on-demand/?season=…&content=…`）。 */
+  url: string;
+}
+
+/** `ok` はルーターが見つかって遷移を始めたか。false なら呼び出し側が通常の遷移に切り替える。 */
+export interface SpaNavigateResponse {
+  ok: boolean;
+}

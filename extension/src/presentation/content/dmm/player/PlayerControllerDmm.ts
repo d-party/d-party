@@ -1,5 +1,5 @@
 import type { ActionGuard } from "@/application/ActionGuard";
-import type { ActionSource, PlayerController } from "@/application/ports";
+import type { PlayerController } from "@/application/ports";
 import type { PlayerOption, SyncOption } from "@/domain/protocol";
 
 import { getParam } from "../../dom/utils";
@@ -44,6 +44,12 @@ const MAX_PLAYBACK_RATE = 16;
 /** `season/content`（どちらも英数字の id）。他の参加者から届く値なので、形を確かめてから URL に使う。 */
 const PART_ID_PATTERN = /^[\w-]+(?:\/[\w-]+)?$/;
 
+// 自分で話を変えた直後は、まだ前の話にいる人の操作が届く。自分の操作が伝わって全員が移って
+// くるまでは、その操作で引き戻されないようにする猶予。
+const LOCAL_SWITCH_GRACE_MS = 10_000;
+// 別の話へ移り始めてから、着かないまま諦めて次の操作で判断し直すまでの時間。
+const FOLLOW_TIMEOUT_MS = 10_000;
+
 function isNotAllowed(error: unknown): boolean {
   return error instanceof DOMException && error.name === "NotAllowedError";
 }
@@ -65,6 +71,12 @@ export function dmmPartId(): string {
   const season = getParam("season");
   const content = getParam("content") ?? "";
   return season ? `${season}/${content}` : content;
+}
+
+/** `playbackUrl` のパスとクエリだけ（ページのルーターに渡す形）。 */
+export function playbackPath(partId: string): string {
+  const url = new URL(playbackUrl(partId));
+  return `${url.pathname}${url.search}`;
 }
 
 /** `season/content` の part_id から再生ページの URL を組む。`extra` はクエリに足す。 */
@@ -116,13 +128,27 @@ export interface PlayerControllerDmmDeps {
   guard: ActionGuard;
   /** 今いるルームの id。別の話へ追従するときの URL に付ける。入室していなければ null。 */
   roomId: () => string | null;
+  /** 自分がホストか。ホストはページを読み込み直すと権限を失うので、ルーターで移れないときは移らない。 */
+  isHost: () => boolean;
+  /**
+   * ページ自身のルーターで同じオリジンのパスへ移る（content script は生きたまま）。
+   * ルーターが無ければ false。
+   */
+  navigate: (path: string) => Promise<boolean>;
   /** 自動再生の制限で `play()` が拒まれ、ミュートで再生を始めたときに呼ぶ（利用者に知らせる）。 */
   onAutoplayMuted?: () => void;
+  /** 別の話へ移れなかったときに呼ぶ（利用者に知らせる）。 */
+  onFollowFailed?: (partId: string) => void;
 }
 
 export class PlayerControllerDmm implements PlayerController {
-  // 別の話へ移り始めたら、ページが切り替わるまで届く操作を無視する。
-  private following = false;
+  // 追従で移り始めた先の話。着くまで（または諦めるまで）届く操作を無視する。
+  private followingTarget: string | null = null;
+  private followingSince = 0;
+  // URL から最後に読んだ話。変わったら、追従で着いたのか自分で変えたのかを見分ける。
+  private knownPartId = dmmPartId();
+  // 自分で話を変えた時刻。
+  private lastLocalSwitchAt = 0;
   // 自動再生の制限を避けるためにこちらでミュートしたか。利用者が自分で切った音は戻さない。
   private mutedForAutoplay = false;
   // 他の参加者の操作を最後に当てた時刻。DMM では通知の元がプレイヤーのメディアイベントなので、
@@ -156,12 +182,33 @@ export class PlayerControllerDmm implements PlayerController {
     return Date.now() - this.lastRemoteActionAt < windowMs;
   }
 
-  onAction(operation: string, option: SyncOption, source?: ActionSource): void {
-    if (this.following) return;
+  /**
+   * URL の話が変わったら呼ぶ（DOM の見張りから）。追従で着いたのなら追従を終え、
+   * 自分で変えたのなら猶予の起点を記録する。
+   */
+  noteEpisode(): void {
+    const current = dmmPartId();
+    if (current === this.knownPartId) return;
+    this.knownPartId = current;
+    if (this.followingTarget === current) {
+      this.followingTarget = null;
+      return;
+    }
+    this.lastLocalSwitchAt = Date.now();
+  }
+
+  onAction(operation: string, option: SyncOption): void {
+    if (this.followingTarget !== null) {
+      if (Date.now() - this.followingSince < FOLLOW_TIMEOUT_MS) return;
+      // 着けなかった。次の操作でまた判断する。
+      this.followingTarget = null;
+    }
     this.lastRemoteActionAt = Date.now();
-    // 別の話の操作は自分のプレイヤーには当てない。ホストのものならその話へ移る。
+    // 別の話の操作は自分のプレイヤーには当てず、その話へ移る（誰の操作でも。dアニメストアの
+    // next / prev が全員を動かすのと同じ。一方通行ではホスト以外の操作はサーバが捨てる）。
     if (this.isOtherEpisode(option)) {
-      if (source?.fromHost) this.followEpisode(option.part_id);
+      if (Date.now() - this.lastLocalSwitchAt < LOCAL_SWITCH_GRACE_MS) return;
+      void this.followEpisode(option.part_id);
       return;
     }
     switch (operation) {
@@ -195,18 +242,30 @@ export class PlayerControllerDmm implements PlayerController {
   }
 
   /**
-   * ホストが別の話を再生しているので、その話の再生ページへ移って入り直す。
+   * ほかの参加者が別の話を再生しているので、その話へ移る。
    *
-   * DMM の話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、ホストの
+   * DMM の話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、切り替えた人の
    * content script は生き続け、以後の操作は新しい `season/content` を part_id に載せて届く。
-   * dアニメストアでは `next` でゲストのプレイヤーも次の話へ進むので、それに当たる追従を
-   * ページ遷移で行う（`party=join&room_id=` 付きで開くと、読み込み後に自動で入り直す）。
-   * ゲストの操作には追従しない（ホスト以外は自分の話を変えても他の人を動かさない）。
+   * dアニメストアでは `next` で全員のプレイヤーが次の話へ進むので、それに当たる追従をする。
+   *
+   * まずページ自身のルーター（`navigate`）で移る。ページを読み込み直さないので WebSocket と
+   * ホストの権限が保たれる。ルーターが使えないときは `party=join&room_id=` 付きで読み込み直して
+   * 入り直すが、ホストは権限を失う（自動削除の設定ならルームが消える）ので移らずに知らせる。
    */
-  private followEpisode(partId: string): void {
+  private async followEpisode(partId: string): Promise<void> {
+    this.followingTarget = partId;
+    this.followingSince = Date.now();
+    if (await this.deps.navigate(playbackPath(partId))) return;
+    if (this.deps.isHost()) {
+      this.followingTarget = null;
+      this.deps.onFollowFailed?.(partId);
+      return;
+    }
     const roomId = this.deps.roomId();
-    if (!roomId) return;
-    this.following = true;
+    if (!roomId) {
+      this.followingTarget = null;
+      return;
+    }
     window.location.href = playbackUrl(partId, {
       party: "join",
       room_id: roomId,

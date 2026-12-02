@@ -288,6 +288,10 @@ export default function PrivacyPage(): React.JSX.Element {
               "上記 2.1 の設定情報をブラウザに保存するため",
             ],
             [
+              "scripting",
+              "DMM TV の再生ページで、ルームの話の切り替えに合わせてページ自身の画面遷移（Next.js のルーター）を呼ぶため。対象は tv.dmm.com の再生ページだけで、ページの内容の取得には使いません",
+            ],
+            [
               "host_permissions: anime.dmkt-sp.jp / animestore.docomo.ne.jp",
               "dアニメストア上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため",
             ],

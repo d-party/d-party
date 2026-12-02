@@ -7,6 +7,10 @@ import { ReactNotifier } from "@/infrastructure/notifier/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 import { DMM_WEBSOCKET_ENDPOINT, dmmLobbyUrl } from "@/infrastructure/env";
+import type {
+  SpaNavigateRequest,
+  SpaNavigateResponse,
+} from "@/infrastructure/messages";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
 import { getParam } from "../../dom/utils";
@@ -96,11 +100,35 @@ const getPlayerContainer = (): HTMLElement | null =>
 
 const guard = new ActionGuard();
 const reactions = new ReactionViewReact(getPlayerContainer);
-const player = new PlayerControllerDmm({
+// `session` は player を受け取って作るので、型の循環を切るために両方に注釈を付ける。
+const player: PlayerControllerDmm = new PlayerControllerDmm({
   guard,
   roomId: currentRoomId,
+  isHost: (): boolean => session.isHost,
+  navigate: spaNavigate,
   onAutoplayMuted: showUnmuteOverlay,
+  onFollowFailed: () =>
+    notifier.alert(
+      "参加者が別の話へ移りましたが、この画面では自動で移れませんでした。同じ話を開くと同期が続きます",
+    ),
 });
+
+/**
+ * ページ自身のルーター（Next.js の `window.next.router`）で同じオリジンのパスへ移る。
+ * content script からはページの世界に触れないので background に頼む（`chrome.scripting`）。
+ */
+async function spaNavigate(path: string): Promise<boolean> {
+  const request: SpaNavigateRequest = { type: "spaNavigate", url: path };
+  try {
+    const response = await chrome.runtime.sendMessage<
+      SpaNavigateRequest,
+      SpaNavigateResponse | undefined
+    >(request);
+    return response?.ok === true;
+  } catch {
+    return false;
+  }
+}
 const client = new PartyWebSocketClient(DMM_WEBSOCKET_ENDPOINT);
 
 // Mode comes from the URL (?party=create|join).
@@ -149,7 +177,7 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
 
 const notifier = new ReactNotifier(sidebarStore);
 
-const session = new RoomSession({
+const session: RoomSession = new RoomSession({
   client,
   player,
   sidebar: sidebarController,
@@ -302,6 +330,8 @@ let observedPlayer: HTMLElement | null = null;
 const playerResize = new ResizeObserver(layoutDmmSidebar);
 
 function syncWithDom(): void {
+  // URL の話が変わっていたら控える（追従で着いたのか、自分で変えたのか）。
+  player.noteEpisode();
   const v = findDmmVideo();
   if (v && v !== seenVideo) onVideo(v, seenVideo === null);
 

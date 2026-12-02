@@ -12,6 +12,8 @@ import type {
   AnnouncementsResponse,
   HealthCheckRequest,
   HealthCheckResponse,
+  SpaNavigateRequest,
+  SpaNavigateResponse,
 } from "@/infrastructure/messages";
 
 // 旧「使い方」ページの頃からのキー。変えると既存の利用者にもう一度ページが開くので、
@@ -55,6 +57,52 @@ chrome.runtime.onMessage.addListener(
     void fetchActiveAnnouncements().then((announcements) =>
       sendResponse({ announcements }),
     );
+    return true;
+  },
+);
+
+/**
+ * ページの世界で実行する。Next.js（pages router）は `window.next.router` を公開しているので、
+ * それで遷移すると content script が生きたまま話が切り替わる。無ければ false。
+ * 関数は文字列化されて渡るので、外の変数を参照しない。
+ */
+function pushRouteInPage(url: string): boolean {
+  const router = (
+    window as unknown as {
+      next?: { router?: { push?: (href: string) => Promise<unknown> } };
+    }
+  ).next?.router;
+  if (!router?.push) return false;
+  void router.push(url);
+  return true;
+}
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: SpaNavigateRequest,
+    sender,
+    sendResponse: (response: SpaNavigateResponse) => void,
+  ) => {
+    if (message?.type !== "spaNavigate") return undefined;
+    const tabId = sender.tab?.id;
+    // 送り主のタブの、同じオリジンのパスだけ。content script 以外からは受けない。
+    if (
+      tabId === undefined ||
+      typeof message.url !== "string" ||
+      !message.url.startsWith("/")
+    ) {
+      sendResponse({ ok: false });
+      return undefined;
+    }
+    chrome.scripting
+      .executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: pushRouteInPage,
+        args: [message.url],
+      })
+      .then((results) => sendResponse({ ok: results[0]?.result === true }))
+      .catch(() => sendResponse({ ok: false }));
     return true;
   },
 );
