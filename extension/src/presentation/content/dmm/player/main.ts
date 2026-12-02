@@ -234,14 +234,9 @@ const normalizeSidebarScale = (host: HTMLElement): void => {
   host.shadowRoot.appendChild(style);
 };
 
-// トーストのホストは最初のトーストで作られるので、現れたら同じ補正を当てる。
-const toastHostObserver = new MutationObserver(() => {
-  const toastHost = document.getElementById("d-party-toast-host");
-  if (!toastHost) return;
-  applyShadowScale(toastHost);
-  toastHostObserver.disconnect();
-});
-toastHostObserver.observe(document.body, { childList: true });
+// トーストのホスト（ReactNotifier が作る）にも同じ補正を当てる。
+const toastHost = document.getElementById("d-party-toast-host");
+if (toastHost) applyShadowScale(toastHost);
 
 const layoutDmmSidebar = (): void => {
   const host = document.getElementById("d-party-sidebar-host");
@@ -432,9 +427,10 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
   v.addEventListener("loadeddata", () => {
     // 入室・追従で来た側: 溜めた基準の状態（話を変えた人の位置）を当てる。無ければホストに合わせる。
     if (player.isSettling) {
-      if (!player.applyPendingState() && session.inRoom) {
-        session.requestSync({ manual: false });
-      }
+      if (player.applyPendingState()) return;
+      // ホストには sync を返す相手がいないので、自分の位置のまま通常に戻る。
+      if (session.isHost) player.endSettling();
+      else if (session.inRoom) session.requestSync({ manual: false });
       return;
     }
     if (active()) {

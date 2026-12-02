@@ -34,14 +34,16 @@ src/
 ```
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
-`content-dmm` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
+`content-dmm` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
 注入し、Shadow DOM 用の CSS（`sidebar-style`）だけをバンドルして実行時に読み込む。
-プレイヤーの本体（`content/party/main.ts` · `content/dmm/player/main.ts`）は、入口（`content/party/index.ts` ·
-`content/dmm/index.ts`）が設定を読んで有効なときだけ `import()` する。content script は追加のチャンクを
-読めないので、rspack の `output.asyncChunks: false` でこの import を同じファイルに入れている。外さない。
-DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ）では content script が読み直されないので、
-`content-dmm` 1 本を `tv.dmm.com/*` に入れ、パスで作品ページのボタン（`dmm/detail`）と再生ページの本体を
-切り替える。本体は再生ページに入ったときに一度だけ読み、再生ページを離れている間はサイドバーを隠す。
+dアニメストアのプレイヤーの本体（`content/party/main.ts`）は、入口の `content/party/index.ts` が設定を読んで
+有効なときだけ `import()` する。content script は追加のチャンクを読めないので、rspack の
+`output.asyncChunks: false` でこの import を同じファイルに入れている。外さない。
+DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ）では content script が読み直されない。
+`content-dmm`（小さい）を `tv.dmm.com/*` に入れ、作品ページのボタン（`dmm/detail`）はパスで出し分ける。
+再生ページの本体 `content-dmm-player`（サイドバー・リアクションの素材で大きい）は manifest に載せず、
+再生ページに入ったとき（読み込み時でもサイト内の移動でも）に一度だけ、有効なら background が
+`chrome.scripting.executeScript` で入れる。再生ページを離れている間はサイドバーを隠す。
 
 ## 約束
 
@@ -107,7 +109,8 @@ pnpm storybook      # :6006
 対象ページ:
 
 - `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
-- `https://tv.dmm.com/*`（1 本の `content-dmm` が、作品ページのアイコンと再生ページの同時視聴をパスで切り替える）
+- `https://tv.dmm.com/*`（`content-dmm` が作品ページのアイコンを出し、再生ページでは本体 `content-dmm-player` を
+  background に入れてもらう）
 - `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`）。`content-version` は
   `.chrome_extension_field` に、まず `data-extension-version`（v3.0.0 から。DMM TV 対応版の目印）をすぐ書き、
   次に判定（`"true"` / `"false"` / 設定でそのサービスがオフなら `"disabled"`）を書く。

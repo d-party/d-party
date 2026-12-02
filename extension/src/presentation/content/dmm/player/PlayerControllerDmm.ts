@@ -187,7 +187,8 @@ export class PlayerControllerDmm implements PlayerController {
     this.pendingState = null;
   }
 
-  private endSettling(): void {
+  /** 合わせる相手がいない（ホストで溜めた状態も無い）ときに、自分の位置のまま通常に戻る。 */
+  endSettling(): void {
     this.settling = false;
     this.pendingState = null;
   }
@@ -238,17 +239,15 @@ export class PlayerControllerDmm implements PlayerController {
       return;
     }
     if (this.isSettling) {
-      // まだ再生できないうちは溜めて、loadeddata で当てる。
+      // まだ再生できないうちは溜めて、loadeddata で当てる。再生できるなら、届いた状態
+      // （送り主の位置・再生中か・速度）に合わせて通常に戻る。
       if (!this.videoReady()) {
         this.pendingState = option;
         return;
       }
-      // ホストの sync を当てたら通常に戻る。
-      if (operation === "sync") {
-        this.onSync(option);
-        this.endSettling();
-        return;
-      }
+      this.endSettling();
+      this.onSync(option);
+      return;
     }
     switch (operation) {
       case "playing":

@@ -12,6 +12,7 @@ import type {
   AnnouncementsResponse,
   HealthCheckRequest,
   HealthCheckResponse,
+  InjectDmmPlayerRequest,
   SpaNavigateRequest,
   SpaNavigateResponse,
 } from "@/infrastructure/messages";
@@ -104,5 +105,26 @@ chrome.runtime.onMessage.addListener(
       .then((results) => sendResponse({ ok: results[0]?.result === true }))
       .catch(() => sendResponse({ ok: false }));
     return true;
+  },
+);
+
+chrome.runtime.onMessage.addListener(
+  (message: InjectDmmPlayerRequest, sender) => {
+    if (message?.type !== "injectDmmPlayer") return undefined;
+    const tabId = sender.tab?.id;
+    // DMM TV の再生ページの content script からだけ受ける。
+    if (
+      tabId === undefined ||
+      !sender.url?.startsWith("https://tv.dmm.com/vod/playback/on-demand/")
+    ) {
+      return undefined;
+    }
+    void chrome.scripting
+      .executeScript({
+        target: { tabId, frameIds: [sender.frameId ?? 0] },
+        files: ["js/content-dmm-player.js"],
+      })
+      .catch(() => undefined);
+    return undefined;
   },
 );

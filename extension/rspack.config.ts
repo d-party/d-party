@@ -57,8 +57,10 @@ const config: Configuration = {
     "content-store": src("presentation/content/store/index.ts"),
     "content-party": src("presentation/content/party/index.ts"),
     "content-version": src("presentation/content/version/index.ts"),
-    // DMM TV の全ページ。作品ページのボタンと再生ページの同時視聴をパスで切り替える。
+    // DMM TV の全ページ。作品ページのボタンを出し、再生ページでは本体を background に入れてもらう。
     "content-dmm": src("presentation/content/dmm/index.ts"),
+    // DMM TV の再生ページの本体（background が chrome.scripting で入れる）。
+    "content-dmm-player": src("presentation/content/dmm/player/main.ts"),
     popup: src("presentation/popup/index.tsx"),
     // 別タブで開く設定ページ（manifest の options_ui）。
     options: src("presentation/options/index.tsx"),

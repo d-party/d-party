@@ -38,3 +38,11 @@ export interface SpaNavigateRequest {
 export interface SpaNavigateResponse {
   ok: boolean;
 }
+
+/**
+ * DMM TV の再生ページに入ったので、本体（`js/content-dmm-player.js`）を送り主のタブに入れてもらう。
+ * サイドバーやリアクションの素材で大きいので、DMM TV のほかのページでは読まない。
+ */
+export interface InjectDmmPlayerRequest {
+  type: "injectDmmPlayer";
+}
