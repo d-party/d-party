@@ -241,7 +241,7 @@ if (toastHost) applyShadowScale(toastHost);
 const layoutDmmSidebar = (): void => {
   const host = document.getElementById("d-party-sidebar-host");
   if (!host) return;
-  // 再生ページを離れている間は隠す（入室中でもプレイヤーが無いので置き場所が無い）。
+  // 再生ページを離れている間は隠す（離れるときに退室している）。
   const playerEl = isPlaybackPath() ? getPlayerContainer() : null;
   host.style.display = playerEl ? "" : "none";
   if (!playerEl) return;
@@ -283,6 +283,7 @@ function syncWithDom(): void {
   const onPlayback = isPlaybackPath();
   if (onPlayback !== wasOnPlayback) {
     wasOnPlayback = onPlayback;
+    if (!onPlayback) leaveOnExit();
     layoutDmmSidebar();
   }
   if (!onPlayback) return;
@@ -308,6 +309,19 @@ function syncWithDom(): void {
   if (title !== sidebarStore.getSnapshot().shareTitle) {
     sidebarStore.setShareTitle(title);
   }
+}
+
+/**
+ * サイト内の移動で再生ページを離れたら退室する（dアニメストアでプレイヤーのページを閉じるのと
+ * 同じ）。残ると、プレイヤーの無いページの状態（0 秒・停止・作品ページの ID）をハートビートで
+ * 送ったり、ほかの人の操作で再生ページへ連れ戻されたりする。
+ */
+function leaveOnExit(): void {
+  if (!session.inRoom) return;
+  session.leave();
+  sidebarStore.resetToCreate();
+  sidebarStore.hide();
+  notifier.info("再生ページを離れたので、ルームから退室しました");
 }
 
 /** 主プレイヤーの video が現れた（`first`）か、別の要素に置き換わった。 */

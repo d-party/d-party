@@ -235,7 +235,7 @@ export class PlayerControllerDmm implements PlayerController {
     if (this.isOtherEpisode(option)) {
       if (Date.now() - this.lastEpisodeChangeAt < EPISODE_CHANGE_GRACE_MS)
         return;
-      void this.followEpisode(option.part_id);
+      void this.followEpisode(option);
       return;
     }
     if (this.isSettling) {
@@ -282,11 +282,14 @@ export class PlayerControllerDmm implements PlayerController {
    * （WebSocket とホストの権限が保たれる）。使えなければ、ゲストは `party=join` 付きで読み込み
    * 直し、ホストは権限を失う（自動削除の設定ならルームが消える）ので移らずに知らせる。
    */
-  private async followEpisode(partId: string): Promise<void> {
+  private async followEpisode(option: SyncOption): Promise<void> {
+    const partId = option.part_id;
     this.followingTarget = partId;
     this.followingSince = Date.now();
-    // 着いた先では、溜めた状態かホストの sync を当てるまで送らない。
+    // 着いた先では、溜めた状態かホストの sync を当てるまで送らない。きっかけになった操作も
+    // 送り主の位置なので溜めておく。
     this.beginSettling();
+    this.pendingState = option;
     if (await this.deps.navigate(playbackPath(partId))) return;
     const roomId = this.deps.roomId();
     if (this.deps.isHost() || !roomId) {

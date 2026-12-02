@@ -345,4 +345,29 @@ console.log(
   "sidebar shown",
   await hostShown(),
 );
+// 入室したまま再生ページを離れたら退室する。
+await spa
+  .locator('[data-dparty-dmm-party="player"]')
+  .evaluate((el) => el.click());
+await spa.waitForTimeout(500);
+await spaSidebar.getByRole("button", { name: /ルームを作成/ }).click();
+await spa.waitForTimeout(2500);
+await spa.evaluate(() =>
+  history.pushState({}, "", "/vod/detail/?season=iz0b5utb4v2uk33vooahvzets"),
+);
+await spa.evaluate(() =>
+  document.body.appendChild(document.createElement("i")),
+);
+await spa.waitForTimeout(1000);
+const toast = await spa.evaluate(
+  () =>
+    document.getElementById("d-party-toast-host")?.shadowRoot?.textContent ??
+    "",
+);
+console.log(
+  "left on exit:",
+  toast.includes("ルームから退室しました"),
+  "sidebar shown",
+  await hostShown(),
+);
 await context.close();

@@ -43,7 +43,8 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
 `content-dmm`（小さい）を `tv.dmm.com/*` に入れ、作品ページのボタン（`dmm/detail`）はパスで出し分ける。
 再生ページの本体 `content-dmm-player`（サイドバー・リアクションの素材で大きい）は manifest に載せず、
 再生ページに入ったとき（読み込み時でもサイト内の移動でも）に一度だけ、有効なら background が
-`chrome.scripting.executeScript` で入れる。再生ページを離れている間はサイドバーを隠す。
+`chrome.scripting.executeScript` で入れる。入室したまま再生ページを離れたら退室し（dアニメストアでプレイヤーの
+ページを閉じるのと同じ）、離れている間はサイドバーを隠す。
 
 ## 約束
 
