@@ -36,9 +36,18 @@ src/
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
 `content-dmm-detail` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
 注入し、Shadow DOM 用の CSS（`sidebar-style`）だけをバンドルして実行時に読み込む。
+プレイヤーの content script（`content/party/` · `content/dmm/player/`）は、`index.ts` が設定を読んで
+有効なときだけ本体の `main.ts` を `import()` する。content script は追加のチャンクを読めないので、
+rspack の `output.asyncChunks: false` でこの import を同じファイルに入れている。外さない。
 
 ## 約束
 
+- 設定の「d-party の有効化」（`enableAnimeStore` / `enableDmmTv`。既定はどちらもオン）でオフにした
+  サービスでは何も出さない（`content/dom/serviceEnabled.ts`）。プレイヤーのページは開いたときに一度だけ
+  確かめ、オフなら `main.ts` を読まない（入室中に止めると同期が半端になるので、切り替えは再読み込みで反映）。
+  ボタンを差し込むだけのページ（dアニメストアの一覧・DMM TV の作品ページ）は設定に追従し、オフの間は
+  `<html class="dparty-off">` で差し込んだ要素を隠す（`public/css/style.css`）。ロビーでは `content-version` が
+  `"disabled"` を書き、frontend が「設定で無効になっています」を出してプレイヤーへは移らない。
 - `application/` は `infrastructure/` を import しない。WebSocket は `ports.ts` の `PartySocket`、
   共有リンクの URL は `RoomSessionDeps.shareLinkFor` で受け取る。
 - `domain/protocol.ts` は backend の `streamer/format.py` と一致させる。アクション名・
@@ -97,15 +106,18 @@ pnpm storybook      # :6006
 - `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
 - `https://tv.dmm.com/*`（作品詳細へのアイコン注入）と `https://tv.dmm.com/vod/playback/on-demand/*`
   （再生ページのプレイヤー同期）
-- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`）。
-  `/anime-store/lobby/probe` は、frontend の DMM TV のロビーが隠し iframe で読む確認ページ。v3.0.0 より前の
-  版は `/dmm-tv/lobby/*` で動かないので、ここに書くかどうかで「入っているが古い」を見分ける。
+- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`）。`content-version` は
+  `.chrome_extension_field` に、まず `data-extension-version`（v3.0.0 から。DMM TV 対応版の目印）をすぐ書き、
+  次に判定（`"true"` / `"false"` / 設定でそのサービスがオフなら `"disabled"`）を書く。
+  `/anime-store/lobby/probe` は、DMM TV のロビーが目印を見られなかったときに最上位で移ってくる確認ページ。
+  v3.0.0 より前の版は `/dmm-tv/lobby/*` で動かない（content script は最上位のフレームにしか入らないので
+  iframe では確かめられない）が、このパスでは判定だけを書くので「入っているが古い」と分かる。
   `content-version` の match からこのパスが外れないようにする
 
 ### DMM TV の DOM との契約
 
 DMM TV は Next.js の SPA で、要素は Tailwind のユーティリティクラスだけで組まれている（版で変わる）。
-content script は役割の分かる属性だけを頼りにする。セレクタは `content/dmm/player/index.ts` の
+content script は役割の分かる属性だけを頼りにする。セレクタは `content/dmm/player/main.ts` の
 `SELECTORS` と `PlayerControllerDmm.ts` の `VIDEO_SELECTORS` · `TITLE_SELECTORS`、
 `dom/dmmPartyButton.ts` の `findActionRow` に集約してある。実ページの HTML を保存して照らし合わせる。
 
@@ -127,7 +139,7 @@ content script は役割の分かる属性だけを頼りにする。セレク�
   background の `chrome.scripting`、MAIN world で `window.next.router.push`）で、接続とホストの権限を
   保つ。ルーターが無いときだけ、ゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らない。
 
-dアニメストアの `content/party/index.ts` との対応。DMM で足りないものを足すときはここを更新する。
+dアニメストアの `content/party/main.ts` との対応。DMM で足りないものを足すときはここを更新する。
 
 | dアニメストア | DMM TV |
 | --- | --- |

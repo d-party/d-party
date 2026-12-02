@@ -71,6 +71,9 @@ const config: Configuration = {
     path: path.resolve(root, "dist"),
     filename: "js/[name].js",
     clean: true,
+    // Content scripts cannot load extra chunks, so `import()` (used to start a
+    // content script only when its service is enabled) stays in the same file.
+    asyncChunks: false,
   },
   resolve: {
     extensions: [".ts", ".tsx", "..."],

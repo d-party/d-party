@@ -209,3 +209,10 @@
 .watched_episode {
     background-color: #f8f8f8;
 }
+/* 設定の「d-party の有効化」でオフにしたサービスでは、差し込んだボタンを隠す
+   （content/dom/serviceEnabled.ts が <html> に付ける）。 */
+html.dparty-off .dparty-overlay,
+html.dparty-off .dparty-modal-open,
+html.dparty-off [data-dparty-dmm-party] {
+    display: none !important;
+}

@@ -43,7 +43,8 @@ Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ）
 - REST API: `backend/api/` → `backend/openapi.json`（drf-spectacular が出力）→
   `{extension,frontend}/src/infrastructure/api/generated/`（orval が生成）。手で書かない。
 - ロビーの DOM 契約: `frontend` の `.chrome_extension_field` ⇔ `extension` の `content-version`
-  （`/anime-store/lobby/*` と `/dmm-tv/lobby/*` の両方）
+  （`/anime-store/lobby/*` と `/dmm-tv/lobby/*` の両方。判定は `"true"` / `"false"` / `"disabled"`、
+  v3.0.0 からの目印 `data-extension-version`。確認ページ `/anime-store/lobby/probe` も含む）
 
 ### REST API の型連携
 

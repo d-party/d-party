@@ -37,6 +37,17 @@ export function lobbyPath(
   return `/${service}/lobby/${roomId}`;
 }
 
+/**
+ * 古い版（そのサービスに対応する前）の拡張機能を見分ける確認ページ。古い版の manifest が対象に
+ * する `/anime-store/lobby/*` の下に置いてある。パスを変えない。
+ */
+export const LEGACY_PROBE_PATH = "/anime-store/lobby/probe";
+
+export function legacyProbePath(roomId: string, service: LobbyService): string {
+  const query = new URLSearchParams({ service, room: roomId });
+  return `${LEGACY_PROBE_PATH}?${query.toString()}`;
+}
+
 /** タイマー画面は dアニメストアのロビーだけ。`popup` は `openTimerPopup` が開く小窓用。 */
 export function timerPath(roomId: string, { popup = false } = {}): string {
   return `${lobbyPath(roomId)}?timer=true${popup ? "&popup=1" : ""}`;

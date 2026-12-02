@@ -7,8 +7,10 @@ import {
   type LucideIcon,
   MonitorPlay,
   PictureInPicture2,
+  Power,
   SlidersHorizontal,
   Smile,
+  Tv,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -32,6 +34,21 @@ interface Toggle {
   /** Show the inverse, so ON means "enabled" even for keys like `hideReaction`. */
   invert?: boolean;
 }
+
+const ENABLE_TOGGLES: Toggle[] = [
+  {
+    key: "enableDmmTv",
+    label: "DMM TV で有効にする",
+    description: "DMM TV のページに d-party のボタンとサイドバーを出す",
+    icon: Tv,
+  },
+  {
+    key: "enableAnimeStore",
+    label: "dアニメストアで有効にする",
+    description: "dアニメストアのページに d-party のボタンとサイドバーを出す",
+    icon: Tv,
+  },
+];
 
 const SYNC_TOGGLES: Toggle[] = [
   {
@@ -73,7 +90,7 @@ const UTILITY_TOGGLES: Toggle[] = [
   },
 ];
 
-type SectionId = "sync" | "utility";
+type SectionId = "enable" | "sync" | "utility";
 
 export function SettingsPanel({
   settings,
@@ -100,6 +117,19 @@ export function SettingsPanel({
   return (
     <div className="space-y-3">
       <UserProfileSection settings={settings} update={update} />
+
+      <ToggleSection
+        title="d-party の有効化"
+        icon={Power}
+        toggles={ENABLE_TOGGLES}
+        settings={settings}
+        update={update}
+        {...sectionProps("enable")}
+      >
+        <p className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">
+          オフにしたサービスでは、ボタンやサイドバーを出さず、招待リンクからも移動しません。開いているプレイヤーには、再読み込みすると反映されます。
+        </p>
+      </ToggleSection>
 
       <ToggleSection
         title="同時視聴設定"

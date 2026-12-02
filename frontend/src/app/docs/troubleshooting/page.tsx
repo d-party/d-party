@@ -25,6 +25,10 @@ const PROBLEMS = [
     title:
       "「拡張機能が見つかりませんでした」「拡張機能が最新ではありません」と出る",
   },
+  {
+    id: "disabled",
+    title: "「d-party の設定で … での利用は無効になっています」と出る",
+  },
   { id: "join-failed", title: "「ルームに参加できませんでした」と出る" },
   {
     id: "disconnected",
@@ -69,6 +73,14 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection id="no-sidebar" title="サイドバーが表示されない">
         <ul className="list-disc space-y-2 pl-6">
+          <li>
+            設定の <Ui>d-party の有効化</Ui>{" "}
+            で、そのサービスがオフになっていると、ボタンもサイドバーも出ません（
+            <DocLink href={`${docPath("settings")}#enable`}>
+              d-party の有効化
+            </DocLink>
+            ）。オンにしたら、開いているプレイヤーを再読み込みしてください。
+          </li>
           <li>
             サイドバーは、作品ページの <Ui>パーティールームを作成</Ui>{" "}
             から開いたときと、招待リンクから参加したときだけ表示されます。dアニメストアのふつうの「視聴する」や
@@ -137,6 +149,24 @@ export default function TroubleshootingPage(): React.JSX.Element {
             ）。
           </li>
         </ul>
+      </DocSection>
+
+      <DocSection
+        id="disabled"
+        title="「d-party の設定で … での利用は無効になっています」と出る"
+      >
+        <p>
+          招待リンクを開いたとき、設定の <Ui>d-party の有効化</Ui>{" "}
+          でそのルームのサービス（dアニメストアか DMM
+          TV）をオフにしていると、プレイヤーへは移らずにこの案内が出ます。ツールバーの
+          d-party のアイコンから設定を開き、<Ui>DMM TV で有効にする</Ui> か{" "}
+          <Ui>dアニメストアで有効にする</Ui> をオンにしてから、
+          <Ui>もう一度開く</Ui> を押してください（
+          <DocLink href={`${docPath("settings")}#enable`}>
+            d-party の有効化
+          </DocLink>
+          ）。
+        </p>
       </DocSection>
 
       <DocSection

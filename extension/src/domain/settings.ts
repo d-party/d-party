@@ -14,7 +14,14 @@ export const USER_NAME_MAX_LENGTH = 15;
 /** react-icons (Font Awesome 6) のキー。backend の既定値と同じ。 */
 export const DEFAULT_USER_ICON = "FaRegUser";
 
+/** d-party が動く動画配信サービス。ロビーのパスの先頭（`/<service>/lobby/…`）と同じ。 */
+export type StreamingService = "anime-store" | "dmm-tv";
+
 export interface Settings {
+  /** dアニメストアのページで d-party を使うか（ボタン・サイドバー・ロビーからの遷移）。 */
+  enableAnimeStore: boolean;
+  /** DMM TV のページで d-party を使うか。 */
+  enableDmmTv: boolean;
   autoAnotherTab: boolean;
   autoUserNameDecision: boolean;
   enablePictureInPicture: boolean;
@@ -30,6 +37,8 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  enableAnimeStore: true,
+  enableDmmTv: true,
   autoAnotherTab: true,
   autoUserNameDecision: false,
   enablePictureInPicture: true,
@@ -43,6 +52,8 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const STORAGE_KEYS = {
+  enableAnimeStore: "enable_anime_store",
+  enableDmmTv: "enable_dmm_tv",
   autoAnotherTab: "auto_another_tab",
   autoUserNameDecision: "auto_user_name_decision",
   enablePictureInPicture: "enable_picture_in_picture",
@@ -54,3 +65,13 @@ export const STORAGE_KEYS = {
   userName: "user_name",
   userIcon: "user_icon",
 } as const satisfies Record<keyof Settings, string>;
+
+/** そのサービスで d-party を使う設定か。 */
+export function isServiceEnabled(
+  settings: Pick<Settings, "enableAnimeStore" | "enableDmmTv">,
+  service: StreamingService,
+): boolean {
+  return service === "dmm-tv"
+    ? settings.enableDmmTv
+    : settings.enableAnimeStore;
+}

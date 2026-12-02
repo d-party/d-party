@@ -1,7 +1,12 @@
-import { DEFAULT_SETTINGS, type Settings } from "@/domain/settings";
+import {
+  DEFAULT_SETTINGS,
+  type Settings,
+  isServiceEnabled,
+} from "@/domain/settings";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 
 import { iconButton } from "../dom/iconButton";
+import { reflectServiceEnabled } from "../dom/serviceEnabled";
 import { makeFontFace } from "../dom/utils";
 
 /**
@@ -47,7 +52,13 @@ function main(): void {
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
+/** 設定の「dアニメストアで有効にする」。オフなら差し込まず、差し込み済みは CSS で隠す。 */
+function enabled(): boolean {
+  return isServiceEnabled(currentSettings, "anime-store");
+}
+
 function decorate(): void {
+  if (!enabled()) return;
   decorateEpisodes();
   decorateModal();
   decoratePlaylinks();
@@ -55,11 +66,13 @@ function decorate(): void {
 
 function applySettings(next: Settings): void {
   currentSettings = next;
+  reflectServiceEnabled(enabled());
   decorate();
 }
 
 function decorateEpisodes(): void {
-  const itemList = document.querySelectorAll<HTMLAnchorElement>(".itemModule.list a");
+  const itemList =
+    document.querySelectorAll<HTMLAnchorElement>(".itemModule.list a");
 
   for (const item of itemList) {
     const href = item.getAttribute("href");
@@ -129,7 +142,7 @@ function decorateModal(): void {
     watchButton.addEventListener(
       "click",
       (event) => {
-        if (!currentSettings.autoAnotherTab) return; // keep native inline play
+        if (!enabled() || !currentSettings.autoAnotherTab) return; // keep native inline play
         if (!openPlayerInNewTab()) return;
         event.preventDefault();
         event.stopPropagation();
@@ -168,7 +181,7 @@ function decoratePlaylinks(): void {
     link.addEventListener(
       "click",
       (event) => {
-        if (!currentSettings.autoAnotherTab) return; // keep native inline play
+        if (!enabled() || !currentSettings.autoAnotherTab) return; // keep native inline play
         const partId = link.getAttribute("data-partid");
         if (!partId) return;
         event.preventDefault();

@@ -1,5 +1,12 @@
+import { isServiceEnabled } from "@/domain/settings";
+import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
+
 import { getParam } from "../../dom/utils";
 import { mountDmmPartyButton } from "../../dom/dmmPartyButton";
+import {
+  loadServiceEnabled,
+  reflectServiceEnabled,
+} from "../../dom/serviceEnabled";
 
 /**
  * Content script for DMM TV pages (`https://tv.dmm.com/*`、再生ページは exclude)。
@@ -15,11 +22,25 @@ import { mountDmmPartyButton } from "../../dom/dmmPartyButton";
  * 読み取って作成 UI を出す。
  */
 
+// 設定の「DMM TV で有効にする」。オフの間は差し込まず、差し込み済みは CSS で隠す。
+let enabled = false;
+const applyEnabled = (next: boolean): void => {
+  enabled = next;
+  reflectServiceEnabled(next);
+};
+void loadServiceEnabled("dmm-tv").then(applyEnabled);
+new ChromeStorageSettingsRepository().onChange((settings) =>
+  applyEnabled(isServiceEnabled(settings, "dmm-tv")),
+);
+
 mountDmmPartyButton({ onClick: openCreateParty, shouldRun: isDetailPage });
 
-/** 詳細ページ（/vod/detail）のときだけ注入する（match を tv.dmm.com/* に広げているため）。 */
+/**
+ * 詳細ページ（/vod/detail）で、有効にしているときだけ注入する（match を tv.dmm.com/* に
+ * 広げているため）。有効になったあとの DOM の変化で差し込まれる。
+ */
 function isDetailPage(): boolean {
-  return window.location.pathname.startsWith("/vod/detail");
+  return enabled && window.location.pathname.startsWith("/vod/detail");
 }
 
 /**

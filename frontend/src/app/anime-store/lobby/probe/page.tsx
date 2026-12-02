@@ -1,29 +1,34 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 
+import { ExtensionField } from "@/components/lobby/extension";
+import { LegacyProbeView } from "@/components/lobby/LegacyProbeView";
+import { LobbySpinner } from "@/components/lobby/LobbyNotice";
+
 /**
- * 拡張機能が入っているかだけを確かめるためのページ。DMM TV のロビーが隠し iframe で読む。
+ * 古い版の拡張機能を見分ける確認ページ（`?service=dmm-tv&room=<room_id>`）。
  *
- * v3.0.0 より前の拡張機能は `/dmm-tv/lobby/*` では何も動かない（manifest の対象外）ので、
- * DMM のロビーからは未インストールと区別がつかない。古い版でも対象の `/anime-store/lobby/*` の
- * 下にこのページを置き、`content-version` がここの `.chrome_extension_field` に書くかどうかで
- * 「入っているが DMM TV に対応していない（更新が要る）」を見分ける。
+ * v3.0.0 より前の拡張機能は `/dmm-tv/lobby/*` では動かない（manifest の対象外）ので、DMM TV の
+ * ロビーからは未インストールと区別がつかない。古い版の manifest も対象にしているこのパスへ移り、
+ * `content-version` がここに書くかどうかで見分ける（`LegacyProbeView`）。
  *
  * パスは古い版の manifest（`https://d-party.net/anime-store/lobby/*`）に合わせてある。変えない。
- * `[roomId]` より静的なこのルートが優先される。
+ * 古い版は script が動いた時点で一度だけ要素を探すので、`.chrome_extension_field` はサーバーで
+ * 描く（Suspense の外）。`[roomId]` より静的なこのルートが優先される。
  */
 export const metadata: Metadata = {
   title: "拡張機能の確認",
   robots: { index: false, follow: false },
 };
 
-export default function ExtensionProbePage(): React.JSX.Element {
+export default function LegacyProbePage(): React.JSX.Element {
   return (
-    // 拡張機能との契約。クラス名を変えない。中身は拡張機能のもの（LobbyView と同じ扱い）。
-    <div
-      className="chrome_extension_field sr-only"
-      aria-hidden
-      suppressHydrationWarning
-      dangerouslySetInnerHTML={{ __html: "" }}
-    />
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
+      <ExtensionField />
+      {/* LegacyProbeView が useSearchParams を使うので Suspense が要る。 */}
+      <Suspense fallback={<LobbySpinner />}>
+        <LegacyProbeView />
+      </Suspense>
+    </div>
   );
 }
