@@ -1,0 +1,109 @@
+/*
+ * ストア画像の共通の見た目。サイトのトップ（frontend の Hero）と同じ組み方にする:
+ * 暗い背景に赤いにじみ、角丸の四角に入れたロゴ、上から下へ薄くなる白い「d-party」。
+ * 日本語は frontend が同梱している Noto Sans JP を使う。
+ */
+@font-face {
+  font-family: "Noto Sans JP";
+  font-weight: 400;
+  src: url("../../../frontend/public/fonts/NotoSansJP-Regular.ttf");
+}
+@font-face {
+  font-family: "Noto Sans JP";
+  font-weight: 700;
+  src: url("../../../frontend/public/fonts/NotoSansJP-Bold.ttf");
+}
+
+:root {
+  --bg: #0d0e13;
+  --tile: #15161b;
+  --primary: #fb2c36;
+  --logo: #cc0033;
+  --anime-store: #eb5528;
+  --dmm-tv: #fff037;
+  --text: #fafafa;
+  --muted: #a1a1a1;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: "Noto Sans JP", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* サイトのトップの背景（中央上と右の赤いにじみ）。 */
+.brand-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      42% 70% at 50% -12%,
+      rgb(251 44 54 / 0.2),
+      rgb(251 44 54 / 0) 70%
+    ),
+    radial-gradient(
+      30% 50% at 105% 45%,
+      rgb(251 44 54 / 0.1),
+      rgb(251 44 54 / 0) 70%
+    ),
+    var(--bg);
+}
+
+/* 角丸の四角に入れたロゴ。大きさは --size で決める（角の丸み・ロゴは比率で追従する）。 */
+.logo-tile {
+  --size: 128px;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: calc(var(--size) * 0.1875);
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(251 44 54 / 0.14),
+      rgb(251 44 54 / 0) 62%
+    ),
+    var(--tile);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  box-shadow:
+    0 0 0 1px rgb(251 44 54 / 0.2),
+    0 calc(var(--size) * 0.12) calc(var(--size) * 0.3) rgb(251 44 54 / 0.1);
+}
+.logo-tile img {
+  width: 62.5%;
+  height: 62.5%;
+}
+
+.wordmark {
+  /* 背景で塗る文字は箱の外が描かれないので、p・y の下の部分まで箱を伸ばす（並びは変えない）。 */
+  padding-bottom: 0.18em;
+  margin-bottom: -0.18em;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  background: linear-gradient(to bottom, var(--text), rgb(250 250 250 / 0.6));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lockup {
+  display: flex;
+  align-items: center;
+}

@@ -210,6 +210,20 @@ content script の DOM 操作は、dアニメストア・DMM TV の実ページ�
 2. `[data-theme="light"]` のトークンを見直し、固定色を持つ UI と `dark:` の無い固定色を確かめる。
 3. Storybook の preview でテーマを切り替えられるようにする（toolbar の globals など）。
 
+## ストアの掲載物
+
+Chrome ウェブストアに登録する画像と文章は `store/` に置き、デベロッパーダッシュボードへは手で登録する。
+
+- `store/listing.md`: 説明文・権限の正当性・画像の一覧と条件。権限を足したら正当性も書いてダッシュボードに
+  登録する（無いと Release の公開が `Publish condition not met` で失敗する）。
+- 画像は `store/src/` の HTML テンプレートから作る。UI の部分は Storybook の Manual/Player の場面から撮るので、
+  サイドバーやプレイヤーの見た目を変えたら作り直す。
+
+```bash
+pnpm --filter d-party-chrome-extension run build-storybook
+node extension/store/src/render.mjs   # extension/store/*.png を書き、寸法とアルファの有無を確かめる
+```
+
 ## CI
 
 `Extension / CI`（生成物の drift · typecheck · lint · license-check）と

@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- スクリーンショット 1（1280×800）: ロゴと、使えるサービス。 -->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="brand.css" />
+    <style>
+      .brand-bg {
+        background:
+          radial-gradient(
+            34% 55% at 50% 30%,
+            rgb(251 44 54 / 0.18),
+            rgb(251 44 54 / 0) 70%
+          ),
+          radial-gradient(
+            30% 50% at 105% 60%,
+            rgb(251 44 54 / 0.08),
+            rgb(251 44 54 / 0) 70%
+          ),
+          var(--bg);
+      }
+      .hero {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .tagline {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: 64px;
+        font-size: 38px;
+        font-weight: 700;
+      }
+      /* サービスの色（packages/ui の service-colors.css と同じ値）。文字は黒で読みやすくする。 */
+      .pill {
+        padding: 4px 20px 6px;
+        border-radius: 999px;
+        color: #000;
+        font-size: 32px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand-bg"></div>
+    <main class="hero">
+      <div class="logo-tile" style="--size: 176px">
+        <img data-logo alt="" />
+      </div>
+      <h1 class="wordmark" style="margin-top: 44px; font-size: 124px">
+        d-party
+      </h1>
+      <p class="tagline">
+        <span class="pill" style="background: var(--anime-store)"
+          >dアニメストア</span
+        >
+        <span class="pill" style="background: var(--dmm-tv)">DMM TV</span>
+        <span>で使える同時視聴機能！！</span>
+      </p>
+    </main>
+    <script src="inject.js"></script>
+  </body>
+</html>
