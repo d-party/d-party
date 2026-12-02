@@ -5,7 +5,8 @@ import { makeFontFace } from "./utils";
  * DMM TV の「お気に入り / シェア」の行へ「パーティールームを作成」を差し込む。作品ページと
  * 再生ページに同じ形の行がある。行は後から現れ、サイト内の移動で作り直されるので、DOM の変化の
  * たびに確かめる。`owner` はどのページの処理が差し込んだか。サイト内の移動で行が残ったまま
- * ページが変わったら、別の持ち主のボタンは外して差し直す。
+ * ページが変わったら、別の持ち主のボタンは外して差し直す。返す関数を呼ぶと、DOM の変化を待たずに
+ * 確かめ直す（設定でオンにしたときなど）。
  */
 
 const DECORATED_ATTR = "data-dparty-dmm-party";
@@ -14,7 +15,7 @@ export function mountDmmPartyButton(opts: {
   owner: "detail" | "player";
   onClick: () => void;
   shouldRun: () => boolean;
-}): void {
+}): () => void {
   // Material Icons（"groups"）は、実際に差し込むときに初めて読む。
   let fontLoaded = false;
   // 行が見つからないページを 1 回だけコンソールに残す（利用者の報告から原因を辿るため）。
@@ -59,6 +60,7 @@ export function mountDmmPartyButton(opts: {
   decorate();
   const observer = new MutationObserver(() => decorate());
   observer.observe(document.body, { childList: true, subtree: true });
+  return decorate;
 }
 
 // お気に入り / シェアの目印。作品ページでラベルの語尾が違っても拾えるよう、前方一致も候補にする。

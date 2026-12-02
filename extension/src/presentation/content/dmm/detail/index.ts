@@ -16,20 +16,20 @@ import { DETAIL_PATH, PLAYBACK_PATH, isDetailPath } from "../paths";
  */
 
 let enabled = false;
+const refreshButton = mountDmmPartyButton({
+  owner: "detail",
+  shouldRun: () => enabled && isDetailPath(),
+  onClick: openCreateParty,
+});
 const applyEnabled = (next: boolean): void => {
   enabled = next;
   reflectServiceEnabled(next);
+  if (next) refreshButton();
 };
 void loadServiceEnabled("dmm-tv").then(applyEnabled);
 new ChromeStorageSettingsRepository().onChange((settings) =>
   applyEnabled(isServiceEnabled(settings, "dmm-tv")),
 );
-
-mountDmmPartyButton({
-  owner: "detail",
-  shouldRun: () => enabled && isDetailPath(),
-  onClick: openCreateParty,
-});
 
 function openCreateParty(): void {
   const season = getParam("season");

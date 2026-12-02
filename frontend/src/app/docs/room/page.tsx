@@ -167,7 +167,7 @@ export default function RoomPage(): React.JSX.Element {
 
         <DocSubheading>シェア</DocSubheading>
         <p>
-          招待リンクのコピーや、X・LINE・Facebook・メールでの共有、タイマーのみのURL の表示ができます。詳しくは{" "}
+          招待リンクのコピーや、X・LINE・Facebook・メールでの共有、タイマーのみのURL の表示（dアニメストアのルームだけ）ができます。詳しくは{" "}
           <DocLink href={`${docPath("invite")}#share`}>招待リンクを送る</DocLink> を見てください。
         </p>
 

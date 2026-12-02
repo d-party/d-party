@@ -39,8 +39,9 @@ const settingsRepo = new ChromeStorageSettingsRepository();
 let currentSettings: Settings = DEFAULT_SETTINGS;
 // 最初の設定を読むまでは差し込まない（オフにしている人にボタンが一瞬出ないように）。
 let settingsLoaded = false;
+// Material Icons は、有効なときに初めて読む（オフならページに何も足さない）。
+let fontLoaded = false;
 
-makeFontFace();
 ready(main);
 // Subscribe before the first read so a change in between is not lost. A failed
 // read falls back to the defaults.
@@ -63,6 +64,10 @@ function enabled(): boolean {
 
 function decorate(): void {
   if (!enabled()) return;
+  if (!fontLoaded) {
+    fontLoaded = true;
+    makeFontFace();
+  }
   decorateEpisodes();
   decorateModal();
   decoratePlaylinks();

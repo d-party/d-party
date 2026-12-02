@@ -139,7 +139,8 @@ export class PlayerControllerDmm implements PlayerController {
   // こちらでミュートしたか。利用者が自分で切った音は戻さない。
   private mutedForAutoplay = false;
   // 他の参加者の操作で最後に video を動かした時刻（その反響を自分の操作として扱わないため）。
-  // 何も変えなかった操作（ずれの無いハートビートなど）では更新しない。
+  // 何も変えなかった操作（ずれの無いハートビートなど）では更新しない。settling を終えるときは、
+  // 動かさなくても更新する（settleWith）。
   private lastRemoteActionAt = 0;
 
   constructor(private readonly deps: PlayerControllerDmmDeps) {}
@@ -163,7 +164,7 @@ export class PlayerControllerDmm implements PlayerController {
     return `${dmmEpisodeTitle() || document.title} | DMM TV`;
   }
 
-  /** 直近 `windowMs` ミリ秒の間に、他の参加者の操作で video を動かしたか。 */
+  /** 直近 `windowMs` ミリ秒の間に、他の参加者の操作で video を動かしたか（settling を終えた直後も）。 */
   recentlyApplied(windowMs: number): boolean {
     return Date.now() - this.lastRemoteActionAt < windowMs;
   }

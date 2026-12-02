@@ -29,7 +29,7 @@ const PROBLEMS = [
   { id: "cannot-operate", title: "「一方通行モードでは操作できません」と出る" },
   { id: "no-reactions", title: "リアクションが表示されない・送れない" },
   { id: "name", title: "名前が「ユーザー」のまま・変わらない" },
-  { id: "after-update", title: "拡張機能を更新したあと動きがおかしい" },
+  { id: "after-update", title: "拡張機能を更新したあと動かない・動きがおかしい" },
   { id: "announcements", title: "閉じたお知らせがまた出る・人によってお知らせが違う" },
   { id: "contact", title: "それでも解決しないとき" },
 ] as const;
@@ -62,10 +62,10 @@ export default function TroubleshootingPage(): React.JSX.Element {
             <DocLink href={`${docPath("settings")}#enable`}>d-party の有効化</DocLink>）。オンにしたら、開いているプレイヤーを再読み込みしてください。
           </li>
           <li>
-            サイドバーは、作品ページの <Ui>パーティールームを作成</Ui>{" "}
-            から開いたときと、招待リンクから参加したときだけ表示されます。dアニメストアのふつうの「視聴する」や DMM TV のふだんの再生ボタンから開いたプレイヤーには出ません（
+            サイドバーは、<Ui>パーティールームを作成</Ui>{" "}
+            から開いたときと、招待リンクから参加したときだけ表示されます。dアニメストアのふつうの「視聴する」から開いたプレイヤーには出ません。DMM TV では、再生ページの <Ui>パーティールームを作成</Ui> を押すとその場で開きます（
             <DocLink href={`${docPath("create-room")}#episode-buttons`}>dアニメストア</DocLink>・
-            <DocLink href={`${docPath("create-room")}#dmm-tv`}>DMM TV</DocLink> の作品ページのボタン）。
+            <DocLink href={`${docPath("create-room")}#dmm-tv`}>DMM TV</DocLink> のボタン）。
           </li>
           <li>
             作品ページにボタンが出ていない場合は、拡張機能が有効になっているか、ブラウザの拡張機能の管理画面で確かめてください。PC 版の Chrome / Edge 以外では動きません。
@@ -209,7 +209,10 @@ export default function TroubleshootingPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="after-update" title="拡張機能を更新したあと動きがおかしい">
+      <DocSection id="after-update" title="拡張機能を更新したあと動かない・動きがおかしい">
+        <p>
+          新しい権限が必要な更新（DMM TV への対応など）では、Chrome が d-party をいったん無効にし、権限を承認するまで動きません。Chrome の右上のメニューか拡張機能の管理画面で、d-party の新しい権限を承認して有効にしてください。
+        </p>
         <p>
           拡張機能が更新・再読み込みされると、それより前から開いていた dアニメストア・DMM TV のタブでは設定の読み込みなどがうまくいかないことがあります。そのタブを再読み込みしてください。
         </p>
