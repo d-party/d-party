@@ -99,10 +99,7 @@ const reactions = new ReactionViewReact(getPlayerContainer);
 const player = new PlayerControllerDmm({
   guard,
   roomId: currentRoomId,
-  onAutoplayMuted: () =>
-    notifier.info(
-      "ブラウザの制限でミュートのまま再生しています。画面を 1 度クリックすると音が出ます",
-    ),
+  onAutoplayMuted: showUnmuteOverlay,
 });
 const client = new PartyWebSocketClient(DMM_WEBSOCKET_ENDPOINT);
 
@@ -336,7 +333,6 @@ function onVideo(v: HTMLVideoElement, first: boolean): void {
     addControlButtons();
     bindPlayerEvents();
     session.joinRoom(getParam("room_id") ?? "");
-    armGuestAutoplayCatchUp();
   }
   // create は「ルーム作成」ボタン（onCreateRoom）で発火する。normal は何もしない。
 }
@@ -365,31 +361,64 @@ function shareTitle(): string {
   return dmmEpisodeTitle() || document.title;
 }
 
-/**
- * 遷移してきたゲスト向けの自動再生ガード対策。
- *
- * ロビーからリダイレクトで来たゲストは、再生ページ上でまだユーザー操作をしていないため、
- * ブラウザの自動再生ポリシーにより join 時 sync の音ありの `play()` が拒否される。
- * `PlayerControllerDmm.play` はそのときミュートで再生を始める（ミュートなら許される）ので、
- * 再生位置の同期は操作を待たずに始まる。
- *
- * 最初のユーザー操作（クリック／タップ／キー）を一度だけ拾い、ミュートを戻してホストの
- * 現在状態へ sync し直す。その操作でブラウザの user activation が付与され、以後の `play()` も通る。
- * ゲスト自身の再生は video_operation "playing" を送るが、受信側の "playing" は `play()` を
- * 呼ぶだけで seek しないため、ホストや他参加者を巻き戻さない（無害）。
- */
-function armGuestAutoplayCatchUp(): void {
-  let done = false;
-  const catchUp = (): void => {
-    if (done) return;
-    done = true;
-    window.removeEventListener("pointerdown", catchUp, true);
-    window.removeEventListener("keydown", catchUp, true);
-    player.restoreSound();
-    if (session.inRoom) session.requestSync({ manual: false });
+// --- 自動再生の制限（ミュートで始まった再生の解除） --------------------------------
+// ロビーから移ってきたゲストはまだページを操作していないので、join 直後の sync で呼ぶ音ありの
+// `play()` がブラウザに拒まれる。`PlayerControllerDmm.play` はそのときミュートで再生を始める
+// （ミュートなら許される）ので、再生位置の同期は止まらない。音を戻すには利用者の操作が 1 度
+// 要るが、ページのどこかをクリックさせると DMM のプレイヤーに届いて一時停止してしまう。
+// そこで画面全体に半透明のオーバーレイを出し、そこへのクリック（またはキー操作）で
+// ミュートを戻してホストへ sync し直す。オーバーレイが操作を受け止めるので、プレイヤーには届かない。
+
+const UNMUTE_OVERLAY_ID = "d-party-unmute-overlay";
+// 再生・一時停止に当たるキー。オーバーレイを消す操作としては受けるが、プレイヤーには渡さない。
+const PLAYER_TOGGLE_KEYS = new Set([" ", "Enter", "k", "K"]);
+let unmuteKeyListener: ((event: KeyboardEvent) => void) | null = null;
+
+function showUnmuteOverlay(): void {
+  if (document.getElementById(UNMUTE_OVERLAY_ID)) return;
+  const overlay = document.createElement("button");
+  overlay.id = UNMUTE_OVERLAY_ID;
+  overlay.type = "button";
+  overlay.className = "dparty-unmute-overlay";
+  overlay.setAttribute("aria-label", "クリックしてミュートを解除");
+  overlay.innerHTML = `
+    <span class="dparty-unmute-overlay__card">
+      <svg class="dparty-unmute-overlay__icon" viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/>
+        <path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>
+      </svg>
+      <span class="dparty-unmute-overlay__title">一度クリックしてください</span>
+      <span class="dparty-unmute-overlay__text">ブラウザの制限でミュートのまま再生しています。<br>クリックすると音が出て、ホストの再生に合わせ直します。</span>
+    </span>`;
+  overlay.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    unmuteAndCatchUp();
+  });
+  // キー操作でも解除する。再生・一時停止に当たるキーは、プレイヤーを止めないよう渡さない。
+  unmuteKeyListener = (event: KeyboardEvent) => {
+    if (PLAYER_TOGGLE_KEYS.has(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    unmuteAndCatchUp();
   };
-  window.addEventListener("pointerdown", catchUp, { capture: true });
-  window.addEventListener("keydown", catchUp, { capture: true });
+  window.addEventListener("keydown", unmuteKeyListener, { capture: true });
+  document.body.appendChild(overlay);
+  overlay.focus({ preventScroll: true });
+}
+
+/** オーバーレイを消し、ミュートを戻してホストの現在状態へ sync し直す。 */
+function unmuteAndCatchUp(): void {
+  document.getElementById(UNMUTE_OVERLAY_ID)?.remove();
+  if (unmuteKeyListener) {
+    window.removeEventListener("keydown", unmuteKeyListener, { capture: true });
+    unmuteKeyListener = null;
+  }
+  player.restoreSound();
+  // ゲスト自身の再生は video_operation "playing" を送るが、受信側の "playing" は `play()` を
+  // 呼ぶだけで seek しないため、ホストや他参加者を巻き戻さない。
+  if (session.inRoom) session.requestSync({ manual: false });
 }
 
 // --- player event wiring ----------------------------------------------------
