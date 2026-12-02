@@ -112,7 +112,8 @@ pnpm storybook      # :6006
 - `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
 - `https://tv.dmm.com/*`（`content-dmm` が作品ページのアイコンを出し、再生ページでは本体 `content-dmm-player` を
   background に入れてもらう）
-- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`）。`content-version` は
+- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`。移行先の
+  `https://d-party.u-not.app/...` も、権限の承認を 1 回で済ませるため先に入れてある）。`content-version` は
   `.chrome_extension_field` に、まず `data-extension-version`（v3.0.0 から。DMM TV 対応版の目印）をすぐ書き、
   次に判定（`"true"` / `"false"` / 設定でそのサービスがオフなら `"disabled"`）を書く。
   `/anime-store/lobby/probe` は、DMM TV のロビーが目印を見られなかったときに最上位で移ってくる確認ページ。

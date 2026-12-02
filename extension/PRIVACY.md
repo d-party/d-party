@@ -137,6 +137,7 @@ dアニメストアのルームの共有リンクを知っている人は、拡�
 | `host_permissions: https://anime.dmkt-sp.jp/*`, `https://animestore.docomo.ne.jp/*` | dアニメストア上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため |
 | `host_permissions: https://tv.dmm.com/*` | DMM TV 上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため |
 | `host_permissions: https://d-party.net/*` | ロビーページでバージョン確認を行うため |
+| `host_permissions: https://d-party.u-not.app/*` | 今後の移行先のドメイン。移行後のロビーページでバージョン確認を行うため |
 
 これらの権限は、上記目的の範囲外（例: dアニメストア・DMM TV 上での操作内容の
 収集・送信、他サイトの閲覧情報の取得等）には使用しません。
