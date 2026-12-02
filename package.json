@@ -1,6 +1,6 @@
 {
   "name": "d-party",
-  "version": "2.16.2",
+  "version": "2.16.4",
   "description": "dアニメストア・DMM TV で『同時視聴』を実現する d-party",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
     "playwright": "^1.65.1",
     "turbo": "^2.11.13"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=22"
   }

@@ -1,6 +1,6 @@
 {
   "name": "d-party-chrome-extension",
-  "version": "2.16.2",
+  "version": "2.16.4",
   "description": "dアニメストア・DMM TV で『同時視聴』を実現する d-party の Chrome 拡張機能 (Manifest V3 / TypeScript)",
   "private": true,
   "type": "module",
@@ -23,7 +23,7 @@
     "class-variance-authority": "^0.7.1",
     "framer-motion": "^14.14.0",
     "lottie-react": "^3.1.2",
-    "lucide-react": "^1.82.0",
+    "lucide-react": "^1.84.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-icons": "^5.7.0"
@@ -35,14 +35,14 @@
     "@storybook/addon-docs": "^10.6.9",
     "@storybook/react-vite": "^10.6.9",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/chrome": "^0.3.8",
+    "@types/chrome": "^0.3.9",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.7",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-storybook": "^10.6.9",
     "globals": "^17.14.0",
-    "orval": "^8.49.0",
+    "orval": "^8.50.0",
     "postcss": "^8.5.34",
     "postcss-loader": "^8.2.2",
     "prettier": "^3.10.1",
@@ -52,5 +52,5 @@
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.0"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.25.1"
 }
