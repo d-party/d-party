@@ -303,6 +303,10 @@ export default function PrivacyPage(): React.JSX.Element {
               "host_permissions: d-party.net",
               "ロビーページでバージョン確認を行うため",
             ],
+            [
+              "host_permissions: d-party.u-not.app",
+              "今後の移行先のドメイン。移行後のロビーページでバージョン確認を行うため",
+            ],
           ]}
         />
         <p className="mt-4">
