@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
     "d-party のプライバシーポリシー。取得する情報、利用目的、第三者提供、保存期間、および問い合わせ先を定めます。",
 });
 
-const UPDATED_AT = "2026-11-27";
+const UPDATED_AT = "2026-12-02";
 
 const SOURCE_URL = `${GITHUB_REPO_URL}/blob/main/extension/PRIVACY.md`;
 
@@ -238,7 +238,7 @@ export default function PrivacyPage(): React.JSX.Element {
           </li>
           <li>
             <strong>Google Fonts</strong>（Google LLC）:
-            dアニメストアの一覧ページと DMM TV の作品ページで拡張機能が追加するボタンのアイコン（Material
+            dアニメストアの一覧ページと DMM TV の作品ページ・再生ページで拡張機能が追加するボタンのアイコン（Material
             Icons）を fonts.googleapis.com から読み込みます。このとき利用者のブラウザから
             Google へリクエストが送られます。
           </li>
@@ -289,7 +289,7 @@ export default function PrivacyPage(): React.JSX.Element {
             ],
             [
               "scripting",
-              "DMM TV の再生ページで、ルームの話の切り替えに合わせてページ自身の画面遷移（Next.js のルーター）を呼ぶため。対象は tv.dmm.com の再生ページだけで、ページの内容の取得には使いません",
+              "DMM TV の再生ページに同時視聴の本体（サイドバー・再生の同期）を読み込むためと、ルームの話の切り替えに合わせてページ自身の画面遷移（Next.js のルーター）を呼ぶため。対象は tv.dmm.com の再生ページだけです",
             ],
             [
               "host_permissions: anime.dmkt-sp.jp / animestore.docomo.ne.jp",

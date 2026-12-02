@@ -78,6 +78,22 @@ function pushRouteInPage(url: string): boolean {
   return true;
 }
 
+const DMM_ORIGIN = "https://tv.dmm.com";
+
+/**
+ * DMM TV の再生ページを開いているタブの、最上位のフレームから来たか。`sender.url` は文書を
+ * 読み込んだときの URL のままで、サイト内の移動（pushState）では変わらないので、今の URL は
+ * タブから読む。
+ */
+function fromDmmPlayback(sender: chrome.runtime.MessageSender): boolean {
+  return (
+    sender.origin === DMM_ORIGIN &&
+    sender.frameId === 0 &&
+    sender.tab?.url?.startsWith(`${DMM_ORIGIN}/vod/playback/on-demand/`) ===
+      true
+  );
+}
+
 chrome.runtime.onMessage.addListener(
   (
     message: SpaNavigateRequest,
@@ -86,9 +102,10 @@ chrome.runtime.onMessage.addListener(
   ) => {
     if (message?.type !== "spaNavigate") return undefined;
     const tabId = sender.tab?.id;
-    // 送り主のタブ（content script）の、DMM TV の再生ページへの移動だけ受ける。
+    // DMM TV の再生ページから、別の再生ページへの移動だけ受ける。
     if (
       tabId === undefined ||
+      !fromDmmPlayback(sender) ||
       typeof message.url !== "string" ||
       !message.url.startsWith("/vod/playback/on-demand/")
     ) {
@@ -112,16 +129,10 @@ chrome.runtime.onMessage.addListener(
   (message: InjectDmmPlayerRequest, sender) => {
     if (message?.type !== "injectDmmPlayer") return undefined;
     const tabId = sender.tab?.id;
-    // DMM TV の再生ページの content script からだけ受ける。
-    if (
-      tabId === undefined ||
-      !sender.url?.startsWith("https://tv.dmm.com/vod/playback/on-demand/")
-    ) {
-      return undefined;
-    }
+    if (tabId === undefined || !fromDmmPlayback(sender)) return undefined;
     void chrome.scripting
       .executeScript({
-        target: { tabId, frameIds: [sender.frameId ?? 0] },
+        target: { tabId, frameIds: [0] },
         files: ["js/content-dmm-player.js"],
       })
       .catch(() => undefined);

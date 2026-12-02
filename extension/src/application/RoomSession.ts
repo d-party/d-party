@@ -315,7 +315,12 @@ export class RoomSession {
   /** Leave the room (caller is responsible for any UI teardown). */
   leave(): void {
     this.send({ action: "leave", request_id: now() });
+    // サーバは leave を受けて接続を閉じる。自分で退室したので切断のアラートは出さない。
+    this.intentionalTeardown = true;
+    this.joined = false;
     this.resetRoomState();
+    this.deps.sidebar.setJoined(false);
+    this.deps.sidebar.setConnectionStatus("idle");
   }
 
   private startHeartbeat(): void {
@@ -354,6 +359,8 @@ export class RoomSession {
   }
 
   private handleMessage(message: IncomingMessage): void {
+    // 退室してからサーバが接続を閉じるまでに届いた配信は当てない。
+    if (!this._inRoom) return;
     this.dispatch(message);
     window.setTimeout(() => {
       this.deps.guard.allow();

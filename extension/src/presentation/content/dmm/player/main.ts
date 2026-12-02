@@ -373,6 +373,8 @@ function showUnmuteOverlay(): void {
   if (document.getElementById(UNMUTE_OVERLAY_ID)) return;
   const overlay = createUnmuteOverlay(unmuteAndCatchUp);
   unmuteKeyListener = (event: KeyboardEvent) => {
+    // Esc や修飾キーだけでは、ブラウザが操作と見なさず音を戻せない（戻すと動画が止まる）。
+    if (!navigator.userActivation.isActive) return;
     if (PLAYER_TOGGLE_KEYS.has(event.key)) {
       event.preventDefault();
       event.stopPropagation();
@@ -385,12 +387,13 @@ function showUnmuteOverlay(): void {
 }
 
 function unmuteAndCatchUp(): void {
+  // 戻せなければ、オーバーレイを残して次の操作を待つ。
+  if (!player.restoreSound()) return;
   document.getElementById(UNMUTE_OVERLAY_ID)?.remove();
   if (unmuteKeyListener) {
     window.removeEventListener("keydown", unmuteKeyListener, { capture: true });
     unmuteKeyListener = null;
   }
-  player.restoreSound();
   if (session.inRoom) session.requestSync({ manual: false });
 }
 

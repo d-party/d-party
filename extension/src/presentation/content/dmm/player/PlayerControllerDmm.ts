@@ -138,7 +138,8 @@ export class PlayerControllerDmm implements PlayerController {
   private pendingState: SyncOption | null = null;
   // こちらでミュートしたか。利用者が自分で切った音は戻さない。
   private mutedForAutoplay = false;
-  // 他の参加者の操作を最後に当てた時刻（その反響を自分の操作として扱わないため）。
+  // 他の参加者の操作で最後に video を動かした時刻（その反響を自分の操作として扱わないため）。
+  // 何も変えなかった操作（ずれの無いハートビートなど）では更新しない。
   private lastRemoteActionAt = 0;
 
   constructor(private readonly deps: PlayerControllerDmmDeps) {}
@@ -162,9 +163,13 @@ export class PlayerControllerDmm implements PlayerController {
     return `${dmmEpisodeTitle() || document.title} | DMM TV`;
   }
 
-  /** 直近 `windowMs` ミリ秒の間に他の参加者の操作を当てたか。 */
+  /** 直近 `windowMs` ミリ秒の間に、他の参加者の操作で video を動かしたか。 */
   recentlyApplied(windowMs: number): boolean {
     return Date.now() - this.lastRemoteActionAt < windowMs;
+  }
+
+  private markApplied(): void {
+    this.lastRemoteActionAt = Date.now();
   }
 
   /** 直近 `windowMs` ミリ秒の間に自分で話を変えたか。 */
@@ -196,7 +201,6 @@ export class PlayerControllerDmm implements PlayerController {
   /** loadeddata で、溜めた状態があれば当てる。false なら呼び出し側がホストへ sync を求める。 */
   applyPendingState(): boolean {
     if (!this.pendingState) return false;
-    this.lastRemoteActionAt = Date.now();
     this.onSync(this.pendingState);
     this.endSettling();
     return true;
@@ -230,7 +234,6 @@ export class PlayerControllerDmm implements PlayerController {
       // 着けなかった。次の操作でまた判断する。
       this.followingTarget = null;
     }
-    this.lastRemoteActionAt = Date.now();
     // 別の話の操作なら、誰の操作でもその話へ移る（dアニメの next / prev と同じ）。
     if (this.isOtherEpisode(option)) {
       if (Date.now() - this.lastEpisodeChangeAt < EPISODE_CHANGE_GRACE_MS)
@@ -321,18 +324,33 @@ export class PlayerControllerDmm implements PlayerController {
     }
   }
 
-  /** こちらでミュートしていたら音を戻す。利用者の操作の中で呼ぶ。 */
-  restoreSound(): void {
-    if (!this.mutedForAutoplay) return;
-    this.mutedForAutoplay = false;
+  /**
+   * こちらでミュートしていたら音を戻す。利用者の操作の中で呼ぶ。ブラウザが操作と見なさず、
+   * 音を戻す代わりに再生を止めたら、ミュートに戻して再生を続け、false を返す。
+   */
+  restoreSound(): boolean {
     const v = this.video();
-    if (v) v.muted = false;
+    if (!this.mutedForAutoplay || !v) {
+      this.mutedForAutoplay = false;
+      return true;
+    }
+    const wasPlaying = !v.paused;
+    v.muted = false;
+    if (wasPlaying && v.paused) {
+      this.markApplied();
+      v.muted = true;
+      v.play().catch(() => undefined);
+      return false;
+    }
+    this.mutedForAutoplay = false;
+    return true;
   }
 
   private play(): void {
     const v = this.video();
     if (!v || !v.paused) return;
     this.deps.guard.suppress();
+    this.markApplied();
     v.play().catch((error: unknown) => {
       // 未操作のページ（ロビーから来たゲスト）では音ありの再生が拒まれる。ミュートなら許される
       // ので、ミュートで始めて操作で音を戻す。ほかの失敗（MSE の状態など）は握りつぶす。
@@ -340,6 +358,7 @@ export class PlayerControllerDmm implements PlayerController {
       v.muted = true;
       this.mutedForAutoplay = true;
       this.deps.guard.suppress();
+      this.markApplied();
       v.play().then(
         () => this.deps.onAutoplayMuted?.(),
         () => {
@@ -354,6 +373,7 @@ export class PlayerControllerDmm implements PlayerController {
     const v = this.video();
     if (!v || v.paused) return;
     this.deps.guard.suppress();
+    this.markApplied();
     v.pause();
   }
 
@@ -362,6 +382,7 @@ export class PlayerControllerDmm implements PlayerController {
     // 他の参加者から届いた値。有限でない値を currentTime に入れると例外になる。
     if (!v || !Number.isFinite(option.time)) return;
     this.deps.guard.suppress();
+    this.markApplied();
     v.currentTime = option.time;
   }
 
@@ -372,6 +393,7 @@ export class PlayerControllerDmm implements PlayerController {
     // 範囲外の値を playbackRate に入れると例外になる。
     if (!(rate > 0 && rate <= MAX_PLAYBACK_RATE)) return;
     if (v.playbackRate !== rate) {
+      this.markApplied();
       v.playbackRate = rate;
     }
   }

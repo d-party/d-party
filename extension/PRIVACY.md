@@ -1,6 +1,6 @@
 # プライバシーポリシー / Privacy Policy
 
-最終更新日: 2026-11-27
+最終更新日: 2026-12-02
 
 本ポリシーは、Chrome 拡張機能 **d-party**（以下「本拡張機能」）および
 これに付随するウェブサイト `https://d-party.net`、ならびにバックエンドサービス
@@ -104,7 +104,7 @@ dアニメストアのルームの共有リンクを知っている人は、拡�
 - **DMM TV**: 動画配信の本体。本サービスは DMM TV の提供者ではありません。
 - **Google Chrome / Chrome Web Store**（Google LLC）: 本拡張機能の配布基盤。
 - **GitHub**（GitHub, Inc.）: ソースコードのホスティング。
-- **Google Fonts**（Google LLC）: dアニメストアの一覧ページと DMM TV の作品ページで拡張機能が追加するボタンのアイコン
+- **Google Fonts**（Google LLC）: dアニメストアの一覧ページと DMM TV の作品ページ・再生ページで拡張機能が追加するボタンのアイコン
   （Material Icons）を `fonts.googleapis.com` から読み込みます。このとき利用者のブラウザから
   Google へリクエストが送られます。
 - **Cloudflare**（Cloudflare, Inc.）: 本番環境では、ウェブサイトとバックエンドへの通信が
@@ -133,7 +133,7 @@ dアニメストアのルームの共有リンクを知っている人は、拡�
 | 権限 | 用途 |
 |---|---|
 | `storage` | 上記 2.1 の設定情報をブラウザに保存するため |
-| `scripting` | DMM TV の再生ページで、ルームの話の切り替えに合わせてページ自身の画面遷移（Next.js のルーター）を呼ぶため。対象は `tv.dmm.com` の再生ページだけで、ページの内容の取得には使いません |
+| `scripting` | DMM TV の再生ページに同時視聴の本体（サイドバー・再生の同期）を読み込むためと、ルームの話の切り替えに合わせてページ自身の画面遷移（Next.js のルーター）を呼ぶため。対象は `tv.dmm.com` の再生ページだけです |
 | `host_permissions: https://anime.dmkt-sp.jp/*`, `https://animestore.docomo.ne.jp/*` | dアニメストア上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため |
 | `host_permissions: https://tv.dmm.com/*` | DMM TV 上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため |
 | `host_permissions: https://d-party.net/*` | ロビーページでバージョン確認を行うため |

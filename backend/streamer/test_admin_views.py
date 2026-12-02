@@ -55,6 +55,14 @@ def test_changelist_renders(admin_client, url_name):
     assert response.status_code == 200
 
 
+def test_sidebar_has_a_group_per_service(admin_client):
+    content = admin_client.get(reverse("admin:index")).content.decode()
+
+    assert "同時視聴（dアニメストア）" in content
+    assert "同時視聴（DMM TV）" in content
+    assert reverse("admin:streamer_dmmroom_changelist") in content
+
+
 def test_room_changelist_shows_closed_rooms_and_people_counts(admin_client):
     room = AnimeRoomFactory(title="生きているルーム")
     AnimeUserFactory(room_id=room)

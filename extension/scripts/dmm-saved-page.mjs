@@ -74,7 +74,8 @@ await context.route("**/*", (route) => {
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname))
     return route.continue();
   if (url.hostname !== "tv.dmm.com") return route.abort();
-  if (url.pathname === "/vod/playback/on-demand/") {
+  // 作品ページも同じ HTML で代用する（サイト内の移動で再生ページへ入る経路を見るため）。
+  if (["/vod/playback/on-demand/", "/vod/detail/"].includes(url.pathname)) {
     return route.fulfill({
       status: 200,
       contentType: "text/html; charset=utf-8",
@@ -369,5 +370,43 @@ console.log(
   toast.includes("ルームから退室しました"),
   "sidebar shown",
   await hostShown(),
+);
+// サーバが接続を閉じても、自分で退室したので切断のアラートは出ない。
+await spa.waitForTimeout(1500);
+console.log(
+  "no disconnect alert after leave:",
+  !(
+    await spa.evaluate(
+      () =>
+        document.getElementById("d-party-toast-host")?.shadowRoot
+          ?.textContent ?? "",
+    )
+  ).includes("サーバーとの通信が終了"),
+);
+// --- 作品ページで開き、サイト内の移動で再生ページへ入る: 再生ページの本体が入る ---
+const entry = await context.newPage();
+await entry.goto(
+  "https://tv.dmm.com/vod/detail/?season=iz0b5utb4v2uk33vooahvzets",
+  { waitUntil: "domcontentloaded" },
+);
+await entry.waitForTimeout(1500);
+await entry.evaluate(
+  (search) => history.pushState({}, "", `/vod/playback/on-demand/${search}`),
+  episode,
+);
+await entry.evaluate(() =>
+  document.body.appendChild(document.createElement("i")),
+);
+console.log(
+  "entered playback by SPA: player injected",
+  await entry
+    .locator('[data-dparty-dmm-party="player"]')
+    .waitFor({ state: "attached", timeout: 15000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+  "sidebar host",
+  await entry.locator("#d-party-sidebar-host").count(),
 );
 await context.close();
