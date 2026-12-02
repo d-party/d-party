@@ -187,8 +187,7 @@ export function ControlPanel({
               <OwnerBadge />
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              オーナーのみが実行できます。全員が退室になります。誤操作防止のため{" "}
-              {DELETE_HOLD_SECONDS} 秒間長押しで削除します。
+              オーナーのみが実行できます。全員が退室になります。
             </p>
           </div>
           <HoldToDeleteButton onConfirm={onDeleteRoom} />
