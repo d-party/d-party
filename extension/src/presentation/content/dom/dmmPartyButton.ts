@@ -21,10 +21,27 @@ export function mountDmmPartyButton(opts: {
   // 実際にボタンを差し込むページで初めて読み込む。
   let fontLoaded = false;
 
+  // 行が見つからないページを 1 回だけコンソールに残す（実ページの DOM は保存した HTML でしか
+  // 確かめられないので、利用者の報告から原因を辿れるように）。
+  let reportedPath: string | null = null;
+
   const decorate = (): void => {
     if (opts.shouldRun && !opts.shouldRun()) return;
     const row = findActionRow();
-    if (!row) return;
+    if (!row) {
+      if (
+        reportedPath !== window.location.pathname &&
+        document.readyState === "complete"
+      ) {
+        reportedPath = window.location.pathname;
+        console.debug(
+          "[d-party] DMM TV: お気に入り / シェアの行が見つからないので「パーティールームを作成」を出せません",
+          window.location.pathname,
+          actionLabels(),
+        );
+      }
+      return;
+    }
     if (row.querySelector(`[${DECORATED_ATTR}]`)) return;
     if (!fontLoaded) {
       fontLoaded = true;
@@ -49,18 +66,50 @@ export function mountDmmPartyButton(opts: {
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
+// お気に入り / シェアのボタンの目印。再生ページでは `button[aria-label="お気に入りボタン"]` と
+// `[role="button"][aria-label="シェアボタン"]`。作品ページでラベルの語尾が違っても拾えるよう、
+// 前方一致も候補にする。
+const ACTION_ANCHOR_SELECTORS = [
+  'button[aria-label="お気に入りボタン"]',
+  '[aria-label="シェアボタン"]',
+  'button[aria-label^="お気に入り"]',
+  '[role="button"][aria-label^="お気に入り"]',
+  'button[aria-label^="シェア"]',
+  '[role="button"][aria-label^="シェア"]',
+];
+
 /**
  * お気に入り / シェアが並ぶアクション行を探す。DMM の Tailwind クラスは不安定なので、
- * aria-label（`お気に入りボタン` / `シェアボタン`）を起点に最も近い横並び行（`div.grid`）を辿る。
+ * aria-label を起点に最も近い横並び行（`div.grid`）を辿る。作品情報（`#detail-header`）の中を
+ * 先に探し、無ければページ全体から探す。
  */
 function findActionRow(): HTMLElement | null {
-  const anchor =
-    document.querySelector('button[aria-label="お気に入りボタン"]') ??
-    document.querySelector('[aria-label="シェアボタン"]');
-  if (!anchor) return null;
-  const row = anchor.closest("div.grid");
-  if (row instanceof HTMLElement) return row;
-  // フォールバック: 起点の 2 つ上の親（お気に入りボタンのラッパの親）に寄せる。
-  const fallback = anchor.parentElement?.parentElement;
-  return fallback instanceof HTMLElement ? fallback : null;
+  const scopes: ParentNode[] = [];
+  const header = document.getElementById("detail-header");
+  if (header) scopes.push(header);
+  scopes.push(document);
+  for (const scope of scopes) {
+    for (const selector of ACTION_ANCHOR_SELECTORS) {
+      const anchor = scope.querySelector<HTMLElement>(selector);
+      if (!anchor) continue;
+      const row = anchor.closest("div.grid");
+      if (row instanceof HTMLElement) return row;
+      // フォールバック: 起点の 2 つ上の親（ボタンのラッパの親）に寄せる。
+      const fallback = anchor.parentElement?.parentElement;
+      if (fallback instanceof HTMLElement) return fallback;
+    }
+  }
+  return null;
+}
+
+/** 診断用。ページにある aria-label 付きのボタンのラベル（先頭 30 個）。 */
+function actionLabels(): string[] {
+  return [
+    ...document.querySelectorAll(
+      'button[aria-label], [role="button"][aria-label]',
+    ),
+  ]
+    .map((el) => el.getAttribute("aria-label") ?? "")
+    .filter(Boolean)
+    .slice(0, 30);
 }
