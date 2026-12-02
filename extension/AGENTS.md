@@ -157,7 +157,7 @@ dアニメストアの `content/party/main.ts` との対応。DMM で足りな�
 | 全画面中はサイドバーを隠す | 同じ |
 | join 前にミュートで再生 → 停止してプレイヤーを温める（`primePausedOverlay`） | ロビーから来たゲストは未操作なので音ありの `play()` が拒まれる。`PlayerControllerDmm.play` がミュートで再生を始め、画面全体の半透明オーバーレイ（`showUnmuteOverlay`。「一度クリックしてください」）を出す。オーバーレイへのクリックかキー操作でミュートを戻して sync し直す。ページのどこかをクリックさせると DMM のプレイヤーに届いて一時停止するので、オーバーレイが操作を受け止める |
 | 一覧の各話に「別タブで再生」「パーティールームを作成」、詳細モーダルに「別タブで視聴する」 | 作品ページ（`/vod/detail`）のお気に入り・シェアの行に「パーティールームを作成」だけ。話ごとのボタンは無い |
-| ユーティリティ設定（別タブで開く・PiP）・タイマー画面 | 無い（dアニメストア限定と表示する） |
+| ユーティリティ設定（別タブで開く・PiP）・タイマー画面 | 無い（設定では「dアニ」のバッジで示す） |
 
 DMM TV は、保存した再生ページで content script まで動かして確かめられる（`scripts/dmm-saved-page.mjs`）。
 保存した HTML を `https://tv.dmm.com/vod/playback/on-demand/` として偽装配信し、dev ビルドの `dist/` を
@@ -191,7 +191,8 @@ content script の DOM 操作は、dアニメストア・DMM TV の実ページ�
   `applyTheme()` を呼ぶ。
 - トークン（`src/styles/theme.css`）はダークが既定（`:root, :host`）で、`color-scheme: dark` も
   ここで効かせる。ライトのトークンは `[data-theme="light"]` の下に残してあり、今はどこにも当たらない。
-  トークンを足すときは両方のブロックに足す。
+  トークンを足すときは両方のブロックに足す。サービスのテーマカラー（`bg-anime-store` · `bg-dmm-tv`）は
+  テーマによらないので、frontend と共有する `@d-party/ui/service-colors.css` に置く。
 - `dark:` バリアントは `@custom-variant dark` でテーマ属性に従わせてある（`[data-theme="light"]`
   の下に無ければダーク）。トークンで書けない色（`text-amber-700 dark:text-amber-400` など）は
   ライト用を素のクラス、ダーク用を `dark:` に書く。ライトを使わない今も両方書いておく。
