@@ -66,6 +66,14 @@ const CONTROLS_HOST_ID = "d-party-player-controls";
 const REMOTE_ECHO_MS = 1500;
 // シークバーのドラッグで seeked が連続するので、スキップの通知は間引く。
 const SKIP_NOTICE_THROTTLE_MS = 1500;
+// 他の参加者の操作を当てた直後のメディアイベントは反響なので、同期の送信もしない
+// （RoomSession の guard は届いた直後しか抑えず、play() のあとの playing は遅れて立つ）。
+const REMOTE_SEND_ECHO_MS = 800;
+// 自分で話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあとに自分の位置を知らせる
+// （loadeddata のあとこれだけ待つ）。追従して来た人がそれを基準に合わせる。
+const SWITCH_STATE_DELAY_MS = 1500;
+// 自分で話を変えた直後の、履歴の位置への自動の seek は「スキップ」として通知しない。
+const SWITCH_NOTICE_SUPPRESS_MS = 4000;
 
 // --- settings (kept live) ---------------------------------------------------
 const settingsRepo = new ChromeStorageSettingsRepository();
@@ -362,6 +370,8 @@ function onVideo(v: HTMLVideoElement, first: boolean): void {
   if (first && mode === "join") {
     addControlButtons();
     bindPlayerEvents();
+    // 入室直後の video の自動の seeking / playing（DMM の視聴履歴）を送らず、ホストの sync を待つ。
+    player.beginSettling();
     session.joinRoom(getParam("room_id") ?? "");
   }
   // create は「ルーム作成」ボタン（onCreateRoom）で発火する。normal は何もしない。
@@ -465,7 +475,12 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
   if (wiredVideo === v) return;
   wiredVideo = v;
 
-  const active = () => guard.available && session.inRoom;
+  // 入室・追従の直後（settling）と、他の参加者の操作を当てた直後は送らない。
+  const active = () =>
+    guard.available &&
+    session.inRoom &&
+    !player.isSettling &&
+    !player.recentlyApplied(REMOTE_SEND_ECHO_MS);
   // ルームへ操作を通知し（他の参加者へ operation_notification）、自己通知が無効なら
   // 送信者にもトーストを出す（dアニメの announce と同じ）。プレイヤーの sync 自体は
   // sendVideoOperation が担うので、ここでは「通知」だけを担当する。
@@ -473,6 +488,7 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
   // 受け手で同じ状態になるだけで害は無い）。
   const announce = (operation: string) => {
     if (player.recentlyApplied(REMOTE_ECHO_MS)) return;
+    if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) return;
     session.sendActionNotification(operation);
     if (!currentSettings.selfNotification)
       session.notifySentOperation(operation);
@@ -496,7 +512,26 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
   // 話を切り替えたとき、再生が始まる前に新しい part_id をルームへ知らせる（ホストなら
   // ルームの話が更新され、ゲストはこれで追従を始める）。dアニメの loadeddata と同じ。
   v.addEventListener("loadeddata", () => {
-    if (active()) session.sendVideoOperation("loaded");
+    // 入室・追従で来た側: 溜めていた基準の状態（話を変えた人の位置）を当てる。無ければホストへ
+    // sync を求める。それまで自分の操作は送らない（DMM の視聴履歴による自動の seek を流さない）。
+    if (player.isSettling) {
+      if (!player.applyPendingState() && session.inRoom) {
+        session.requestSync({ manual: false });
+      }
+      return;
+    }
+    if (active()) {
+      // 話を切り替えたとき、再生が始まる前に新しい part_id をルームへ知らせる（ホストなら
+      // ルームの話が更新され、ほかの人はこれで追従を始める）。dアニメの loadeddata と同じ。
+      session.sendVideoOperation("loaded");
+      // 自分で話を変えた本人は、履歴の位置へ飛んだあとの自分の位置を知らせる。追従して来た人は
+      // これを溜めておいて、再生できるようになったら当てる。
+      if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) {
+        window.setTimeout(() => {
+          if (active()) session.sendVideoOperation("seek");
+        }, SWITCH_STATE_DELAY_MS);
+      }
+    }
     guard.allow();
   });
   v.addEventListener("seeking", () => {

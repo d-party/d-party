@@ -44,11 +44,16 @@ const MAX_PLAYBACK_RATE = 16;
 /** `season/content`（どちらも英数字の id）。他の参加者から届く値なので、形を確かめてから URL に使う。 */
 const PART_ID_PATTERN = /^[\w-]+(?:\/[\w-]+)?$/;
 
-// 自分で話を変えた直後は、まだ前の話にいる人の操作が届く。自分の操作が伝わって全員が移って
-// くるまでは、その操作で引き戻されないようにする猶予。
-const LOCAL_SWITCH_GRACE_MS = 10_000;
+// 話が変わった直後（自分で変えた・追従で着いた）は、まだ前の話にいる人の操作が届く。全員が
+// 移ってくるまでは、その操作で引き戻されないようにする猶予。
+const EPISODE_CHANGE_GRACE_MS = 10_000;
 // 別の話へ移り始めてから、着かないまま諦めて次の操作で判断し直すまでの時間。
 const FOLLOW_TIMEOUT_MS = 10_000;
+// 入室・追従のあと、基準の状態（話を変えた人の位置かホストの sync）を当てるまで自分の操作を
+// 送らない時間の上限。何も届かなければこれを過ぎたら通常に戻る。
+const SETTLE_TIMEOUT_MS = 10_000;
+// video がこれ以上なら、届いた状態をすぐ当てられる（HAVE_CURRENT_DATA）。
+const READY_STATE_CURRENT_DATA = 2;
 
 function isNotAllowed(error: unknown): boolean {
   return error instanceof DOMException && error.name === "NotAllowedError";
@@ -142,13 +147,20 @@ export interface PlayerControllerDmmDeps {
 }
 
 export class PlayerControllerDmm implements PlayerController {
-  // 追従で移り始めた先の話。着くまで（または諦めるまで）届く操作を無視する。
+  // 追従で移り始めた先の話。着くまで（または諦めるまで）届く操作は溜めるだけで当てない。
   private followingTarget: string | null = null;
   private followingSince = 0;
   // URL から最後に読んだ話。変わったら、追従で着いたのか自分で変えたのかを見分ける。
   private knownPartId = dmmPartId();
-  // 自分で話を変えた時刻。
+  // 話が変わった時刻（自分で変えた・追従で着いた、どちらも）。
+  private lastEpisodeChangeAt = 0;
+  // 自分で話を変えた時刻。変えた本人は自分の位置が基準なので、読み込み後にそれを知らせる。
   private lastLocalSwitchAt = 0;
+  // 入室・追従の直後。DMM は視聴履歴の位置から再生を始めるので、その自動の seeking / playing を
+  // 操作として送ると全員を引きずる。基準の状態を当てるまで送らず、届いた状態は溜めておく。
+  private settling = false;
+  private settlingSince = 0;
+  private pendingState: SyncOption | null = null;
   // 自動再生の制限を避けるためにこちらでミュートしたか。利用者が自分で切った音は戻さない。
   private mutedForAutoplay = false;
   // 他の参加者の操作を最後に当てた時刻。DMM では通知の元がプレイヤーのメディアイベントなので、
@@ -182,24 +194,72 @@ export class PlayerControllerDmm implements PlayerController {
     return Date.now() - this.lastRemoteActionAt < windowMs;
   }
 
+  /** 直近 `windowMs` ミリ秒の間に自分で話を変えたか。 */
+  recentlySwitched(windowMs: number): boolean {
+    return Date.now() - this.lastLocalSwitchAt < windowMs;
+  }
+
+  /**
+   * 基準の状態を当てるまで、自分のプレイヤーの操作を送らない期間か。
+   * 入室（`beginSettling`）と追従（`followEpisode`）で始まり、ホストの sync か溜めた状態を
+   * 当てたら終わる。何も届かなくても上限で終わる。
+   */
+  get isSettling(): boolean {
+    return this.settling && Date.now() - this.settlingSince < SETTLE_TIMEOUT_MS;
+  }
+
+  /** 入室したので、ホストの sync を当てるまで自分の操作を送らない。 */
+  beginSettling(): void {
+    this.settling = true;
+    this.settlingSince = Date.now();
+    this.pendingState = null;
+  }
+
+  private endSettling(): void {
+    this.settling = false;
+    this.pendingState = null;
+  }
+
+  /**
+   * 新しい video が再生できる状態になった（loadeddata）ので、溜めていた状態があれば当てる。
+   * 当てたら true。false なら呼び出し側がホストへ sync を求める。
+   */
+  applyPendingState(): boolean {
+    if (!this.pendingState) return false;
+    this.lastRemoteActionAt = Date.now();
+    this.onSync(this.pendingState);
+    this.endSettling();
+    return true;
+  }
+
   /**
    * URL の話が変わったら呼ぶ（DOM の見張りから）。追従で着いたのなら追従を終え、
-   * 自分で変えたのなら猶予の起点を記録する。
+   * 自分で変えたのなら、自分の位置が基準になることを記録する。
    */
   noteEpisode(): void {
     const current = dmmPartId();
     if (current === this.knownPartId) return;
     this.knownPartId = current;
+    this.lastEpisodeChangeAt = Date.now();
     if (this.followingTarget === current) {
       this.followingTarget = null;
       return;
     }
-    this.lastLocalSwitchAt = Date.now();
+    this.lastLocalSwitchAt = this.lastEpisodeChangeAt;
+  }
+
+  private videoReady(): boolean {
+    const v = this.video();
+    return v !== null && v.readyState >= READY_STATE_CURRENT_DATA;
   }
 
   onAction(operation: string, option: SyncOption): void {
     if (this.followingTarget !== null) {
-      if (Date.now() - this.followingSince < FOLLOW_TIMEOUT_MS) return;
+      if (Date.now() - this.followingSince < FOLLOW_TIMEOUT_MS) {
+        // 移る先の話の状態は、着いてから当てるために溜めておく（話を変えた人の位置）。
+        if (option.part_id === this.followingTarget) this.pendingState = option;
+        return;
+      }
       // 着けなかった。次の操作でまた判断する。
       this.followingTarget = null;
     }
@@ -207,9 +267,23 @@ export class PlayerControllerDmm implements PlayerController {
     // 別の話の操作は自分のプレイヤーには当てず、その話へ移る（誰の操作でも。dアニメストアの
     // next / prev が全員を動かすのと同じ。一方通行ではホスト以外の操作はサーバが捨てる）。
     if (this.isOtherEpisode(option)) {
-      if (Date.now() - this.lastLocalSwitchAt < LOCAL_SWITCH_GRACE_MS) return;
+      if (Date.now() - this.lastEpisodeChangeAt < EPISODE_CHANGE_GRACE_MS)
+        return;
       void this.followEpisode(option.part_id);
       return;
+    }
+    if (this.isSettling) {
+      // video がまだ再生できないうちは当てられないので、最新の状態を溜めて loadeddata で当てる。
+      if (!this.videoReady()) {
+        this.pendingState = option;
+        return;
+      }
+      // 当てられるなら当てる。ホストの sync が届いたら基準に合ったので通常に戻る。
+      if (operation === "sync") {
+        this.onSync(option);
+        this.endSettling();
+        return;
+      }
     }
     switch (operation) {
       case "playing":
@@ -255,6 +329,8 @@ export class PlayerControllerDmm implements PlayerController {
   private async followEpisode(partId: string): Promise<void> {
     this.followingTarget = partId;
     this.followingSince = Date.now();
+    // 着いた先では、話を変えた人の位置（溜めた状態）かホストの sync を当てるまで送らない。
+    this.beginSettling();
     if (await this.deps.navigate(playbackPath(partId))) return;
     if (this.deps.isHost()) {
       this.followingTarget = null;

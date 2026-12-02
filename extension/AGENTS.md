@@ -127,7 +127,8 @@ dアニメストアの `content/party/index.ts` との対応。DMM で足りな�
 | --- | --- |
 | 操作の通知（`operation_notification`）はコントロールのクリックとキー操作から出す | メディアイベントから出す（`playing` → 再生、`pause` → 停止、`seeked` → スキップ（1.5 秒で間引く）、`ratechange` → `ratechange<倍速>`）。他の参加者の操作を当てた直後 1.5 秒のイベントは反響として通知しない（`PlayerControllerDmm.recentlyApplied`） |
 | `next` / `prev` で全員のプレイヤーが話を移す | 操作に載る `part_id` が自分と違ったら、誰の操作でもその話へ移る（上の追従）。まずページのルーター（`window.next.router`。background が `chrome.scripting` の MAIN world で呼ぶ）で移り、接続とホストの権限を保つ。ルーターが無いゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らずにトーストで知らせる。自分で話を変えた直後 10 秒は、前の話に残る人の操作で引き戻されないようにする。通知は出さない |
-| `loadeddata` で `loaded` を送る | 同じ（話の切り替えで新しい `part_id` を早く知らせる） |
+| `loadeddata` で `loaded` を送る | 同じ（話の切り替えで新しい `part_id` を早く知らせる）。自分で話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあと（1.5 秒後）に `seek` も送って自分の位置を知らせる |
+| 入室前にプレイヤーを温めるので、入室直後の video の自動イベントは流れない | DMM は視聴履歴の位置から再生を始め、その自動の `seeking` / `playing` を送ると全員を引きずる。入室・追従の直後は `PlayerControllerDmm.isSettling` の間（基準の状態を当てるまで、上限 10 秒）自分の操作を送らない。届いた状態は video が再生できるまで溜め、`loadeddata` で当てる（`applyPendingState`）。無ければホストへ sync を求め、ホストの sync を当てたら通常に戻る |
 | `?party=create` / `join` は URL だけで決まる | 通常視聴の再生ページにも「パーティールームを作成」を出し、その場でサイドバーを開く（URL は変わらない）。全画面の戻しは URL ではなく直前の表示状態で判断する |
 | 全画面中はサイドバーを隠す | 同じ |
 | join 前にミュートで再生 → 停止してプレイヤーを温める（`primePausedOverlay`） | ロビーから来たゲストは未操作なので音ありの `play()` が拒まれる。`PlayerControllerDmm.play` がミュートで再生を始め、画面全体の半透明オーバーレイ（`showUnmuteOverlay`。「一度クリックしてください」）を出す。オーバーレイへのクリックかキー操作でミュートを戻して sync し直す。ページのどこかをクリックさせると DMM のプレイヤーに届いて一時停止するので、オーバーレイが操作を受け止める |
