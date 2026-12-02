@@ -11,21 +11,20 @@ description: Review, verify and merge the open Dependabot PRs on the d-party mon
 このリポジトリは monorepo。Dependabot PR は**すべて `d-party/d-party` に立つ**
 （`.github/dependabot.yml` に 5 つの ecosystem が定義されている）:
 
-| ecosystem | 対象 | 主なゲート |
-| --- | --- | --- |
-| `uv` (`/backend`) | backend の Python 依存 | pytest · mypy · ruff · makemigrations --check |
-| `npm` (`/`) | extension + frontend（**ロックファイルは 1 本**） | typecheck · lint · rspack build · next build · build-storybook · Docker smoke |
-| `docker` (`/backend`, `/frontend`) | ベースイメージ | hadolint · dockle · Docker smoke |
-| `docker-compose` (`/`) | compose のイメージ（nginx · postgres · redis · k6） | `docker compose config` · nginx の構文チェック · 起動確認 |
-| `github-actions` (`/`) | ワークフロー | actionlint |
+| ecosystem | 対象 | `gates.sh` の区分（§4） | PR の CI にしか無い検査 |
+| --- | --- | --- | --- |
+| `uv` (`/backend`) | backend の Python 依存 | `backend`（イメージに入るものは `docker` も） | — |
+| `npm` (`/`) | extension + frontend（**ロックファイルは 1 本**） | `web bundle smoke` | Docker smoke |
+| `docker` (`/backend`, `/frontend`) | ベースイメージ | `docker` | hadolint · dockle · Docker smoke |
+| `docker-compose` (`/`) | compose のイメージ（nginx · postgres · redis · k6） | `compose nginx backend` | — |
+| `github-actions` (`/`) | ワークフロー | `repo` | — |
 
 > **npm の PR は 1 本で両パッケージを動かしうる。** ロックファイルがルートに 1 本
 > しかないため、`extension/package.json` だけを触る PR でも `pnpm-lock.yaml` の
-> 解決結果が frontend に波及することがある。**必ず両方のゲートを回す。**
+> 解決結果が frontend に波及することがある。`web` は両パッケージぶんを回す。
 
 対話セッションでは、§2 · §3 の調査は `.claude/skills/maintenance/investigation.md` の手順
-（ライブラリの差分と供給元の確認まで）で行い、§4 の検証は
-`.claude/skills/maintenance/scripts/gates.sh` で回す。
+（ライブラリの差分と供給元の確認まで）で行う。
 
 ## 非対話モード（GitHub Actions の定期実行）
 
@@ -34,9 +33,9 @@ description: Review, verify and merge the open Dependabot PRs on the d-party mon
 
 **環境（ワークフローが用意済み）**
 
-- postgres はジョブの `services` で `localhost:5432` に立っている（テストは Redis を使わない）。
-  `docker compose up -d postgres` は**しない**（ポートが衝突する）。
-- §4 の backend 用 env はジョブの `env` に入っている。`export` し直さなくてよい。
+- postgres はジョブの `services` で `localhost:5432` に立っていて（テストは Redis を使わない）、
+  backend 用の env はジョブの `env` に入っている。§4 の `gates.sh` はどちらもそのまま使う
+  （5432 番が開いていれば postgres を起動せず、設定済みの env を上書きしない）。
 - uv · pnpm · Node 26 · gh · docker はインストール済み。`GH_TOKEN` は**読み取り専用**の
   GITHUB_TOKEN（`gh pr view` · `gh run view` 用）。
 
@@ -158,35 +157,18 @@ DB / ランタイムの下限も見る（Django 6.1 は PostgreSQL 15+、Next 16
 
 CI は **PR 単体**しか見ていない。付加価値は「**全部入れた最終状態**」を試すこと。
 
-### backend
+検査は `.claude/skills/maintenance/scripts/gates.sh <区分...>` で回す（区分は冒頭の表）。CI と同じ
+検査を turbo のキャッシュ無しで回し、backend のダミー env · postgres の起動 · frontend の
+本番サーバを起動してのページ · DOM 契約 · OG 画像の確認まで持っている。結果は表で出て、落ちた
+検査はログの末尾が出る。
 
-postgres を立て、CI と同じ env を用意する（`CHROME_EXTENSION_REQUIRED_VERSION`
-が無いと version-check テストが 406 で落ちるので必ず入れる）:
-
-```bash
-docker compose up -d postgres           # リポジトリルートで（テストは Redis 不要）
-
-cd backend
-export SECRET_KEY=django-insecure-local-test DEBUG=1 MY_DOMAIN=localhost \
-  D_ANIME_STORE_DOMAIN=animestore.docomo.ne.jp TIME_ZONE=Asia/Tokyo LANGUAGE_CODE=ja \
-  DATABASE_ENGINE=django.db.backends.postgresql DATABASE_USER=d_party \
-  DATABASE_HOST=localhost DATABASE_PORT=5432 POSTGRES_DB=d_party POSTGRES_PASSWORD=password \
-  REDIS_HOST=localhost REDIS_PORT=6379 CHROME_EXTENSION_REQUIRED_VERSION=1.0.0
-
-uv sync --frozen
-uv run pytest -q --create-db      # --create-db necessary: 古い test DB が残ると偽の失敗が出る
-uv run python manage.py makemigrations --check --dry-run
-uv run ruff check . && uv run ruff format --check . && uv run mypy .
-```
-
-**必ず control を取る。** 失敗を見たら、まず `origin/main` で同じコマンドを走らせて
+**必ず control を取る。** 失敗を見たら、まず `origin/main` で同じ区分を回して
 「その失敗が bump 由来か、元から落ちているか」を切り分ける。切り分けずに
 「依存が壊した」と報告しない。
 
-### extension / frontend
+### 全 PR を束ねた最終状態を作る
 
-全 PR を束ねた最終状態を作って検証する。lockfile は必ず衝突するので、
-`package.json` を最終形にしてから再生成する。**ルートで**作業すること:
+lockfile は必ず衝突するので、`package.json` を最終形にしてから再生成する。**ルートで**作業すること:
 
 ```bash
 git checkout -B verify-combined origin/main
@@ -196,35 +178,11 @@ git diff origin/main...origin/dependabot/npm_and_yarn/main/<branch> -- '*/packag
 # → 目標バージョンへ書き換えてから（ロックファイルはルートの 1 本だけ）
 pnpm install --no-frozen-lockfile
 
-# turbo が両パッケージぶんを回す
-pnpm run api:generate
-git diff --exit-code -- extension/src/infrastructure/api/generated \
-                        frontend/src/infrastructure/api/generated
-pnpm run typecheck && pnpm run lint && pnpm run build && pnpm run build-storybook
+.claude/skills/maintenance/scripts/gates.sh web bundle smoke
 ```
 
-turbo のキャッシュに騙されないよう、判定に使う実行は `--force` を付けるか
-`.turbo/` を消してから回す:
-
-```bash
-turbo run typecheck lint build --force
-```
-
-**ビルドが通っただけで終わらせない。** frontend は実際に起動して叩く:
-
-```bash
-cd frontend && PORT=3111 pnpm start &
-# /usage は /docs への 307 が正しい（古い拡張機能のための暫定の転送。frontend/AGENTS.md）
-for p in / /docs /usage /qa /privacy /stats /anime-store/lobby/test-room-123 /nope; do
-  curl -s -o /dev/null -w "$p %{http_code}\n" "http://127.0.0.1:3111$p"
-done
-# 拡張機能との DOM 契約が生きているか（これが壊れるとルーム遷移が死ぬ）
-#   末尾に / を付けると 308 が返り、本文が空になる
-curl -s http://127.0.0.1:3111/anime-store/lobby/test | grep -o chrome_extension_field
-# OG 画像（Satori + 日本語フォント）が実際に PNG を返すか
-curl -s -o /dev/null -w "%{http_code} %{content_type}\n" \
-  http://127.0.0.1:3111/anime-store/lobby/test/opengraph-image
-```
+**ビルドが通っただけで終わらせない。** `smoke` が frontend を実際に起動して叩く（`web` と
+同じ実行で回す）。
 
 ## 5. 判定とマージ
 
