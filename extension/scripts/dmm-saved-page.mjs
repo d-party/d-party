@@ -270,4 +270,79 @@ console.log(
   JSON.stringify(await sidebarRect()),
 );
 await shot(normal, "7-after-fullscreen");
+// --- サイト内の移動（作品ページ ⇔ 再生ページ）と、退室後の作り直し ---
+// 作成モードでルームを作り、退室してから「パーティールームを作成」で開き直せること。
+const spa = await context.newPage();
+await spa.goto(`${PLAYBACK}${episode}&party=create`, {
+  waitUntil: "domcontentloaded",
+});
+const spaSidebar = spa.locator("#d-party-sidebar-host");
+await spaSidebar.waitFor({ state: "attached", timeout: 15000 });
+await spa.waitForTimeout(1500);
+await spaSidebar.getByRole("button", { name: /ルームを作成/ }).click();
+await spa.waitForTimeout(2500);
+await spaSidebar.getByRole("tab", { name: /操作/ }).click();
+await spaSidebar.getByRole("button", { name: /退室する/ }).click();
+await spa.waitForTimeout(1000);
+const ownerOf = () =>
+  spa.evaluate(
+    () =>
+      document
+        .querySelector("[data-dparty-dmm-party]")
+        ?.getAttribute("data-dparty-dmm-party") ?? null,
+  );
+const hostShown = () =>
+  spa.evaluate(() => {
+    const h = document.getElementById("d-party-sidebar-host");
+    return h
+      ? getComputedStyle(h).display !== "none" &&
+          h.getBoundingClientRect().width > 0
+      : false;
+  });
+console.log(
+  "after leave: button owner",
+  await ownerOf(),
+  "sidebar shown",
+  await hostShown(),
+);
+await spa
+  .locator('[data-dparty-dmm-party="player"]')
+  .evaluate((el) => el.click());
+await spa.waitForTimeout(800);
+console.log(
+  "reopen after leave:",
+  await hostShown(),
+  "create panel:",
+  await spaSidebar.getByRole("button", { name: /ルームを作成/ }).count(),
+);
+// 再生ページ → 作品ページ（サイト内の移動）: サイドバーを隠し、ボタンは作品ページのものに替わる。
+await spa.evaluate(() =>
+  history.pushState(
+    {},
+    "",
+    "/vod/detail/?season=iz0b5utb4v2uk33vooahvzets&content=pogabbtt7iys8oxjughh9oa48",
+  ),
+);
+await spa.evaluate(() =>
+  document.body.appendChild(document.createElement("i")),
+);
+await spa.waitForTimeout(800);
+console.log(
+  "on detail: button owner",
+  await ownerOf(),
+  "sidebar shown",
+  await hostShown(),
+);
+await spa.evaluate(() => history.back());
+await spa.waitForTimeout(300);
+await spa.evaluate(() =>
+  document.body.appendChild(document.createElement("i")),
+);
+await spa.waitForTimeout(800);
+console.log(
+  "back on playback: button owner",
+  await ownerOf(),
+  "sidebar shown",
+  await hostShown(),
+);
 await context.close();

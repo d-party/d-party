@@ -47,8 +47,7 @@ logger = logging.getLogger(__name__)
 # ヘルスチェックが Redis の応答を待つ上限（秒）。
 HEALTH_CHECK_REDIS_TIMEOUT_SECONDS = 2
 
-# 統計はサービス（dアニメストア / DMM TV）を横断した d-party 全体の利用状況を表す。各集計は
-# 全サービスのモデルを合算する（サービスは ``streamer.models.SERVICES`` に足せば反映される）。
+# 統計は全サービス（``streamer.models.SERVICES``）の合算。
 ROOM_MODELS = tuple(service.room for service in SERVICES)
 USER_MODELS = tuple(service.user for service in SERVICES)
 

@@ -22,7 +22,7 @@ src/
     background/      service worker
     content/store/   作品ページ
     content/party/   プレイヤーページ（サイドバー・プレイヤー・リアクション）
-    content/dmm/     DMM TV の作品詳細（detail/）と再生ページ（player/。サイドバー・通知・リアクションは party/ を再利用。
+    content/dmm/     DMM TV の入口（index.ts。パスで切り替え）· 作品詳細（detail/）· 再生ページ（player/。サイドバー・通知・リアクションは party/ を再利用。
                      unmuteOverlay.ts はミュート解除のオーバーレイの組み立て）
     content/version/ ロビーでのバージョン確認
     popup/           設定 UI（ポップアップ）。パネルは options と共有する
@@ -34,11 +34,14 @@ src/
 ```
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
-`content-dmm-detail` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
+`content-dmm` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
 注入し、Shadow DOM 用の CSS（`sidebar-style`）だけをバンドルして実行時に読み込む。
-プレイヤーの content script（`content/party/` · `content/dmm/player/`）は、`index.ts` が設定を読んで
-有効なときだけ本体の `main.ts` を `import()` する。content script は追加のチャンクを読めないので、
-rspack の `output.asyncChunks: false` でこの import を同じファイルに入れている。外さない。
+プレイヤーの本体（`content/party/main.ts` · `content/dmm/player/main.ts`）は、入口（`content/party/index.ts` ·
+`content/dmm/index.ts`）が設定を読んで有効なときだけ `import()` する。content script は追加のチャンクを
+読めないので、rspack の `output.asyncChunks: false` でこの import を同じファイルに入れている。外さない。
+DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ）では content script が読み直されないので、
+`content-dmm` 1 本を `tv.dmm.com/*` に入れ、パスで作品ページのボタン（`dmm/detail`）と再生ページの本体を
+切り替える。本体は再生ページに入ったときに一度だけ読み、再生ページを離れている間はサイドバーを隠す。
 
 ## 約束
 
@@ -104,8 +107,7 @@ pnpm storybook      # :6006
 対象ページ:
 
 - `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
-- `https://tv.dmm.com/*`（作品詳細へのアイコン注入）と `https://tv.dmm.com/vod/playback/on-demand/*`
-  （再生ページのプレイヤー同期）
+- `https://tv.dmm.com/*`（1 本の `content-dmm` が、作品ページのアイコンと再生ページの同時視聴をパスで切り替える）
 - `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`）。`content-version` は
   `.chrome_extension_field` に、まず `data-extension-version`（v3.0.0 から。DMM TV 対応版の目印）をすぐ書き、
   次に判定（`"true"` / `"false"` / 設定でそのサービスがオフなら `"disabled"`）を書く。

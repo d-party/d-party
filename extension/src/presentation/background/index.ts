@@ -85,11 +85,11 @@ chrome.runtime.onMessage.addListener(
   ) => {
     if (message?.type !== "spaNavigate") return undefined;
     const tabId = sender.tab?.id;
-    // 送り主のタブの、同じオリジンのパスだけ。content script 以外からは受けない。
+    // 送り主のタブ（content script）の、DMM TV の再生ページへの移動だけ受ける。
     if (
       tabId === undefined ||
       typeof message.url !== "string" ||
-      !message.url.startsWith("/")
+      !message.url.startsWith("/vod/playback/on-demand/")
     ) {
       sendResponse({ ok: false });
       return undefined;

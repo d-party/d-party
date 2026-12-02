@@ -37,13 +37,17 @@ function openInNewTab(url: string): void {
 const settingsRepo = new ChromeStorageSettingsRepository();
 /** Kept in sync with chrome.storage and read at click time, so changes apply without reload. */
 let currentSettings: Settings = DEFAULT_SETTINGS;
+// 最初の設定を読むまでは差し込まない（オフにしている人にボタンが一瞬出ないように）。
+let settingsLoaded = false;
 
 makeFontFace();
 ready(main);
 // Subscribe before the first read so a change in between is not lost. A failed
-// read leaves the defaults in place.
+// read falls back to the defaults.
 settingsRepo.onChange(applySettings);
-settingsRepo.getAll().then(applySettings, () => undefined);
+settingsRepo
+  .getAll()
+  .then(applySettings, () => applySettings(DEFAULT_SETTINGS));
 
 function main(): void {
   decorate();
@@ -54,7 +58,7 @@ function main(): void {
 
 /** 設定の「dアニメストアで有効にする」。オフなら差し込まず、差し込み済みは CSS で隠す。 */
 function enabled(): boolean {
-  return isServiceEnabled(currentSettings, "anime-store");
+  return settingsLoaded && isServiceEnabled(currentSettings, "anime-store");
 }
 
 function decorate(): void {
@@ -66,6 +70,7 @@ function decorate(): void {
 
 function applySettings(next: Settings): void {
   currentSettings = next;
+  settingsLoaded = true;
   reflectServiceEnabled(enabled());
   decorate();
 }
@@ -120,9 +125,6 @@ function createButton(opts: {
     onClick: () => openInNewTab(opts.url),
   });
 }
-
-// iconButton / showTooltip / hideTooltip は dアニメ一覧・DMM 詳細で共有するため
-// `../dom/iconButton` へ切り出した（このファイルの createButton はそれを利用する）。
 
 /**
  * The detail modal's 視聴する button. With autoAnotherTab on it opens a new tab;

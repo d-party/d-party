@@ -38,6 +38,8 @@ export interface PlayerController {
   getOption(): PlayerOption;
   getTitle(): string;
   onAction(operation: string, option: SyncOption): void;
+  /** true の間は基準の状態に合わせ直している途中なので、ホストでもハートビートを送らない。 */
+  readonly isSettling?: boolean;
 }
 
 /** Renders the sidebar (share/history/users/control panels). */

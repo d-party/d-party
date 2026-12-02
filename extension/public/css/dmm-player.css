@@ -1,22 +1,12 @@
 /*
- * DMM TV 再生ページ専用のスタイル（注入した操作ボタンの見た目のみ）。
- *
- * サイドバー本体の配置と「プレイヤーぶんだけ右に余白を空ける」処理は content script
- * （dmm/player/index.ts の layoutDmmSidebar）が JS で行う。幅詰めは #vodWrapper の width 縮小。
- *
- * 動画・上部ヘッダー（absolute; w-full）・下部コントローラ（fixed だが transform 祖先により
- * #vodWrapper が包含ブロック）はいずれも #vodWrapper 配下なので、#vodWrapper の width を
- * 詰めれば一緒に縮む。したがってコントローラを個別に右寄せする必要はない
- * （以前は viewport 基準と誤認して right シフトを当て、サイドバー幅ぶんの隙間が出ていた）。
+ * DMM TV のページへ直接当てる CSS（tv.dmm.com の全ページに入る。注入した要素にだけ当てる）。
+ * サイドバーの配置は content/dmm/player/main.ts の layoutDmmSidebar が JS で行う。#vodWrapper の
+ * 幅を詰めれば上下のコントローラも一緒に縮むので、ここで右寄せはしない。
  */
 
 /*
- * 注入した sync + リアクションボタン（#d-party-player-controls）の見た目。
- * DMM の再生ページには player.css（.controll_button 等）を入れていないので、
- * コントロールのスタイルを DMM 専用のここで与える（player.css のグローバル
- * ::-webkit-scrollbar / .sidebar 等を DMM へ持ち込まないため、必要な分だけ移植）。
- * また display:contents のままだと DMM の block 親で縦積みになるため、ホストを
- * 横並びの flex コンテナにする（inline の display:contents を !important で上書き）。
+ * シンクとリアクションのボタン（#d-party-player-controls）。player.css は DMM に入れないので、
+ * 要る分だけここに持つ。display:contents のままだと縦に積まれるので、ホストを flex にする。
  */
 #d-party-player-controls {
     display: flex !important;
@@ -78,7 +68,7 @@
 }
 /*
  * ミュートで始まった再生を解除してもらうための、画面全体の半透明オーバーレイ
- * （dmm/player/index.ts の showUnmuteOverlay）。クリックを受け止めてプレイヤーには届けない。
+ * （content/dmm/player/unmuteOverlay.ts）。クリックを受け止めてプレイヤーには届けない。
  * 色はテーマの対象外で、トーストと同じダーク前提の固定色。
  */
 .dparty-unmute-overlay {

@@ -19,6 +19,7 @@ import { mountSidebar } from "../../party/react/mountSidebar";
 import { mountPlayerControls } from "../../party/react/PlayerControls";
 import { sidebarWidth, type SidebarTab } from "../../party/react/sidebarStore";
 import { ReactionViewReact } from "../../party/ReactionViewReact";
+import { isPlaybackPath } from "../paths";
 import {
   PlayerControllerDmm,
   dmmEpisodeTitle,
@@ -28,70 +29,49 @@ import {
 import { UNMUTE_OVERLAY_ID, createUnmuteOverlay } from "./unmuteOverlay";
 
 /**
- * Content script for the DMM TV playback page
- * (`https://tv.dmm.com/vod/playback/on-demand/*`).
+ * DMM TV の再生ページ（`/vod/playback/on-demand/`）の合成ルート。dアニメストアの
+ * `content/party/main.ts` に当たり、差し替えるのはプレイヤーの駆動（`PlayerControllerDmm`）だけ。
  *
- * dアニメストアの `content/party/index.ts` に対応する DMM 版の合成ルート。共通層
- * （{@link RoomSession}・{@link PartyWebSocketClient}・sidebar・reactions・stats・
- * settings）はそのまま再利用し、**サービス固有のプレイヤー駆動だけ**を
- * {@link PlayerControllerDmm} に差し替える。dアニメの `party/index.ts` には手を入れない
- * （実サイトでしか検証できず回帰リスクがあるため、意図的に別ファイルで実装）。
- *
- * DMM は React の SPA で、プレイヤーは後から描かれ、話を切り替えると（「次のエピソード」・
- * エピソード選択）URL と video 要素が置き換わる。content script は再実行されないので、
- * DOM の変化を見張って video のイベント・操作ボタン・サイドバーの配置を付け直す
- * （`syncWithDom`）。ゲストはホストの操作に載る part_id の変化で別の話へ移る
- * （`PlayerControllerDmm.followEpisode`）。
+ * DMM は SPA で、プレイヤーは後から描かれ、話の切り替えやサイト内の移動で URL と video 要素が
+ * 置き換わる。content script は再実行されないので、DOM の変化を見張って付け直す（`syncWithDom`）。
+ * 再生ページを離れている間（作品ページへ戻ったときなど）はサイドバーを隠す。
  */
 
-// DMM の実 DOM に依存する箇所はここへ集約（実機での微調整を一箇所で行えるように）。
-// 見た目の Tailwind クラスは版で変わるので、役割の分かる属性（name・aria-label・id）を使う。
+// DMM の DOM の目印。見た目の Tailwind クラスは版で変わるので、name・aria-label・id を使う。
 const SELECTORS = {
-  // 操作ボタン（sync + リアクション）を差し込むアンカー候補。先に見つかった要素の
-  // セル（`div.group`）が属するコントロールの並び（`div.grid.grid-flow-col`）の末尾へ足す。
-  // 下部のコントロールバーは video より遅れて描かれるので、見つかるまで `syncWithDom` が
-  // 待つ。上部バーの「フルスクリーン」などを代わりにすると右上に出てしまうので、候補にしない。
+  // 再生ボタンのセル（`div.group`）が並ぶ `div.grid.grid-flow-col` の末尾へ操作ボタンを足す。
+  // 下部のバーは video より遅れて描かれる。上部バーのボタンを代わりにすると右上に出るので使わない。
   controlAnchors: [
     'button[name="再生・停止を切り替えるボタン"]',
     'button[aria-label="再生・停止を切り替えるボタン"]',
   ],
-  // プレイヤー全体。video・上下のコントローラ・中央の再生ボタンをすべて含む。
   player: "#vodWrapper",
 };
 
 const CONTROLS_HOST_ID = "d-party-player-controls";
 
-// 通知（operation_notification）の元は、dアニメストアではコントロールのクリックとキー操作だが、
-// DMM ではプレイヤーのメディアイベントしか無い。他の参加者の操作を当てた直後に出るイベント
-// （play() のあとの playing、currentTime 代入のあとの seeking）を自分の操作として通知しない窓。
+// DMM では通知の元がメディアイベントしか無い。他の参加者の操作を当てた直後のイベントは反響なので、
+// 通知しない（REMOTE_ECHO_MS）、送らない（REMOTE_SEND_ECHO_MS）。
 const REMOTE_ECHO_MS = 1500;
-// シークバーのドラッグで seeked が連続するので、スキップの通知は間引く。
-const SKIP_NOTICE_THROTTLE_MS = 1500;
-// 他の参加者の操作を当てた直後のメディアイベントは反響なので、同期の送信もしない
-// （RoomSession の guard は届いた直後しか抑えず、play() のあとの playing は遅れて立つ）。
 const REMOTE_SEND_ECHO_MS = 800;
-// 自分で話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあとに自分の位置を知らせる
-// （loadeddata のあとこれだけ待つ）。追従して来た人がそれを基準に合わせる。
+// シークバーのドラッグで seeked が続くので、スキップの通知は間引く。
+const SKIP_NOTICE_THROTTLE_MS = 1500;
+// 話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあと（loadeddata の後）に自分の位置を知らせる。
 const SWITCH_STATE_DELAY_MS = 1500;
-// 自分で話を変えた直後の、履歴の位置への自動の seek は「スキップ」として通知しない。
+// 話を変えた直後の、履歴の位置への自動の seek は「スキップ」として通知しない。
 const SWITCH_NOTICE_SUPPRESS_MS = 4000;
 
-// --- settings (kept live) ---------------------------------------------------
 const settingsRepo = new ChromeStorageSettingsRepository();
 let currentSettings: Settings = DEFAULT_SETTINGS;
 const settings: SettingsProvider = { current: () => currentSettings };
 
-/**
- * Delivers the current value right away (the initial load may still be pending), then changes.
- * 拡張機能を再読み込みした後のページでは読み出しが失敗する。そのときは手元の値のまま続ける。
- */
+/** 今の値をすぐ渡し、以後は変更を渡す。拡張機能を再読み込みした後は読めないので手元の値のまま。 */
 const subscribeSettings = (cb: (s: Settings) => void): (() => void) => {
   settingsRepo.getAll().then(cb, () => undefined);
   return settingsRepo.onChange(cb);
 };
 subscribeSettings((s) => (currentSettings = s));
 
-// --- personal stats (client-only) -------------------------------------------
 const statsRepo = new ChromePersonalStatsRepository();
 const stats: StatsRecorder = {
   roomCreated: () => void statsRepo.incrementRoomsCreated(),
@@ -101,7 +81,6 @@ const stats: StatsRecorder = {
     void statsRepo.addConnectionMs(durationMs),
 };
 
-// --- composition root -------------------------------------------------------
 const getPlayerContainer = (): HTMLElement | null =>
   document.querySelector<HTMLElement>(SELECTORS.player) ??
   findDmmVideo()?.parentElement ??
@@ -122,10 +101,7 @@ const player: PlayerControllerDmm = new PlayerControllerDmm({
     ),
 });
 
-/**
- * ページ自身のルーター（Next.js の `window.next.router`）で同じオリジンのパスへ移る。
- * content script からはページの世界に触れないので background に頼む（`chrome.scripting`）。
- */
+/** ページ自身のルーター（`window.next.router`）で移る。ページの世界は background 経由で触る。 */
 async function spaNavigate(path: string): Promise<boolean> {
   const request: SpaNavigateRequest = { type: "spaNavigate", url: path };
   try {
@@ -138,9 +114,10 @@ async function spaNavigate(path: string): Promise<boolean> {
     return false;
   }
 }
+
 const client = new PartyWebSocketClient(DMM_WEBSOCKET_ENDPOINT);
 
-// Mode comes from the URL (?party=create|join).
+// ?party=create|join
 const partyParam = getParam("party");
 const mode: "create" | "join" | "normal" =
   partyParam === "create"
@@ -164,8 +141,7 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
   onLeave: () => {
     if (!session.inRoom) return;
     session.leave();
-    // 再生ページの「パーティールームを作成」で開き直せるので、履歴や参加者を残したまま
-    // 隠すのではなく、作成前の状態へ戻してから隠す。
+    // 「パーティールームを作成」で開き直したときに前のルームの履歴を出さない。
     sidebarStore.resetToCreate();
     sidebarStore.hide();
   },
@@ -180,7 +156,7 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
   onTabChange: (tab: SidebarTab) => {
     if (tab === "users") session.requestUserList();
   },
-  // DMM のロビーにはタイマー画面（?timer=true）が無いので、タイマーのみの URL は出さない。
+  // DMM のロビーにはタイマー画面が無い。
   showTimerUrl: false,
 });
 
@@ -195,24 +171,24 @@ const session: RoomSession = new RoomSession({
   settings,
   guard,
   stats,
-  // 共有リンクは DMM 用ロビーへ。
   shareLinkFor: dmmLobbyUrl,
 });
 
 sidebarStore.setMode(mode);
 if (mode === "join") sidebarStore.setJoined(true);
 
-// 通常視聴（normal）では、お気に入り/シェアのアクション行に「パーティー作成」アイコンを
-// 出し、クリックでその場で作成サイドバーを開く（?party=create への遷移・リロード不要）。
-// setMode("create") は visible も true にするため、これだけで作成パネルが開く。
-if (mode === "normal") {
-  mountDmmPartyButton({ onClick: () => sidebarStore.setMode("create") });
-}
+// お気に入り / シェアの行の「パーティールームを作成」。その場でサイドバーを開く。ルームを抜けた
+// あとも開き直せるよう、どのモードでも出す（入室中は隠したサイドバーを出すだけ）。
+mountDmmPartyButton({
+  owner: "player",
+  shouldRun: isPlaybackPath,
+  onClick: () => {
+    if (sidebarStore.getSnapshot().joined) sidebarStore.show();
+    else sidebarStore.setMode("create");
+  },
+});
 
-/**
- * 今いるルームの id。ゲストは URL（`?room_id=`）、ホストは共有リンク（`/dmm-tv/lobby/<id>`）
- * から取る。入室前は null。
- */
+/** 今いるルームの id。ゲストは URL、ホストは共有リンクから取る。入室前は null。 */
 function currentRoomId(): string | null {
   const fromUrl = getParam("room_id");
   if (fromUrl) return fromUrl;
@@ -225,24 +201,15 @@ function currentRoomId(): string | null {
   }
 }
 
-// DMM は React SPA でプレイヤーがビューポート基準（w-full / h-dvh / fixed のコントローラ）
-// なので DOM は再配置しない。サイドバーは「プレイヤー領域の右横」にだけ並べたいので:
-//   1) プレイヤー要素だけ幅を詰めて動画を左へ寄せる（html 全体ではなくプレイヤーだけを
-//      詰めるので、動画下の説明・エピソード一覧は全幅のまま影響しない）。padding ではなく
-//      width を使うのは、ヘッダー等の overlay が position:absolute; w-full で #vodWrapper の
-//      padding box を参照し padding では縮まないため（width なら abspos の overlay も縮む）。
-//   2) サイドバー本体を position:absolute でプレイヤーの document 座標に合わせて置く
-//      （fixed だとスクロールしても付いてきて下の要素にも被るため、absolute にして
-//       プレイヤーの高さぶんだけ表示し、スクロールで一緒に流れて消えるようにする）。
-// 固定コントローラ（上部/下部バー）の右寄せだけは CSS（dmm-player.css）が担当する。
+// --- サイドバーの配置 ----------------------------------------------------------
+// DMM のプレイヤーはビューポート基準（w-full / h-dvh）なので DOM は動かさない。プレイヤー
+// （#vodWrapper）だけ幅を詰め、空いた右側へサイドバーを absolute で置く（スクロールで一緒に流れる）。
+// padding ではなく width で詰めるのは、上下のコントローラ（absolute; w-full）も一緒に縮めるため。
 
-// DMM のルート <html> font-size が 16px でないと、Shadow DOM 内 Tailwind v4 の
-// rem/spacing 基準がズレて UI が小さくなる（rem・spacing は Shadow DOM でも
-// ドキュメントルートの font-size を参照）。host に px 値の CSS 変数を載せて 16px 相当へ
-// 固定する（カスタムプロパティは Shadow 境界を越えて継承）。サイドバーとトースト
-// 双方のホストに適用する。body には載せない（DMM 自身の Tailwind --spacing を壊さないため）。
+// DMM の <html> の font-size が 16px でないので、Shadow DOM の Tailwind の rem 基準がずれる。
+// ホストに px の CSS 変数を載せて 16px 相当にする（カスタムプロパティは Shadow 境界を越えて継承）。
 const SHADOW_SCALE_VARS: Record<string, string> = {
-  "--spacing": "4px", // = 0.25rem@16px。幅/余白/アイコン（size-*）等 spacing スケール
+  "--spacing": "4px",
   "--text-xs": "12px",
   "--text-sm": "14px",
   "--text-base": "16px",
@@ -261,54 +228,36 @@ const normalizeSidebarScale = (host: HTMLElement): void => {
   if (sidebarNormalized || !host.shadowRoot) return;
   sidebarNormalized = true;
   applyShadowScale(host);
-  // 保険としてサイドバー本体（w-80）を width:100% にしてホスト幅を満たす
-  // （万一 w-80 が spacing 由来でなく固定 rem でも、ホスト幅に合わせる）。
+  // サイドバー本体（w-80）をホスト幅いっぱいにする。
   const style = document.createElement("style");
   style.textContent = `[class~="w-80"]{width:100%!important;}`;
   host.shadowRoot.appendChild(style);
 };
 
-// トーストのホスト（#d-party-toast-host）は初回トースト時に遅延生成されるので、
-// body への追加を監視して同じスケール補正を当てる（トーストも Shadow DOM の
-// Tailwind なので、未補正だと dアニメより小さく見える）。
-const normalizeToastHost = (): void => {
-  const toastHost = document.getElementById("d-party-toast-host");
-  if (toastHost) applyShadowScale(toastHost);
-};
-normalizeToastHost();
+// トーストのホストは最初のトーストで作られるので、現れたら同じ補正を当てる。
 const toastHostObserver = new MutationObserver(() => {
-  if (document.getElementById("d-party-toast-host")) {
-    normalizeToastHost();
-    toastHostObserver.disconnect();
-  }
+  const toastHost = document.getElementById("d-party-toast-host");
+  if (!toastHost) return;
+  applyShadowScale(toastHost);
+  toastHostObserver.disconnect();
 });
 toastHostObserver.observe(document.body, { childList: true });
 
 const layoutDmmSidebar = (): void => {
   const host = document.getElementById("d-party-sidebar-host");
-  const playerEl = getPlayerContainer();
-  const width = sidebarWidth(sidebarStore.getSnapshot());
-
-  if (!host || !playerEl) return;
+  if (!host) return;
+  // 再生ページを離れている間は隠す（入室中でもプレイヤーが無いので置き場所が無い）。
+  const playerEl = isPlaybackPath() ? getPlayerContainer() : null;
+  host.style.display = playerEl ? "" : "none";
+  if (!playerEl) return;
   normalizeSidebarScale(host);
 
-  // ホスト幅はサイドバーの本来幅（px 定数）。中身は上の normalize で必ずこの幅を満たす。
+  const width = sidebarWidth(sidebarStore.getSnapshot());
   host.style.width = `${width}px`;
-
-  // 1) プレイヤーだけ幅を詰める（border-box）。abspos; w-full のヘッダー overlay も
-  //    #vodWrapper の幅を参照するので width なら一緒に縮む（padding だと縮まない）。
   playerEl.style.boxSizing = "border-box";
-  if (width > 0) {
-    playerEl.style.width = `calc(100% - ${width}px)`;
-    playerEl.style.right = "auto"; // abspos で right:0 のときも左寄せを保つ
-  } else {
-    playerEl.style.width = "";
-    playerEl.style.right = "";
-  }
+  playerEl.style.width = width > 0 ? `calc(100% - ${width}px)` : "";
+  playerEl.style.right = width > 0 ? "auto" : "";
 
-  // 2) サイドバーをプレイヤーの document 座標へ absolute で配置（スクロール追従しない）。
-  //    left を「詰めたあとのプレイヤーの右端（rect.right）」に合わせる。余白幅もホスト幅も
-  //    同じ値から導くので、隙間・はみ出しなく収まる。
   const rect = playerEl.getBoundingClientRect();
   host.style.position = "absolute";
   host.style.top = `${rect.top + window.scrollY}px`;
@@ -322,24 +271,27 @@ sidebarStore.subscribe(layoutDmmSidebar);
 window.addEventListener("resize", layoutDmmSidebar);
 
 // --- DOM の変化への追従 -------------------------------------------------------
-// video 要素・コントロールバー・プレイヤー全体は後から描かれ、話を切り替えると作り直される。
-// 1 つの MutationObserver で見張り、変わっていたらそれぞれ付け直す。
 
-/** これまでに見た主プレイヤーの video。別の要素に変わったら話が切り替わったとみなす。 */
+/** これまでに見た主プレイヤーの video。別の要素に変わったら付け直す。 */
 let seenVideo: HTMLVideoElement | null = null;
 /** 再生イベントを購読している video。 */
 let wiredVideo: HTMLVideoElement | null = null;
-/** ルームに入っていて、video が変わっても再生イベントを購読し続けるか。 */
+/** 入室していて、video が変わっても再生イベントを購読し続けるか。 */
 let wireWanted = false;
 /** 操作ボタンを出していて、コントロールバーが描き直されても出し直すか。 */
 let controlsWanted = false;
-/** 大きさの変化を見ているプレイヤー要素。 */
 let observedPlayer: HTMLElement | null = null;
-// プレイヤーは初期化後にリサイズすることがあるので、サイドバーの配置を追従させる。
 const playerResize = new ResizeObserver(layoutDmmSidebar);
+let wasOnPlayback = isPlaybackPath();
 
 function syncWithDom(): void {
-  // URL の話が変わっていたら控える（追従で着いたのか、自分で変えたのか）。
+  const onPlayback = isPlaybackPath();
+  if (onPlayback !== wasOnPlayback) {
+    wasOnPlayback = onPlayback;
+    layoutDmmSidebar();
+  }
+  if (!onPlayback) return;
+
   player.noteEpisode();
   const v = findDmmVideo();
   if (v && v !== seenVideo) onVideo(v, seenVideo === null);
@@ -356,7 +308,7 @@ function syncWithDom(): void {
     mountControls();
   }
 
-  // 話数名は話の切り替えで変わる（video の置き換えより遅れて描かれることがある）。
+  // 話数名は video の置き換えより遅れて描かれることがある。
   const title = shareTitle();
   if (title !== sidebarStore.getSnapshot().shareTitle) {
     sidebarStore.setShareTitle(title);
@@ -371,11 +323,10 @@ function onVideo(v: HTMLVideoElement, first: boolean): void {
   if (first && mode === "join") {
     addControlButtons();
     bindPlayerEvents();
-    // 入室直後の video の自動の seeking / playing（DMM の視聴履歴）を送らず、ホストの sync を待つ。
+    // 入室直後の自動の seeking / playing（DMM の視聴履歴）を送らず、ホストの sync を待つ。
     player.beginSettling();
     session.joinRoom(getParam("room_id") ?? "");
   }
-  // create は「ルーム作成」ボタン（onCreateRoom）で発火する。normal は何もしない。
 }
 
 syncWithDom();
@@ -384,9 +335,8 @@ new MutationObserver(syncWithDom).observe(document.documentElement, {
   subtree: true,
 });
 
-// フルスクリーン中はサイドバーを隠し、戻ったら入る前の状態へ戻す（dアニメと同じ挙動）。
-// `mode` は URL の値なので判定に使えない。再生ページの「パーティールームを作成」から開いた
-// サイドバーは URL が normal のままで、それを見ると戻ったあとに表示されない。
+// 全画面中はサイドバーを隠し、戻ったら入る前の状態へ戻す。URL の mode では判断しない
+// （再生ページの「パーティールームを作成」で開いたサイドバーは URL が normal のまま）。
 let visibleBeforeFullscreen = false;
 document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement) {
@@ -397,27 +347,22 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 
-/** 作品タイトル（サイドバー共有表示・OGP 用）。取得できなければ document.title。 */
 function shareTitle(): string {
   return dmmEpisodeTitle() || document.title;
 }
 
-// --- 自動再生の制限（ミュートで始まった再生の解除） --------------------------------
-// ロビーから移ってきたゲストはまだページを操作していないので、join 直後の sync で呼ぶ音ありの
-// `play()` がブラウザに拒まれる。`PlayerControllerDmm.play` はそのときミュートで再生を始める
-// （ミュートなら許される）ので、再生位置の同期は止まらない。音を戻すには利用者の操作が 1 度
-// 要るが、ページのどこかをクリックさせると DMM のプレイヤーに届いて一時停止してしまう。
-// そこで画面全体に半透明のオーバーレイを出し、そこへのクリック（またはキー操作）で
-// ミュートを戻してホストへ sync し直す。オーバーレイが操作を受け止めるので、プレイヤーには届かない。
+// --- ミュートで始まった再生の解除 ---------------------------------------------
+// 未操作のページでは音ありの play() が拒まれるので、PlayerControllerDmm はミュートで再生を始める。
+// 音を戻すには操作が要るが、ページをクリックさせるとプレイヤーに届いて止まる。画面全体の
+// オーバーレイでクリック（かキー操作）を受け止め、ミュートを戻してホストに合わせ直す。
 
-// 再生・一時停止に当たるキー。オーバーレイを消す操作としては受けるが、プレイヤーには渡さない。
+// 再生・一時停止に当たるキーは、オーバーレイを消すだけでプレイヤーには渡さない。
 const PLAYER_TOGGLE_KEYS = new Set([" ", "Enter", "k", "K"]);
 let unmuteKeyListener: ((event: KeyboardEvent) => void) | null = null;
 
 function showUnmuteOverlay(): void {
   if (document.getElementById(UNMUTE_OVERLAY_ID)) return;
   const overlay = createUnmuteOverlay(unmuteAndCatchUp);
-  // キー操作でも解除する。再生・一時停止に当たるキーは、プレイヤーを止めないよう渡さない。
   unmuteKeyListener = (event: KeyboardEvent) => {
     if (PLAYER_TOGGLE_KEYS.has(event.key)) {
       event.preventDefault();
@@ -430,7 +375,6 @@ function showUnmuteOverlay(): void {
   overlay.focus({ preventScroll: true });
 }
 
-/** オーバーレイを消し、ミュートを戻してホストの現在状態へ sync し直す。 */
 function unmuteAndCatchUp(): void {
   document.getElementById(UNMUTE_OVERLAY_ID)?.remove();
   if (unmuteKeyListener) {
@@ -438,15 +382,13 @@ function unmuteAndCatchUp(): void {
     unmuteKeyListener = null;
   }
   player.restoreSound();
-  // ゲスト自身の再生は video_operation "playing" を送るが、受信側の "playing" は `play()` を
-  // 呼ぶだけで seek しないため、ホストや他参加者を巻き戻さない。
   if (session.inRoom) session.requestSync({ manual: false });
 }
 
-// --- player event wiring ----------------------------------------------------
-// DMM の主プレイヤーは標準 HTMLVideoElement なので、ネイティブのメディアイベントを
-// そのまま購読して同期する（dアニメのようにコントロール class をフックしない）。
-// イベントは要素に付くので、話の切り替えで video が置き換わったら新しい要素へ付け直す。
+// --- プレイヤーのイベント ------------------------------------------------------
+// 主プレイヤーは標準の video なので、メディアイベントを購読する。話の切り替えで video が
+// 置き換わったら、新しい要素へ付け直す。
+
 function bindPlayerEvents(): void {
   wireWanted = true;
   const v = findDmmVideo();
@@ -463,11 +405,7 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
     session.inRoom &&
     !player.isSettling &&
     !player.recentlyApplied(REMOTE_SEND_ECHO_MS);
-  // ルームへ操作を通知し（他の参加者へ operation_notification）、自己通知が無効なら
-  // 送信者にもトーストを出す（dアニメの announce と同じ）。プレイヤーの sync 自体は
-  // sendVideoOperation が担うので、ここでは「通知」だけを担当する。
-  // 他の参加者の操作を当てた直後のイベントは反響なので通知しない（同期の送信はする。
-  // 受け手で同じ状態になるだけで害は無い）。
+  // 他の参加者へ操作を通知し、自己通知が無効なら自分にもトーストを出す。
   const announce = (operation: string) => {
     if (player.recentlyApplied(REMOTE_ECHO_MS)) return;
     if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) return;
@@ -491,11 +429,8 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
     }
     guard.allow();
   });
-  // 話を切り替えたとき、再生が始まる前に新しい part_id をルームへ知らせる（ホストなら
-  // ルームの話が更新され、ゲストはこれで追従を始める）。dアニメの loadeddata と同じ。
   v.addEventListener("loadeddata", () => {
-    // 入室・追従で来た側: 溜めていた基準の状態（話を変えた人の位置）を当てる。無ければホストへ
-    // sync を求める。それまで自分の操作は送らない（DMM の視聴履歴による自動の seek を流さない）。
+    // 入室・追従で来た側: 溜めた基準の状態（話を変えた人の位置）を当てる。無ければホストに合わせる。
     if (player.isSettling) {
       if (!player.applyPendingState() && session.inRoom) {
         session.requestSync({ manual: false });
@@ -503,11 +438,9 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
       return;
     }
     if (active()) {
-      // 話を切り替えたとき、再生が始まる前に新しい part_id をルームへ知らせる（ホストなら
-      // ルームの話が更新され、ほかの人はこれで追従を始める）。dアニメの loadeddata と同じ。
+      // 新しい part_id を再生前に知らせる（dアニメの loadeddata と同じ）。
       session.sendVideoOperation("loaded");
-      // 自分で話を変えた本人は、履歴の位置へ飛んだあとの自分の位置を知らせる。追従して来た人は
-      // これを溜めておいて、再生できるようになったら当てる。
+      // 話を変えた本人は、履歴の位置へ飛んだあとの位置を知らせる。
       if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) {
         window.setTimeout(() => {
           if (active()) session.sendVideoOperation("seek");
@@ -520,8 +453,7 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
     if (active()) session.sendVideoOperation("seek");
     guard.allow();
   });
-  // スキップの通知は位置が定まった seeked で出す（dアニメのシークバー・送り戻しボタン・
-  // 矢印キーの「スキップ」に当たる。DMM では 10 秒送り戻しのボタンとキーもここに来る）。
+  // スキップの通知は位置が定まった seeked で出す（シークバー・10 秒送り戻し・矢印キー）。
   v.addEventListener("seeked", () => {
     if (!active()) return;
     const now = Date.now();
@@ -532,18 +464,14 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
   v.addEventListener("ratechange", () => {
     if (active() && v.playbackRate !== 0) {
       session.sendVideoOperation("ratechange");
-      // dアニメの速度メニューの `ratechange1.5` と同じ形（履歴の「×1.5 倍速」になる）。
+      // dアニメの速度メニューと同じ形（履歴の「×1.5 倍速」）。
       announce(`ratechange${v.playbackRate}`);
     }
     guard.allow();
   });
 }
 
-/**
- * sync + リアクションのインライン操作ボタンを DMM のコントロールバーへ差し込む。
- * バーは video 初期化後に描かれ、話の切り替えで描き直されるので、`syncWithDom` が
- * 無くなっていれば出し直す。
- */
+/** シンクとリアクションのボタン。コントロールバーが描き直されたら `syncWithDom` が出し直す。 */
 function addControlButtons(): void {
   controlsWanted = true;
   mountControls();
@@ -552,11 +480,8 @@ function addControlButtons(): void {
 function mountControls(): void {
   const anchor = findControlAnchor();
   if (!anchor) return;
-  // DMM: 再生ボタンは `<div class="group relative inline-block">` のセルに入っていて、
-  // 再生・10 秒戻し・10 秒送り・音量のセルが `<div class="grid grid-flow-col">` に並ぶ。
-  // セルの直前に display:contents で挿すとセルの中で縦積みになるので、いったんセルの前に
-  // マウントしてから並びの末尾（音量の右）へ移す。横並びは dmm-player.css がホストを
-  // flex にして保つ。
+  // セルの前に display:contents で挿すとセルの中で縦積みになるので、いったんセルの前に
+  // マウントしてから並びの末尾（音量の右）へ移す。横並びは dmm-player.css が保つ。
   const cell = anchor.closest("div.group") ?? anchor;
   mountPlayerControls({
     anchor: cell,

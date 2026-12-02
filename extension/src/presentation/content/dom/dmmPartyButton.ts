@@ -2,31 +2,26 @@ import { iconButton } from "./iconButton";
 import { makeFontFace } from "./utils";
 
 /**
- * DMM TV の「お気に入り / シェア」が並ぶアクション行へ「パーティー作成」アイコンを冪等に
- * 注入する共有ユーティリティ。詳細ページ（`/vod/detail`）と再生ページ（`/vod/playback`）の
- * 両方に同じ形のアクション行があるため、注入処理を一箇所に集約する。
- *
- * DMM は React の SPA でアクション行が後から現れる/作品遷移で作り替わるため、body の変化を
- * MutationObserver で監視して再注入する。`shouldRun` で対象ページを URL 等で絞れる。
- * クリック時の挙動（別ページへ遷移する／その場でサイドバーを開く 等）は `onClick` で渡す。
+ * DMM TV の「お気に入り / シェア」の行へ「パーティールームを作成」を差し込む。作品ページと
+ * 再生ページに同じ形の行がある。行は後から現れ、サイト内の移動で作り直されるので、DOM の変化の
+ * たびに確かめる。`owner` はどのページの処理が差し込んだか。サイト内の移動で行が残ったまま
+ * ページが変わったら、別の持ち主のボタンは外して差し直す。
  */
 
 const DECORATED_ATTR = "data-dparty-dmm-party";
 
 export function mountDmmPartyButton(opts: {
+  owner: "detail" | "player";
   onClick: () => void;
-  shouldRun?: () => boolean;
+  shouldRun: () => boolean;
 }): void {
-  // Material Icons（"groups" グリフ）。tv.dmm.com の全ページに常駐するので、
-  // 実際にボタンを差し込むページで初めて読み込む。
+  // Material Icons（"groups"）は、実際に差し込むときに初めて読む。
   let fontLoaded = false;
-
-  // 行が見つからないページを 1 回だけコンソールに残す（実ページの DOM は保存した HTML でしか
-  // 確かめられないので、利用者の報告から原因を辿れるように）。
+  // 行が見つからないページを 1 回だけコンソールに残す（利用者の報告から原因を辿るため）。
   let reportedPath: string | null = null;
 
   const decorate = (): void => {
-    if (opts.shouldRun && !opts.shouldRun()) return;
+    if (!opts.shouldRun()) return;
     const row = findActionRow();
     if (!row) {
       if (
@@ -42,7 +37,9 @@ export function mountDmmPartyButton(opts: {
       }
       return;
     }
-    if (row.querySelector(`[${DECORATED_ATTR}]`)) return;
+    const existing = row.querySelector(`[${DECORATED_ATTR}]`);
+    if (existing?.getAttribute(DECORATED_ATTR) === opts.owner) return;
+    existing?.remove();
     if (!fontLoaded) {
       fontLoaded = true;
       makeFontFace();
@@ -50,14 +47,12 @@ export function mountDmmPartyButton(opts: {
 
     const button = iconButton({
       icon: "groups",
-      // dparty-btn--dmm で DMM のアクションボタン（お気に入り/シェア）に合わせた円形・
-      // 暗い半透明・白アイコンにする（一覧用の白い角丸四角スタイルを上書き）。
+      // dparty-btn--dmm: DMM のお気に入り / シェアに合わせた丸いボタン。
       className: "dparty-btn dparty-btn--party dparty-btn--dmm",
       tooltip: "パーティールームを作成",
       onClick: opts.onClick,
     });
-    button.setAttribute(DECORATED_ATTR, "1");
-    // DMM のアクションボタンと縦位置を揃えるため、行に直接 append する。
+    button.setAttribute(DECORATED_ATTR, opts.owner);
     row.appendChild(button);
   };
 
@@ -66,9 +61,7 @@ export function mountDmmPartyButton(opts: {
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
-// お気に入り / シェアのボタンの目印。再生ページでは `button[aria-label="お気に入りボタン"]` と
-// `[role="button"][aria-label="シェアボタン"]`。作品ページでラベルの語尾が違っても拾えるよう、
-// 前方一致も候補にする。
+// お気に入り / シェアの目印。作品ページでラベルの語尾が違っても拾えるよう、前方一致も候補にする。
 const ACTION_ANCHOR_SELECTORS = [
   'button[aria-label="お気に入りボタン"]',
   '[aria-label="シェアボタン"]',
@@ -78,11 +71,7 @@ const ACTION_ANCHOR_SELECTORS = [
   '[role="button"][aria-label^="シェア"]',
 ];
 
-/**
- * お気に入り / シェアが並ぶアクション行を探す。DMM の Tailwind クラスは不安定なので、
- * aria-label を起点に最も近い横並び行（`div.grid`）を辿る。作品情報（`#detail-header`）の中を
- * 先に探し、無ければページ全体から探す。
- */
+/** 目印から最も近い横並びの行（`div.grid`）。作品情報（`#detail-header`）の中を先に探す。 */
 function findActionRow(): HTMLElement | null {
   const scopes: ParentNode[] = [];
   const header = document.getElementById("detail-header");
@@ -94,7 +83,6 @@ function findActionRow(): HTMLElement | null {
       if (!anchor) continue;
       const row = anchor.closest("div.grid");
       if (row instanceof HTMLElement) return row;
-      // フォールバック: 起点の 2 つ上の親（ボタンのラッパの親）に寄せる。
       const fallback = anchor.parentElement?.parentElement;
       if (fallback instanceof HTMLElement) return fallback;
     }

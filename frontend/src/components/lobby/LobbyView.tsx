@@ -130,8 +130,11 @@ export function LobbyView({
     };
   }, [service, roomId]);
 
+  // ルームが無ければ拡張機能を待たない（確認ページへも送らない）。
+  const roomMissing = room.status === "missing";
+
   useEffect(() => {
-    if (isTimer) return;
+    if (isTimer || roomMissing) return;
 
     let polls = 0;
     const interval = window.setInterval(() => {
@@ -155,7 +158,7 @@ export function LobbyView({
     }, POLL_INTERVAL_MS);
 
     return () => window.clearInterval(interval);
-  }, [isTimer, minVersion, probed, roomId, service]);
+  }, [isTimer, roomMissing, minVersion, probed, roomId, service]);
 
   const redirectUrl =
     !isTimer && extension === "supported" && room.status === "found"

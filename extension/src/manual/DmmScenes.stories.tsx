@@ -60,7 +60,11 @@ function DmmActionButton({
 function DetailHeader(): React.JSX.Element {
   const [clicked, setClicked] = useState(0);
   useEffect(() => {
-    mountDmmPartyButton({ onClick: () => setClicked((n) => n + 1) });
+    mountDmmPartyButton({
+      owner: "detail",
+      shouldRun: () => true,
+      onClick: () => setClicked((n) => n + 1),
+    });
   }, []);
   return (
     <div className="min-h-[360px] bg-[#0f0f0f] px-12 py-10 font-sans text-white">

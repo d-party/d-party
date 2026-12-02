@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Download } from "lucide-react";
 
+import { resolveLobby } from "@/infrastructure/lobby";
 import {
   CHROME_WEBSTORE_URL,
   LOBBY_SERVICE_NAME,
@@ -50,6 +51,16 @@ export function LegacyProbeView(): React.JSX.Element {
 
   useEffect(() => {
     if (!service || !roomId) return;
+    let cancelled = false;
+    // 終了したルームなら、拡張機能の案内より先に「見つかりません」を出す。
+    resolveLobby(service, roomId).then(
+      (res) => {
+        if (cancelled || res.status === 200) return;
+        window.clearInterval(interval);
+        setVerdict("invalid");
+      },
+      () => undefined,
+    );
     let polls = 0;
     const interval = window.setInterval(() => {
       polls += 1;
@@ -64,7 +75,10 @@ export function LegacyProbeView(): React.JSX.Element {
       else return;
       window.clearInterval(interval);
     }, POLL_INTERVAL_MS);
-    return () => window.clearInterval(interval);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
   }, [service, roomId]);
 
   if (verdict === "invalid" || !service) {

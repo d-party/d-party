@@ -50,19 +50,10 @@ class BaseRoomManager(LogicalDeletionManager.from_queryset(BaseRoomQuerySet)):  
     """``BaseRoomQuerySet`` を公開するマネージャ。"""
 
 
-# ---------------------------------------------------------------------------
-# 抽象基底モデル（サービス共通のスキーマ）
-#
-# d-party は dアニメストア（``Anime*``）と DMM TV（``Dmm*``）の 2 サービスを扱う。
-# 同時視聴の同期ロジック（consumer / stats / grace 削除）はサービス非依存なので、
-# テーブルのスキーマも共通化する。共通フィールドをここに抽象基底として置き、
-# サービスごとの具象モデルが継承する。**抽象継承は純 Python なので既存の
-# ``anime_*`` テーブルにはスキーマ変化が起きない**（マイグレーション不要）。
-#
-# 具象モデルへの外部キー（``room`` 参照）だけは、参照先が具象ごとに異なるため
-# 抽象基底に置けない（抽象基底の FK は単一ターゲットに固定されてしまう）。
-# そのため FK/OneToOne は各具象モデル側で宣言する。
-# ---------------------------------------------------------------------------
+# --- 抽象基底（サービス共通のスキーマ） ---------------------------------------
+# dアニメストア（``Anime*``）と DMM TV（``Dmm*``）はテーブルを分け、列はここから継承する。
+# 抽象継承なので既存の dアニメストアのテーブルは変わらない。ルームへの外部キーは参照先が
+# サービスごとに違うので、具象の側で宣言する。
 
 
 class BaseRoom(LogicalDeletionMixin):
@@ -78,10 +69,7 @@ class BaseRoom(LogicalDeletionMixin):
     objects: ClassVar[BaseRoomManager] = BaseRoomManager()
 
     if TYPE_CHECKING:
-        # 参加ユーザーからの逆参照。``related_name="inroom"`` は具象モデル側の FK
-        # （``AnimeUser.room_id`` / ``DmmUser.room_id``）で宣言されるため、抽象基底
-        # からは静的に見えない。実行時は Django が付けるので、型検査のためだけに
-        # ここで宣言しておく。
+        # 具象の参加ユーザーの FK（related_name="inroom"）が実行時に付ける逆参照。
         inroom: LogicalDeletionManager
 
     class Meta:
@@ -116,8 +104,7 @@ class BaseSetting(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    # 抽象基底に既定マネージャを明示（挙動は既定と同一・マイグレーション不要）。具象を
-    # ``type[BaseSetting]`` として扱う consumer から ``.objects`` を型安全に参照するため。
+    # ``type[BaseSetting]`` 越しに ``.objects`` を型付きで使うため（挙動は既定と同じ）。
     objects = models.Manager()
 
     class Meta:
@@ -189,18 +176,14 @@ class BaseReactionStat(models.Model):
     reaction_type = models.CharField(max_length=3, choices=ReactionType.choices)
     count = models.PositiveIntegerField(default=0)
 
-    # ``BaseSetting`` と同じく、具象を ``type[BaseReactionStat]`` として扱う集計
-    # （``reactions.py``）から ``.objects`` を型安全に参照するため（挙動は既定と同一）。
+    # ``BaseSetting`` と同じ。
     objects = models.Manager()
 
     class Meta:
         abstract = True
 
 
-# ---------------------------------------------------------------------------
-# dアニメストア（既存）: フィールド定義は従来と完全同一に保つ。抽象継承は純 Python
-# なので ``streamer_animeroom`` などの既存テーブルにマイグレーションは発生しない。
-# ---------------------------------------------------------------------------
+# --- dアニメストア（列は従来と同じに保つ） ---------------------------------------
 
 
 class AnimeRoom(BaseRoom):
@@ -240,15 +223,11 @@ class ReactionStat(BaseReactionStat):
         indexes = [models.Index(fields=["date"])]
 
 
-# ---------------------------------------------------------------------------
-# DMM TV（新規）: 具象のみ追加。新テーブルなので追加マイグレーションのみが生成される。
-# ---------------------------------------------------------------------------
+# --- DMM TV ---------------------------------------------------------------------
 
 
 class DmmRoom(BaseRoom):
-    # DMM TV の content/season id は英数字で 25 文字前後あり、dアニメストアの数値 partId
-    # より長い。抽象基底の part_id(max_length=16) を DMM 向けに拡張する（既存 anime 側の
-    # スキーマには影響しない。抽象基底フィールドの上書きは Django が許可している）。
+    # ``season/content``（それぞれ 25 文字前後）が入るよう、基底の 16 文字を広げる。
     part_id = models.CharField(max_length=DMM_PART_ID_MAX_LENGTH)
 
 
@@ -286,10 +265,8 @@ class DmmReactionStat(BaseReactionStat):
         indexes = [models.Index(fields=["date"])]
 
 
-# ---------------------------------------------------------------------------
-# サービスごとのモデル一式。consumer・永続化（``repository.py``）・集計
-# （``reactions.py``）・統計 API は、これを受け取ってサービスに依存せず動く。
-# ---------------------------------------------------------------------------
+# --- サービスごとのモデル一式 ------------------------------------------------------
+# consumer・``repository.py``・``reactions.py``・統計 API はこれを受け取って動く。
 
 
 @dataclass(frozen=True)

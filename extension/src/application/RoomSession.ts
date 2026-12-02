@@ -321,7 +321,12 @@ export class RoomSession {
   private startHeartbeat(): void {
     if (this.heartbeatTimer !== null) return;
     this.heartbeatTimer = window.setInterval(() => {
-      if (this._isHost && this._inRoom && this.joined) {
+      if (
+        this._isHost &&
+        this._inRoom &&
+        this.joined &&
+        !this.deps.player.isSettling
+      ) {
         this.sendPlayerState("sync");
       }
     }, RoomSession.HEARTBEAT_MS);

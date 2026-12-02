@@ -3,38 +3,23 @@ import type { PlayerController } from "@/application/ports";
 import type { PlayerOption, SyncOption } from "@/domain/protocol";
 
 import { getParam } from "../../dom/utils";
+import { PLAYBACK_PATH } from "../paths";
 
 /**
- * DMM TV のオンデマンドプレイヤーを駆動する {@link PlayerController} 実装。
- *
- * dアニメストア（{@link ../../party/PlayerControllerDom}）がネイティブのコントロール
- * class をクリックして操作するのに対し、DMM は主プレイヤーが標準の
- * ``HTMLVideoElement``（`video[aria-label="OnDemandPlayerV2"]`、MSE の blob 再生）
- * なので、**video 要素を直接操作**するのが最も確実。再生/停止・シーク・速度はいずれも
- * 標準 API（play/pause・currentTime・playbackRate）で駆動する。
- *
- * サービス固有なのはこの「プレイヤー駆動」部分だけで、同期のオーケストレーション
- * （{@link RoomSession}）・WS・プロトコルは dアニメと完全共通。
+ * DMM TV のプレイヤーを駆動する {@link PlayerController}。主プレイヤーは標準の video
+ * （MSE の blob）なので、コントロールをクリックせず video を直接操作する。
  */
 
-/** 再生ページ。`?season=..&content=..` で再生する話が決まる。 */
-export const PLAYBACK_PATH = "/vod/playback/on-demand/";
-
-// 主プレイヤーの安定セレクタ。詳細ページの装飾用 `<video class="hidden">` 等を拾わない
-// よう aria-label を第一候補にし、フォールバックで #vodWrapper 配下 → 任意の video。
+// 作品ページなどの装飾用の video を拾わないよう、主プレイヤーの目印だけを見る。
 const VIDEO_SELECTORS = [
   'video[aria-label="OnDemandPlayerV2"]',
   "#vodWrapper video",
-  "video",
 ];
 
-// DMM は Tailwind のユーティリティクラスだけで要素を組んでいて、見た目のクラスは版で変わる。
-// 役割の分かる属性（grid-area の名前・id・role）を起点にする。
 const TITLE_SELECTORS = {
-  // プレイヤー上部のコントローラの話数名（`<div class="grid-area-title …">#7 しゅきぴと…</div>`）。
-  // 無ければプレイヤーの下の作品情報の見出し（`<div role="heading">#7 …</div>`）。
+  // 上部コントローラの話数名。無ければプレイヤーの下の作品情報の見出し。
   episode: ['[class~="grid-area-title"]', '#detail-header [role="heading"]'],
-  // プレイヤーの下の作品情報の 1 行目（`<span class="mr-xs">作品名</span><span>2022年</span>…`）。
+  // 作品情報の 1 行目の作品名。
   series: ["#detail-header span.mr-xs"],
 };
 
@@ -44,13 +29,11 @@ const MAX_PLAYBACK_RATE = 16;
 /** `season/content`（どちらも英数字の id）。他の参加者から届く値なので、形を確かめてから URL に使う。 */
 const PART_ID_PATTERN = /^[\w-]+(?:\/[\w-]+)?$/;
 
-// 話が変わった直後（自分で変えた・追従で着いた）は、まだ前の話にいる人の操作が届く。全員が
-// 移ってくるまでは、その操作で引き戻されないようにする猶予。
+// 話が変わった直後は、まだ前の話にいる人の操作で引き戻されないようにする猶予。
 const EPISODE_CHANGE_GRACE_MS = 10_000;
-// 別の話へ移り始めてから、着かないまま諦めて次の操作で判断し直すまでの時間。
+// 別の話へ移り始めてから、着かないまま諦めるまで。
 const FOLLOW_TIMEOUT_MS = 10_000;
-// 入室・追従のあと、基準の状態（話を変えた人の位置かホストの sync）を当てるまで自分の操作を
-// 送らない時間の上限。何も届かなければこれを過ぎたら通常に戻る。
+// 入室・追従のあと、基準の状態を当てるまで自分の操作を送らない時間の上限。
 const SETTLE_TIMEOUT_MS = 10_000;
 // video がこれ以上なら、届いた状態をすぐ当てられる（HAVE_CURRENT_DATA）。
 const READY_STATE_CURRENT_DATA = 2;
@@ -67,11 +50,7 @@ export function findDmmVideo(): HTMLVideoElement | null {
   return null;
 }
 
-/**
- * DMM のエピソード識別子。再生ページ URL は `?season=..&content=..` の**両方**で
- * 再生対象が決まるため、part_id には `season/content` をまとめて載せる（join 時に
- * バックエンドがこれを分解して再生ページの URL を復元する）。season が無ければ content のみ。
- */
+/** part_id。再生ページは season と content の両方で決まるので `season/content` にする。 */
 export function dmmPartId(): string {
   const season = getParam("season");
   const content = getParam("content") ?? "";
@@ -133,38 +112,33 @@ export interface PlayerControllerDmmDeps {
   guard: ActionGuard;
   /** 今いるルームの id。別の話へ追従するときの URL に付ける。入室していなければ null。 */
   roomId: () => string | null;
-  /** 自分がホストか。ホストはページを読み込み直すと権限を失うので、ルーターで移れないときは移らない。 */
+  /** ホストは読み込み直すと権限を失うので、ルーターで移れないときは移らない。 */
   isHost: () => boolean;
-  /**
-   * ページ自身のルーターで同じオリジンのパスへ移る（content script は生きたまま）。
-   * ルーターが無ければ false。
-   */
+  /** ページ自身のルーターで移る（content script は生きたまま）。ルーターが無ければ false。 */
   navigate: (path: string) => Promise<boolean>;
-  /** 自動再生の制限で `play()` が拒まれ、ミュートで再生を始めたときに呼ぶ（利用者に知らせる）。 */
+  /** 自動再生の制限で、ミュートで再生を始めたとき。 */
   onAutoplayMuted?: () => void;
-  /** 別の話へ移れなかったときに呼ぶ（利用者に知らせる）。 */
+  /** 別の話へ移れなかったとき。 */
   onFollowFailed?: (partId: string) => void;
 }
 
 export class PlayerControllerDmm implements PlayerController {
-  // 追従で移り始めた先の話。着くまで（または諦めるまで）届く操作は溜めるだけで当てない。
+  // 追従で移り始めた先の話。着くまで届く操作は溜めるだけで当てない。
   private followingTarget: string | null = null;
   private followingSince = 0;
   // URL から最後に読んだ話。変わったら、追従で着いたのか自分で変えたのかを見分ける。
   private knownPartId = dmmPartId();
-  // 話が変わった時刻（自分で変えた・追従で着いた、どちらも）。
   private lastEpisodeChangeAt = 0;
-  // 自分で話を変えた時刻。変えた本人は自分の位置が基準なので、読み込み後にそれを知らせる。
+  // 自分で話を変えた時刻。変えた本人の位置が基準になる。
   private lastLocalSwitchAt = 0;
-  // 入室・追従の直後。DMM は視聴履歴の位置から再生を始めるので、その自動の seeking / playing を
-  // 操作として送ると全員を引きずる。基準の状態を当てるまで送らず、届いた状態は溜めておく。
+  // 入室・追従の直後。DMM は視聴履歴の位置から再生を始めるので、その自動のイベントを送ると
+  // 全員を引きずる。基準の状態を当てるまで送らず、届いた状態は溜めておく。
   private settling = false;
   private settlingSince = 0;
   private pendingState: SyncOption | null = null;
-  // 自動再生の制限を避けるためにこちらでミュートしたか。利用者が自分で切った音は戻さない。
+  // こちらでミュートしたか。利用者が自分で切った音は戻さない。
   private mutedForAutoplay = false;
-  // 他の参加者の操作を最後に当てた時刻。DMM では通知の元がプレイヤーのメディアイベントなので、
-  // 当てた操作の反響（play() のあとの playing など）を自分の操作として通知しないために見る。
+  // 他の参加者の操作を最後に当てた時刻（その反響を自分の操作として扱わないため）。
   private lastRemoteActionAt = 0;
 
   constructor(private readonly deps: PlayerControllerDmmDeps) {}
@@ -180,7 +154,6 @@ export class PlayerControllerDmm implements PlayerController {
       src: v?.currentSrc ?? v?.getAttribute("src") ?? null,
       paused: v?.paused ?? true,
       rate: v?.playbackRate ?? 1,
-      // DMM は `season/content` でエピソードを識別する（join 復元のため両方を載せる）。
       part_id: dmmPartId(),
     };
   }
@@ -200,15 +173,14 @@ export class PlayerControllerDmm implements PlayerController {
   }
 
   /**
-   * 基準の状態を当てるまで、自分のプレイヤーの操作を送らない期間か。
-   * 入室（`beginSettling`）と追従（`followEpisode`）で始まり、ホストの sync か溜めた状態を
-   * 当てたら終わる。何も届かなくても上限で終わる。
+   * 基準の状態を当てるまで自分の操作を送らない期間か。入室と追従で始まり、ホストの sync か
+   * 溜めた状態を当てたら終わる（上限あり）。RoomSession はこの間ハートビートも送らない。
    */
   get isSettling(): boolean {
     return this.settling && Date.now() - this.settlingSince < SETTLE_TIMEOUT_MS;
   }
 
-  /** 入室したので、ホストの sync を当てるまで自分の操作を送らない。 */
+  /** 入室した。ホストの sync を当てるまで自分の操作を送らない。 */
   beginSettling(): void {
     this.settling = true;
     this.settlingSince = Date.now();
@@ -220,10 +192,7 @@ export class PlayerControllerDmm implements PlayerController {
     this.pendingState = null;
   }
 
-  /**
-   * 新しい video が再生できる状態になった（loadeddata）ので、溜めていた状態があれば当てる。
-   * 当てたら true。false なら呼び出し側がホストへ sync を求める。
-   */
+  /** loadeddata で、溜めた状態があれば当てる。false なら呼び出し側がホストへ sync を求める。 */
   applyPendingState(): boolean {
     if (!this.pendingState) return false;
     this.lastRemoteActionAt = Date.now();
@@ -232,10 +201,7 @@ export class PlayerControllerDmm implements PlayerController {
     return true;
   }
 
-  /**
-   * URL の話が変わったら呼ぶ（DOM の見張りから）。追従で着いたのなら追従を終え、
-   * 自分で変えたのなら、自分の位置が基準になることを記録する。
-   */
+  /** DOM の見張りから呼ぶ。URL の話が変わったら、追従で着いたのか自分で変えたのかを控える。 */
   noteEpisode(): void {
     const current = dmmPartId();
     if (current === this.knownPartId) return;
@@ -256,7 +222,7 @@ export class PlayerControllerDmm implements PlayerController {
   onAction(operation: string, option: SyncOption): void {
     if (this.followingTarget !== null) {
       if (Date.now() - this.followingSince < FOLLOW_TIMEOUT_MS) {
-        // 移る先の話の状態は、着いてから当てるために溜めておく（話を変えた人の位置）。
+        // 移る先の話の状態（話を変えた人の位置）は、着いてから当てる。
         if (option.part_id === this.followingTarget) this.pendingState = option;
         return;
       }
@@ -264,8 +230,7 @@ export class PlayerControllerDmm implements PlayerController {
       this.followingTarget = null;
     }
     this.lastRemoteActionAt = Date.now();
-    // 別の話の操作は自分のプレイヤーには当てず、その話へ移る（誰の操作でも。dアニメストアの
-    // next / prev が全員を動かすのと同じ。一方通行ではホスト以外の操作はサーバが捨てる）。
+    // 別の話の操作なら、誰の操作でもその話へ移る（dアニメの next / prev と同じ）。
     if (this.isOtherEpisode(option)) {
       if (Date.now() - this.lastEpisodeChangeAt < EPISODE_CHANGE_GRACE_MS)
         return;
@@ -273,12 +238,12 @@ export class PlayerControllerDmm implements PlayerController {
       return;
     }
     if (this.isSettling) {
-      // video がまだ再生できないうちは当てられないので、最新の状態を溜めて loadeddata で当てる。
+      // まだ再生できないうちは溜めて、loadeddata で当てる。
       if (!this.videoReady()) {
         this.pendingState = option;
         return;
       }
-      // 当てられるなら当てる。ホストの sync が届いたら基準に合ったので通常に戻る。
+      // ホストの sync を当てたら通常に戻る。
       if (operation === "sync") {
         this.onSync(option);
         this.endSettling();
@@ -301,8 +266,6 @@ export class PlayerControllerDmm implements PlayerController {
       case "sync":
         this.onSync(option);
         break;
-      // next/prev（話の切り替え）はホストの操作に載る part_id の変化として届き、
-      // followEpisode が扱う。
     }
   }
 
@@ -316,30 +279,21 @@ export class PlayerControllerDmm implements PlayerController {
   }
 
   /**
-   * ほかの参加者が別の話を再生しているので、その話へ移る。
-   *
-   * DMM の話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、切り替えた人の
-   * content script は生き続け、以後の操作は新しい `season/content` を part_id に載せて届く。
-   * dアニメストアでは `next` で全員のプレイヤーが次の話へ進むので、それに当たる追従をする。
-   *
-   * まずページ自身のルーター（`navigate`）で移る。ページを読み込み直さないので WebSocket と
-   * ホストの権限が保たれる。ルーターが使えないときは `party=join&room_id=` 付きで読み込み直して
-   * 入り直すが、ホストは権限を失う（自動削除の設定ならルームが消える）ので移らずに知らせる。
+   * ほかの参加者が別の話を再生しているので、その話へ移る。まずページ自身のルーターで移る
+   * （WebSocket とホストの権限が保たれる）。使えなければ、ゲストは `party=join` 付きで読み込み
+   * 直し、ホストは権限を失う（自動削除の設定ならルームが消える）ので移らずに知らせる。
    */
   private async followEpisode(partId: string): Promise<void> {
     this.followingTarget = partId;
     this.followingSince = Date.now();
-    // 着いた先では、話を変えた人の位置（溜めた状態）かホストの sync を当てるまで送らない。
+    // 着いた先では、溜めた状態かホストの sync を当てるまで送らない。
     this.beginSettling();
     if (await this.deps.navigate(playbackPath(partId))) return;
-    if (this.deps.isHost()) {
-      this.followingTarget = null;
-      this.deps.onFollowFailed?.(partId);
-      return;
-    }
     const roomId = this.deps.roomId();
-    if (!roomId) {
+    if (this.deps.isHost() || !roomId) {
       this.followingTarget = null;
+      this.endSettling();
+      if (this.deps.isHost()) this.deps.onFollowFailed?.(partId);
       return;
     }
     window.location.href = playbackUrl(partId, {
@@ -351,8 +305,7 @@ export class PlayerControllerDmm implements PlayerController {
   onSync(option: SyncOption): void {
     const v = this.video();
     if (!v) return;
-    // drift が小さいときに毎回 seek すると音飛び・ジッタの原因になるので、0.5s 以上
-    // ズレているときだけ seek する。レートと再生/停止状態は常に合わせる。
+    // 小さなずれで毎回 seek すると音が飛ぶので、0.5 秒を超えたときだけ seek する。
     if (Math.abs(v.currentTime - option.time) > 0.5) {
       this.seek(option);
     }
@@ -366,9 +319,7 @@ export class PlayerControllerDmm implements PlayerController {
     }
   }
 
-  /**
-   * 自動再生の制限のためにミュートしていたら音を戻す。ユーザー操作（クリック・キー）の中で呼ぶ。
-   */
+  /** こちらでミュートしていたら音を戻す。利用者の操作の中で呼ぶ。 */
   restoreSound(): void {
     if (!this.mutedForAutoplay) return;
     this.mutedForAutoplay = false;
@@ -381,9 +332,8 @@ export class PlayerControllerDmm implements PlayerController {
     if (!v || !v.paused) return;
     this.deps.guard.suppress();
     v.play().catch((error: unknown) => {
-      // ロビーから移ってきたゲストはまだページを操作していないので、ブラウザの自動再生の制限で
-      // 音ありの再生が拒まれる（NotAllowedError）。ミュートなら許されるので、ミュートで始めて
-      // 最初の操作で音を戻す（restoreSound）。ほかの失敗（MSE の状態など）は握りつぶす。
+      // 未操作のページ（ロビーから来たゲスト）では音ありの再生が拒まれる。ミュートなら許される
+      // ので、ミュートで始めて操作で音を戻す。ほかの失敗（MSE の状態など）は握りつぶす。
       if (!isNotAllowed(error) || v.muted) return;
       v.muted = true;
       this.mutedForAutoplay = true;

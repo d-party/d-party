@@ -78,22 +78,8 @@
       "matches": [
         "https://tv.dmm.com/*"
       ],
-      "exclude_matches": [
-        "https://tv.dmm.com/vod/playback/on-demand/*"
-      ],
       "js": [
-        "js/content-dmm-detail.js"
-      ],
-      "css": [
-        "css/style.css"
-      ]
-    },
-    {
-      "matches": [
-        "https://tv.dmm.com/vod/playback/on-demand/*"
-      ],
-      "js": [
-        "js/content-dmm-player.js"
+        "js/content-dmm.js"
       ],
       "css": [
         "css/style.css",
