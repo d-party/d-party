@@ -10,7 +10,10 @@
  * - ライトは `[data-theme="light"]` の下にだけ置く。`resolveTheme()` が "light" を返すまで
  *   どこにも当たらない。トークンを足すときは両方のブロックに足すこと。
  * - テーマの入れ子（ライトの中にダークの島を作る）は扱わない。
+ * - サービスのテーマカラー（`bg-anime-store` など）はテーマによらないので `@d-party/ui` に置く。
  */
+@import "@d-party/ui/service-colors.css";
+
 :root,
 :host {
   color-scheme: dark;

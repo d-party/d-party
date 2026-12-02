@@ -16,7 +16,7 @@ import { useScrollSpy } from "./useScrollSpy";
 
 const DESCRIPTIONS: Record<TabValue, string> = {
   settings:
-    "表示名とアイコン、同時視聴とプレイヤーの設定です。変更はその場で保存されます。",
+    "表示名とアイコン、サービスごとの有効化、同時視聴とプレイヤーの設定です。変更はその場で保存されます。",
   reaction: "プレイヤーが送れるリアクションを管理します。",
   stats: "このブラウザでの利用状況から算出する統計情報です。",
   info: "d-party の関連リンクです。",
@@ -108,7 +108,11 @@ export function OptionsApp({
 
           <main className="@container min-w-0 flex-1 space-y-14 pt-4 md:pt-0">
             <OptionsSection id="settings">
-              <SettingsPanel settings={settings} update={update} layout="page" />
+              <SettingsPanel
+                settings={settings}
+                update={update}
+                layout="page"
+              />
             </OptionsSection>
 
             <OptionsSection id="reaction">

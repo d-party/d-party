@@ -4,21 +4,23 @@
 
 - Next.js 16（App Router · Turbopack）· React 19 · TypeScript（strict）· Tailwind CSS v4 · shadcn/ui
 - primitive と `cn` は `@d-party/ui`。`Button` だけ `src/components/ui/button.tsx` に自前で持つ。
-  テーマトークン（`globals.css`）と orval の設定は拡張機能と揃えている。
+  テーマトークン（`globals.css`）と orval の設定は拡張機能と揃えている。サービスのテーマカラー
+  （`bg-anime-store` など）は `@d-party/ui/service-colors.css` を拡張機能と共有する。
 - REST クライアントは orval で生成（`../backend/openapi.json` → `src/infrastructure/api/generated/`）。
 - 接続先は `src/infrastructure/env.ts`（`NEXT_PUBLIC_*` で上書き、既定 `localhost`）。
   環境変数を読むのはこのファイルだけ。
 
 ```
 src/
-  app/                          ページ（/ · docs/* · stats · qa · privacy · anime-store/lobby/[roomId] · not-found）
+  app/                          ページ（/ · docs/* · stats · qa · privacy · anime-store/lobby/[roomId] · dmm-tv/lobby/[roomId] · not-found）
                                 + opengraph-image / twitter-image
   components/
     landing/ layout/ motion/ qa/ stats/
     docs/                       利用マニュアルの章立て（chapters.ts）· 本文の部品 · 画像の一覧（images.ts）
-    lobby/                      LobbyView（ロビーの client 部分。ページは metadata と Suspense だけ）
+    lobby/                      LobbyView（ロビーの client 部分）· lobbyPage（metadata と Suspense。サービスごとのページはこれを service 付きで呼ぶだけ）
+                                · extension（拡張機能との契約）· LegacyProbeView（確認ページ）· LobbyNotice（進めないときの画面）
     timer/                      TimerView · openTimerPopup
-    og/                         OGP カード（OgCard · SiteOgImage · RoomOgImage）
+    og/                         OGP カード（OgCard · SiteOgImage · RoomOgImage）· roomImageResponse（ロビーの opengraph-image の本体）
   infrastructure/               env.ts · api/（orval）· ws/timerClient.ts
   lib/metadata.ts               pageMetadata() · サイト名などの共通値
   lib/links.ts                  外部リンク · ロビー / タイマーのパス
@@ -40,11 +42,31 @@ pnpm storybook
 拡張機能と backend の両方と結合しているので変えないこと。
 
 1. 拡張機能の `content-version` が `.chrome_extension_field` の `innerText` に `"true"` / `"false"`
-   を書く。ページはこの要素を必ず描画し、1 秒ごとに読む。拡張機能が hydrate より先に
-   書いても消えないよう、React には中身を触らせない（`dangerouslySetInnerHTML`）。
+   （v3.0.0 からは設定でそのサービスをオフにしているときの `"disabled"` も）を書く。v3.0.0 からは
+   判定より先に `data-extension-version` もすぐ書く。ページはこの要素を必ず描画し、1 秒ごとに読む
+   （`components/lobby/extension.tsx`）。拡張機能が hydrate より先に書いても消えないよう、React には
+   中身を触らせない（`dangerouslySetInnerHTML`）。古い版は script が動いた時点で一度だけ要素を探すので、
+   要素はサーバーで描かれる所に置く。
 2. `room_id` から dアニメストアの URL への解決は backend の `GET /api/v1/anime-store/lobby/{room_id}`。
 3. `"true"` なら dアニメストアへ移動する。`"false"` か 30 秒無応答なら、「タイマーを見る」と
-   「インストール / アップデート」の選択肢を出す。
+   「インストール / アップデート」の選択肢を出す。`"disabled"` なら移動せず、「d-party の設定で
+   … での利用は無効になっています」と「もう一度開く」を出す（URL はそのままなので、有効にして開き直せる）。
+
+DMM TV も同じ DOM 契約で `/dmm-tv/lobby/[roomId]` を持ち、`GET /api/v1/dmm-tv/lobby/{room_id}` で
+再生ページ（`/vod/playback/on-demand/?season=..&content=..&party=join`）へ解決する。どちらのページも
+`LobbyView` に `service`（解決先）と `timer`（タイマー画面を持つか）を渡すだけで、metadata
+（`noindex`）とルーム別の OGP も同じ形で持つ。DMM のタイマー画面はまだ無いので `timer={false}` にし、
+`?timer=true` は無視して、拡張機能が無いときの選択肢もインストール / アップデートだけにする
+（拡張機能のサイドバーも DMM のルームでは「タイマーのみの URL」を出さない）。
+
+v3.0.0 より前の拡張機能は `/dmm-tv/lobby/*` では動かず（manifest の対象外）、未インストールと区別がつかない。
+DMM TV のロビーは 4 秒たっても `data-extension-version` が無ければ、最上位で確認ページ
+`/anime-store/lobby/probe?service=dmm-tv&room=<id>` へ移る（content script は最上位のフレームにしか入らない
+ので iframe では確かめられない）。このパスは古い版の manifest も対象にしているので、そこで
+判定だけが書かれれば古い版（「v3.0.0 以降が必要」と更新を促す）、目印が書かれれば対応版の返事が遅れた
+だけなので `?probed=1` を付けてロビーへ戻る（もう確認ページへは送らない）、何も無ければ未インストール。
+サービスごとの最初に対応した版は `components/lobby/extension.tsx` の `MIN_EXTENSION_VERSION`。
+probe のパスは古い版の manifest に合わせてあるので変えない。
 
 拡張機能との結合は `d-party.net` か、dev ビルドの拡張機能（`http://localhost/anime-store/lobby/*`）で確かめる。
 

@@ -14,9 +14,10 @@ SECRET_KEY = os.environ["SECRET_KEY"]
 
 DEBUG = os.environ["DEBUG"] == "1"
 
-# 公開サイトのドメインと、拡張機能が動く dアニメストアのドメイン。
+# 公開サイトのドメインと、拡張機能が動く動画配信サービス（dアニメストア・DMM TV）のドメイン。
 MY_DOMAIN = os.environ["MY_DOMAIN"]
 D_ANIME_STORE_DOMAIN = os.environ["D_ANIME_STORE_DOMAIN"]
+DMM_TV_DOMAIN = os.environ.get("DMM_TV_DOMAIN", "tv.dmm.com")
 
 # これより古い拡張機能にはロビーで更新を促す（``x.y.z``）。
 CHROME_EXTENSION_REQUIRED_VERSION = os.environ.get("CHROME_EXTENSION_REQUIRED_VERSION")
@@ -263,7 +264,7 @@ UNFOLD = {
                 ],
             },
             {
-                "title": _("同時視聴"),
+                "title": _("同時視聴（dアニメストア）"),
                 "separator": True,
                 "collapsible": True,
                 "items": [
@@ -286,6 +287,33 @@ UNFOLD = {
                         "title": _("ルーム詳細設定"),
                         "icon": "tune",
                         "link": reverse_lazy("admin:streamer_setting_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": _("同時視聴（DMM TV）"),
+                "separator": True,
+                "collapsible": True,
+                "items": [
+                    {
+                        "title": _("ルーム"),
+                        "icon": "meeting_room",
+                        "link": reverse_lazy("admin:streamer_dmmroom_changelist"),
+                    },
+                    {
+                        "title": _("ユーザー"),
+                        "icon": "group",
+                        "link": reverse_lazy("admin:streamer_dmmuser_changelist"),
+                    },
+                    {
+                        "title": _("リアクション"),
+                        "icon": "favorite",
+                        "link": reverse_lazy("admin:streamer_dmmreaction_changelist"),
+                    },
+                    {
+                        "title": _("ルーム詳細設定"),
+                        "icon": "tune",
+                        "link": reverse_lazy("admin:streamer_dmmsetting_changelist"),
                     },
                 ],
             },

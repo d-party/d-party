@@ -49,7 +49,7 @@ export class RoomSession {
   private resetDelayMs = 100;
   // 自分からソケットを閉じたとき、onClose の切断アラートを出さない。
   private intentionalTeardown = false;
-  private isHost = false;
+  private _isHost = false;
   // ホストが再生状態を定期配信してゲストのずれを直す。
   private heartbeatTimer: number | null = null;
   private static readonly HEARTBEAT_MS = 5000;
@@ -83,6 +83,11 @@ export class RoomSession {
 
   get inRoom(): boolean {
     return this._inRoom;
+  }
+
+  /** 自分がホストか（create した人、またはホストの退室で委譲された人）。 */
+  get isHost(): boolean {
+    return this._isHost;
   }
 
   /** `settings` は create の応答後に `update_setting` で送る（既定値なら送らない）。 */
@@ -169,7 +174,7 @@ export class RoomSession {
   private resetRoomState(): void {
     this.stopHeartbeat();
     this.endConnectionTracking();
-    this.isHost = false;
+    this._isHost = false;
     this._inRoom = false;
     this.roomSettings = DEFAULT_ROOM_SETTINGS;
     this.pendingSettings = null;
@@ -207,7 +212,7 @@ export class RoomSession {
   }
 
   private get operationBlocked(): boolean {
-    return this.roomSettings.oneWay && !this.isHost;
+    return this.roomSettings.oneWay && !this._isHost;
   }
 
   // seek / ratechange は連続して発火するので間引く。
@@ -246,7 +251,7 @@ export class RoomSession {
   requestSync(opts: { manual?: boolean } = {}): void {
     // ホストの sync_request は自分には返らない（サーバはホストへだけ送り、送り主は除く）。
     // 受け付けの窓を開けると、偽の sync_response でホストの再生を動かされうる。
-    if (this.isHost) return;
+    if (this._isHost) return;
     // 前の手動 sync に応答が来ないまま期限が過ぎていたら、そのトーストの予約は捨てる
     // （自動の sync で「シンクしました」と出さない）。
     if (
@@ -307,16 +312,26 @@ export class RoomSession {
     }
   }
 
-  /** Leave the room (caller is responsible for any UI teardown). */
+  /** 退室する。サイドバーを隠す・作成画面へ戻すのは呼び出し側。 */
   leave(): void {
     this.send({ action: "leave", request_id: now() });
+    // サーバは leave を受けて接続を閉じる。自分で退室したので切断のアラートは出さない。
+    this.intentionalTeardown = true;
+    this.joined = false;
     this.resetRoomState();
+    this.deps.sidebar.setJoined(false);
+    this.deps.sidebar.setConnectionStatus("idle");
   }
 
   private startHeartbeat(): void {
     if (this.heartbeatTimer !== null) return;
     this.heartbeatTimer = window.setInterval(() => {
-      if (this.isHost && this._inRoom && this.joined) {
+      if (
+        this._isHost &&
+        this._inRoom &&
+        this.joined &&
+        !this.deps.player.isSettling
+      ) {
         this.sendPlayerState("sync");
       }
     }, RoomSession.HEARTBEAT_MS);
@@ -344,6 +359,8 @@ export class RoomSession {
   }
 
   private handleMessage(message: IncomingMessage): void {
+    // 退室してからサーバが接続を閉じるまでに届いた配信は当てない。
+    if (!this._inRoom) return;
     this.dispatch(message);
     window.setTimeout(() => {
       this.deps.guard.allow();
@@ -360,7 +377,7 @@ export class RoomSession {
         break;
       case "create":
         this.enterRoom(message.room_id, message.user);
-        this.isHost = true;
+        this._isHost = true;
         this.deps.stats.roomCreated();
         this.startHeartbeat();
         sidebar.showSharePanel();
@@ -387,7 +404,7 @@ export class RoomSession {
         break;
       case "server_message":
         if (message.message_type === "host_change") {
-          this.isHost = true;
+          this._isHost = true;
           this.startHeartbeat();
           notifier.info("ルームのホスト権限を獲得");
           sidebar.addHistory({
@@ -474,7 +491,7 @@ export class RoomSession {
         this.roomSettings = fromWire(message);
         sidebar.setRoomSettings(this.roomSettings);
         // 変えた本人（ホスト）には通知しない。
-        if (this.roomSettingsInitialized && !this.isHost) {
+        if (this.roomSettingsInitialized && !this._isHost) {
           this.notifyRoomSettingChanges(previousSettings, this.roomSettings);
         }
         this.roomSettingsInitialized = true;

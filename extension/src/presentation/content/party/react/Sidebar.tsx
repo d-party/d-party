@@ -18,7 +18,10 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  Tooltip,
+  TooltipContent,
   TooltipProvider,
+  TooltipTrigger,
 } from "@d-party/ui";
 
 import type { SidebarState, SidebarStore, SidebarTab } from "./sidebarStore";
@@ -34,6 +37,8 @@ export interface SidebarProps {
   onDeleteRoom: () => void;
   onUpdateRoomSettings: (settings: RoomSettingsValue) => void;
   onTabChange: (tab: SidebarTab) => void;
+  /** 共有パネルに「タイマーのみの URL」を出すか（既定 true）。タイマー画面の無い DMM TV では false。 */
+  showTimerUrl?: boolean;
   /** 配信中のアナウンスの取得。省略するとアナウンスを出さない。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
 }
@@ -45,6 +50,7 @@ export function Sidebar({
   onDeleteRoom,
   onUpdateRoomSettings,
   onTabChange,
+  showTimerUrl = true,
   loadAnnouncements,
 }: SidebarProps): React.JSX.Element | null {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -64,21 +70,26 @@ export function Sidebar({
               transition={{ duration: 0.18, ease: "easeOut" }}
               className="flex h-full items-center justify-end p-2 text-foreground"
             >
-              <motion.button
-                type="button"
-                onClick={() => store.setCollapsed(false)}
-                aria-label="サイドバーを開く"
-                whileHover={{ x: -3 }}
-                whileTap={{ scale: 0.96 }}
-                transition={{ type: "spring", stiffness: 400, damping: 25 }}
-                className="group flex flex-col items-center gap-2 rounded-l-2xl bg-gradient-to-b from-neutral-900 to-black px-2.5 py-4 text-white shadow-xl ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:from-neutral-800 hover:to-neutral-950"
-              >
-                <Logo className="size-4 drop-shadow" aria-hidden />
-                <PanelRightOpen
-                  className="size-4 opacity-60 transition-opacity group-hover:opacity-100"
-                  aria-hidden
-                />
-              </motion.button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <motion.button
+                    type="button"
+                    onClick={() => store.setCollapsed(false)}
+                    aria-label="サイドバーを開く"
+                    whileHover={{ x: -3 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={{ type: "spring", stiffness: 400, damping: 25 }}
+                    className="group flex flex-col items-center gap-2 rounded-l-2xl bg-gradient-to-b from-neutral-900 to-black px-2.5 py-4 text-white shadow-xl ring-1 ring-white/10 backdrop-blur-sm transition-colors hover:from-neutral-800 hover:to-neutral-950"
+                  >
+                    <Logo className="size-4 drop-shadow" aria-hidden />
+                    <PanelRightOpen
+                      className="size-4 opacity-60 transition-opacity group-hover:opacity-100"
+                      aria-hidden
+                    />
+                  </motion.button>
+                </TooltipTrigger>
+                <TooltipContent side="left">サイドバーを開く</TooltipContent>
+              </Tooltip>
             </motion.div>
           ) : (
             <motion.div
@@ -97,6 +108,7 @@ export function Sidebar({
                 onDeleteRoom={onDeleteRoom}
                 onUpdateRoomSettings={onUpdateRoomSettings}
                 onTabChange={onTabChange}
+                showTimerUrl={showTimerUrl}
                 loadAnnouncements={loadAnnouncements}
               />
             </motion.div>
@@ -115,6 +127,7 @@ function Panel({
   onDeleteRoom,
   onUpdateRoomSettings,
   onTabChange,
+  showTimerUrl,
   loadAnnouncements,
 }: SidebarProps & { state: SidebarState }): React.JSX.Element {
   const isOwner = state.users.some(
@@ -132,14 +145,19 @@ function Panel({
         <div className="flex items-center gap-2">
           <ConnectionBadge status={state.connectionStatus} />
           <UserCountBadge count={state.users.length} />
-          <button
-            type="button"
-            onClick={() => store.setCollapsed(true)}
-            aria-label="サイドバーを縮小"
-            className="rounded p-1 text-white/80 hover:bg-white/10 hover:text-white"
-          >
-            <PanelRightClose className="size-4" aria-hidden />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => store.setCollapsed(true)}
+                aria-label="サイドバーを縮小"
+                className="rounded p-1 text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                <PanelRightClose className="size-4" aria-hidden />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">サイドバーを縮小</TooltipContent>
+          </Tooltip>
         </div>
       </header>
       {loadAnnouncements && (
@@ -182,7 +200,7 @@ function Panel({
 
           <div className="min-h-0 flex-1 overflow-y-auto pt-3">
             <TabsContent value="share" className="h-full">
-              <SharePanel state={state} />
+              <SharePanel state={state} showTimerUrl={showTimerUrl} />
             </TabsContent>
             <TabsContent value="history" className="h-full">
               <HistoryPanel state={state} />

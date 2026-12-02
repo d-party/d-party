@@ -1,0 +1,11 @@
+/*
+ * 対応サービスのテーマカラー。extension（`src/styles/theme.css`）と frontend（`src/app/globals.css`）が
+ * import し、`bg-anime-store` · `text-dmm-tv` などのユーティリティになる（使ったものだけが CSS に出る）。
+ * テーマ（ダーク / ライト）によらない固定の色なので、テーマトークンとは分けてここに置く。
+ */
+@theme {
+  /* dアニメストアのオレンジ（サイトのヘッダーや選択中のタブの色）。 */
+  --color-anime-store: #eb5528;
+  /* DMM TV の黄色（サイトのアクセントの色）。今は未使用。 */
+  --color-dmm-tv: #fff037;
+}
