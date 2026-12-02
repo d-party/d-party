@@ -12,8 +12,16 @@ from channels.testing import WebsocketCommunicator
 from django.db.models import Sum
 from django.test import TransactionTestCase
 
-from .consumers import DmmPartyConsumer
-from .models import DmmReaction, DmmReactionStat, DmmRoom, DmmUser
+from .consumers import AnimePartyConsumer, DmmPartyConsumer
+from .models import (
+    DMM_PART_ID_MAX_LENGTH,
+    DmmReaction,
+    DmmReactionStat,
+    DmmRoom,
+    DmmSetting,
+    DmmUser,
+    Setting,
+)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -178,5 +186,132 @@ async def test_dmm_host_video_operation_keeps_a_long_part_id():
 
     assert relayed["option"]["part_id"] == part_id
     assert await _dmm_part_id(room_id) == part_id
+    await host.disconnect()
+    await guest.disconnect()
+
+
+async def _create_room(
+    communicator: WebsocketCommunicator, part_id: str = "s/c"
+) -> str:
+    assert (await communicator.connect())[0]
+    await communicator.send_json_to(
+        {"action": "create", "user_name": "host", "part_id": part_id, "request_id": 1}
+    )
+    return (await _receive_action(communicator, "create"))["room_id"]
+
+
+async def _drain(communicator: WebsocketCommunicator) -> None:
+    while await communicator.receive_nothing() is False:
+        await communicator.receive_json_from()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("creator", "joiner"),
+    [
+        (DmmPartyConsumer, AnimePartyConsumer),
+        (AnimePartyConsumer, DmmPartyConsumer),
+    ],
+)
+async def test_rooms_are_not_shared_across_services(creator, joiner):
+    """DMM TV のルームへ dアニメストアの接続からは入れない（逆も同じ）。テーブルが別なので失敗する。"""
+    host = WebsocketCommunicator(creator.as_asgi(), "/party/")
+    room_id = await _create_room(host)
+    guest = WebsocketCommunicator(joiner.as_asgi(), "/party/")
+    assert (await guest.connect())[0]
+    await guest.send_json_to(
+        {"action": "join", "user_name": "guest", "room_id": room_id, "request_id": 1}
+    )
+
+    failed = await _receive_action(guest, "server_message")
+
+    assert failed["message_type"] == "failed_join"
+    await host.disconnect()
+    await guest.disconnect()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_dmm_create_truncates_part_id_to_the_dmm_column():
+    """受信時は最も長い列で切り、保存時に DMM の列の長さ（128）へ切る。dアニメストアの 16 ではない。"""
+    host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
+    room_id = await _create_room(host, part_id="x" * (DMM_PART_ID_MAX_LENGTH + 50))
+
+    assert await _dmm_part_id(room_id) == "x" * DMM_PART_ID_MAX_LENGTH
+    await host.disconnect()
+
+
+@database_sync_to_async
+def _dmm_setting(room_id: str) -> DmmSetting:
+    return DmmSetting.objects.get(room_id=room_id)
+
+
+@database_sync_to_async
+def _anime_setting_count() -> int:
+    return Setting.objects.count()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_dmm_update_setting_is_stored_in_the_dmm_setting_table():
+    """ホストの update_setting は DmmSetting に保存され、room_setting として配られる。"""
+    host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
+    room_id = await _create_room(host)
+    await _drain(host)
+    anime_settings_before = await _anime_setting_count()
+
+    await host.send_json_to(
+        {
+            "action": "update_setting",
+            "one_way": True,
+            "owner_leave_delete": False,
+            "disable_reaction": True,
+            "request_id": 2,
+        }
+    )
+    pushed = await _receive_action(host, "room_setting")
+
+    assert pushed["one_way"] is True
+    assert pushed["disable_reaction"] is True
+    setting = await _dmm_setting(room_id)
+    assert (setting.one_way, setting.owner_leave_delete, setting.disable_reaction) == (
+        True,
+        False,
+        True,
+    )
+    assert await _anime_setting_count() == anime_settings_before
+    await host.disconnect()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_dmm_guest_video_operation_does_not_update_the_room_part_id():
+    """話の切り替えをルームへ反映するのはホストだけ。ゲストが別の話へ移っても room.part_id は変わらない。"""
+    host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
+    room_id = await _create_room(host, part_id="season1/content1")
+    guest = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
+    assert (await guest.connect())[0]
+    await guest.send_json_to(
+        {"action": "join", "user_name": "guest", "room_id": room_id, "request_id": 1}
+    )
+    await _receive_action(guest, "join")
+    await _drain(host)
+
+    await guest.send_json_to(
+        {
+            "action": "video_operation",
+            "operation": "loaded",
+            "option": {
+                "time": 0,
+                "src": None,
+                "paused": "False",
+                "rate": "1",
+                "part_id": "season1/content2",
+            },
+            "request_id": 2,
+        }
+    )
+    relayed = await _receive_action(host, "video_operation")
+
+    # 配信はされる（ホストはこれで追従を始める）が、ルームの話は変わらない。
+    assert relayed["option"]["part_id"] == "season1/content2"
+    assert await _dmm_part_id(room_id) == "season1/content1"
     await host.disconnect()
     await guest.disconnect()

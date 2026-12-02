@@ -5,8 +5,15 @@ import datetime
 import pytest
 from django.utils import timezone
 
-from .factories import AnimeRoomFactory
-from .models import ANIME_STORE, AnimeReaction, ReactionStat
+from .factories import AnimeRoomFactory, DmmRoomFactory
+from .models import (
+    ANIME_STORE,
+    DMM_TV,
+    AnimeReaction,
+    DmmReaction,
+    DmmReactionStat,
+    ReactionStat,
+)
 from .reactions import fold_room_reactions
 
 
@@ -65,3 +72,19 @@ def test_fold_room_reactions_accumulates_into_existing_rows():
     fold_room_reactions(room_b.room_id, service=ANIME_STORE)
 
     assert ReactionStat.objects.get(date=_day(day), reaction_type="TU").count == 3
+
+
+@pytest.mark.django_db
+def test_fold_room_reactions_for_dmm_uses_the_dmm_tables():
+    """DMM TV のルームの畳み込みは DmmReactionStat へ入り、dアニメストアの集計には触れない。"""
+    day = timezone.now() - datetime.timedelta(days=1)
+    room = DmmRoomFactory()
+    for _ in range(2):
+        reaction = DmmReaction.objects.create(room_id=room, reaction_type="S")
+        DmmReaction.objects.filter(pk=reaction.pk).update(created_at=day)
+
+    fold_room_reactions(room.room_id, service=DMM_TV)
+
+    assert DmmReaction.objects.filter(room_id=room.room_id).count() == 0
+    assert DmmReactionStat.objects.get(date=_day(day), reaction_type="S").count == 2
+    assert not ReactionStat.objects.filter(reaction_type="S").exists()

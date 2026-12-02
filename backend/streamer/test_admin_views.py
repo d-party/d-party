@@ -4,8 +4,15 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from .factories import AnimeRoomFactory, AnimeUserFactory, SettingFactory
-from .models import AnimeReaction, AnimeRoom
+from .factories import (
+    AnimeRoomFactory,
+    AnimeUserFactory,
+    DmmRoomFactory,
+    DmmSettingFactory,
+    DmmUserFactory,
+    SettingFactory,
+)
+from .models import AnimeReaction, AnimeRoom, DmmReaction
 
 pytestmark = pytest.mark.django_db
 
@@ -23,6 +30,10 @@ def admin_client(client):
         "admin:streamer_animeuser_changelist",
         "admin:streamer_animereaction_changelist",
         "admin:streamer_setting_changelist",
+        "admin:streamer_dmmroom_changelist",
+        "admin:streamer_dmmuser_changelist",
+        "admin:streamer_dmmreaction_changelist",
+        "admin:streamer_dmmsetting_changelist",
         "admin:auth_user_changelist",
         "admin:auth_group_changelist",
     ],
@@ -32,6 +43,12 @@ def test_changelist_renders(admin_client, url_name):
     AnimeUserFactory(room_id=room, is_host=True)
     AnimeReaction.objects.create(room_id=room, reaction_type="S")
     SettingFactory(room=room)
+    dmm_room = DmmRoomFactory(
+        part_id="4wkcznqei1bwdh0axu7zyojaa/5kx6qgf15fhe80w4ndxppnyb7"
+    )
+    DmmUserFactory(room_id=dmm_room, is_host=True)
+    DmmReaction.objects.create(room_id=dmm_room, reaction_type="S")
+    DmmSettingFactory(room=dmm_room)
 
     response = admin_client.get(reverse(url_name))
 

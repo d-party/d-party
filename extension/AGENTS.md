@@ -22,12 +22,15 @@ src/
     background/      service worker
     content/store/   作品ページ
     content/party/   プレイヤーページ（サイドバー・プレイヤー・リアクション）
-    content/dmm/     DMM TV の作品詳細（detail/）と再生ページ（player/。サイドバー・通知・リアクションは party/ を再利用）
+    content/dmm/     DMM TV の作品詳細（detail/）と再生ページ（player/。サイドバー・通知・リアクションは party/ を再利用。
+                     unmuteOverlay.ts はミュート解除のオーバーレイの組み立て）
     content/version/ ロビーでのバージョン確認
     popup/           設定 UI（ポップアップ）。パネルは options と共有する
     options/         別タブの設定ページ（options.html）。popup/ のパネルを広く並べる
   manual/          frontend の利用マニュアル（/docs）を撮るための Storybook の場面（Manual/*）。架空のデータだけを使い、
-                   ダークモード（prefers-color-scheme: dark）で撮る
+                   ダークモード（prefers-color-scheme: dark）で撮る。Manual/Dmm は DMM TV へ差し込む部品
+                   （作品ページのボタン・コントロールバーのボタン・ミュート解除のオーバーレイ）を、同じ目印を
+                   持つ架空のページに実物の注入処理で当てたもの
 ```
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
