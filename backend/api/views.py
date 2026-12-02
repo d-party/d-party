@@ -180,7 +180,6 @@ def _combined_per_day(models, since: datetime.date | None = None) -> list[dict]:
 
 
 def _sum_created(models, since: datetime.date) -> int:
-    """``since`` 以降に作られた行数を全サービスで合算する。"""
     return sum(m.objects.filter(created_at__date__gte=since).count() for m in models)
 
 
@@ -190,7 +189,6 @@ def _sum_all(models) -> int:
 
 
 def _sum_alive(models) -> int:
-    """alive な行数を全サービスで合算する。"""
     return sum(m.objects.alive().count() for m in models)
 
 
@@ -519,8 +517,8 @@ class ReactionCountShieldsAPI(_ShieldsView):
 class _LobbyResolveAPI(APIView):
     """ルーム id から、そのサービスの再生ページ（``party=join`` 付き）の URL を引く。
 
-    フロントのロビー（``/<service>/lobby/<room_id>``）が、拡張機能の有無を確かめたあとに
-    どこへ移るかを得るために呼ぶ。応答の形（``LobbyRedirect``）はサービスで共通。
+    フロント（ロビー・確認ページ・OGP の作品名）が呼ぶ。応答の形（``LobbyRedirect``）は
+    サービスで共通。
     サブクラスは ``service`` と、ルームから再生ページの URL を組む ``redirect_url`` を持ち、
     ``get`` を ``operation_id`` 付きで宣言する（TypeScript の関数名が view ごとに決まる）。
     """

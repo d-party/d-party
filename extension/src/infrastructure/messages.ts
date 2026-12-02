@@ -34,7 +34,7 @@ export interface SpaNavigateRequest {
   url: string;
 }
 
-/** `ok` はルーターが見つかって遷移を始めたか。false なら呼び出し側が通常の遷移に切り替える。 */
+/** `ok` はルーターが見つかって遷移を始めたか。 */
 export interface SpaNavigateResponse {
   ok: boolean;
 }

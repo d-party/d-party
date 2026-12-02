@@ -12,9 +12,7 @@ export function LobbyNotice({
   actions,
 }: {
   title: string;
-  /** 説明。 */
   children: React.ReactNode;
-  /** ボタンやリンク。 */
   actions?: React.ReactNode;
 }): React.JSX.Element {
   return (

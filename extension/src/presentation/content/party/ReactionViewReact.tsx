@@ -11,10 +11,7 @@ export class ReactionViewReact implements ReactionView {
   private host: HTMLElement | null = null;
   private root: Root | null = null;
 
-  /**
-   * `resolveContainer` はリアクションを重ねるプレイヤー要素を返す。既定は dアニメの
-   * `.videoWrapper`。DMM など別サイトでは異なる要素（例: `#vodWrapper`）を渡す。
-   */
+  /** `resolveContainer` はリアクションを重ねるプレイヤー要素（DMM TV は `#vodWrapper`）。 */
   constructor(
     private readonly resolveContainer: () => HTMLElement | null = () =>
       document.querySelector<HTMLElement>(".videoWrapper"),

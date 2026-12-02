@@ -9,7 +9,7 @@ import { loadServiceEnabled } from "../dom/serviceEnabled";
  *
  * - `data-extension-version` is written first, right away. Versions before 3.0.0 never write it,
  *   so the DMM TV lobby can tell "a pre-DMM version is installed" from "a current one is still
- *   checking" (frontend `components/lobby/extension.ts`).
+ *   checking" (frontend `components/lobby/extension.tsx`).
  * - The text is the verdict: `"true"` / `"false"` from the backend's version check, or
  *   `"disabled"` when the settings turn d-party off for this lobby's service.
  */

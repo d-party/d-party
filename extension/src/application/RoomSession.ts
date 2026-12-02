@@ -312,7 +312,7 @@ export class RoomSession {
     }
   }
 
-  /** Leave the room (caller is responsible for any UI teardown). */
+  /** 退室する。サイドバーを隠す・作成画面へ戻すのは呼び出し側。 */
   leave(): void {
     this.send({ action: "leave", request_id: now() });
     // サーバは leave を受けて接続を閉じる。自分で退室したので切断のアラートは出さない。

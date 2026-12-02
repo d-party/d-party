@@ -241,12 +241,15 @@ function ToggleSection({
   );
 }
 
-/** dアニメストアでしか効かないセクションの印。読み上げとツールチップでは略さずに言う。 */
+/**
+ * dアニメストアでしか効かないセクションの印。読み上げとツールチップでは略さずに言う。
+ * 文字は黒にする（白だと橙の上でコントラストが 3.6:1 しかない）。
+ */
 function AnimeStoreOnlyBadge(): React.JSX.Element {
   return (
     <span
       title="dアニメストア限定"
-      className="rounded-full bg-anime-store px-1.5 py-px text-[10px] font-bold leading-4 text-white"
+      className="rounded-full bg-anime-store px-1.5 py-px text-[10px] font-bold leading-4 text-black"
     >
       <span aria-hidden>dアニ</span>
       <span className="sr-only">dアニメストア限定</span>

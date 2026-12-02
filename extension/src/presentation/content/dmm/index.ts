@@ -24,8 +24,24 @@ function startPlayerOnPlayback(): void {
   started = true;
   observer.disconnect();
   void loadServiceEnabled("dmm-tv").then((enabled) => {
-    if (!enabled) return;
-    const request: InjectDmmPlayerRequest = { type: "injectDmmPlayer" };
-    chrome.runtime.sendMessage(request).catch(() => undefined);
+    if (enabled) whenShown(requestPlayer);
   });
+}
+
+function requestPlayer(): void {
+  const request: InjectDmmPlayerRequest = { type: "injectDmmPlayer" };
+  chrome.runtime.sendMessage(request).catch(() => undefined);
+}
+
+/**
+ * Chrome が先読み（prerender）した文書は、表示されてから頼む。background は送り主を
+ * タブに表示中のページで確かめるので、先読み中に頼むと断られる。
+ */
+function whenShown(run: () => void): void {
+  // `prerendering` は TypeScript の DOM の型にまだ無い。
+  if ((document as Document & { prerendering?: boolean }).prerendering) {
+    document.addEventListener("prerenderingchange", run, { once: true });
+  } else {
+    run();
+  }
 }

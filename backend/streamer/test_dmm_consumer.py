@@ -89,8 +89,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
         # create が push する user_list / room_setting を読み捨て、以降の順序を確定させる。
         await self._drain(communicator)
 
-        # MIRROR な test DB は他テスト/前回実行の DmmReactionStat 行が残りうる
-        # （transaction=True はコミットしロールバックされない）ため差分で検証する。
+        # 他テストの DmmReactionStat が残りうるので差分で見る。
         baseline = await self.dmm_stat_total()
 
         # 既定リアクション（ReactionType のメンバ）は永続化される。

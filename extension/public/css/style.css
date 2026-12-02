@@ -104,12 +104,8 @@
     box-shadow: 0 0 0 2px var(--dp-ring);
 }
 
-/* DMM TV variant — used on the title detail page, where the button sits inline
-   with DMM's native round action buttons (お気に入り / シェア) over a dark hero.
-   Override the light frosted square (used on the dアニメストア list) with a
-   circular, dark translucent button + white glyph so it matches DMM's controls.
-   Self-contained (no dependency on DMM's own design-token classes), so it does
-   not break if DMM re-themes. Sizes are tuned to DMM's ~48px action buttons. */
+/* DMM TV の「お気に入り / シェア」の行（作品ページ・再生ページ）に並べる丸いボタン。
+   DMM のクラスに頼らず、~48px のアクションボタンに合わせる。 */
 .dparty-btn.dparty-btn--dmm {
     width: 48px !important;
     height: 48px !important;
@@ -131,8 +127,7 @@
     color: inherit;
 }
 
-/* マウスオーバーで白黒反転（暗い半透明の円+白アイコン → 白い円+黒アイコン）。
-   DMM ネイティブのアクションボタンのホバー挙動に合わせる。 */
+/* DMM のアクションボタンと同じく、ホバーで白黒を反転する。 */
 .dparty-btn.dparty-btn--dmm:hover {
     transform: none;
     box-shadow: none;

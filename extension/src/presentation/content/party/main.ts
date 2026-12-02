@@ -167,7 +167,6 @@ if (video().readyState >= HAVE_CURRENT_DATA) {
   video().addEventListener("loadeddata", joinOnFirstLoad, { once: true });
 }
 
-/** `load` がもう過ぎていればすぐ、まだなら `load` で呼ぶ。 */
 function whenLoaded(fn: () => void): void {
   if (document.readyState === "complete") fn();
   else window.addEventListener("load", fn, { once: true });

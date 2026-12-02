@@ -149,8 +149,7 @@ export function LobbyView({
         !probed &&
         polls >= LEGACY_PROBE_POLLS
       ) {
-        // このサービスに対応する前の版は、このロビーのパスでは何も書かない（manifest の対象外）。
-        // 未インストールと区別するため、古い版も動く確認ページへ移る。
+        // 古い版はこのパスでは動かない（manifest の対象外）。
         window.location.replace(legacyProbePath(roomId, service));
       } else if (polls >= MAX_POLLS) setExtension("missing");
       else return;

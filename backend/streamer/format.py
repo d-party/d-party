@@ -41,10 +41,9 @@ class User(BaseModel):
     is_host: bool = False
 
 
-# 再生状態（``Option``）の文字列の上限。配信するだけで保存はしない（``part_id`` はホストの
-# ものだけ、そのサービスの列の長さ以下なら consumer が保存する）。拡張機能が送るのは
-# ``"True"`` / ``"1.25"`` / 作品の ID 程度。``src`` は video 要素の src 属性で、どのクライアントも
-# 読まないが、URL として収まる長さを残す。
+# 再生状態（``Option``）の ``paused`` / ``rate`` と ``src`` の上限。配信するだけで保存はしない。
+# 拡張機能が送るのは ``"True"`` / ``"1.25"`` 程度。``src`` は video 要素の src 属性で、
+# どのクライアントも読まないが、URL として収まる長さを残す。
 OPTION_VALUE_MAX_LENGTH = 64
 OPTION_SRC_MAX_LENGTH = 2048
 # 列の長さはサービスで違う。受信時は最も長いものへ切り、consumer がサービスの長さで判断する

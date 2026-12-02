@@ -118,7 +118,7 @@ export interface PlayerControllerDmmDeps {
   navigate: (path: string) => Promise<boolean>;
   /** 自動再生の制限で、ミュートで再生を始めたとき。 */
   onAutoplayMuted?: () => void;
-  /** 別の話へ移れなかったとき。 */
+  /** ホストがルーターで別の話へ移れなかったとき（ゲストは読み込み直して移る）。 */
   onFollowFailed?: (partId: string) => void;
 }
 
@@ -185,7 +185,7 @@ export class PlayerControllerDmm implements PlayerController {
     return this.settling && Date.now() - this.settlingSince < SETTLE_TIMEOUT_MS;
   }
 
-  /** 入室した。ホストの sync を当てるまで自分の操作を送らない。 */
+  /** 入室・追従の直後に呼ぶ（期間は isSettling）。 */
   beginSettling(): void {
     this.settling = true;
     this.settlingSince = Date.now();
@@ -201,9 +201,18 @@ export class PlayerControllerDmm implements PlayerController {
   /** loadeddata で、溜めた状態があれば当てる。false なら呼び出し側がホストへ sync を求める。 */
   applyPendingState(): boolean {
     if (!this.pendingState) return false;
-    this.onSync(this.pendingState);
-    this.endSettling();
+    this.settleWith(this.pendingState);
     return true;
+  }
+
+  /**
+   * 届いた状態に合わせて通常に戻る。何も動かさなくても反響の窓を開け、読み込み直後の DMM の
+   * 自動のイベント（視聴履歴の位置への移動・自動再生）を自分の操作として送らない。
+   */
+  private settleWith(option: SyncOption): void {
+    this.endSettling();
+    this.markApplied();
+    this.onSync(option);
   }
 
   /** DOM の見張りから呼ぶ。URL の話が変わったら、追従で着いたのか自分で変えたのかを控える。 */
@@ -248,8 +257,7 @@ export class PlayerControllerDmm implements PlayerController {
         this.pendingState = option;
         return;
       }
-      this.endSettling();
-      this.onSync(option);
+      this.settleWith(option);
       return;
     }
     switch (operation) {

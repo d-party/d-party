@@ -6,7 +6,7 @@
 
 /*
  * シンクとリアクションのボタン（#d-party-player-controls）。player.css は DMM に入れないので、
- * 要る分だけここに持つ。display:contents のままだと縦に積まれるので、ホストを flex にする。
+ * 要る分だけここに持つ。差し込み先がブロックの中でも横に並ぶよう、ホストを flex にする。
  */
 #d-party-player-controls {
     display: flex !important;
@@ -66,11 +66,7 @@
         transform: rotate(360deg);
     }
 }
-/*
- * ミュートで始まった再生を解除してもらうための、画面全体の半透明オーバーレイ
- * （content/dmm/player/unmuteOverlay.ts）。クリックを受け止めてプレイヤーには届けない。
- * 色はテーマの対象外で、トーストと同じダーク前提の固定色。
- */
+/* ミュート解除のオーバーレイ（content/dmm/player/unmuteOverlay.ts）。トーストと同じダーク前提の固定色。 */
 .dparty-unmute-overlay {
   position: fixed;
   inset: 0;

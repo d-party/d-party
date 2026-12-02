@@ -117,7 +117,6 @@ async function spaNavigate(path: string): Promise<boolean> {
 
 const client = new PartyWebSocketClient(DMM_WEBSOCKET_ENDPOINT);
 
-// ?party=create|join
 const partyParam = getParam("party");
 const mode: "create" | "join" | "normal" =
   partyParam === "create"
@@ -271,7 +270,7 @@ window.addEventListener("resize", layoutDmmSidebar);
 let seenVideo: HTMLVideoElement | null = null;
 /** 再生イベントを購読している video。 */
 let wiredVideo: HTMLVideoElement | null = null;
-/** 入室していて、video が変わっても再生イベントを購読し続けるか。 */
+/** video が置き換わったら再生イベントを付け直すか（作成・参加で true にし、戻さない）。 */
 let wireWanted = false;
 /** 操作ボタンを出していて、コントロールバーが描き直されても出し直すか。 */
 let controlsWanted = false;
@@ -417,7 +416,7 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
     session.inRoom &&
     !player.isSettling &&
     !player.recentlyApplied(REMOTE_SEND_ECHO_MS);
-  // 他の参加者へ操作を通知し、自己通知が無効なら自分にもトーストを出す。
+  // 他の参加者へ操作を通知する。「自分の操作を通知」がオンなら自分にもトーストを出す。
   const announce = (operation: string) => {
     if (player.recentlyApplied(REMOTE_ECHO_MS)) return;
     if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) return;
@@ -493,8 +492,8 @@ function addControlButtons(): void {
 function mountControls(): void {
   const anchor = findControlAnchor();
   if (!anchor) return;
-  // セルの前に display:contents で挿すとセルの中で縦積みになるので、いったんセルの前に
-  // マウントしてから並びの末尾（音量の右）へ移す。横並びは dmm-player.css が保つ。
+  // ボタンの前（セルの中）に挿すと縦に積まれるので、セルの前に挿してから
+  // 並びの末尾（音量の右）へ移す。
   const cell = anchor.closest("div.group") ?? anchor;
   mountPlayerControls({
     anchor: cell,

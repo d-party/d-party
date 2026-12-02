@@ -304,5 +304,6 @@ DMM_TV = Service(
     setting=DmmSetting,
     reaction_stat=DmmReactionStat,
 )
-# 統計はこの全サービスを合算する（サービスを増やしたらここへ足す）。
+# 全サービス。統計・ghost の回収・期限切れのクローズと ``repository._service_of`` が回す
+# （サービスを増やしたらここへ足す）。
 SERVICES = (ANIME_STORE, DMM_TV)

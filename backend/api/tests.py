@@ -268,12 +268,7 @@ class TestStatsPeriodScope(APITestCase):
 
     @pytest.mark.django_db
     def test_reaction_counts_include_dmm_sources(self):
-        """リアクション集計は DMM（DmmReactionStat + alive DmmRoom）も合算する。
-
-        統計はサービス横断（``REACTION_SOURCES``）なので、dアニメと DMM の畳み込み済み
-        （``ReactionStat`` / ``DmmReactionStat``）と alive ルームの生リアクションが両方とも
-        同じ集計に足し込まれる。
-        """
+        """リアクション集計は DMM（DmmReactionStat + alive DmmRoom）も合算する。"""
         today = timezone.now().date()
         # dアニメ: 畳み込み 2 + alive 1 = 3
         ReactionStat.objects.create(date=today, reaction_type="S", count=2)
