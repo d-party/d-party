@@ -71,7 +71,6 @@ pnpm storybook
     - `next.config.ts` の `redirects`
     - `.github/workflows/frontend-build.yml` の「Check the pages render」
     - `.claude/skills/maintenance/scripts/gates.sh` の `expect_status /usage 307`
-    - `.claude/skills/dependabot-review-and-merge/SKILL.md` のスモークテスト
     - この節と、`extension/src/infrastructure/env.ts` の `DOCS_URL` のコメント
 - 章の並び・タイトル・説明は `components/docs/chapters.ts` の 1 か所。目次・前後リンク・メタデータ・
   sitemap はここから作る。章を足すときは `app/docs/<slug>/page.tsx` と一緒にここへ足す。
