@@ -65,12 +65,10 @@ nginx/                 nginx の設定（postgres/ は dev のデータ置き場
   `POSTGRES_PASSWORD` は開発用の値。
 - backend の `manage.py` は `/env_files/*.env` を既存の環境変数を上書きせずに読む。
 
-```bash
-docker compose up -d
-docker compose exec django python manage.py migrate
-docker compose exec django python manage.py collectstatic
-docker compose logs -f django
-```
+開発環境は skill `develop`（`.claude/skills/develop/scripts/dev.sh up`）で起動する。pnpm install ·
+compose の起動 · migrate · collectstatic · 拡張機能の watch ビルドまでを行い、各部が応答することを
+確かめる。worktree からも起動できるが、`container_name` が固定なのでスタックは同時に 1 つだけ。
+DB（`postgres/data19`）はチェックアウトごとに分かれる。
 
 | URL | 内容 |
 | --- | --- |
