@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- プロモーションタイル（小・440×280）。文字はロゴだけにし、半分に縮めても読めるようにする。 -->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="brand.css" />
+    <style>
+      .stage {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand-bg"></div>
+    <div class="stage">
+      <div class="lockup">
+        <div class="logo-tile" style="--size: 104px">
+          <img data-logo alt="" />
+        </div>
+        <div class="wordmark" style="margin-left: 24px; font-size: 68px">
+          d-party
+        </div>
+      </div>
+    </div>
+    <script src="inject.js"></script>
+  </body>
+</html>

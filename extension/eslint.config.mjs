@@ -16,8 +16,8 @@ export default defineConfig(
   reactHooks.configs.flat.recommended,
   storybook.configs["flat/recommended"],
   {
-    // 開発用の node スクリプト（playwright でページを動かす）。
-    files: ["scripts/**/*.mjs"],
+    // 開発用の node スクリプト（playwright でページを動かす）。store/src はストアの画像を作るもの。
+    files: ["scripts/**/*.mjs", "store/src/**/*.mjs"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
