@@ -74,12 +74,10 @@ nginx/                 nginx の設定（postgres/ は dev のデータ置き場
   `POSTGRES_PASSWORD` は開発用の値。
 - backend の `manage.py` は `/env_files/*.env` を既存の環境変数を上書きせずに読む。
 
-```bash
-docker compose up -d
-docker compose exec django python manage.py migrate
-docker compose exec django python manage.py collectstatic
-docker compose logs -f django
-```
+開発環境は skill `develop`（`.claude/skills/develop/scripts/dev.sh up`）で起動する。pnpm install ·
+compose の起動 · migrate · collectstatic · 拡張機能の watch ビルドまでを行い、各部が応答することを
+確かめる。worktree からも起動できるが、`container_name` が固定なのでスタックは同時に 1 つだけ。
+DB（`postgres/data19`）はチェックアウトごとに分かれる。
 
 | URL | 内容 |
 | --- | --- |
@@ -135,13 +133,14 @@ PR でマージする。backend・frontend・拡張機能にまたがる変更�
 
 ## ローカルで CI を再現する
 
+CI と同じ検査は `.claude/skills/maintenance/scripts/gates.sh` がまとめて回し、結果を表で出す
+（backend のダミー env と postgres の起動も持つ）。区分を渡すとそれだけを回す。
+
 ```bash
-actionlint && shellcheck $(git ls-files '*.sh') && yamllint .
-helm lint infra/helm/d-party --set secret.existingSecret=d-party-secret
+.claude/skills/maintenance/scripts/gates.sh               # 全区分（約 15 分）
+.claude/skills/maintenance/scripts/gates.sh backend web   # 区分: backend web bundle smoke compose nginx infra repo docker
 pre-commit run --all-files
-cd backend && uv run ruff check . && uv run mypy . && uv run pytest
-pnpm run typecheck && pnpm run lint && pnpm run build
-act pull_request -W .github/workflows/frontend-ci.yml
+act pull_request -W .github/workflows/frontend-ci.yml     # ワークフローそのものを動かす
 ```
 
 ## 画面の確認とスクリーンショット

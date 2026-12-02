@@ -11,7 +11,7 @@
 | `extension-ci.yml` | `Extension / CI` | 生成物の drift · typecheck · lint · license-check | `extension/**` `packages/**` `backend/openapi.json` + workspace 設定 |
 | `extension-build.yml` | `Extension / Build` | build:prod（manifest の参照先の実在確認）· zip · storybook | 同上 |
 | `infra-ci.yml` | `Infra / CI` | helm lint · helm template | `infra/**` |
-| `nginx-ci.yml` | `Nginx / CI` | nginx テンプレートの構文チェック | `nginx/**` |
+| `nginx-ci.yml` | `WebServer / CI` | nginx テンプレートの構文チェック | `nginx/**` |
 | `repo-ci.yml` | `Repo / CI` | actionlint · shellcheck · yamllint · CodeQL | 全体 |
 | `repo-badge.yml` | `Repo / Badge` | PR が触ったパスからラベル `Backend` `Frontend` `Extension` `Infra` を付け外しする（対応表は `labeler.yml`） | PR 全体 |
 | `storybook-deploy.yml` | `Storybook / Deploy` | 両 Storybook を GitHub Pages の `/extension/` `/frontend/` へ | main のみ |

@@ -23,22 +23,18 @@ d-party はモノレポで、リリースは **`release` ワークフロー 1 �
 
 ## 1. バンプ種別を必ずユーザーに確認する
 
-**対話セッションでは省略禁止。** 勝手に patch を選ばない。`AskUserQuestion` で選択肢として提示する。
-例外は 2 つ。どちらも決められた規則で選ぶ。
+勝手に patch を選ばない。`AskUserQuestion` で次の 3 つを選択肢として聞く。
 
-- 末尾の「非対話モード」（GitHub Actions の定期実行）
-- `maintenance` skill の最後の段階として呼ばれたとき。`bump_type` · `publish` · `release_note` は
-  `maintenance` の「リリース」節で決めた値を使い、この節の確認は行わない
+| 入力 | 選択肢 |
+| --- | --- |
+| `bump_type` | **patch**（バグ修正・依存更新のみ。ユーザー向けの機能変更なし）· **minor**（後方互換のある機能追加）· **major**（破壊的変更。拡張機能とバックエンドの互換が切れる場合を含む） |
+| `publish` | 拡張機能を Chrome Web Store で公開するか。`false`（既定）ならアップロードだけ |
+| `release_note` | 任意。空なら GitHub が自動生成する |
 
-- **patch** — バグ修正・依存更新のみ。ユーザー向けの機能変更なし
-- **minor** — 後方互換のある機能追加
-- **major** — 破壊的変更。拡張機能とバックエンドの互換が切れる場合を含む
+聞かずに決めるのは次の 2 つだけ。
 
-同時に以下も確認する:
-
-- **`publish`**（拡張機能を Chrome Web Store に公開するか。`false` なら
-  アップロードのみ）。既定は `false`
-- **`release_note`**（任意。空なら GitHub が自動生成する）
+- 末尾の「非対話モード」（GitHub Actions の定期実行）。その節の規則で決める
+- `maintenance` skill の最後の段階として呼ばれたとき。`maintenance` の「リリース」節で決めた値を使う
 
 判断材料として、前回タグからの差分を見せてから聞くとよい。モノレポなので
 1 回の `git log` で全体が見える。ディレクトリ別に見たいときは pathspec で絞る:
@@ -102,11 +98,13 @@ for f in extension/package.json extension/public/manifest.json frontend/package.
 done
 ```
 
-GHCR にイメージが上がったことも確認する（Raspberry Pi の配信元）:
+GHCR にイメージが上がり、amd64 と arm64 の両方があることも確認する（Raspberry Pi の配信元。
+認証は要らない）:
 
 ```bash
-gh api "orgs/d-party/packages/container/backend/versions" -q '.[0].metadata.container.tags'
-gh api "orgs/d-party/packages/container/frontend/versions" -q '.[0].metadata.container.tags'
+for i in backend frontend; do
+  echo "--- $i"; docker buildx imagetools inspect "ghcr.io/d-party/$i:${TAG}" | grep Platform | grep -v unknown
+done
 ```
 
 ## 5. 失敗したとき

@@ -244,7 +244,7 @@ gate_compose() {
 }
 
 # ── nginx ────────────────────────────────────────────────────────────────────
-# Nginx / CI はイメージを固定で持つので、compose の nginx を上げる PR は CI では検査されない。
+# WebServer / CI はイメージを固定で持つので、compose の nginx を上げる PR は CI では検査されない。
 # ここでは compose が実際に使うイメージでテンプレートを検査する。
 nginx_test() {
   local template=$1 image
