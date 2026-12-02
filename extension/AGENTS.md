@@ -97,7 +97,10 @@ pnpm storybook      # :6006
 - `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
 - `https://tv.dmm.com/*`（作品詳細へのアイコン注入）と `https://tv.dmm.com/vod/playback/on-demand/*`
   （再生ページのプレイヤー同期）
-- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`）
+- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`）。
+  `/anime-store/lobby/probe` は、frontend の DMM TV のロビーが隠し iframe で読む確認ページ。v3.0.0 より前の
+  版は `/dmm-tv/lobby/*` で動かないので、ここに書くかどうかで「入っているが古い」を見分ける。
+  `content-version` の match からこのパスが外れないようにする
 
 ### DMM TV の DOM との契約
 

@@ -18,15 +18,24 @@ import {
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 30;
+// 古い版の拡張機能が確認ページ（probe）に書いたあと、新しい版なら自分のページにも書いているはずの
+// 猶予。これを過ぎても自分のページが空なら、入っているのは DMM TV に対応していない版。
+const LEGACY_PROBE_POLLS = 5;
 const NOTICE_FADE_MS = 2000;
+/** 古い版の拡張機能だけが書く確認ページ（`app/anime-store/lobby/probe`）。 */
+const LEGACY_PROBE_PATH = "/anime-store/lobby/probe";
 
 const ACTION =
   "inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold transition-colors";
 const PRIMARY_ACTION = `${ACTION} bg-primary text-primary-foreground hover:bg-primary/90`;
 const SECONDARY_ACTION = `${ACTION} border border-border hover:bg-muted`;
 
-/** What `.chrome_extension_field` said: "true" / "false" / nothing for 30s. */
-type Extension = "pending" | "supported" | "outdated" | "missing";
+/**
+ * What `.chrome_extension_field` said: "true" / "false" / nothing for 30s.
+ * `legacy` は、このロビーのページには書かないが確認ページ（probe）には書いた＝入っているのは
+ * このサービスに対応する前の版（DMM TV なら v3.0.0 より前）。
+ */
+type Extension = "pending" | "supported" | "outdated" | "legacy" | "missing";
 
 type Room =
   | { status: "loading" }
@@ -38,7 +47,13 @@ const LOADER_TEXT: Record<Extension, string> = {
   // ルーム情報の到着を待っている間だけ出る。届いていればすぐ移動する。
   supported: "ルーム情報を取得しています",
   outdated: "拡張機能のバージョンが対応していません",
+  legacy: "拡張機能のバージョンが対応していません",
   missing: "拡張機能がインストールされていません",
+};
+
+/** サービスごとに、対応した拡張機能の最初のバージョン。それより前の版には更新を促す。 */
+const MIN_EXTENSION_VERSION: Partial<Record<LobbyService, string>> = {
+  "dmm-tv": "3.0.0",
 };
 
 export function LobbySpinner(): React.JSX.Element {
@@ -88,19 +103,21 @@ export function LobbyView({
   const [noticeShown, setNoticeShown] = useState(false);
 
   const fieldRef = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLIFrameElement>(null);
+  // 対応した版より前の拡張機能は、このサービスのロビーでは動かない。確認ページで見分ける。
+  const minVersion = MIN_EXTENSION_VERSION[service];
 
   useEffect(() => {
     let cancelled = false;
     resolveLobby(service, roomId)
-      .then(
-        (res): Room =>
-          res.status === 200
-            ? {
-                status: "found",
-                redirectUrl: res.data.redirect_url,
-                title: res.data.title,
-              }
-            : { status: "missing" },
+      .then((res): Room =>
+        res.status === 200
+          ? {
+              status: "found",
+              redirectUrl: res.data.redirect_url,
+              title: res.data.title,
+            }
+          : { status: "missing" },
       )
       .catch((): Room => ({ status: "missing" }))
       .then((next) => {
@@ -118,15 +135,21 @@ export function LobbyView({
     const interval = window.setInterval(() => {
       polls += 1;
       const verdict = fieldRef.current?.innerText.trim();
+      // 隠した iframe は描画されないので textContent で読む（innerText は空になる）。
+      const probed = probeRef.current?.contentDocument
+        ?.querySelector(".chrome_extension_field")
+        ?.textContent?.trim();
       if (verdict === "true") setExtension("supported");
       else if (verdict === "false") setExtension("outdated");
+      else if (minVersion && probed && polls >= LEGACY_PROBE_POLLS)
+        setExtension("legacy");
       else if (polls >= MAX_POLLS) setExtension("missing");
       else return;
       window.clearInterval(interval);
     }, POLL_INTERVAL_MS);
 
     return () => window.clearInterval(interval);
-  }, [isTimer]);
+  }, [isTimer, minVersion]);
 
   const redirectUrl =
     !isTimer && extension === "supported" && room.status === "found"
@@ -137,7 +160,10 @@ export function LobbyView({
     if (redirectUrl) window.location.href = redirectUrl;
   }, [redirectUrl]);
 
-  const unusable = extension === "outdated" || extension === "missing";
+  const unusable =
+    extension === "outdated" ||
+    extension === "legacy" ||
+    extension === "missing";
 
   useEffect(() => {
     if (!unusable) return;
@@ -177,6 +203,20 @@ export function LobbyView({
         suppressHydrationWarning
         dangerouslySetInnerHTML={{ __html: "" }}
       />
+      {/*
+        古い版の拡張機能が書く確認ページ。このロビーのパスでは動かない版（対応前の版）が
+        入っているかを見分ける。同じオリジンなので中の要素を読める。
+      */}
+      {minVersion && !isTimer && (
+        <iframe
+          ref={probeRef}
+          src={LEGACY_PROBE_PATH}
+          title="拡張機能の確認"
+          aria-hidden
+          tabIndex={-1}
+          className="hidden"
+        />
+      )}
 
       <AnimatePresence mode="wait">
         {phase === "checking" ? (
@@ -216,14 +256,16 @@ export function LobbyView({
             <Image src="/img/lobby/hand.svg" alt="" width={125} height={125} />
             <div className="flex flex-col gap-1.5">
               <p className="text-lg font-medium">
-                {extension === "outdated"
+                {extension === "outdated" || extension === "legacy"
                   ? "拡張機能が最新ではありません"
                   : "拡張機能が見つかりませんでした"}
               </p>
               <p className="text-muted-foreground">
-                {timer
-                  ? "拡張機能なしでも、タイマーで再生状況を見られます。"
-                  : `${LOBBY_SERVICE_NAME[service]} で同時視聴するには d-party 拡張機能が必要です。`}
+                {extension === "legacy" && minVersion
+                  ? `${LOBBY_SERVICE_NAME[service]} での同時視聴には v${minVersion} 以降の d-party が必要です。アップデートしてから、もう一度このリンクを開いてください。`
+                  : timer
+                    ? "拡張機能なしでも、タイマーで再生状況を見られます。"
+                    : `${LOBBY_SERVICE_NAME[service]} で同時視聴するには d-party 拡張機能が必要です。`}
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -248,7 +290,7 @@ export function LobbyView({
                 className={timer ? SECONDARY_ACTION : PRIMARY_ACTION}
               >
                 <Download className="size-4" aria-hidden />
-                {extension === "outdated"
+                {extension === "outdated" || extension === "legacy"
                   ? "アップデートする"
                   : "インストールする"}
               </a>

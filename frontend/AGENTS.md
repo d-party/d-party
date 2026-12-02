@@ -53,6 +53,13 @@ DMM TV も同じ DOM 契約で `/dmm-tv/lobby/[roomId]` を持ち、`GET /api/v1
 `?timer=true` は無視して、拡張機能が無いときの選択肢もインストール / アップデートだけにする
 （拡張機能のサイドバーも DMM のルームでは「タイマーのみの URL」を出さない）。
 
+DMM TV のロビーには、`/anime-store/lobby/probe`（`.chrome_extension_field` だけの静的なページ）を隠し iframe で
+入れてある。v3.0.0 より前の拡張機能は `/dmm-tv/lobby/*` では動かず未インストールと区別がつかないので、
+古い版でも対象の `/anime-store/lobby/*` 配下のこのページに書くかどうかで「入っているが対応前の版」
+（`legacy`）を見分け、30 秒待たずに「v3.0.0 以降が必要」と更新を促す。自分のページに書いた判定が常に優先。
+サービスごとの最初に対応した版は `LobbyView` の `MIN_EXTENSION_VERSION`。probe のパスは古い版の
+manifest に合わせてあるので変えない。
+
 拡張機能との結合は `d-party.net` か、dev ビルドの拡張機能（`http://localhost/anime-store/lobby/*`）で確かめる。
 
 ## タイマー画面（`?timer=true`）
