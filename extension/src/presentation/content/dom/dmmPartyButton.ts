@@ -1,5 +1,4 @@
 import { iconButton } from "./iconButton";
-import { makeFontFace } from "./utils";
 
 /**
  * DMM TV の「お気に入り / シェア」の行へ「パーティールームを作成」を差し込む。作品ページと
@@ -16,8 +15,6 @@ export function mountDmmPartyButton(opts: {
   onClick: () => void;
   shouldRun: () => boolean;
 }): () => void {
-  // Material Icons（"groups"）は、実際に差し込むときに初めて読む。
-  let fontLoaded = false;
   // 行が見つからないページを 1 回だけコンソールに残す（利用者の報告から原因を辿るため）。
   let reportedPath: string | null = null;
 
@@ -41,10 +38,6 @@ export function mountDmmPartyButton(opts: {
     const existing = row.querySelector(`[${DECORATED_ATTR}]`);
     if (existing?.getAttribute(DECORATED_ATTR) === opts.owner) return;
     existing?.remove();
-    if (!fontLoaded) {
-      fontLoaded = true;
-      makeFontFace();
-    }
 
     const button = iconButton({
       icon: "groups",

@@ -1,3 +1,5 @@
+import { type IconName, iconSvg } from "./icons";
+
 /**
  * Icon buttons injected into dアニメストア and DMM TV pages, with one shared tooltip
  * (styles: `dparty-*` in `public/css/style.css`).
@@ -6,7 +8,7 @@
  * `position`, click handlers) with rules that outrank ours.
  */
 export function iconButton(opts: {
-  icon: string;
+  icon: IconName;
   className: string;
   tooltip: string;
   onClick: () => void;
@@ -35,12 +37,7 @@ export function iconButton(opts: {
   button.addEventListener("focus", () => showTooltip(button, opts.tooltip));
   button.addEventListener("blur", hideTooltip);
 
-  // Inner span keeps material-icons' font sizing off the button box.
-  const glyph = document.createElement("span");
-  glyph.className = "material-icons";
-  glyph.setAttribute("aria-hidden", "true");
-  glyph.textContent = opts.icon;
-  button.appendChild(glyph);
+  button.appendChild(iconSvg(opts.icon));
 
   return button;
 }

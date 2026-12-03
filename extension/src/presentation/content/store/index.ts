@@ -6,8 +6,8 @@ import {
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 
 import { iconButton } from "../dom/iconButton";
+import type { IconName } from "../dom/icons";
 import { reflectServiceEnabled } from "../dom/serviceEnabled";
-import { makeFontFace } from "../dom/utils";
 
 /**
  * Episode-list pages (ci_pc / tp_pc): adds "open in another tab" and "create
@@ -39,8 +39,6 @@ const settingsRepo = new ChromeStorageSettingsRepository();
 let currentSettings: Settings = DEFAULT_SETTINGS;
 // 最初の設定を読むまでは差し込まない（オフにしている人にボタンが一瞬出ないように）。
 let settingsLoaded = false;
-// Material Icons は、有効なときに初めて読む（オフならページに何も足さない）。
-let fontLoaded = false;
 
 ready(main);
 // Subscribe before the first read so a change in between is not lost. A failed
@@ -64,10 +62,6 @@ function enabled(): boolean {
 
 function decorate(): void {
   if (!enabled()) return;
-  if (!fontLoaded) {
-    fontLoaded = true;
-    makeFontFace();
-  }
   decorateEpisodes();
   decorateModal();
   decoratePlaylinks();
@@ -118,7 +112,7 @@ function decorateEpisodes(): void {
 }
 
 function createButton(opts: {
-  icon: string;
+  icon: IconName;
   variant: "play" | "party";
   tooltip: string;
   url: string;

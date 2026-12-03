@@ -71,8 +71,6 @@ await context.route("**/*", (route) => {
   const url = new URL(route.request().url());
   if (url.protocol === "chrome-extension:" || url.hostname === "localhost")
     return route.continue();
-  if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname))
-    return route.continue();
   if (url.hostname !== "tv.dmm.com") return route.abort();
   // 作品ページも同じ HTML で代用する（サイト内の移動で再生ページへ入る経路を見るため）。
   if (["/vod/playback/on-demand/", "/vod/detail/"].includes(url.pathname)) {

@@ -166,7 +166,7 @@ checks() {
   check_http "http: static (collectstatic)" /static/admin/css/base.css 200
 
   # 拡張機能との DOM 契約。末尾に / を付けると 308 になり本文が空になる。
-  if curl -s -m 60 "$URL/anime-store/lobby/dev-check" | grep -q chrome_extension_field; then
+  if grep -q chrome_extension_field <<<"$(curl -s -m 60 "$URL/anime-store/lobby/dev-check")"; then
     record "lobby: DOM contract" OK ".chrome_extension_field あり"
   else
     record "lobby: DOM contract" FAIL ".chrome_extension_field が無い"
@@ -225,7 +225,7 @@ cmd_up() {
       echo "切り替えるなら dev.sh up --switch（向こうを docker compose down する。DB のデータとボリュームは残る）"
       return 3
     fi
-    if cut -f1 <<<"$conflicts" | grep -qx ''; then
+    if grep -qx '' < <(cut -f1 <<<"$conflicts"); then
       echo "compose の外で作られたコンテナと名前が衝突する。手で消してからやり直す:"
       awk -F'\t' '$1 == "" { print "  " $2 }' <<<"$conflicts"
       return 1

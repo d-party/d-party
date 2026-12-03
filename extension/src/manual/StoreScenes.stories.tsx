@@ -37,7 +37,7 @@ function OverlayButton({
         onMouseEnter={(e) => setRect(e.currentTarget.getBoundingClientRect())}
         onMouseLeave={() => setRect(null)}
       >
-        <span className="material-icons">{children}</span>
+        {children}
       </button>
       {rect && (
         <div
@@ -83,10 +83,10 @@ function StorePage(): React.JSX.Element {
                 </div>
                 <div className="dparty-overlay">
                   <OverlayButton variant="play" tooltip="別タブで再生">
-                    <MdPlayCircleFilled size={20} />
+                    <MdPlayCircleFilled className="dparty-icon" />
                   </OverlayButton>
                   <OverlayButton variant="party" tooltip="パーティールームを作成">
-                    <MdGroups size={20} />
+                    <MdGroups className="dparty-icon" />
                   </OverlayButton>
                 </div>
               </section>
