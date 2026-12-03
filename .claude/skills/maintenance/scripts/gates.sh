@@ -187,8 +187,8 @@ smoke_frontend() {
   # standalone 出力なので next start ではなく server.js を起動する（本番イメージと同じ）。
   # 繰り返し回しても入れ子にならないよう、中身を写す。
   mkdir -p .next/standalone/frontend/.next/static .next/standalone/frontend/public
-  cp -r .next/static/. .next/standalone/frontend/.next/static/ || return 1
-  if [ -d public ]; then cp -r public/. .next/standalone/frontend/public/ || return 1; fi
+  cp -R .next/static/. .next/standalone/frontend/.next/static/ || return 1
+  if [ -d public ]; then cp -R public/. .next/standalone/frontend/public/ || return 1; fi
   PORT=$SMOKE_PORT HOSTNAME=127.0.0.1 setsid node .next/standalone/frontend/server.js &
   pid=$!
   # 途中で止められてもサーバを残さない（step がサブシェルで呼ぶので、trap はここで閉じる）。
@@ -213,7 +213,7 @@ smoke_frontend() {
 
   # 拡張機能との DOM 契約。壊れるとロビーからルームへ遷移できなくなる。
   # 末尾に / を付けると 308 が返り、本文が空になる。
-  if curl -s "http://127.0.0.1:${SMOKE_PORT}/anime-store/lobby/test-room-123" | grep -q chrome_extension_field; then
+  if grep -q chrome_extension_field <<<"$(curl -s "http://127.0.0.1:${SMOKE_PORT}/anime-store/lobby/test-room-123")"; then
     echo "chrome_extension_field: あり"
   else
     echo "chrome_extension_field: なし"
