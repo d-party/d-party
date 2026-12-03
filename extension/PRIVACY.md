@@ -1,6 +1,6 @@
 # プライバシーポリシー / Privacy Policy
 
-最終更新日: 2026-12-02
+最終更新日: 2026-12-03
 
 本ポリシーは、Chrome 拡張機能 **d-party**（以下「本拡張機能」）および
 これに付随するウェブサイト `https://d-party.net`、ならびにバックエンドサービス
@@ -104,9 +104,6 @@ dアニメストアのルームの共有リンクを知っている人は、拡�
 - **DMM TV**: 動画配信の本体。本サービスは DMM TV の提供者ではありません。
 - **Google Chrome / Chrome Web Store**（Google LLC）: 本拡張機能の配布基盤。
 - **GitHub**（GitHub, Inc.）: ソースコードのホスティング。
-- **Google Fonts**（Google LLC）: dアニメストアの一覧ページと DMM TV の作品ページ・再生ページで拡張機能が追加するボタンのアイコン
-  （Material Icons）を `fonts.googleapis.com` から読み込みます。このとき利用者のブラウザから
-  Google へリクエストが送られます。
 - **Cloudflare**（Cloudflare, Inc.）: 本番環境では、ウェブサイトとバックエンドへの通信が
   Cloudflare を経由します。
 
@@ -220,7 +217,7 @@ the extension clears all locally-stored settings.
 
 **Third parties.** d-party does not sell or share user data with third
 parties. Related services (dアニメストア, DMM TV, Google Chrome Web Store, GitHub,
-Google Fonts, Cloudflare) are operated by their respective providers under
+Cloudflare) are operated by their respective providers under
 their own privacy policies.
 
 **Contact.** Please open an issue at

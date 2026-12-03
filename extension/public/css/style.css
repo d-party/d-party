@@ -66,15 +66,15 @@
         color 0.15s ease;
 }
 
-/* material-icons' metrics push the glyph up; fill the button to center it. */
-.dparty-btn .material-icons {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    font-size: 20px;
-    line-height: 1;
+/* SVG のアイコン（content/dom/icons.ts）。ボタンの inline-flex が中央に置く。
+   !important はページの svg 向けの規則（大きさ・塗り）に負けないため。 */
+.dparty-btn .dparty-icon {
+    display: block;
+    flex: none;
+    width: 20px !important;
+    height: 20px !important;
+    fill: currentColor !important;
+    pointer-events: none;
 }
 
 /* Needs these selectors to outrank the page's `a:hover { text-decoration: underline }`. */
@@ -122,9 +122,9 @@
 }
 
 /* アイコン色はボタンの color を継承するので、ホバーで背景と一緒に反転する。 */
-.dparty-btn.dparty-btn--dmm .material-icons {
-    font-size: 24px;
-    color: inherit;
+.dparty-btn.dparty-btn--dmm .dparty-icon {
+    width: 24px !important;
+    height: 24px !important;
 }
 
 /* DMM のアクションボタンと同じく、ホバーで白黒を反転する。 */
