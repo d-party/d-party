@@ -295,6 +295,12 @@ gate_infra() {
   step "infra: helm template (chart-generated secret)" . helm_template_generated_secret
   step "infra: helm template (no secret is rejected)" . helm_template_no_secret_rejected
   step "infra: helm template (existingSecret + domain)" . helm_template_prod
+  if have docker; then
+    step "infra: nginx -t (production config)" . infra/scripts/nginx-conf-test.sh
+    step "infra: nginx -t (production config, maintenance)" . infra/scripts/nginx-conf-test.sh --set nginx.maintenance.enabled=true
+  else
+    skip "infra: nginx -t (production config)" "docker が無い"
+  fi
 }
 
 # ── リポジトリ全体 ───────────────────────────────────────────────────────────

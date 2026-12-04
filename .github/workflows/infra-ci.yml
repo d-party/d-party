@@ -50,3 +50,8 @@ jobs:
           helm template d-party infra/helm/d-party \
             --set config.MY_DOMAIN=d-party.example \
             --set secret.existingSecret=d-party-secret > /dev/null
+      # 本番の nginx.conf（ConfigMap）を nginx -t にかける。dev の設定は nginx-ci.yml が見る。
+      - name: nginx -t (production config)
+        run: infra/scripts/nginx-conf-test.sh
+      - name: nginx -t (production config, maintenance)
+        run: infra/scripts/nginx-conf-test.sh --set nginx.maintenance.enabled=true
