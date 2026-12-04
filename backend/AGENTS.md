@@ -61,7 +61,8 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   （`consumers.py`）。`room_created` · `user_joined` · `join_failed` · `spectator_joined` ·
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`）· `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
-  `host_delete` / `owner_left` / `empty`）· `room_close_failed`（ERROR）。載せるのは
+  `host_delete` / `owner_left` / `empty`。管理コマンドが閉じたものは `stale` / `expired`）·
+  `room_close_failed`（ERROR）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
   件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
   1 ルーム N 人で増幅するので記録しない。
@@ -129,10 +130,13 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   ホストかどうかは接続が持つ値ではなく、`repository.refresh` した DB の値で判定する。
 - **ghost の回収**: graceful でない停止で alive のまま残った行は、起動時の
   `close_active_sessions` が全サービス（`SERVICES`）について `updated_at` が 1 日以上前のものだけ論理削除する（別 Pod の稼働中セッションを巻き込まない）。
+  閉じたルームは 1 件ずつ `room_closed`（`reason` は `stale`）、最後に件数を `stale_sessions_closed`
+  で記録する。結果は stdout のテキストではなくログで出す（本番のログを全行 JSON に保つため）。
 - **ルームの寿命**: 作成（`created_at`）から 48 時間を超えたルームは、在室中でも
   `close_expired_rooms` が全サービス（`SERVICES`）について強制クローズする（統計に alive のまま残さない）。ホストの `delete_room` と同じく
   リアクションを畳み込み、ユーザーとルームを論理削除し、`room_deleted` を配信する。起動時ではなく
-  cron で走らせる（k3s では Helm の CronJob）。
+  cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
+  `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。
 - **管理画面のパスキー**: django-otp-webauthn。パスワードのログインも残している。
   - URL は `/admin/passkey/`。nginx が Django へ流すのは `/admin/` 配下だけなので外へ出さない。
     `urls.py` では `admin.site.urls` より前に置く。
