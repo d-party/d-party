@@ -82,6 +82,8 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、
   対応サービスを増やしたらそのドメインも足す。`anime.dmkt-sp.jp` は `animestore.docomo.ne.jp` へ
   301 で転送されてページが開かないので許可していない。
+  拒否は 403 で閉じるだけなので、弾いた Origin を `origin_rejected`（WARNING · `origin`。200 文字まで）
+  で記録する（`LoggingOriginValidator`）。配信サービスがドメインを変えたときはここに出る。
 - **ヘルスチェック（`/api/v1/health`）**: PostgreSQL と Redis まで確かめ、どれかが落ちていれば 503
   （本文は空）。拡張機能は 200 以外で「ルームを作成」ボタンを無効にする。コンテナの
   liveness / readiness には使わない（DB の障害で django が再起動を繰り返すため。probe は TCP）。

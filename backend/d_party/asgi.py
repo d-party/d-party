@@ -1,5 +1,6 @@
 """ASGI entrypoint: HTTP goes to Django, WebSocket to the Channels party consumer."""
 
+import logging
 import os
 
 from django.core.asgi import get_asgi_application
@@ -13,6 +14,33 @@ from channels.security.websocket import OriginValidator
 from django.conf import settings
 
 import streamer.routing
+
+logger = logging.getLogger(__name__)
+
+# ログに載せる Origin の長さの上限（ヘッダーはクライアントが決める）。
+MAX_LOGGED_ORIGIN_LENGTH = 200
+
+
+class LoggingOriginValidator(OriginValidator):
+    """拒否した Origin を WARNING で記録する ``OriginValidator``。
+
+    拒否は 403 で閉じるだけで、サーバには何も残らない。配信サービスがドメインを変えると
+    拡張機能が黙ってつながらなくなるので、どの Origin を弾いたかを残す。
+    """
+
+    def valid_origin(self, parsed_origin):
+        valid = super().valid_origin(parsed_origin)
+        if not valid:
+            origin = None
+            if parsed_origin is not None:
+                origin = parsed_origin.geturl()[:MAX_LOGGED_ORIGIN_LENGTH]
+            logger.warning(
+                "websocket origin rejected: %s",
+                origin,
+                extra={"event": "origin_rejected", "origin": origin},
+            )
+        return valid
+
 
 # 拡張機能は動画配信サービス（dアニメストア・DMM TV）のページに注入した content script から、
 # タイマー画面は公開サイトからつなぐ。content script の WebSocket の Origin は注入先のページになる。
@@ -30,7 +58,7 @@ application = ProtocolTypeRouter(
     {
         "http": django_asgi_app,
         # 認証を使わないので AuthMiddlewareStack は挟まない。
-        "websocket": OriginValidator(
+        "websocket": LoggingOriginValidator(
             URLRouter(streamer.routing.websocket_urlpatterns), allowed_origins
         ),
     }
