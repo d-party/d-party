@@ -298,24 +298,6 @@ class TestStatsCache(APITestCase):
         assert second.data["data"]["count"] == 3  # キャッシュヒット
 
 
-class TestReactionCountShieldsAPI(APITestCase):
-    def setUp(self) -> None:
-        self.client = APIClient()
-        self.endpoint = "/api/shields/total-reaction"
-
-    @pytest.mark.django_db
-    def test_counts_folded_reactions_only(self):
-        """畳み込み済み（ReactionStat）だけを数え、生存ルームの未畳み込み分は足さない"""
-        today = timezone.localdate()
-        ReactionStat.objects.create(date=today, reaction_type="S", count=5)
-        live_room = AnimeRoomFactory()
-        react(live_room, "F")
-        response = self.client.get(self.endpoint)
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data["schemaVersion"] == 1
-        assert response.data["message"] == "5"
-
-
 class TestResponsesMatchSchema(APITestCase):
     """実際のレスポンスが ``serializers.py`` の宣言（= OpenAPI スキーマ）と一致すること。
 
@@ -356,11 +338,6 @@ class TestResponsesMatchSchema(APITestCase):
             (f"{stats}/anime-user-all-count", serializers.CountResultSerializer),
             (f"{stats}/anime-room-alive-count", serializers.CountResultSerializer),
             (f"{stats}/anime-user-alive-count", serializers.CountResultSerializer),
-            ("/api/shields/total-room", serializers.ShieldsBadgeSerializer),
-            ("/api/shields/room-par-day", serializers.ShieldsBadgeSerializer),
-            ("/api/shields/total-user", serializers.ShieldsBadgeSerializer),
-            ("/api/shields/user-par-day", serializers.ShieldsBadgeSerializer),
-            ("/api/shields/total-reaction", serializers.ShieldsBadgeSerializer),
         ]
         for url, serializer_class in cases:
             self.assert_matches(url, serializer_class)
