@@ -15,6 +15,27 @@ const nextConfig: NextConfig = {
   agentRules: false,
   // @d-party/ui はソースのまま公開している。
   transpilePackages: ["@d-party/ui"],
+  // 全ページに付けるセキュリティヘッダ。/api · /admin は Django（SecurityMiddleware ·
+  // XFrameOptionsMiddleware）が付ける。どのページも iframe に入れない（拡張機能も最上位で開く）。
+  // script を縛る CSP は nonce の仕組みが要るので、ここでは frame-ancestors だけを入れる。
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          {
+            key: "Permissions-Policy",
+            value:
+              "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       // 【暫定】旧「使い方」/usage を利用マニュアル /docs へ転送する。

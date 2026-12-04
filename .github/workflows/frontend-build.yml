@@ -122,6 +122,16 @@ jobs:
           echo "server did not become ready in time"
           exit 1
 
+      # next.config.ts の headers()。frame に入れさせない設定が外れていないか。
+      - name: Check the security headers
+        run: |
+          headers=$(curl -s -o /dev/null -D - http://localhost:3000/)
+          echo "$headers"
+          for h in "x-content-type-options: nosniff" "x-frame-options: deny" \
+            "content-security-policy: frame-ancestors 'none'" "referrer-policy: strict-origin-when-cross-origin"; do
+            grep -qiF "$h" <<<"$headers" || { echo "ヘッダが無い: $h"; exit 1; }
+          done
+
       - name: Check the pages render
         run: |
           for path in / /docs /docs/getting-started /qa /privacy /stats; do
