@@ -1,6 +1,7 @@
 import uuid
 
 import factory
+from django.utils import timezone
 
 from . import presence
 from .models import (
@@ -104,3 +105,14 @@ def is_in_any_room(user_id: object) -> bool:
 def anyone_in_any_room() -> bool:
     """どこかのルームに在室者がいるか。"""
     return any(True for _ in presence._client().scan_iter("dparty:room:*:members"))
+
+
+def react(room: BaseRoom, reaction_type: str = "S", day=None) -> None:
+    """``room`` で ``reaction_type``（保存値）が押されたことにする（まだ統計には入らない）。"""
+    presence.count_reaction(room.room_id, day or timezone.localdate(), reaction_type)
+
+
+def pending_reactions(room_id: object) -> int:
+    """``room_id``（ルームの行でもよい）で数えている、まだ統計に入っていないリアクションの数。"""
+    room_id = getattr(room_id, "room_id", room_id)
+    return sum(presence.reaction_counts(room_id).values())

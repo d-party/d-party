@@ -23,10 +23,10 @@ streamer/       同時視聴のコア
                   モデル一式（Service）だけを差し替える AnimePartyConsumer / DmmPartyConsumer
   format.py       pydantic のメッセージ定義（公開プロトコル。受信の検証と送信の形）
   repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
-  presence.py     在室情報（参加者 · ホスト · 再生中の話）。Redis（DB 2）にだけ持つ
-  reactions.py    リアクションの集計（ルーム終了時の ReactionStat への畳み込み · 全サービス合算の種別ごとの累計）
+  presence.py     在室情報（参加者 · ホスト · 再生中の話）と、ルームごとのリアクション数。Redis（DB 2）にだけ持つ
+  reactions.py    リアクションの集計（ルーム終了時に ReactionStat へ加算 · 全サービス合算の種別ごとの累計）
   entries.py      入室数の集計（入室のたびに EntryStat へ加算 · 全サービス合算の読み出し）
-  models.py       抽象基底（BaseRoom ほか）と具象（dアニメストア: AnimeRoom / AnimeReaction /
+  models.py       抽象基底（BaseRoom ほか）と具象（dアニメストア: AnimeRoom /
                   AnimeRoomHistory / Setting / ReactionStat / EntryStat、DMM TV: Dmm*）· サービスの組（ANIME_STORE / DMM_TV）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
@@ -92,7 +92,13 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   参加ユーザーの行数ではなく入室数の集計（`EntryStat` / `DmmEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
   新しい Pod が動き出した後に走る）。「接続中」の人数だけは、alive なルームの在室者を Redis から数える。
-  リアクション数は畳み込み済み（`ReactionStat`）だけで、続いているルームの分はルームが終わってから入る。
+  リアクション数は `ReactionStat` に入った分だけで、続いているルームの分はルームが終わってから入る。
+- **リアクションの数え方**: 押されるたびに行を作らず、ルームごとの Redis のハッシュ
+  （`dparty:room:<room_id>:reactions`。`<日付>:<種別>` → 件数）へ足す。ルームを閉じるとき
+  （`repository.close_room_now`）に、ルームの行をロックしてから読んで `ReactionStat` へ足し、
+  同じトランザクションで論理削除する（終了が重なっても 2 回足さない。途中で落ちたら Redis に残る）。
+  Redis が再起動すると、続いていたルームの分は統計に入らない。以前の 1 件ずつのテーブル
+  （`streamer_animereaction` / `streamer_dmmreaction`）は migration 0010 で集計へ足してから消した。
 - **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホスト · 再生中の話は Redis にだけ持ち、
   PostgreSQL には書かない（残るのはルームの行 · ルーム設定 · 統計の集計）。以前の参加ユーザーの
   テーブル（`streamer_animeuser` / `streamer_dmmuser`）は migration 0009 で消した。
@@ -101,7 +107,7 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
     （ルームの寿命 48 時間より長く）。
   - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
     目印（`meta` の `alive`）が無いルームは、気付いた接続（`RoomLostError`）· 入室しようとした接続 ·
-    `close_expired_rooms` のどれかが通常どおり閉じ（リアクションの畳み込み · 論理削除）、`room_deleted` を
+    `close_expired_rooms` のどれかが通常どおり閉じ（論理削除）、`room_deleted` を
     配信する。`room_closed` の `reason` は `presence_lost`（WARNING）。作り直しはしない。
   - Redis は `maxmemory` を設定しない（noeviction）。eviction を有効にすると在室中のルームが消える。
   - Lua スクリプトは使わない（テストの fakeredis で動かすため。原子的に要る箇所は WATCH / MULTI）。
@@ -166,7 +172,7 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   で記録する。結果は stdout のテキストではなくログで出す（本番のログを全行 JSON に保つため）。
 - **ルームの寿命**: 作成（`created_at`）から 48 時間を超えたルームは、在室中でも
   `close_expired_rooms` が全サービス（`SERVICES`）について強制クローズする（統計に alive のまま残さない）。ホストの `delete_room` と同じく
-  リアクションを畳み込み、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
+  リアクションを統計へ足し、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
   在室情報が消えたルーム（作成から 5 分以内は除く）も同じ run で閉じる（`reason` は `presence_lost`）。起動時ではなく
   cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
   `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。

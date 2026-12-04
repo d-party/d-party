@@ -15,11 +15,9 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from . import presence
-from .factories import AnimeRoomFactory, DmmRoomFactory, enter
+from .factories import AnimeRoomFactory, DmmRoomFactory, enter, pending_reactions, react
 from .models import (
-    AnimeReaction,
     AnimeRoom,
-    DmmReaction,
     DmmReactionStat,
     DmmRoom,
     ReactionStat,
@@ -93,15 +91,15 @@ def test_closes_rooms_older_than_48_hours_even_if_in_use():
 def test_folds_reactions_of_closed_rooms():
     expired = _make_room(datetime.timedelta(hours=49))
     young = _make_room(datetime.timedelta(hours=1))
-    AnimeReaction.objects.create(room_id=expired, reaction_type="S")
-    AnimeReaction.objects.create(room_id=expired, reaction_type="S")
-    AnimeReaction.objects.create(room_id=young, reaction_type="S")
+    react(expired, "S")
+    react(expired, "S")
+    react(young, "S")
 
     call_command("close_expired_rooms")
 
-    assert AnimeReaction.objects.filter(room_id=expired).count() == 0
+    assert pending_reactions(expired) == 0
     assert ReactionStat.objects.get(reaction_type="S").count == 2
-    assert AnimeReaction.objects.filter(room_id=young).count() == 1
+    assert pending_reactions(young) == 1
 
 
 @pytest.mark.django_db
@@ -212,12 +210,12 @@ def test_closes_expired_dmm_rooms_too(caplog):
 @pytest.mark.django_db
 def test_folds_reactions_of_closed_dmm_rooms_into_dmm_stats():
     expired = _make_dmm_room(datetime.timedelta(hours=49))
-    DmmReaction.objects.create(room_id=expired, reaction_type="S")
-    DmmReaction.objects.create(room_id=expired, reaction_type="C")
+    react(expired, "S")
+    react(expired, "C")
 
     call_command("close_expired_rooms")
 
-    assert DmmReaction.objects.filter(room_id=expired).count() == 0
+    assert pending_reactions(expired) == 0
     assert DmmReactionStat.objects.get(reaction_type="S").count == 1
     assert DmmReactionStat.objects.get(reaction_type="C").count == 1
     # dアニメストアの集計には混ぜない。

@@ -7,7 +7,7 @@ consumer・統計・管理画面が前提にしているので、ここで固定
 import pytest
 
 from .factories import AnimeRoomFactory
-from .models import AnimeReaction, AnimeRoom
+from .models import AnimeRoom, Setting
 
 pytestmark = pytest.mark.django_db
 
@@ -28,13 +28,13 @@ def test_instance_delete_is_logical():
 
 def test_instance_delete_hard_removes_the_row():
     room = AnimeRoomFactory()
-    reaction = AnimeReaction.objects.create(room_id=room, reaction_type="S")
+    setting = Setting.objects.create(room=room)
 
     room.delete(hard=True)
 
     assert not AnimeRoom.objects.filter(pk=room.pk).exists()
     # ForeignKey の CASCADE も物理削除として効く。
-    assert not AnimeReaction.objects.filter(pk=reaction.pk).exists()
+    assert not Setting.objects.filter(pk=setting.pk).exists()
 
 
 def test_instance_revive():

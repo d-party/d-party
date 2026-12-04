@@ -13,10 +13,9 @@ from django.db.models import Sum
 from django.test import TransactionTestCase
 
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
-from .factories import is_in_any_room
+from .factories import is_in_any_room, pending_reactions
 from .models import (
     DMM_PART_ID_MAX_LENGTH,
-    DmmReaction,
     DmmReactionStat,
     DmmRoom,
     DmmSetting,
@@ -124,7 +123,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
 
     @database_sync_to_async
     def dmm_reaction_count(self, room_id):
-        return DmmReaction.objects.filter(room_id=room_id).count()
+        return pending_reactions(room_id)
 
     @database_sync_to_async
     def dmm_stat_total(self):

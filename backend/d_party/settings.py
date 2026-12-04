@@ -292,11 +292,6 @@ UNFOLD = {
                         "link": reverse_lazy("admin:streamer_animeroom_changelist"),
                     },
                     {
-                        "title": _("リアクション"),
-                        "icon": "favorite",
-                        "link": reverse_lazy("admin:streamer_animereaction_changelist"),
-                    },
-                    {
                         "title": _("ルーム詳細設定"),
                         "icon": "tune",
                         "link": reverse_lazy("admin:streamer_setting_changelist"),
@@ -312,11 +307,6 @@ UNFOLD = {
                         "title": _("ルーム"),
                         "icon": "meeting_room",
                         "link": reverse_lazy("admin:streamer_dmmroom_changelist"),
-                    },
-                    {
-                        "title": _("リアクション"),
-                        "icon": "favorite",
-                        "link": reverse_lazy("admin:streamer_dmmreaction_changelist"),
                     },
                     {
                         "title": _("ルーム詳細設定"),

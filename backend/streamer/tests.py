@@ -7,8 +7,8 @@ from django.test import TransactionTestCase
 
 from . import presence
 from .consumers import AnimePartyConsumer
-from .factories import AnimeRoomFactory, enter, is_in_room
-from .models import AnimeReaction, AnimeRoom, EntryStat, ReactionStat, Setting
+from .factories import AnimeRoomFactory, enter, is_in_room, pending_reactions
+from .models import AnimeRoom, EntryStat, ReactionStat, Setting
 
 
 @pytest.mark.django_db(transaction=True)
@@ -899,7 +899,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
 
     @database_sync_to_async
     def reaction_rows(self, room_id):
-        return AnimeReaction.objects.filter(room_id=room_id).count()
+        return pending_reactions(room_id)
 
     @database_sync_to_async
     def smile_stat_total(self):

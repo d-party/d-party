@@ -14,9 +14,7 @@ from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationFo
 
 from . import presence
 from .models import (
-    AnimeReaction,
     AnimeRoom,
-    DmmReaction,
     DmmRoom,
     DmmSetting,
     Setting,
@@ -105,12 +103,6 @@ class AnimeRoomAdmin(RoomModelAdmin):
     pass
 
 
-class ReactionModelAdmin(LogicalDeletionModelAdmin):
-    """リアクション一覧の共通 Admin（``AnimeReaction`` / ``DmmReaction``）。"""
-
-    list_display = ("reaction_id", "reaction_type", "created_at", "deleted_at")
-
-
 class SettingModelAdmin(ModelAdmin):
     """ルーム設定一覧の共通 Admin（``Setting`` / ``DmmSetting``）。"""
 
@@ -122,11 +114,6 @@ class SettingModelAdmin(ModelAdmin):
         "updated_at",
     )
     ordering = ("-created_at",)
-
-
-@admin.register(AnimeReaction)
-class AnimeReactionAdmin(ReactionModelAdmin):
-    pass
 
 
 @admin.register(Setting)
@@ -141,11 +128,6 @@ class SettingAdmin(SettingModelAdmin):
 
 @admin.register(DmmRoom)
 class DmmRoomAdmin(RoomModelAdmin):
-    pass
-
-
-@admin.register(DmmReaction)
-class DmmReactionAdmin(ReactionModelAdmin):
     pass
 
 

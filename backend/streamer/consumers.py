@@ -467,7 +467,7 @@ class BasePartyConsumer(AsyncAPIConsumer):
             Reaction(reaction_type=request.reaction_type, user=_wire_user(user)),
         )
         if request.reaction_type in ReactionType.__members__:
-            await repository.create_reaction(room, ReactionType[request.reaction_type])
+            await repository.count_reaction(room, ReactionType[request.reaction_type])
 
     @_member_action()
     async def user_list(self, room, user):

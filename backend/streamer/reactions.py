@@ -1,57 +1,46 @@
 """リアクションの集計。
 
-タップごとのリアクション（``AnimeReaction`` / ``DmmReaction``）は、ルームが終わった時点で
-そのサービスの日次 × 種別の集計（``ReactionStat`` / ``DmmReactionStat``）へ畳み込み、
-元の行は物理削除する。統計が数えるのは畳み込み済みの分だけで、続いているルームの
-リアクションは、そのルームが終わってから（遅くとも作成の 48 時間後に）統計へ入る。
+押されたリアクションは、ルームが続く間は Redis（``presence.py``）でルームごとに数え、ルームが
+終わった時点でそのサービスの日次 × 種別の集計（``ReactionStat`` / ``DmmReactionStat``）へ足す。
+1 件ずつの行は持たない。統計が数えるのは足し終えた分だけで、続いているルームのリアクションは、
+そのルームが終わってから（遅くとも作成の 48 時間後に）統計へ入る。
 """
 
 from collections import Counter
 lazy import datetime
+lazy from collections.abc import Mapping
 
-from django.db import transaction
-from django.db.models import Count, F, Sum
-from django.db.models.functions import TruncDate
+from django.db import IntegrityError, transaction
+from django.db.models import F, Sum
 
 from .models import SERVICES, Service
 
 
-def fold_room_reactions(room_id, *, service: Service) -> None:
-    """ルームのリアクションを集計テーブルへ加算し、元の行を物理削除する。
+def add_reaction_counts(
+    service: Service, counts: Mapping[tuple[datetime.date, str], int]
+) -> None:
+    """``(日付, 種別)`` ごとの件数を、``service`` の集計へ足す。
 
-    ``service`` はルームが属するサービス。既定を置かないのは、DMM TV のルームを
-    dアニメストアの集計へ畳み込む呼び出しを型と実行時の両方で見つけるため。
-
-    加算と削除を 1 トランザクションにして、途中で落ちても二重に数えない。ルームの行を
-    ロックするので、同じルームの終了が重なっても（ホストの削除と猶予後の削除など）
-    同じリアクションを 2 回数えない。
+    ``service`` に既定を置かないのは、DMM TV のルームを dアニメストアの集計へ足す
+    呼び出しを型と実行時の両方で見つけるため。
     """
     stat = service.reaction_stat
-    with transaction.atomic():
-        list(service.room.objects.select_for_update().filter(room_id=room_id))
-        reactions = service.reaction.objects.filter(room_id=room_id)
-        rows = (
-            reactions.annotate(day=TruncDate("created_at"))
-            .values("day", "reaction_type")
-            .annotate(n=Count("reaction_id"))
-        )
-        for row in rows:
-            _, created = stat.objects.get_or_create(
-                date=row["day"],
-                reaction_type=row["reaction_type"],
-                defaults={"count": row["n"]},
-            )
-            if not created:
-                stat.objects.filter(
-                    date=row["day"], reaction_type=row["reaction_type"]
-                ).update(count=F("count") + row["n"])
-        reactions.delete(hard=True)
+    for (day, reaction_type), count in counts.items():
+        slot = stat.objects.filter(date=day, reaction_type=reaction_type)
+        if slot.update(count=F("count") + count):
+            continue
+        try:
+            # その日 × 種別の最初の分。別のルームの終了が先に作ったら、一意制約で落ちる。
+            with transaction.atomic():
+                stat.objects.create(date=day, reaction_type=reaction_type, count=count)
+        except IntegrityError:
+            slot.update(count=F("count") + count)
 
 
 def reaction_counts_by_type(since: datetime.date | None = None) -> Counter[str]:
     """全サービスを合算した、種別（保存値。例 ``"S"``）ごとのリアクション数。
 
-    ``since`` 以降、省略時は全期間。終わったルームの分（畳み込み済み）だけを数える。
+    ``since`` 以降、省略時は全期間。終わったルームの分だけを数える。
     """
     counts: Counter[str] = Counter()
     for service in SERVICES:

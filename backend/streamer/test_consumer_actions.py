@@ -10,6 +10,7 @@ import uuid
 import pytest
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
+from django.utils import timezone
 
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer
@@ -18,12 +19,13 @@ from .factories import (
     anyone_in_any_room,
     enter,
     is_in_any_room,
+    pending_reactions,
+    react,
 )
 from .format import OPERATION_MAX_LENGTH
 from .models import (
     ANIME_STORE,
     PART_ID_MAX_LENGTH,
-    AnimeReaction,
     AnimeRoom,
     ReactionStat,
     ReactionType,
@@ -131,7 +133,7 @@ async def test_actions_before_entering_a_room_are_ignored(message):
 
     assert await communicator.receive_nothing()
     assert not await database_sync_to_async(AnimeRoom.objects.exists)()
-    assert not await database_sync_to_async(AnimeReaction.objects.exists)()
+    assert presence._client().keys("dparty:*") == []
     await communicator.disconnect()
 
 
@@ -454,14 +456,12 @@ class TestRoomGracePeriod:
 
     async def test_empty_room_is_closed_and_its_reactions_folded(self):
         room = await database_sync_to_async(AnimeRoomFactory)()
-        await database_sync_to_async(AnimeReaction.objects.create)(
-            room_id=room, reaction_type="S"
-        )
+        react(room, "S")
 
         assert await repository.close_room_if_empty(ANIME_STORE, str(room.room_id))
 
         assert not await _is_alive(AnimeRoom, room.pk)
-        assert not await database_sync_to_async(AnimeReaction.objects.exists)()
+        assert pending_reactions(room) == 0
         stat = await database_sync_to_async(ReactionStat.objects.get)()
         assert (stat.reaction_type, stat.count) == ("S", 1)
 
@@ -624,7 +624,7 @@ class TestVideoOperation:
 
 @pytest.mark.parametrize("reaction", list(ReactionType))
 async def test_default_reaction_is_stored_under_its_value(reaction):
-    """拡張機能は名前（``fav`` など）で送り、DB と統計は値（``F`` など）で持つ。"""
+    """拡張機能は名前（``fav`` など）で送り、統計は値（``F`` など）で持つ。"""
     host, created, [(guest, guest_user)] = await _room_with_guests("guest")
 
     await guest.send_json_to(
@@ -638,9 +638,9 @@ async def test_default_reaction_is_stored_under_its_value(reaction):
     }
     # 送信者の画面には拡張機能が自分で表示するので、送り返さない。
     assert await guest.receive_nothing()
-    stored = await database_sync_to_async(AnimeReaction.objects.get)()
-    assert stored.reaction_type == reaction.value
-    assert str(stored.room_id_id) == created["room_id"]
+    assert presence.reaction_counts(created["room_id"]) == {
+        (timezone.localdate(), reaction.value): 1
+    }
     for communicator in (host, guest):
         await communicator.disconnect()
 
@@ -705,7 +705,7 @@ class TestRoomSetting:
 
         assert (await host.receive_json_from())["action"] == "reaction"
         assert (await host.receive_json_from())["action"] == "sync_request"
-        assert await database_sync_to_async(AnimeReaction.objects.count)() == 1
+        assert len(presence._client().keys("dparty:room:*:reactions")) == 1
         for communicator in (host, guest):
             await communicator.disconnect()
 

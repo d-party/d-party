@@ -16,13 +16,14 @@ import uuid
 from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
 from django.db import DatabaseError, transaction
+from django.utils import timezone
 
 from . import presence
 from .entries import record_entry
 from .format import RoomSetting, User
 from .models import SERVICES, BaseRoom, ReactionType, Service
 from .presence import Member
-from .reactions import fold_room_reactions
+from .reactions import add_reaction_counts
 from .util import is_valid_uuid
 
 logger = logging.getLogger(__name__)
@@ -148,16 +149,22 @@ def count_alive_users(service: Service) -> int:
 
 
 def close_room_now(service: Service, room_id: object) -> bool:
-    """リアクションを畳み込み、ルームを論理削除して、在室情報を消す。
+    """ルームのリアクションを統計へ足し、ルームを論理削除して、在室情報を消す。
 
     もう閉じられていたら ``False``（ホストの削除と猶予後の削除が重なったときなど）。
     管理コマンドからも呼ぶ（同期）。ログは呼び出し側が残す。
+
+    ルームの行をロックしてから数を読むので、終了が重なっても同じリアクションを 2 回足さない。
+    途中で落ちたら統計への加算ごと巻き戻り、Redis の数は残る（次に閉じるときに足す）。
     """
     with transaction.atomic():
-        fold_room_reactions(room_id, service=service)
-        closed = service.room.objects.alive().filter(room_id=room_id).delete()
+        rooms = service.room.objects.alive().filter(room_id=room_id)
+        closed = bool(list(rooms.select_for_update()))
+        if closed:
+            add_reaction_counts(service, presence.reaction_counts(room_id))
+            rooms.delete()
     presence.close_room(room_id)
-    return bool(closed)
+    return closed
 
 
 @database_sync_to_async
@@ -174,9 +181,11 @@ def close_room_if_empty(service: Service, room_id: str) -> bool:
     return close_room_now(service, room_id)
 
 
-@database_sync_to_async
-def create_reaction(room: BaseRoom, reaction_type: ReactionType) -> None:
-    _service_of(room).reaction.objects.create(room_id=room, reaction_type=reaction_type)
+@_redis_only
+def count_reaction(room: BaseRoom, reaction_type: ReactionType) -> None:
+    """押されたリアクションを数える。統計へ入るのはルームが終わったとき。"""
+    # 日付は統計 API の期間の切り方と同じ settings の TIME_ZONE で切る。
+    presence.count_reaction(room.room_id, timezone.localdate(), reaction_type.value)
 
 
 @database_sync_to_async
