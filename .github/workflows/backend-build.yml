@@ -135,7 +135,7 @@ jobs:
           [ "$code" = "404" ] || exit 1
 
       - name: Check the server is gunicorn
-        run: docker logs backend-ci 2>&1 | grep -q "Booting worker"
+        run: grep -q "Booting worker" < <(docker logs backend-ci 2>&1)
 
       - name: Container logs
         if: always()

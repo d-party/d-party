@@ -64,8 +64,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site
-          cp -r extension/storybook-static site/extension
-          cp -r frontend/storybook-static  site/frontend
+          cp -R extension/storybook-static site/extension
+          cp -R frontend/storybook-static  site/frontend
           cat > site/index.html <<'HTML'
           <!doctype html>
           <html lang="ja">
