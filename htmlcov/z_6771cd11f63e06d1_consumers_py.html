@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_6771cd11f63e06d1_entries_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-04 06:29 +0000
+            created at 2026-12-04 08:50 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -551,7 +551,7 @@
     <p class="run run2"><span class="n"><a id="t467" href="#t467">467</a></span><span class="t">            <span class="nam">Reaction</span><span class="op">(</span><span class="nam">reaction_type</span><span class="op">=</span><span class="nam">request</span><span class="op">.</span><span class="nam">reaction_type</span><span class="op">,</span> <span class="nam">user</span><span class="op">=</span><span class="nam">_wire_user</span><span class="op">(</span><span class="nam">user</span><span class="op">)</span><span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t468" href="#t468">468</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t469" href="#t469">469</a></span><span class="t">        <span class="key">if</span> <span class="nam">request</span><span class="op">.</span><span class="nam">reaction_type</span> <span class="key">in</span> <span class="nam">ReactionType</span><span class="op">.</span><span class="nam">__members__</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t470" href="#t470">470</a></span><span class="t">            <span class="key">await</span> <span class="nam">repository</span><span class="op">.</span><span class="nam">create_reaction</span><span class="op">(</span><span class="nam">room</span><span class="op">,</span> <span class="nam">ReactionType</span><span class="op">[</span><span class="nam">request</span><span class="op">.</span><span class="nam">reaction_type</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t470" href="#t470">470</a></span><span class="t">            <span class="key">await</span> <span class="nam">repository</span><span class="op">.</span><span class="nam">count_reaction</span><span class="op">(</span><span class="nam">room</span><span class="op">,</span> <span class="nam">ReactionType</span><span class="op">[</span><span class="nam">request</span><span class="op">.</span><span class="nam">reaction_type</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t471" href="#t471">471</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t472" href="#t472">472</a></span><span class="t">    <span class="op">@</span><span class="nam">_member_action</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t473" href="#t473">473</a></span><span class="t">    <span class="key">async</span> <span class="key">def</span> <span class="nam">user_list</span><span class="op">(</span><span class="nam">self</span><span class="op">,</span> <span class="nam">room</span><span class="op">,</span> <span class="nam">user</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -776,7 +776,7 @@
             <a class="nav" href="z_6771cd11f63e06d1_entries_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-04 06:29 +0000
+            created at 2026-12-04 08:50 +0000
         </p>
     </div>
 </footer>

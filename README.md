@@ -24,7 +24,7 @@
 | d\_party/urls.py                                        |        7 |        0 |        2 |        0 |     100% |           |
 | d\_party/workers.py                                     |        4 |        0 |        0 |        0 |     100% |           |
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |     100% |           |
-| streamer/admin.py                                       |       75 |        0 |        0 |        0 |     100% |           |
+| streamer/admin.py                                       |       67 |        0 |        0 |        0 |     100% |           |
 | streamer/apps.py                                        |        5 |        0 |        0 |        0 |     100% |           |
 | streamer/consumers.py                                   |      327 |        0 |       86 |        0 |     100% |           |
 | streamer/entries.py                                     |       39 |        0 |       12 |        0 |     100% |           |
@@ -35,14 +35,14 @@
 | streamer/management/commands/close\_active\_sessions.py |       21 |        0 |        6 |        0 |     100% |           |
 | streamer/management/commands/close\_expired\_rooms.py   |       43 |        0 |        6 |        0 |     100% |           |
 | streamer/mixins.py                                      |       35 |        0 |        4 |        0 |     100% |           |
-| streamer/models.py                                      |       99 |        0 |        0 |        0 |     100% |           |
-| streamer/presence.py                                    |      103 |        0 |       16 |        0 |     100% |           |
+| streamer/models.py                                      |       89 |        0 |        0 |        0 |     100% |           |
+| streamer/presence.py                                    |      118 |        0 |       18 |        0 |     100% |           |
 | streamer/reactions.py                                   |       26 |        0 |       10 |        0 |     100% |           |
-| streamer/repository.py                                  |       97 |        0 |       10 |        0 |     100% |           |
+| streamer/repository.py                                  |      101 |        0 |       12 |        0 |     100% |           |
 | streamer/routing.py                                     |        3 |        0 |        0 |        0 |     100% |           |
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |     100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |     100% |           |
-| **TOTAL**                                               | **1740** |    **0** |  **288** |    **0** | **100%** |           |
+| **TOTAL**                                               | **1741** |    **0** |  **292** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
