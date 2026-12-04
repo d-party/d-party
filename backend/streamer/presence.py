@@ -258,6 +258,9 @@ def mark_away(room_id: object, user_id: object, conn: str, deadline: float) -> b
             return False
         pipe.multi()
         pipe.zadd(AWAY, {_away_entry(room_id, user_id): deadline})
+        # 全ルーム共通のキーにも期限を付ける（掃除するワーカーが 1 つも動かなくなっても残り続けない）。
+        # 載るのは戻りを待つ間（60 秒）だけなので、載せるたびに延ばせば使っている間は切れない。
+        pipe.expire(AWAY, ROOM_TTL_SECONDS)
         return True
 
     return _watching(members, attempt)

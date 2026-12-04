@@ -165,12 +165,14 @@ def test_closing_a_room_removes_everything():
 def test_every_key_expires():
     """閉じ損ねたルームのキーが残り続けない。"""
     room_id = _room()
-    presence.add_member(_member(room_id, is_host=True))
+    host = _member(room_id, is_host=True)
+    presence.add_member(host, "conn-1")
     presence.set_part_id(room_id, "2")
     presence.promote_next_host(room_id)
+    assert presence.mark_away(room_id, host.user_id, "conn-1", deadline=100.0)
 
     client = presence._client()
-    for key in presence._keys(room_id):
+    for key in [*presence._keys(room_id), presence.AWAY]:
         assert 0 < client.ttl(key) <= presence.ROOM_TTL_SECONDS
 
 

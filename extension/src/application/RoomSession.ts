@@ -45,6 +45,13 @@ const RECONNECTED = "再接続しました";
  */
 const NO_RECONNECT_CLOSE_CODES: ReadonlySet<number> = new Set([1008, 4001]);
 
+/** 入室が受理される前に送ってよい action（`RoomSession.send`）。 */
+const SENDABLE_BEFORE_JOIN: ReadonlySet<OutgoingMessage["action"]> = new Set([
+  "create",
+  "join",
+  "leave",
+]);
+
 /** 切断から同じルームへ戻ろうとしている間の状態。 */
 interface Reconnect {
   /** 切れた時刻（戻れた直後にまた切れたら、その時刻）。打ち切りまでの時間をここから数える。 */
@@ -498,6 +505,10 @@ export class RoomSession {
   }
 
   private send(message: OutgoingMessage): void {
+    // 入室が受理される前（最初の接続と再接続の試行中）に送れるのは create / join / leave だけ。
+    // 接続中（CONNECTING）の送信は client が溜めて join より先に流すので、ここで止めないと
+    // 再接続の間の操作が未入室の接続からサーバーへ届く（サーバーは捨てる）。
+    if (!this.joined && !SENDABLE_BEFORE_JOIN.has(message.action)) return;
     try {
       if (this._inRoom) this.deps.client.send(message);
     } catch {
