@@ -65,7 +65,8 @@ compose.override.yml   dev（既定。frontend は pnpm dev）
 compose.loadtest.yml   k6（loadtest profile）
 .env.global            全サービス共通の env
 .env.dev               開発環境の env（DEBUG / MY_DOMAIN / NEXT_PUBLIC_*）
-nginx/                 nginx の設定（postgres/ は dev のデータ置き場）
+nginx/                 nginx の設定
+postgres/              dev の PostgreSQL のデータ置き場（data19/。git には入れない）
 ```
 
 - frontend のビルドコンテキストはルート（`dockerfile: frontend/Dockerfile`）。
@@ -127,7 +128,9 @@ PR でマージする。backend・frontend・拡張機能にまたがる変更�
 ## monorepo の約束
 
 1. CI のワークフローはルートの `.github/workflows/` にしか置けない。
-2. README と LICENSE はルートに 1 本だけ。設計とコードの約束は各ディレクトリの `AGENTS.md` に書く。
+2. プロジェクトの README と LICENSE はルートに 1 本だけ。設計とコードの約束は各ディレクトリの `AGENTS.md` に書く。
+   運用の手順書（`infra/` · `infra/argocd/` · `infra/platform/` · `loadtest/` の `README.md`）は例外で、
+   その場に README として置いてよい。
 3. バージョンは全パッケージで揃える。`Release` ワークフローが一括で書き換えるので手で上げない。
 4. ルートから走るツールの設定はルートに置く（`.yamllint` · `.dockleignore` · `.pre-commit-config.yaml`）。
 
