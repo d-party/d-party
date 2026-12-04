@@ -76,6 +76,10 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   定数）。配信するだけの値にも上限を付ける（ルームの全接続へ渡るので）。検証エラーや想定外の
   例外では、`handle_exception` が退室の後始末をしてから接続を閉じる。例外を素通しすると
   `disconnect` が呼ばれず、在室者の行が alive のまま残る。
+  - 受け付けなかったメッセージは `event` 付きで記録する。壊れたフレーム `malformed_frame`
+    （`kind` · `length`）· 検証エラー `invalid_message` · 想定外の例外 `action_failed`（ERROR）·
+    未知の action や action の無いメッセージ `action_rejected`（`status_code`。エラーを返すだけで
+    切らない）。どれも `service` と `action`（64 文字まで）を載せ、入力そのものは載せない。
   - JSON として読めない・オブジェクトでない・バイナリ・大きすぎるフレームは、DCRF の
     `handle_action` より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で

@@ -58,6 +58,13 @@ CLOSE_INTERNAL_ERROR = 1011
 # json.loads に巨大な入力を渡さない。
 MAX_FRAME_LENGTH = 64 * 1024
 
+# ログに載せる action 名の長さの上限（値はクライアントが決める）。
+MAX_LOGGED_ACTION_LENGTH = 64
+
+
+def _loggable_action(action: object) -> str | None:
+    return None if action is None else str(action)[:MAX_LOGGED_ACTION_LENGTH]
+
 
 def _frame_content(text_data: str | None) -> dict | None:
     """フレームを action のメッセージとして読む。読めなければ ``None``。
@@ -212,10 +219,18 @@ class BasePartyConsumer(AsyncAPIConsumer):
         content = _frame_content(text_data)
         if content is None:
             # フレームの中身はログへ出さない。
+            kind = "binary" if text_data is None else "text"
+            length = len(text_data or bytes_data or "")
             logger.warning(
                 "malformed websocket frame (%s, %d chars)",
-                "binary" if text_data is None else "text",
-                len(text_data or bytes_data or ""),
+                kind,
+                length,
+                extra={
+                    "event": "malformed_frame",
+                    "service": self.service.key,
+                    "kind": kind,
+                    "length": length,
+                },
             )
             await self._abort(CLOSE_POLICY_VIOLATION)
             return
@@ -235,19 +250,39 @@ class BasePartyConsumer(AsyncAPIConsumer):
         基底クラスは再送出するが、それだと ``disconnect`` が呼ばれず、在室者の行が
         alive のまま残る（一覧に幽霊が出て、ホストなら委譲もされない）。
         """
+        fields = {"service": self.service.key, "action": _loggable_action(action)}
         if isinstance(exc, APIException | Http404):
+            # 未知の action や action の無いメッセージ。エラーを返すだけで切らないが、
+            # 拡張機能と backend のプロトコルがずれている印なので残す。
+            status_code = getattr(exc, "status_code", 404)
+            logger.warning(
+                "rejected %s message (%d)",
+                fields["action"],
+                status_code,
+                extra={
+                    "event": "action_rejected",
+                    "status_code": status_code,
+                    **fields,
+                },
+            )
             await super().handle_exception(exc, action=action, request_id=request_id)
             return
         if isinstance(exc, ValidationError):
             # 入力そのもの（ユーザー名など）はログへ出さない。
             logger.warning(
                 "invalid %s message: %s",
-                action,
+                fields["action"],
                 exc.errors(include_url=False, include_input=False),
+                extra={"event": "invalid_message", **fields},
             )
             code = CLOSE_POLICY_VIOLATION
         else:
-            logger.error("unhandled error in action %s", action, exc_info=exc)
+            logger.error(
+                "unhandled error in action %s",
+                fields["action"],
+                exc_info=exc,
+                extra={"event": "action_failed", **fields},
+            )
             code = CLOSE_INTERNAL_ERROR
         await self._abort(code)
 
