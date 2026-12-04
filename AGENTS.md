@@ -105,6 +105,9 @@ DB は VS Code の SQLTools（接続は定義済み）、Redis は Redis for VS 
   ピンの版に差し替える。
 - `turbo.json` の `agentGuidance: false` を外さない。外すと turbo がこのファイルへ
   英語のブロックを書き足し続ける。
+- `typecheck` · `lint` · `build` 系は `^transit` に依存させる。`transit` はスクリプトを持たない
+  タスクで、依存する workspace パッケージ（`@d-party/ui`）のファイルを消費側のハッシュに入れる。
+  外すと `packages/ui` だけを変えた PR で、frontend · 拡張機能の検査が CI のキャッシュヒットで素通りする。
 
 ```bash
 pnpm install

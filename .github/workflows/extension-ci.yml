@@ -70,9 +70,16 @@ jobs:
       - name: Generate the API client
         run: pnpm exec turbo run api:generate --filter=d-party-chrome-extension
 
-      # 再生成して差分が出たら落とす。
+      # 再生成して差分が出たら落とす。git diff は未追跡のファイル（新しく生成された model）を
+      # 見ないので、git status で見る。
       - name: Verify the generated API client is up to date
-        run: git diff --exit-code -- extension/src/infrastructure/api/generated
+        run: |
+          changes=$(git status --porcelain --untracked-files=all -- extension/src/infrastructure/api/generated)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            git diff -- extension/src/infrastructure/api/generated
+            exit 1
+          fi
 
       # `<pkg>...` は依存する workspace パッケージ（@d-party/ui）も含める。
       - name: Type check
