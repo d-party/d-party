@@ -80,6 +80,8 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
 - **REST API**: `api/urls.py` のパスとレスポンスの形は外部から参照される（shields は `{"schemaVersion": 1, ...}`）。
   レスポンスの形は `api/serializers.py` に宣言し、`@extend_schema` の `operation_id` が
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
+  バージョン確認は `CHROME_EXTENSION_REQUIRED_VERSION` が `x.y.z` でないと全員に 406 を返すので、
+  そのときは `required_version_misconfigured`（ERROR）を記録する。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、

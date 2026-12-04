@@ -1,6 +1,7 @@
 """``tests.py`` が触れていない API の分岐（400 / 404 / shields / 日次の穴埋め）のテスト。"""
 
 import datetime
+import logging
 
 import pytest
 from django.utils import timezone
@@ -160,6 +161,44 @@ def test_version_check_compares_numerically(client, settings, version, is_possib
     )
 
     assert response.json() == {"is_possible": is_possible}
+
+
+@pytest.mark.parametrize("required", [None, "", "1.9", "v1.9.0"])
+def test_version_check_logs_a_misconfigured_required_version(
+    client, settings, caplog, required
+):
+    """``CHROME_EXTENSION_REQUIRED_VERSION`` が x.y.z でなければ、全員に 406 を返し続ける。"""
+    settings.CHROME_EXTENSION_REQUIRED_VERSION = required
+
+    response = client.get(
+        "/api/v1/chrome-extension/version-check", {"extension-version": "1.9.0"}
+    )
+
+    assert response.status_code == 406
+    (record,) = [
+        r
+        for r in caplog.records
+        if getattr(r, "event", None) == "required_version_misconfigured"
+    ]
+    assert record.name == "api.views"
+    assert record.levelno == logging.ERROR
+    assert repr(required) in record.getMessage()
+
+
+def test_version_check_does_not_blame_the_server_for_a_bad_client_version(
+    client, settings, caplog
+):
+    settings.CHROME_EXTENSION_REQUIRED_VERSION = "1.9.0"
+
+    response = client.get(
+        "/api/v1/chrome-extension/version-check", {"extension-version": "nope"}
+    )
+
+    assert response.status_code == 406
+    assert not any(
+        getattr(r, "event", None) == "required_version_misconfigured"
+        for r in caplog.records
+    )
 
 
 def test_lobby_resolve_closed_room_404(client):
