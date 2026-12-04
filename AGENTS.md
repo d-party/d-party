@@ -145,18 +145,26 @@ act pull_request -W .github/workflows/frontend-ci.yml     # ワークフロー�
 
 ## 画面の確認とスクリーンショット
 
-Dev Container にはヘッドレスの Chromium が入っている（ルートの devDependency `playwright` と、
+Dev Container にはヘッドレスの Chromium と WebKit が入っている（ルートの devDependency `playwright` と、
 `postCreateCommand` の `playwright install`）。画面を変えたら実際に描画して確かめる。
 
 ```bash
 pnpm exec playwright screenshot --viewport-size=1280,720 http://localhost/ out.png
+# スマホ表示は端末を指定して撮る。iPhone は WebKit（Safari と同じエンジン）、Android は Chromium で
+pnpm exec playwright screenshot -b webkit --device "iPhone 15" --color-scheme dark http://localhost/ out.png
+pnpm exec playwright screenshot --device "Pixel 7" --color-scheme dark http://localhost/ out.png
 # 拡張機能のサイドバーなどは Storybook を静的ビルドして撮る
 pnpm --filter d-party-chrome-extension run build-storybook
 python3 -m http.server 6006 -d extension/storybook-static
 pnpm exec playwright screenshot 'http://localhost:6006/iframe.html?id=<story-id>&viewMode=story' out.png
 ```
 
-hover やクリックが要るときは `import { chromium } from "playwright"` のスクリプトで操作する。
+hover やクリックが要るときは `import { chromium } from "playwright"`（WebKit なら `webkit`）の
+スクリプトで操作する。
+
+WebKit で撮れるのは Linux 版の WebKit で、iOS Safari そのものではない。描画の合成（GPU のレイヤー）や
+タッチ操作、フォントは iOS と違うので、`background-clip: text` や `backdrop-filter` を動かしたときの
+崩れのように iOS の実機でしか出ない不具合は、ここで写らなくても直ったとは言えない。実機で確かめる。
 
 **画面が変わる PR には、変更後のスクリーンショットを PR 本文に貼る。** 画像は作業ブランチに
 コミットせず、置き場の `pr-screenshots` ブランチ（main とは無関係の履歴。マージしない）へ
