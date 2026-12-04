@@ -19,7 +19,6 @@ export * from './perDayCount';
 export * from './perDayResult';
 export * from './reactionTypeCount';
 export * from './reactionTypeCountResult';
-export * from './shieldsBadge';
 export * from './statsActiveRoomPerDayParams';
 export * from './statsActiveUserPerDayParams';
 export * from './statsHourlyAverageUserParams';

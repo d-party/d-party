@@ -40,7 +40,6 @@ from .serializers import (
     LobbyRedirectSerializer,
     PerDayResultSerializer,
     ReactionTypeCountResultSerializer,
-    ShieldsBadgeSerializer,
     VersionCheckResultSerializer,
 )
 
@@ -166,11 +165,6 @@ def _resample_per_day(
     ]
 
 
-def _mean_per_day(rows: list[dict]) -> float:
-    """Mean of the daily counts over the window."""
-    return sum(row["count"] for row in rows) / len(rows) if rows else 0.0
-
-
 def _combined_per_day(models, since: datetime.date | None = None) -> list[dict]:
     """``_per_day_counts`` を複数のモデル（全サービス）で日ごとに合算する。"""
     merged: Counter[datetime.date] = Counter()
@@ -182,11 +176,6 @@ def _combined_per_day(models, since: datetime.date | None = None) -> list[dict]:
 
 def _sum_created(models, since: datetime.date) -> int:
     return sum(m.objects.filter(created_at__date__gte=since).count() for m in models)
-
-
-def _sum_all(models) -> int:
-    """論理削除済みも含む行数を全サービスで合算する。"""
-    return sum(m.objects.count() for m in models)
 
 
 def _sum_alive(models) -> int:
@@ -212,11 +201,6 @@ def _hourly_average_entries(since: datetime.date) -> list[dict]:
         return round(counts.get(hour, 0) / occurrences, 2) if occurrences else 0.0
 
     return [{"hour": hour, "average": average(hour)} for hour in range(24)]
-
-
-def _mean_since_first_day(rows: list[dict]) -> float:
-    """最初の行の日から今日までの 1 日あたりの平均（``rows`` は日付順の日ごとの件数）。"""
-    return _mean_per_day(_resample_per_day(rows))
 
 
 def _database_ok() -> bool:
@@ -451,60 +435,6 @@ class AnimeRoomAliveCountAPI(APIView):
     @_stats_schema("statsRoomAliveCount", CountResultSerializer, days=False)
     def get(self, request, format=None) -> Response:
         return Response({"data": {"count": _sum_alive(ROOM_MODELS)}})
-
-
-class _ShieldsView(APIView):
-    """Base view returning a shields.io endpoint badge payload (``schemaVersion`` 1)."""
-
-    # docstring は OpenAPI の description になるので、実装の事情はコメントに書く。
-    # README のバッジから認証なしで叩かれ、全期間を集計するので、統計 API と同じ秒数だけ
-    # キャッシュする。
-
-    def shields_data(self) -> dict:
-        raise NotImplementedError
-
-    @extend_schema(responses={200: ShieldsBadgeSerializer})
-    def get(self, request, format=None) -> Response:
-        data = _cached(f"shields:{type(self).__name__}", self.shields_data)
-        return Response({"schemaVersion": 1, **data})
-
-
-class RoomCountShieldsAPI(_ShieldsView):
-    def shields_data(self) -> dict:
-        return {"label": "TotalRoom", "message": str(_sum_all(ROOM_MODELS))}
-
-
-class RoomCountParDayShieldsAPI(_ShieldsView):
-    def shields_data(self) -> dict:
-        return {
-            "label": "Room",
-            "message": f"{_mean_since_first_day(_combined_per_day(ROOM_MODELS)):.2f}/day",
-            "color": "brightgreen",
-            "cacheSeconds": 86400,
-        }
-
-
-class UserCountShieldsAPI(_ShieldsView):
-    def shields_data(self) -> dict:
-        return {"label": "TotalUser", "message": str(entries_total())}
-
-
-class UserCountParDayShieldsAPI(_ShieldsView):
-    def shields_data(self) -> dict:
-        return {
-            "label": "User",
-            "message": f"{_mean_since_first_day(entries_per_day()):.2f}/day",
-            "color": "brightgreen",
-            "cacheSeconds": 86400,
-        }
-
-
-class ReactionCountShieldsAPI(_ShieldsView):
-    def shields_data(self) -> dict:
-        return {
-            "label": "TotalReaction",
-            "message": str(reaction_counts_by_type().total()),
-        }
 
 
 class _LobbyResolveAPI(APIView):

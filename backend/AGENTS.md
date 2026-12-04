@@ -1,7 +1,7 @@
 # AGENTS.md — backend
 
 Django バックエンド。中心は WebSocket（Channels）によるルーム内の再生同期で、ほかに
-REST API（統計・バッジ・拡張機能のバージョン確認・ロビー解決）と管理画面を持つ。
+REST API（統計・拡張機能のバージョン確認・ロビー解決）と管理画面を持つ。
 公開ページは `../frontend` が持ち、nginx が `/api`・`/admin`・`/anime-store/party/`・`/dmm-tv/party/` だけを
 Django へ振り分ける。
 
@@ -34,7 +34,7 @@ streamer/       同時視聴のコア
   management/commands/close_active_sessions.py   起動時の ghost 回収
   management/commands/close_expired_rooms.py     48 時間を超えたルームと、在室情報が消えたルームの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
-api/            DRF（統計 · shields バッジ · バージョン確認 · ロビー解決 · 配信中のアナウンス）
+api/            DRF（統計 · バージョン確認 · ロビー解決 · 配信中のアナウンス）
 templates/admin/ 管理画面トップ（Unfold ダッシュボード）· ログイン画面とパスキー一覧への差し込み
 entrypoint.sh   close_active_sessions → runserver / gunicorn
 conftest.py     テストでは InMemoryChannelLayer と、在室情報用の偽の Redis（fakeredis）を使う
@@ -44,7 +44,7 @@ manage.py       /env_files/*.env があれば読む
 compose・nginx・env はルートが持ち、`backend/` は build context として参照される。
 ホストの解決先は env（`DATABASE_HOST` · `REDIS_HOST` など）で差し替える。
 env を読むのは `settings.py` だけにし、ほかは `django.conf.settings` から参照する。
-任意の env は `STATS_CACHE_SECONDS`（統計 API と shields バッジのキャッシュ秒数。既定 300）と
+任意の env は `STATS_CACHE_SECONDS`（統計 API のキャッシュ秒数。既定 300）と
 `DMM_TV_DOMAIN`（DMM TV のロビー解決が返す再生ページのドメインで、WebSocket の Origin の許可にも使う。既定 `tv.dmm.com`）と
 `LOG_LEVEL`（ログの閾値。`logging` のレベル名。既定 `INFO`）と
 `DJANGO_INTERNAL_HOST`（クラスタ内から Django を直接呼ぶときのホスト名で、`ALLOWED_HOSTS` に入る。
@@ -93,7 +93,7 @@ Helm が Service 名 `<release>-django` を渡す）。
     `handle_action` より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
-- **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均 · shields の累計と 1 日あたり）は、
+- **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均）は、
   参加ユーザーの行数ではなく入室数の集計（`EntryStat` / `DmmEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
   新しい Pod が動き出した後に走る）。「接続中」の人数だけは、alive なルームの在室者を Redis から数える。
@@ -121,7 +121,7 @@ Helm が Service 名 `<release>-django` を渡す）。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。
-- **REST API**: `api/urls.py` のパスとレスポンスの形は外部から参照される（shields は `{"schemaVersion": 1, ...}`）。
+- **REST API**: `api/urls.py` のパスとレスポンスの形は外部から参照される。
   レスポンスの形は `api/serializers.py` に宣言し、`@extend_schema` の `operation_id` が
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
   バージョン確認は `CHROME_EXTENSION_REQUIRED_VERSION` が `x.y.z` でないと全員に 406 を返すので、

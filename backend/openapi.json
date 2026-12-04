@@ -5,126 +5,6 @@
         "version": "1.0.0"
     },
     "paths": {
-        "/api/shields/room-par-day": {
-            "get": {
-                "operationId": "shields_room_par_day_retrieve",
-                "description": "Base view returning a shields.io endpoint badge payload (``schemaVersion`` 1).",
-                "tags": [
-                    "shields"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ShieldsBadge"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/shields/total-reaction": {
-            "get": {
-                "operationId": "shields_total_reaction_retrieve",
-                "description": "Base view returning a shields.io endpoint badge payload (``schemaVersion`` 1).",
-                "tags": [
-                    "shields"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ShieldsBadge"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/shields/total-room": {
-            "get": {
-                "operationId": "shields_total_room_retrieve",
-                "description": "Base view returning a shields.io endpoint badge payload (``schemaVersion`` 1).",
-                "tags": [
-                    "shields"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ShieldsBadge"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/shields/total-user": {
-            "get": {
-                "operationId": "shields_total_user_retrieve",
-                "description": "Base view returning a shields.io endpoint badge payload (``schemaVersion`` 1).",
-                "tags": [
-                    "shields"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ShieldsBadge"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/shields/user-par-day": {
-            "get": {
-                "operationId": "shields_user_par_day_retrieve",
-                "description": "Base view returning a shields.io endpoint badge payload (``schemaVersion`` 1).",
-                "tags": [
-                    "shields"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ShieldsBadge"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
         "/api/v1/anime-store/lobby/{room_id}": {
             "get": {
                 "operationId": "lobbyResolve",
@@ -141,7 +21,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "anime-store"
                 ],
                 "security": [
                     {}
@@ -187,7 +67,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "announcements"
                 ],
                 "security": [
                     {}
@@ -232,7 +112,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "chrome-extension"
                 ],
                 "security": [
                     {}
@@ -287,7 +167,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "dmm-tv"
                 ],
                 "security": [
                     {}
@@ -321,7 +201,7 @@
                 "operationId": "health",
                 "description": "Readiness of the whole service: Django, PostgreSQL and Redis.\n\nReturns 200 when rooms can be created, 503 otherwise. The extension disables\nthe \"create room\" button on anything but 200. The body stays empty; which\ndependency failed is only logged.\n\nNot for container liveness probes: those must not depend on the database.",
                 "tags": [
-                    "v1"
+                    "health"
                 ],
                 "security": [
                     {}
@@ -354,7 +234,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -401,7 +281,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -448,7 +328,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -495,7 +375,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -529,7 +409,7 @@
                 "operationId": "statsRoomAliveCount",
                 "description": "Currently active room count.",
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -566,7 +446,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -600,7 +480,7 @@
                 "operationId": "statsUserAliveCount",
                 "description": "Currently connected user count.",
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -637,7 +517,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -684,7 +564,7 @@
                     }
                 ],
                 "tags": [
-                    "v1"
+                    "statistics"
                 ],
                 "security": [
                     {}
@@ -934,32 +814,6 @@
                 },
                 "required": [
                     "data"
-                ]
-            },
-            "ShieldsBadge": {
-                "type": "object",
-                "description": "shields.io の endpoint badge（https://shields.io/badges/endpoint-badge）。",
-                "properties": {
-                    "schemaVersion": {
-                        "type": "integer"
-                    },
-                    "label": {
-                        "type": "string"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "color": {
-                        "type": "string"
-                    },
-                    "cacheSeconds": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "label",
-                    "message",
-                    "schemaVersion"
                 ]
             },
             "VersionCheckResult": {

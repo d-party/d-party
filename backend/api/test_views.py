@@ -1,4 +1,4 @@
-"""``tests.py`` が触れていない API の分岐（400 / 404 / shields / 日次の穴埋め）のテスト。"""
+"""``tests.py`` が触れていない API の分岐（400 / 404 / 日次の穴埋め）のテスト。"""
 
 import datetime
 import logging
@@ -6,10 +6,10 @@ import logging
 import pytest
 from django.utils import timezone
 
-from api.views import _mean_per_day, _resample_per_day, _ShieldsView
+from api.views import _resample_per_day
 from streamer.entries import record_entry
 from streamer.factories import AnimeRoomFactory, enter
-from streamer.models import ANIME_STORE, DMM_TV, AnimeRoom
+from streamer.models import ANIME_STORE, AnimeRoom
 
 pytestmark = pytest.mark.django_db
 
@@ -214,55 +214,6 @@ def test_lobby_resolve_rejects_malformed_room_id(client):
     assert client.get("/api/v1/anime-store/lobby/not-a-uuid").status_code == 404
 
 
-class TestShields:
-    def test_empty_database(self, client):
-        assert client.get("/api/shields/total-room").json() == {
-            "schemaVersion": 1,
-            "label": "TotalRoom",
-            "message": "0",
-        }
-        assert client.get("/api/shields/total-user").json()["message"] == "0"
-        assert client.get("/api/shields/total-reaction").json()["message"] == "0"
-        assert client.get("/api/shields/room-par-day").json() == {
-            "schemaVersion": 1,
-            "label": "Room",
-            "message": "0.00/day",
-            "color": "brightgreen",
-            "cacheSeconds": 86400,
-        }
-        assert client.get("/api/shields/user-par-day").json()["message"] == "0.00/day"
-
-    def test_total_room_includes_closed_rows(self, client):
-        AnimeRoomFactory()
-        AnimeRoomFactory().delete()
-
-        assert client.get("/api/shields/total-room").json()["message"] == "2"
-
-    def test_total_user_counts_entries_of_every_service(self, client):
-        """参加ユーザーの行数ではなく、入室の集計（全サービス）から数える。"""
-        enter(AnimeRoomFactory())
-        record_entry(ANIME_STORE)
-        record_entry(ANIME_STORE)
-        record_entry(DMM_TV)
-
-        assert client.get("/api/shields/total-user").json()["message"] == "3"
-
-    def test_per_day_mean_runs_from_the_first_row_to_today(self, client):
-        room = AnimeRoomFactory()
-        _backdate(AnimeRoom, room, days=3)
-        for _ in range(2):
-            AnimeRoomFactory()
-        record_entry(ANIME_STORE, timezone.now() - datetime.timedelta(days=1))
-
-        # ルームは 4 日間で 3 件、入室は 2 日間で 1 件。
-        assert client.get("/api/shields/room-par-day").json()["message"] == "0.75/day"
-        assert client.get("/api/shields/user-par-day").json()["message"] == "0.50/day"
-
-    def test_base_view_requires_shields_data(self):
-        with pytest.raises(NotImplementedError):
-            _ShieldsView().shields_data()
-
-
 class TestResamplePerDay:
     def test_without_rows_or_since_returns_today_only(self):
         assert _resample_per_day([]) == [{"day": timezone.localdate(), "count": 0}]
@@ -271,9 +222,6 @@ class TestResamplePerDay:
         tomorrow = timezone.localdate() + datetime.timedelta(days=1)
 
         assert _resample_per_day([], tomorrow) == [{"day": tomorrow, "count": 0}]
-
-    def test_mean_of_no_rows_is_zero(self):
-        assert _mean_per_day([]) == 0.0
 
 
 def test_browser_request_gets_json_not_the_browsable_api(client):

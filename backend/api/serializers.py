@@ -75,16 +75,6 @@ class ReactionTypeCountResultSerializer(serializers.Serializer):
     data = ReactionTypeCountSerializer(many=True)  # type: ignore[assignment]
 
 
-class ShieldsBadgeSerializer(serializers.Serializer):
-    """shields.io の endpoint badge（https://shields.io/badges/endpoint-badge）。"""
-
-    schemaVersion = serializers.IntegerField()  # noqa: N815
-    label = serializers.CharField()  # type: ignore[assignment]
-    message = serializers.CharField()
-    color = serializers.CharField(required=False)
-    cacheSeconds = serializers.IntegerField(required=False)  # noqa: N815
-
-
 class AnnouncementSerializer(serializers.ModelSerializer):
     class Meta:
         model = Announcement
