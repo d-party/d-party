@@ -28,6 +28,7 @@ streamer/       同時視聴のコア
                   AnimeRoomHistory / Setting / ReactionStat、DMM TV: Dmm*）· サービスの組（ANIME_STORE / DMM_TV）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）
+  signals.py      管理画面のアカウントまわりの監査ログ（パスキーの登録・削除）
   management/commands/close_active_sessions.py   起動時の ghost 回収
   management/commands/close_expired_rooms.py     48 時間を超えたルームの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
@@ -133,6 +134,9 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   - 登録は管理画面の「パスキー」一覧から。登録済みのパスキーがあるアカウントへの追加は、
     パスキーでログインしたセッションからしかできない（ライブラリの仕様）。パスキーを失くしたら、
     パスワードで入って一覧から古い行を消すと登録し直せる。
+  - 登録は API 経由で管理画面の履歴（LogEntry）に残らないので、登録・削除を `streamer/signals.py` が
+    `passkey_registered` / `passkey_removed`（`credential_id` · `admin_user_id`）で記録する。
+    ログイン成否は django-axes、パスキーの検証失敗は django-otp-webauthn が自分でログに出す。
   - ログイン試行のロック（django-axes、本番だけ有効）はユーザー名と IP の組で効く。IP は
     Cloudflare の `CF-Connecting-IP` から取り、IPv6 は /56 でまとめる（`d_party/client_ip.py`）。
     このヘッダーはクライアントが偽れるので、信頼できるのは Cloudflare を通ったときだけ。
