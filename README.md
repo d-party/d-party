@@ -2,45 +2,47 @@
 
 [Full report](https://htmlpreview.github.io/?https://github.com/d-party/d-party/blob/python-coverage-comment-action-data/htmlcov/index.html)
 
-| Name                                                    |    Stmts |     Miss |   Branch |   BrPart |   Cover |   Missing |
-|-------------------------------------------------------- | -------: | -------: | -------: | -------: | ------: | --------: |
-| announcements/\_\_init\_\_.py                           |        0 |        0 |        0 |        0 |    100% |           |
-| announcements/admin.py                                  |       45 |        0 |        6 |        0 |    100% |           |
-| announcements/apps.py                                   |        4 |        0 |        0 |        0 |    100% |           |
-| announcements/links.py                                  |       64 |        0 |       26 |        0 |    100% |           |
-| announcements/models.py                                 |       68 |        0 |       10 |        0 |    100% |           |
-| announcements/versions.py                               |       50 |        0 |       14 |        0 |    100% |           |
-| api/\_\_init\_\_.py                                     |        0 |        0 |        0 |        0 |    100% |           |
-| api/apps.py                                             |        3 |        0 |        0 |        0 |    100% |           |
-| api/serializers.py                                      |       44 |        0 |        0 |        0 |    100% |           |
-| api/urls.py                                             |        3 |        0 |        0 |        0 |    100% |           |
-| api/views.py                                            |      265 |        0 |       38 |        0 |    100% |           |
-| d\_party/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
-| d\_party/asgi.py                                        |       24 |        0 |        6 |        0 |    100% |           |
-| d\_party/client\_ip.py                                  |       24 |        0 |        8 |        0 |    100% |           |
-| d\_party/dashboard.py                                   |       29 |        0 |        2 |        0 |    100% |           |
-| d\_party/logs.py                                        |       28 |        0 |       10 |        0 |    100% |           |
-| d\_party/settings.py                                    |       64 |        0 |       10 |        0 |    100% |           |
-| d\_party/urls.py                                        |        7 |        0 |        2 |        0 |    100% |           |
-| d\_party/workers.py                                     |        4 |        0 |        0 |        0 |    100% |           |
-| streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
-| streamer/admin.py                                       |       87 |        0 |        0 |        0 |    100% |           |
-| streamer/apps.py                                        |        5 |        0 |        0 |        0 |    100% |           |
-| streamer/consumers.py                                   |      305 |        1 |       86 |        2 |     99% |129-\>exit, 357 |
-| streamer/fields.py                                      |       23 |        0 |        4 |        0 |    100% |           |
-| streamer/format.py                                      |       95 |        0 |        2 |        0 |    100% |           |
-| streamer/management/\_\_init\_\_.py                     |        0 |        0 |        0 |        0 |    100% |           |
-| streamer/management/commands/\_\_init\_\_.py            |        0 |        0 |        0 |        0 |    100% |           |
-| streamer/management/commands/close\_active\_sessions.py |       30 |        0 |        6 |        0 |    100% |           |
-| streamer/management/commands/close\_expired\_rooms.py   |       44 |        0 |       10 |        0 |    100% |           |
-| streamer/mixins.py                                      |       35 |        0 |        4 |        0 |    100% |           |
-| streamer/models.py                                      |      115 |        0 |        0 |        0 |    100% |           |
-| streamer/reactions.py                                   |       30 |        0 |       12 |        0 |    100% |           |
-| streamer/repository.py                                  |       77 |        0 |       12 |        0 |    100% |           |
-| streamer/routing.py                                     |        3 |        0 |        0 |        0 |    100% |           |
-| streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
-| streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **1600** |    **1** |  **272** |    **2** | **99%** |           |
+| Name                                                    |    Stmts |     Miss |   Branch |   BrPart |    Cover |   Missing |
+|-------------------------------------------------------- | -------: | -------: | -------: | -------: | -------: | --------: |
+| announcements/\_\_init\_\_.py                           |        0 |        0 |        0 |        0 |     100% |           |
+| announcements/admin.py                                  |       45 |        0 |        6 |        0 |     100% |           |
+| announcements/apps.py                                   |        4 |        0 |        0 |        0 |     100% |           |
+| announcements/links.py                                  |       64 |        0 |       26 |        0 |     100% |           |
+| announcements/models.py                                 |       68 |        0 |       10 |        0 |     100% |           |
+| announcements/versions.py                               |       50 |        0 |       14 |        0 |     100% |           |
+| api/\_\_init\_\_.py                                     |        0 |        0 |        0 |        0 |     100% |           |
+| api/apps.py                                             |        3 |        0 |        0 |        0 |     100% |           |
+| api/serializers.py                                      |       44 |        0 |        0 |        0 |     100% |           |
+| api/urls.py                                             |        3 |        0 |        0 |        0 |     100% |           |
+| api/views.py                                            |      257 |        0 |       34 |        0 |     100% |           |
+| d\_party/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |     100% |           |
+| d\_party/asgi.py                                        |       24 |        0 |        6 |        0 |     100% |           |
+| d\_party/client\_ip.py                                  |       24 |        0 |        8 |        0 |     100% |           |
+| d\_party/dashboard.py                                   |       30 |        0 |        2 |        0 |     100% |           |
+| d\_party/logs.py                                        |       28 |        0 |       10 |        0 |     100% |           |
+| d\_party/settings.py                                    |       65 |        0 |       10 |        0 |     100% |           |
+| d\_party/urls.py                                        |        7 |        0 |        2 |        0 |     100% |           |
+| d\_party/workers.py                                     |        4 |        0 |        0 |        0 |     100% |           |
+| streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |     100% |           |
+| streamer/admin.py                                       |       75 |        0 |        0 |        0 |     100% |           |
+| streamer/apps.py                                        |        5 |        0 |        0 |        0 |     100% |           |
+| streamer/consumers.py                                   |      327 |        0 |       86 |        0 |     100% |           |
+| streamer/entries.py                                     |       39 |        0 |       12 |        0 |     100% |           |
+| streamer/fields.py                                      |       23 |        0 |        4 |        0 |     100% |           |
+| streamer/format.py                                      |       95 |        0 |        2 |        0 |     100% |           |
+| streamer/management/\_\_init\_\_.py                     |        0 |        0 |        0 |        0 |     100% |           |
+| streamer/management/commands/\_\_init\_\_.py            |        0 |        0 |        0 |        0 |     100% |           |
+| streamer/management/commands/close\_active\_sessions.py |       21 |        0 |        6 |        0 |     100% |           |
+| streamer/management/commands/close\_expired\_rooms.py   |       43 |        0 |        6 |        0 |     100% |           |
+| streamer/mixins.py                                      |       35 |        0 |        4 |        0 |     100% |           |
+| streamer/models.py                                      |       99 |        0 |        0 |        0 |     100% |           |
+| streamer/presence.py                                    |      103 |        0 |       16 |        0 |     100% |           |
+| streamer/reactions.py                                   |       26 |        0 |       10 |        0 |     100% |           |
+| streamer/repository.py                                  |       97 |        0 |       10 |        0 |     100% |           |
+| streamer/routing.py                                     |        3 |        0 |        0 |        0 |     100% |           |
+| streamer/signals.py                                     |       16 |        0 |        2 |        0 |     100% |           |
+| streamer/util.py                                        |        9 |        0 |        2 |        0 |     100% |           |
+| **TOTAL**                                               | **1736** |    **0** |  **288** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
