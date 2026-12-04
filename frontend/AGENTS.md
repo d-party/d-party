@@ -37,6 +37,11 @@ pnpm storybook
 `next.config.ts` の `agentRules: false` を外さない。外すと `next dev` がこのファイルへ英語のブロックを
 書き足し続ける。
 
+`tsconfig.json` の `exclude` の `.next/dev` を外さない。`next dev` が作る `.next/dev/types/validator.ts` は
+使わない import を含み、`noUnusedLocals` で `pnpm typecheck` が落ちる（CI は `.next` が無いので通る）。
+`include` の `.next/dev/types/**/*.ts` は `next dev` が足し直すので残す。ルートの型の検証は
+ビルドの `.next/types` が同じものを持つ。
+
 ## ロビー `/anime-store/lobby/[roomId]` — 契約
 
 拡張機能と backend の両方と結合しているので変えないこと。

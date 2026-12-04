@@ -29,8 +29,9 @@
   "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" },
 
   // ── TypeScript (extension/ · frontend/) ───────────────────────────────────
-  // pnpm workspace なので typescript はルートの仮想ストアから解決される。
-  "typescript.tsdk": "node_modules/typescript/lib",
+  // pnpm は typescript をパッケージの node_modules にだけ置き、ルートの node_modules には無い。
+  // 版はロックファイルで全パッケージ共通（d-party.code-workspace と同じ値）。
+  "js/ts.tsdk.path": "extension/node_modules/typescript/lib",
   "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
