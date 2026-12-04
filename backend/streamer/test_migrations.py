@@ -108,3 +108,36 @@ def test_user_tables_are_dropped_after_their_entries_are_counted(at_before):
     assert "streamer_dmmuser" not in tables
     stat = new_apps.get_model(APP, "EntryStat")
     assert [row.count for row in stat.objects.all()] == [1]
+
+
+def test_remaining_reactions_are_counted_before_their_tables_are_dropped(at_before):
+    """0010 は、続いているルームのリアクションを集計へ足してからテーブルを消す。"""
+    tz = timezone.get_current_timezone()
+    day = datetime.datetime(2026, 11, 27, 21, 5, tzinfo=tz)
+    room = at_before.get_model(APP, "AnimeRoom").objects.create(part_id="1")
+    reactions = at_before.get_model(APP, "AnimeReaction")
+    for reaction_type in ("S", "S", "F"):
+        reactions.objects.create(room_id=room, reaction_type=reaction_type)
+    reactions.objects.update(created_at=day)
+    stats = at_before.get_model(APP, "ReactionStat")
+    stats.objects.create(date=day.date(), reaction_type="S", count=10)
+    dmm_room = at_before.get_model(APP, "DmmRoom").objects.create(part_id="s/c")
+    dmm_reactions = at_before.get_model(APP, "DmmReaction")
+    dmm_reactions.objects.create(room_id=dmm_room, reaction_type="C")
+    dmm_reactions.objects.update(created_at=day)
+
+    new_apps = _migrate([(APP, "0010_drop_reaction_tables")])
+
+    tables = connection.introspection.table_names()
+    assert "streamer_animereaction" not in tables
+    assert "streamer_dmmreaction" not in tables
+
+    def counts(model: str) -> dict:
+        stat = new_apps.get_model(APP, model)
+        return {(row.date, row.reaction_type): row.count for row in stat.objects.all()}
+
+    assert counts("ReactionStat") == {
+        (day.date(), "S"): 12,
+        (day.date(), "F"): 1,
+    }
+    assert counts("DmmReactionStat") == {(day.date(), "C"): 1}

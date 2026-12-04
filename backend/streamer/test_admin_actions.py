@@ -13,9 +13,9 @@ from django.test import RequestFactory
 from django.urls import reverse
 
 from .factories import AnimeRoomFactory
-from .models import AnimeReaction, AnimeRoom
+from .models import AnimeRoom, DmmRoom
 
-MODELS = [AnimeRoom, AnimeReaction]
+MODELS = [AnimeRoom, DmmRoom]
 LOGICAL_ACTIONS = {"logically_delete", "revive"}
 
 

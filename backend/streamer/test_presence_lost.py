@@ -15,7 +15,7 @@ from channels.testing import WebsocketCommunicator
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer
 from .format import HostSend, ServerMessage
-from .models import ANIME_STORE, AnimeReaction, AnimeRoom, ReactionStat
+from .models import ANIME_STORE, AnimeRoom, ReactionStat
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -83,10 +83,12 @@ def _closed(caplog) -> list[tuple[str, str]]:
 async def test_an_action_in_a_lost_room_ends_it_for_everyone(caplog):
     caplog.set_level(logging.INFO)
     host, guest, room_id = await _room_with_guest()
-    await database_sync_to_async(AnimeReaction.objects.create)(
-        room_id_id=room_id, reaction_type="S"
+    await guest.send_json_to(
+        {"action": "reaction", "reaction_type": "smile", "request_id": 2}
     )
-    presence.close_room(room_id)
+    await _recv_until(host, "reaction")
+    # 在室情報だけが消える（数えていたリアクションは残る）ことは実際には無いが、残っていれば足す。
+    presence._client().delete(*presence._keys(room_id))
 
     await guest.send_json_to(
         {

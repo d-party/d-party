@@ -1,12 +1,14 @@
 """在室情報（参加者・ホスト・再生中の話）。接続が続く間だけの値なので Redis に持つ。
 
 PostgreSQL に残るのはルームの行・ルーム設定・統計の集計だけで、参加者の名前はここ
-（メモリ上）にしか置かない。ルームごとに 3 つのキーを持つ。
+（メモリ上）にしか置かない。ルームごとに 4 つのキーを持つ。
 
 * ``…:meta``    hash。``alive``（ルームがここに在る目印）· ``host``（ホストの user_id）·
   ``part_id``（再生中の話）· ``seq``（入室順の採番）
 * ``…:members`` hash。user_id → ``{"user_name", "user_icon"}`` の JSON
 * ``…:order``   sorted set。user_id を入室順に並べる
+* ``…:reactions`` hash。``<日付>:<種別>`` → そのルームで押されたリアクションの数。ルームが
+  終わるときに統計（``reactions.py``）へ足す
 
 Redis が再起動するとすべて消える（永続化しない）。目印（``alive``）が無いルームは終わった
 ものとして扱う（``RoomLostError``）。閉じ損ねたキーが残り続けないよう、どのキーにも期限を付ける。
@@ -15,6 +17,7 @@ Redis が再起動するとすべて消える（永続化しない）。目印�
 view からは直接呼ぶ。
 """
 
+import datetime
 import json
 import uuid
 from dataclasses import dataclass
@@ -71,6 +74,10 @@ def _members(room_id: object) -> str:
 
 def _order(room_id: object) -> str:
     return f"dparty:room:{room_id}:order"
+
+
+def _reactions(room_id: object) -> str:
+    return f"dparty:room:{room_id}:reactions"
 
 
 def _keys(room_id: object) -> tuple[str, str, str]:
@@ -199,6 +206,25 @@ def count_members_of(room_ids: list) -> list[int]:
         return pipe.execute()
 
 
+def count_reaction(room_id: object, day: datetime.date, reaction_type: str) -> None:
+    """``day`` に押された ``reaction_type``（保存値。例 ``"S"``）を 1 件数える。"""
+    key = _reactions(room_id)
+    with _client().pipeline() as pipe:
+        pipe.hincrby(key, f"{day.isoformat()}:{reaction_type}", 1)
+        pipe.expire(key, ROOM_TTL_SECONDS)
+        pipe.execute()
+
+
+def reaction_counts(room_id: object) -> dict[tuple[datetime.date, str], int]:
+    """ルームで押されたリアクションの数。``(日付, 種別)`` → 件数。"""
+    counts = {}
+    for field, count in _client().hgetall(_reactions(room_id)).items():
+        # decode_responses=True なので str が返る（型注釈は bytes も含む）。
+        day, _, reaction_type = str(field).partition(":")
+        counts[datetime.date.fromisoformat(day), reaction_type] = int(count)
+    return counts
+
+
 def close_room(room_id: object) -> None:
-    """ルームの在室情報を消す。"""
-    _client().delete(*_keys(room_id))
+    """ルームの在室情報と、数えていたリアクションを消す。"""
+    _client().delete(*_keys(room_id), _reactions(room_id))

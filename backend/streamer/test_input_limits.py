@@ -18,7 +18,6 @@ from .format import (
 from .models import (
     USER_ICON_MAX_LENGTH,
     USER_NAME_MAX_LENGTH,
-    AnimeReaction,
     AnimeRoom,
 )
 
@@ -49,7 +48,7 @@ def _user(room_id: str, user_id: str) -> dict:
 
 @database_sync_to_async
 def _reaction_count() -> int:
-    return AnimeReaction.objects.count()
+    return len(presence._client().keys("dparty:room:*:reactions"))
 
 
 @pytest.mark.django_db(transaction=True)

@@ -12,7 +12,7 @@ from .factories import (
     SettingFactory,
     enter,
 )
-from .models import AnimeReaction, AnimeRoom, DmmReaction
+from .models import AnimeRoom
 
 pytestmark = pytest.mark.django_db
 
@@ -27,10 +27,8 @@ def admin_client(client):
     "url_name",
     [
         "admin:streamer_animeroom_changelist",
-        "admin:streamer_animereaction_changelist",
         "admin:streamer_setting_changelist",
         "admin:streamer_dmmroom_changelist",
-        "admin:streamer_dmmreaction_changelist",
         "admin:streamer_dmmsetting_changelist",
         "admin:auth_user_changelist",
         "admin:auth_group_changelist",
@@ -39,13 +37,11 @@ def admin_client(client):
 def test_changelist_renders(admin_client, url_name):
     room = AnimeRoomFactory()
     enter(room, is_host=True)
-    AnimeReaction.objects.create(room_id=room, reaction_type="S")
     SettingFactory(room=room)
     dmm_room = DmmRoomFactory(
         part_id="4wkcznqei1bwdh0axu7zyojaa/5kx6qgf15fhe80w4ndxppnyb7"
     )
     enter(dmm_room, is_host=True)
-    DmmReaction.objects.create(room_id=dmm_room, reaction_type="S")
     DmmSettingFactory(room=dmm_room)
 
     response = admin_client.get(reverse(url_name))

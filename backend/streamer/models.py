@@ -70,17 +70,6 @@ class ReactionType(models.TextChoices):
     fav = "F", "favorite"
 
 
-class BaseReaction(LogicalDeletionMixin):
-    """リアクション（1 タップ = 1 行）の共通スキーマ。具象は ``AnimeReaction`` / ``DmmReaction``。"""
-
-    reaction_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    reaction_type = models.CharField(max_length=3, choices=ReactionType.choices)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        abstract = True
-
-
 class BaseRoomHistory(models.Model):
     """入退室履歴の共通スキーマ。具象は ``AnimeRoomHistory`` / ``DmmRoomHistory``。"""
 
@@ -92,10 +81,10 @@ class BaseRoomHistory(models.Model):
 
 
 class BaseReactionStat(models.Model):
-    """日次 × 種別に畳み込んだリアクションの集計（共通スキーマ）。
+    """日次 × 種別のリアクションの集計（共通スキーマ）。
 
-    ルーム終了時に ``reactions.fold_room_reactions`` がそのルームのリアクションをここへ加算し、
-    元の行は物理削除する。``(date, reaction_type)`` で一意。
+    ルームが続く間は Redis で数え（``presence.py``）、ルーム終了時に
+    ``reactions.add_reaction_counts`` がここへ足す。``(date, reaction_type)`` で一意。
 
     具象（``ReactionStat`` / ``DmmReactionStat``）は制約・インデックス名が衝突しないよう
     それぞれ独自の ``Meta`` を宣言する。
@@ -147,10 +136,6 @@ class Setting(BaseSetting):
     )
 
 
-class AnimeReaction(BaseReaction):
-    room_id = models.ForeignKey(AnimeRoom, on_delete=models.CASCADE)
-
-
 class AnimeRoomHistory(BaseRoomHistory):
     room_id = models.ForeignKey(AnimeRoom, on_delete=models.CASCADE)
 
@@ -191,10 +176,6 @@ class DmmSetting(BaseSetting):
     )
 
 
-class DmmReaction(BaseReaction):
-    room_id = models.ForeignKey(DmmRoom, on_delete=models.CASCADE)
-
-
 class DmmRoomHistory(BaseRoomHistory):
     room_id = models.ForeignKey(DmmRoom, on_delete=models.CASCADE)
 
@@ -232,7 +213,6 @@ class Service:
     # ログなど機械が読む側のサービス名（``anime_store`` / ``dmm_tv``）。
     key: str
     room: type[BaseRoom]
-    reaction: type[BaseReaction]
     setting: type[BaseSetting]
     reaction_stat: type[BaseReactionStat]
     entry_stat: type[BaseEntryStat]
@@ -248,7 +228,6 @@ ANIME_STORE = Service(
     label="dアニメストア",
     key="anime_store",
     room=AnimeRoom,
-    reaction=AnimeReaction,
     setting=Setting,
     reaction_stat=ReactionStat,
     entry_stat=EntryStat,
@@ -257,7 +236,6 @@ DMM_TV = Service(
     label="DMM TV",
     key="dmm_tv",
     room=DmmRoom,
-    reaction=DmmReaction,
     setting=DmmSetting,
     reaction_stat=DmmReactionStat,
     entry_stat=DmmEntryStat,

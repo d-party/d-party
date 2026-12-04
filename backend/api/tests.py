@@ -11,11 +11,9 @@ from rest_framework.test import APIClient, APITestCase
 
 from api import serializers, views
 from streamer.entries import record_entry
-from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter
+from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter, react
 from streamer.models import (
     ANIME_STORE,
-    AnimeReaction,
-    DmmReaction,
     DmmReactionStat,
     ReactionStat,
 )
@@ -224,14 +222,6 @@ class TestStatsPeriodScope(APITestCase):
     def setUp(self) -> None:
         self.client = APIClient()
 
-    @staticmethod
-    def _make_reaction(room, reaction_type, when):
-        reaction = AnimeReaction.objects.create(
-            room_id=room, reaction_type=reaction_type
-        )
-        AnimeReaction.objects.filter(pk=reaction.pk).update(created_at=when)
-        return reaction
-
     @pytest.mark.django_db
     def test_user_all_count_respects_days(self):
         """40 日前の入室は 30 日窓では数えず 365 日窓では数える。"""
@@ -250,7 +240,7 @@ class TestStatsPeriodScope(APITestCase):
         today = timezone.localdate()
         ReactionStat.objects.create(date=today, reaction_type="S", count=5)
         live_room = AnimeRoomFactory()  # alive
-        self._make_reaction(live_room, "S", timezone.now())
+        react(live_room, "S")
 
         by_type = self.client.get(
             "/api/v1/statistics/anime-store/anime-reaction-count", {"days": "30"}
@@ -270,12 +260,11 @@ class TestStatsPeriodScope(APITestCase):
         # dアニメ: 畳み込み 2（alive の 1 件は数えない）
         ReactionStat.objects.create(date=today, reaction_type="S", count=2)
         anime_room = AnimeRoomFactory()
-        self._make_reaction(anime_room, "S", timezone.now())
+        react(anime_room, "S")
         # DMM: 畳み込み 3（alive の 1 件は数えない）
         DmmReactionStat.objects.create(date=today, reaction_type="S", count=3)
         dmm_room = DmmRoomFactory()
-        dmm = DmmReaction.objects.create(room_id=dmm_room, reaction_type="S")
-        DmmReaction.objects.filter(pk=dmm.pk).update(created_at=timezone.now())
+        react(dmm_room, "S")
 
         by_type = self.client.get(
             "/api/v1/statistics/anime-store/anime-reaction-count", {"days": "30"}
@@ -320,7 +309,7 @@ class TestReactionCountShieldsAPI(APITestCase):
         today = timezone.localdate()
         ReactionStat.objects.create(date=today, reaction_type="S", count=5)
         live_room = AnimeRoomFactory()
-        AnimeReaction.objects.create(room_id=live_room, reaction_type="F")
+        react(live_room, "F")
         response = self.client.get(self.endpoint)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["schemaVersion"] == 1

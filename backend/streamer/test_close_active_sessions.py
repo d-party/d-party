@@ -13,11 +13,9 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from . import presence
-from .factories import AnimeRoomFactory, DmmRoomFactory, enter
+from .factories import AnimeRoomFactory, DmmRoomFactory, enter, pending_reactions, react
 from .models import (
-    AnimeReaction,
     AnimeRoom,
-    DmmReaction,
     DmmReactionStat,
     DmmRoom,
     ReactionStat,
@@ -76,15 +74,15 @@ def test_idempotent_and_keeps_recent_room():
 def test_folds_reactions_of_stale_rooms():
     stale = timezone.now() - datetime.timedelta(days=2)
     room = AnimeRoomFactory()
-    AnimeReaction.objects.create(room_id=room, reaction_type="S")
-    AnimeReaction.objects.create(room_id=room, reaction_type="S")
+    react(room, "S")
+    react(room, "S")
     _set_updated_at(room, stale)
     before = sum(ReactionStat.objects.values_list("count", flat=True))
 
     call_command("close_active_sessions")
 
     assert AnimeRoom.objects.alive().filter(pk=room.pk).exists() is False
-    assert AnimeReaction.objects.filter(room_id=room).exists() is False
+    assert pending_reactions(room) == 0
     assert sum(ReactionStat.objects.values_list("count", flat=True)) == before + 2
 
 
@@ -112,14 +110,14 @@ def test_closes_stale_dmm_rows_too():
 def test_folds_reactions_of_stale_dmm_rooms_into_dmm_stats():
     stale = timezone.now() - datetime.timedelta(days=2)
     room = DmmRoomFactory()
-    DmmReaction.objects.create(room_id=room, reaction_type="S")
-    DmmReaction.objects.create(room_id=room, reaction_type="S")
+    react(room, "S")
+    react(room, "S")
     _set_updated_at(room, stale)
 
     call_command("close_active_sessions")
 
     assert DmmRoom.objects.alive().filter(pk=room.pk).exists() is False
-    assert DmmReaction.objects.filter(room_id=room).exists() is False
+    assert pending_reactions(room) == 0
     assert DmmReactionStat.objects.get(reaction_type="S").count == 2
     # dアニメストアの集計には混ぜない。
     assert ReactionStat.objects.exists() is False

@@ -14,8 +14,8 @@ from d_party.dashboard import (
     environment_callback,
 )
 from streamer import presence
-from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter
-from streamer.models import AnimeReaction, AnimeRoom, ReactionStat
+from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter, react
+from streamer.models import AnimeRoom, ReactionStat
 
 
 @pytest.mark.parametrize(
@@ -57,8 +57,8 @@ def test_reaction_breakdown_counts_folded_reactions_only():
     ReactionStat.objects.create(date=today, reaction_type="C", count=1)
     # 畳み込んでいない生データは、ルームが続いていても数えない（統計 API と同じ条件）。
     live_room = AnimeRoomFactory()
-    AnimeReaction.objects.create(room_id=live_room, reaction_type="S")
-    AnimeReaction.objects.create(room_id=live_room, reaction_type="TU")
+    react(live_room, "S")
+    react(live_room, "TU")
 
     breakdown, total = _reaction_breakdown()
 
