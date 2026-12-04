@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { GITHUB_ORG_URL } from "@/lib/links";
+import { APP_VERSION } from "@/infrastructure/env";
+import { GITHUB_ORG_URL, GITHUB_RELEASES_URL } from "@/lib/links";
 
 export function Footer(): React.JSX.Element {
   return (
@@ -28,7 +29,23 @@ export function Footer(): React.JSX.Element {
             プライバシーポリシー
           </Link>
         </p>
-        <p className="mt-1">© {new Date().getFullYear()} d-party</p>
+        <p className="mt-1">
+          © {new Date().getFullYear()} d-party
+          {APP_VERSION && (
+            <>
+              {" "}
+              ·{" "}
+              <a
+                className="underline-offset-4 hover:underline"
+                href={`${GITHUB_RELEASES_URL}/tag/v${APP_VERSION}`}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                v{APP_VERSION}
+              </a>
+            </>
+          )}
+        </p>
       </div>
     </footer>
   );

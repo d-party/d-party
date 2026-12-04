@@ -20,11 +20,13 @@ if TYPE_CHECKING:
 def environment_callback(request):
     """右上に表示する環境バッジ ``[ラベル, 色]`` を返す。
 
+    ラベルには動いている版（``settings.APP_VERSION``）を添える。
     色は unfold のラベル種別（``success`` / ``warning`` / ``danger`` / ``info``）。
     """
+    version = f"v{settings.APP_VERSION}"
     if settings.DEBUG:
-        return ["Development", "warning"]
-    return ["Production", "danger"]
+        return [f"Development · {version}", "warning"]
+    return [f"Production · {version}", "danger"]
 
 
 def _reaction_breakdown():
