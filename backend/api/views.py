@@ -8,8 +8,8 @@ import redis
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
-from django.db.models import Count, Min
-from django.db.models.functions import ExtractHour, TruncDate
+from django.db.models import Count
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 
 from announcements import versions
 from announcements.models import Announcement
+from streamer.entries import entries_by_hour, entries_per_day, entries_total
 from streamer.models import (
     ANIME_STORE,
     DMM_TV,
@@ -28,6 +29,7 @@ from streamer.models import (
     Service,
 )
 from streamer.reactions import reaction_counts_by_type
+from streamer.repository import count_alive_users
 
 from .serializers import (
     AnnouncementListResultSerializer,
@@ -49,7 +51,6 @@ HEALTH_CHECK_REDIS_TIMEOUT_SECONDS = 2
 
 # 統計は全サービス（``streamer.models.SERVICES``）の合算。
 ROOM_MODELS = tuple(service.room for service in SERVICES)
-USER_MODELS = tuple(service.user for service in SERVICES)
 
 # A strict ``major.minor.patch`` triple.
 _STRICT_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
@@ -195,32 +196,16 @@ def _sum_alive(models) -> int:
 def _hourly_average_entries(since: datetime.date) -> list[dict]:
     """``[{"hour": 0..23, "average": x}, ...]``。時間帯ごとの 1 日あたり平均入室数。
 
-    入室時刻（参加ユーザーの ``created_at``。全サービスの合算）だけで数え、退室時刻は
-    見ない。時刻は settings の TIME_ZONE で切る。分母はその時間帯が来た日数で、期間は
+    入室の集計（``streamer.entries``。全サービスの合算）から数え、退室時刻は見ない。
+    時刻は settings の TIME_ZONE で切る。分母はその時間帯が来た日数で、期間は
     ``since`` と最初の入室日の遅い方から今日まで。今日のまだ来ていない時間帯は分母に
     入れない。
     """
-    counts: Counter[int] = Counter()
-    firsts = []
-    for model in USER_MODELS:
-        rows = model.objects.filter(created_at__date__gte=since)
-        first = rows.aggregate(first=Min("created_at"))["first"]
-        if first is None:
-            continue
-        firsts.append(first)
-        counts.update(
-            dict(
-                rows.annotate(hour=ExtractHour("created_at"))
-                .values("hour")
-                .annotate(count=Count("pk"))
-                .values_list("hour", "count")
-            )
-        )
-    if not firsts:
+    counts, first = entries_by_hour(since)
+    if first is None:
         return [{"hour": hour, "average": 0.0} for hour in range(24)]
-    first = min(firsts)
     now = timezone.localtime()
-    days = (now.date() - max(since, timezone.localdate(first))).days + 1
+    days = (now.date() - first).days + 1
 
     def average(hour: int) -> float:
         occurrences = days - (hour > now.hour)
@@ -229,9 +214,9 @@ def _hourly_average_entries(since: datetime.date) -> list[dict]:
     return [{"hour": hour, "average": average(hour)} for hour in range(24)]
 
 
-def _mean_created_per_day(models) -> float:
-    """全期間の 1 日あたりの平均作成数（全サービスの合算）。"""
-    return _mean_per_day(_resample_per_day(_combined_per_day(models)))
+def _mean_since_first_day(rows: list[dict]) -> float:
+    """最初の行の日から今日までの 1 日あたりの平均（``rows`` は日付順の日ごとの件数）。"""
+    return _mean_per_day(_resample_per_day(rows))
 
 
 def _database_ok() -> bool:
@@ -363,7 +348,7 @@ class AnimeActiveUserPerDayAPI(_StatsView):
     cache_key = "active-user-per-day"
 
     def produce(self, since):
-        return _resample_per_day(_combined_per_day(USER_MODELS, since), since)
+        return _resample_per_day(entries_per_day(since), since)
 
     @_stats_schema("statsActiveUserPerDay", PerDayResultSerializer)
     def get(self, request, format=None) -> Response:
@@ -432,7 +417,7 @@ class AnimeUserAllCountAPI(_StatsView):
     cache_key = "user-all-count"
 
     def produce(self, since):
-        return {"count": _sum_created(USER_MODELS, since)}
+        return {"count": entries_total(since)}
 
     @_stats_schema("statsUserAllCount", CountResultSerializer)
     def get(self, request, format=None) -> Response:
@@ -457,7 +442,7 @@ class AnimeUserAliveCountAPI(APIView):
 
     @_stats_schema("statsUserAliveCount", CountResultSerializer, days=False)
     def get(self, request, format=None) -> Response:
-        return Response({"data": {"count": _sum_alive(USER_MODELS)}})
+        return Response({"data": {"count": sum(map(count_alive_users, SERVICES))}})
 
 
 class AnimeRoomAliveCountAPI(APIView):
@@ -493,7 +478,7 @@ class RoomCountParDayShieldsAPI(_ShieldsView):
     def shields_data(self) -> dict:
         return {
             "label": "Room",
-            "message": f"{_mean_created_per_day(ROOM_MODELS):.2f}/day",
+            "message": f"{_mean_since_first_day(_combined_per_day(ROOM_MODELS)):.2f}/day",
             "color": "brightgreen",
             "cacheSeconds": 86400,
         }
@@ -501,14 +486,14 @@ class RoomCountParDayShieldsAPI(_ShieldsView):
 
 class UserCountShieldsAPI(_ShieldsView):
     def shields_data(self) -> dict:
-        return {"label": "TotalUser", "message": str(_sum_all(USER_MODELS))}
+        return {"label": "TotalUser", "message": str(entries_total())}
 
 
 class UserCountParDayShieldsAPI(_ShieldsView):
     def shields_data(self) -> dict:
         return {
             "label": "User",
-            "message": f"{_mean_created_per_day(USER_MODELS):.2f}/day",
+            "message": f"{_mean_since_first_day(entries_per_day()):.2f}/day",
             "color": "brightgreen",
             "cacheSeconds": 86400,
         }

@@ -8,6 +8,7 @@ real Redis, so we swap in the in-process ``InMemoryChannelLayer`` and clear the
 cached backend around every test for full isolation.
 """
 
+import fakeredis
 import pytest
 
 
@@ -21,6 +22,16 @@ def use_in_memory_channel_layer(settings):
     layers.channel_layers.backends.clear()
     yield
     layers.channel_layers.backends.clear()
+
+
+@pytest.fixture(autouse=True)
+def use_fake_presence_redis(monkeypatch):
+    """在室情報（``streamer/presence.py``）を、テストごとに空の偽の Redis に持たせる。"""
+    from streamer import presence
+
+    client = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(presence, "_redis", client)
+    return client
 
 
 @pytest.fixture(autouse=True)

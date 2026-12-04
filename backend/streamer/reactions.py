@@ -2,8 +2,8 @@
 
 タップごとのリアクション（``AnimeReaction`` / ``DmmReaction``）は、ルームが終わった時点で
 そのサービスの日次 × 種別の集計（``ReactionStat`` / ``DmmReactionStat``）へ畳み込み、
-元の行は物理削除する。したがって累計は「畳み込み済み」と「まだ生きているルームの
-未畳み込み分」の和になる。
+元の行は物理削除する。統計が数えるのは畳み込み済みの分だけで、続いているルームの
+リアクションは、そのルームが終わってから（遅くとも作成の 48 時間後に）統計へ入る。
 """
 
 from collections import Counter
@@ -51,17 +51,13 @@ def fold_room_reactions(room_id, *, service: Service) -> None:
 def reaction_counts_by_type(since: datetime.date | None = None) -> Counter[str]:
     """全サービスを合算した、種別（保存値。例 ``"S"``）ごとのリアクション数。
 
-    ``since`` 以降、省略時は全期間。
+    ``since`` 以降、省略時は全期間。終わったルームの分（畳み込み済み）だけを数える。
     """
     counts: Counter[str] = Counter()
     for service in SERVICES:
         folded = service.reaction_stat.objects.all()
-        live = service.reaction.objects.filter(room_id__deleted_at__isnull=True)
         if since is not None:
             folded = folded.filter(date__gte=since)
-            live = live.filter(created_at__date__gte=since)
         for row in folded.values("reaction_type").annotate(total=Sum("count")):
-            counts[row["reaction_type"]] += row["total"]
-        for row in live.values("reaction_type").annotate(total=Count("reaction_id")):
             counts[row["reaction_type"]] += row["total"]
     return counts

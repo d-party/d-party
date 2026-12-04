@@ -7,8 +7,9 @@ import pytest
 from django.utils import timezone
 
 from api.views import _mean_per_day, _resample_per_day, _ShieldsView
-from streamer.factories import AnimeRoomFactory, AnimeUserFactory
-from streamer.models import AnimeRoom, AnimeUser
+from streamer.entries import record_entry
+from streamer.factories import AnimeRoomFactory, enter
+from streamer.models import ANIME_STORE, DMM_TV, AnimeRoom
 
 pytestmark = pytest.mark.django_db
 
@@ -47,9 +48,10 @@ def test_every_stats_endpoint_rejects_bad_days(client, endpoint, days):
 )
 def test_alive_counts_ignore_closed_rows(client, endpoint):
     room = AnimeRoomFactory()
-    AnimeUserFactory(room_id=room)
+    enter(room)
     closed = AnimeRoomFactory()
-    AnimeUserFactory(room_id=closed).delete()
+    # 閉じ損ねて在室情報だけ残ったルームの在室者は数えない。
+    enter(closed)
     closed.delete()
 
     response = client.get(STATS + endpoint)
@@ -99,11 +101,10 @@ class TestHourlyAverageUser:
 
     @staticmethod
     def _enter_at(now, days_ago: int, hour: int, minute: int = 0) -> None:
-        user = AnimeUserFactory()
         entered = now.replace(hour=hour, minute=minute) - datetime.timedelta(
             days=days_ago
         )
-        AnimeUser.objects.filter(pk=user.pk).update(created_at=entered)
+        record_entry(ANIME_STORE, entered)
 
     def test_counts_entries_per_hour_over_the_days_each_hour_occurred(
         self, client, now
@@ -117,8 +118,6 @@ class TestHourlyAverageUser:
             (0, 14, 10),
         ]:
             self._enter_at(now, days_ago, hour, minute)
-        # 退室しても入室時刻で数える。
-        AnimeUser.objects.filter(created_at__hour=23).first().delete()
 
         data = client.get(STATS + "hourly-average-user", {"days": 7}).json()["data"]
         averages = {row["hour"]: row["average"] for row in data}
@@ -233,24 +232,29 @@ class TestShields:
         }
         assert client.get("/api/shields/user-par-day").json()["message"] == "0.00/day"
 
-    def test_totals_include_closed_rows(self, client):
-        room = AnimeRoomFactory()
-        AnimeUserFactory(room_id=room)
-        AnimeUserFactory(room_id=room).delete()
+    def test_total_room_includes_closed_rows(self, client):
+        AnimeRoomFactory()
         AnimeRoomFactory().delete()
 
         assert client.get("/api/shields/total-room").json()["message"] == "2"
-        assert client.get("/api/shields/total-user").json()["message"] == "2"
+
+    def test_total_user_counts_entries_of_every_service(self, client):
+        """参加ユーザーの行数ではなく、入室の集計（全サービス）から数える。"""
+        enter(AnimeRoomFactory())
+        record_entry(ANIME_STORE)
+        record_entry(ANIME_STORE)
+        record_entry(DMM_TV)
+
+        assert client.get("/api/shields/total-user").json()["message"] == "3"
 
     def test_per_day_mean_runs_from_the_first_row_to_today(self, client):
         room = AnimeRoomFactory()
         _backdate(AnimeRoom, room, days=3)
         for _ in range(2):
             AnimeRoomFactory()
-        user = AnimeUserFactory(room_id=room)
-        _backdate(AnimeUser, user, days=1)
+        record_entry(ANIME_STORE, timezone.now() - datetime.timedelta(days=1))
 
-        # ルームは 4 日間で 3 件、ユーザーは 2 日間で 1 件。
+        # ルームは 4 日間で 3 件、入室は 2 日間で 1 件。
         assert client.get("/api/shields/room-par-day").json()["message"] == "0.75/day"
         assert client.get("/api/shields/user-par-day").json()["message"] == "0.50/day"
 

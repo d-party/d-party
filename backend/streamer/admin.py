@@ -12,14 +12,13 @@ from django_otp_webauthn.models import WebAuthnCredential
 from unfold.admin import ModelAdmin
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
+from . import presence
 from .models import (
     AnimeReaction,
     AnimeRoom,
-    AnimeUser,
     DmmReaction,
     DmmRoom,
     DmmSetting,
-    DmmUser,
     Setting,
 )
 
@@ -83,7 +82,7 @@ class LogicalDeletionModelAdmin(ModelAdmin):
 class RoomModelAdmin(LogicalDeletionModelAdmin):
     """ルーム一覧の共通 Admin。dアニメ（``AnimeRoom``）と DMM（``DmmRoom``）で共用する。
 
-    人数はルームのカラムではなく参加ユーザーから導出する（``BaseRoomQuerySet``）。
+    在室人数はルームのカラムではなく、在室情報（Redis。``presence.py``）から引く。
     """
 
     list_display = (
@@ -91,36 +90,19 @@ class RoomModelAdmin(LogicalDeletionModelAdmin):
         "title",
         "part_id",
         "num_people",
-        "sum_people",
         "created_at",
         "deleted_at",
     )
 
-    def get_queryset(self, request):
-        # 行ごとに COUNT しないよう、まとめて注釈する。
-        return super().get_queryset(request).with_people_counts()
-
-    @admin.display(description=_("in room"), ordering="num_people")
+    @admin.display(description=_("in room"))
     def num_people(self, obj):
-        """現在の在室人数（``with_people_counts()`` の注釈）。"""
-        return obj.num_people
-
-    @admin.display(description=_("total joined"), ordering="sum_people")
-    def sum_people(self, obj):
-        """累計参加人数（退室済みを含む。``with_people_counts()`` の注釈）。"""
-        return obj.sum_people
+        """現在の在室人数。終了したルームは 0。"""
+        return presence.count_members(obj.room_id)
 
 
 @admin.register(AnimeRoom)
 class AnimeRoomAdmin(RoomModelAdmin):
     pass
-
-
-class UserModelAdmin(LogicalDeletionModelAdmin):
-    """参加ユーザー一覧の共通 Admin（``AnimeUser`` / ``DmmUser``）。"""
-
-    # user_name は暗号化列なので、表示はできるが DB での並べ替え・検索はできない。
-    list_display = ("user_name", "user_id", "is_host", "created_at", "deleted_at")
 
 
 class ReactionModelAdmin(LogicalDeletionModelAdmin):
@@ -142,11 +124,6 @@ class SettingModelAdmin(ModelAdmin):
     ordering = ("-created_at",)
 
 
-@admin.register(AnimeUser)
-class AnimeUserAdmin(UserModelAdmin):
-    pass
-
-
 @admin.register(AnimeReaction)
 class AnimeReactionAdmin(ReactionModelAdmin):
     pass
@@ -164,11 +141,6 @@ class SettingAdmin(SettingModelAdmin):
 
 @admin.register(DmmRoom)
 class DmmRoomAdmin(RoomModelAdmin):
-    pass
-
-
-@admin.register(DmmUser)
-class DmmUserAdmin(UserModelAdmin):
     pass
 
 

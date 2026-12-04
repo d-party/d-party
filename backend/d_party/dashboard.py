@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.utils.timezone import localdate
 
+from streamer import repository
 from streamer.models import SERVICES, ReactionType
 from streamer.reactions import reaction_counts_by_type
 
@@ -62,9 +63,7 @@ def dashboard_callback(request, context):
     alive_rooms, alive_rooms_by_service = _count_services(
         lambda service: service.room.objects.alive().count()
     )
-    alive_users, alive_users_by_service = _count_services(
-        lambda service: service.user.objects.alive().count()
-    )
+    alive_users, alive_users_by_service = _count_services(repository.count_alive_users)
     rooms_today, rooms_today_by_service = _count_services(
         lambda service: service.room.objects.filter(created_at__date=today).count()
     )
@@ -84,7 +83,7 @@ def dashboard_callback(request, context):
                     "title": "接続中ユーザー",
                     "value": alive_users,
                     "icon": "group",
-                    "description": f"現在 alive な参加ユーザー（{alive_users_by_service}）",
+                    "description": f"続いているルームの在室者（{alive_users_by_service}）",
                 },
                 {
                     "title": "本日作成ルーム",
@@ -98,7 +97,7 @@ def dashboard_callback(request, context):
                     "title": "累計リアクション",
                     "value": f"{total_reactions:,}",
                     "icon": "favorite",
-                    "description": "全サービスの集計 + 未畳み込みの合算",
+                    "description": "全サービスの、終了したルームの集計",
                 },
             ],
             "dp_reaction_breakdown": breakdown,

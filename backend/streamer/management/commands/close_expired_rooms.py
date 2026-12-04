@@ -6,14 +6,18 @@ active in the statistics, so this command closes every room created more than
 ``--hours`` ago (48 by default), whether or not anyone is still connected,
 for every streaming service in ``SERVICES`` (dアニメストア and DMM TV).
 
-Closing a room is the same as a host delete: the room's reactions are folded
-into its service's reaction stats, its users and the room are logically
-deleted, and ``room_deleted`` is pushed to whoever is still connected. Meant to
-run from cron; safe to run repeatedly and concurrently.
+It also closes the rooms whose presence (participants, host: Redis, see
+``streamer/presence.py``) is gone, e.g. after Redis restarted: nobody can sync
+in them any more. Rooms younger than ``PRESENCE_GRACE`` are left alone.
 
-Each closed room is logged as ``room_closed`` (reason ``expired``) like the
-rooms the consumer closes, and the run ends with an ``expired_rooms_closed``
-summary.
+Closing a room is the same as a host delete: the room's reactions are folded
+into its service's reaction stats, the room is logically deleted, its presence
+is removed, and ``room_deleted`` is pushed to whoever is still connected. Meant
+to run from cron; safe to run repeatedly and concurrently.
+
+Each closed room is logged as ``room_closed`` (reason ``expired`` or
+``presence_lost``) like the rooms the consumer closes, and the run ends with an
+``expired_rooms_closed`` summary.
 """
 
 import datetime
@@ -22,31 +26,19 @@ import logging
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
 from django.utils.timezone import now
 
+from streamer import presence
 from streamer.format import RoomSend, ServerMessage
 from streamer.models import SERVICES, Service
-from streamer.reactions import fold_room_reactions
+from streamer.repository import close_room_now
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_AGE_HOURS = 48
-
-
-def close_room(room_id, *, service: Service) -> bool:
-    """Fold reactions and logically delete the room of ``service`` and its users.
-
-    Returns ``False`` if the room was already closed by someone else (a host
-    delete or another run of this command racing this one).
-    """
-    with transaction.atomic():
-        fold_room_reactions(room_id, service=service)
-        closed = service.room.objects.alive().filter(room_id=room_id).delete()
-        if not closed:
-            return False
-        service.user.objects.alive().filter(room_id=room_id).delete()
-    return True
+# 在室情報（Redis）は、ルームの行を作った直後に書く。作ったばかりのルームを、その合間に
+# 「在室情報が無い」と見誤って閉じない。
+PRESENCE_GRACE = datetime.timedelta(minutes=5)
 
 
 def notify_room_deleted(room_id, *, service: Service) -> None:
@@ -78,7 +70,7 @@ def notify_room_deleted(room_id, *, service: Service) -> None:
 class Command(BaseCommand):
     help = (
         "Force-close (logically delete) the rooms of every service still alive "
-        "after the maximum room lifetime, together with their users."
+        "after the maximum room lifetime, and the rooms whose presence is gone."
     )
 
     def add_arguments(self, parser):
@@ -95,30 +87,52 @@ class Command(BaseCommand):
         if hours < 1:
             raise CommandError("--hours must be 1 or greater")
         cutoff = now() - datetime.timedelta(hours=hours)
-        closed = 0
+        settled = now() - PRESENCE_GRACE
+        closed = lost = 0
         for service in SERVICES:
-            room_ids = list(
-                service.room.objects.alive()
-                .filter(created_at__lt=cutoff)
-                .values_list("room_id", flat=True)
+            rooms = service.room.objects.alive()
+            expired = list(
+                rooms.filter(created_at__lt=cutoff).values_list("room_id", flat=True)
             )
-            for room_id in room_ids:
-                if close_room(room_id, service=service):
-                    logger.info(
-                        "room closed",
-                        extra={
-                            "event": "room_closed",
-                            "service": service.key,
-                            "room_id": str(room_id),
-                            "reason": "expired",
-                        },
-                    )
-                    notify_room_deleted(room_id, service=service)
-                    closed += 1
+            closed += sum(
+                _close_and_notify(room_id, service=service, reason="expired")
+                for room_id in expired
+            )
+            # 在室情報が Redis から消えたルーム（Redis の再起動など）。もう誰も同期できない。
+            candidates = rooms.filter(created_at__gte=cutoff, created_at__lt=settled)
+            lost += sum(
+                _close_and_notify(room_id, service=service, reason="presence_lost")
+                for room_id in candidates.values_list("room_id", flat=True)
+                if not presence.room_exists(room_id)
+            )
         # stdout へ素のテキストを書かない（本番のログは 1 行 1 JSON）。
         logger.info(
-            "closed %d room(s) older than %d hour(s)",
+            "closed %d room(s) older than %d hour(s) and %d room(s) without presence",
             closed,
             hours,
-            extra={"event": "expired_rooms_closed", "rooms": closed, "hours": hours},
+            lost,
+            extra={
+                "event": "expired_rooms_closed",
+                "rooms": closed,
+                "hours": hours,
+                "presence_lost": lost,
+            },
         )
+
+
+def _close_and_notify(room_id, *, service: Service, reason: str) -> bool:
+    """Close the room like a host delete does. ``False`` if someone else closed it first
+    (a host delete or another run of this command racing this one)."""
+    if not close_room_now(service, room_id):
+        return False
+    logger.info(
+        "room closed",
+        extra={
+            "event": "room_closed",
+            "service": service.key,
+            "room_id": str(room_id),
+            "reason": reason,
+        },
+    )
+    notify_room_deleted(room_id, service=service)
+    return True

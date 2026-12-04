@@ -4,13 +4,13 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
+from . import presence
 from .factories import (
     AnimeRoomFactory,
-    AnimeUserFactory,
     DmmRoomFactory,
     DmmSettingFactory,
-    DmmUserFactory,
     SettingFactory,
+    enter,
 )
 from .models import AnimeReaction, AnimeRoom, DmmReaction
 
@@ -27,11 +27,9 @@ def admin_client(client):
     "url_name",
     [
         "admin:streamer_animeroom_changelist",
-        "admin:streamer_animeuser_changelist",
         "admin:streamer_animereaction_changelist",
         "admin:streamer_setting_changelist",
         "admin:streamer_dmmroom_changelist",
-        "admin:streamer_dmmuser_changelist",
         "admin:streamer_dmmreaction_changelist",
         "admin:streamer_dmmsetting_changelist",
         "admin:auth_user_changelist",
@@ -40,13 +38,13 @@ def admin_client(client):
 )
 def test_changelist_renders(admin_client, url_name):
     room = AnimeRoomFactory()
-    AnimeUserFactory(room_id=room, is_host=True)
+    enter(room, is_host=True)
     AnimeReaction.objects.create(room_id=room, reaction_type="S")
     SettingFactory(room=room)
     dmm_room = DmmRoomFactory(
         part_id="4wkcznqei1bwdh0axu7zyojaa/5kx6qgf15fhe80w4ndxppnyb7"
     )
-    DmmUserFactory(room_id=dmm_room, is_host=True)
+    enter(dmm_room, is_host=True)
     DmmReaction.objects.create(room_id=dmm_room, reaction_type="S")
     DmmSettingFactory(room=dmm_room)
 
@@ -65,17 +63,19 @@ def test_sidebar_has_a_group_per_service(admin_client):
 
 def test_room_changelist_shows_closed_rooms_and_people_counts(admin_client):
     room = AnimeRoomFactory(title="生きているルーム")
-    AnimeUserFactory(room_id=room)
-    AnimeUserFactory(room_id=room).delete()
-    closed = AnimeRoomFactory(title="終了したルーム")
+    enter(room)
+    presence.remove_member(room.room_id, enter(room).user_id)
+    closed = AnimeRoomFactory(title="終了したルーム", open=False)
     closed.delete()
 
     response = admin_client.get(reverse("admin:streamer_animeroom_changelist"))
 
     rows = {row.pk: row for row in response.context["cl"].result_list}
     assert set(rows) == {room.pk, closed.pk}
-    assert (rows[room.pk].num_people, rows[room.pk].sum_people) == (1, 2)
-    assert (rows[closed.pk].num_people, rows[closed.pk].sum_people) == (0, 0)
+    # 在室人数は在室情報（Redis）から引く。退室した人は数えない。
+    num_people = response.context["cl"].model_admin.num_people
+    assert num_people(rows[room.pk]) == 1
+    assert num_people(rows[closed.pk]) == 0
     content = response.content.decode()
     assert "生きているルーム" in content
     assert "終了したルーム" in content

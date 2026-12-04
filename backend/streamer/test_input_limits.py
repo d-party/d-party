@@ -6,6 +6,7 @@ import pytest
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
 
+from . import presence
 from .consumers import AnimePartyConsumer
 from .format import (
     OPTION_SRC_MAX_LENGTH,
@@ -19,7 +20,6 @@ from .models import (
     USER_NAME_MAX_LENGTH,
     AnimeReaction,
     AnimeRoom,
-    AnimeUser,
 )
 
 
@@ -37,9 +37,14 @@ def _room(room_id: str) -> AnimeRoom:
     return AnimeRoom.objects.get(room_id=room_id)
 
 
-@database_sync_to_async
-def _user(user_id: str) -> AnimeUser:
-    return AnimeUser.objects.get(user_id=user_id)
+def _user(room_id: str, user_id: str) -> dict:
+    """在室情報（Redis）に入った参加者。"""
+    (user,) = [
+        member
+        for member in presence.list_members(room_id)
+        if member["user_id"] == user_id
+    ]
+    return user
 
 
 @database_sync_to_async
@@ -67,9 +72,9 @@ async def test_create_clips_oversized_fields():
     room = await _room(response["room_id"])
     assert room.part_id == "1" * 16
     assert room.title == "t" * 255
-    user = await _user(response["user"]["user_id"])
-    assert user.user_name == "n" * 20
-    assert user.user_icon == "i" * 64
+    user = _user(response["room_id"], response["user"]["user_id"])
+    assert user["user_name"] == "n" * 20
+    assert user["user_icon"] == "i" * 64
     await communicator.disconnect()
 
 

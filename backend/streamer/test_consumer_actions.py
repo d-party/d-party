@@ -11,16 +11,20 @@ import pytest
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
 
-from . import consumers, repository
+from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer
-from .factories import AnimeRoomFactory, AnimeUserFactory
+from .factories import (
+    AnimeRoomFactory,
+    anyone_in_any_room,
+    enter,
+    is_in_any_room,
+)
 from .format import OPERATION_MAX_LENGTH
 from .models import (
     ANIME_STORE,
     PART_ID_MAX_LENGTH,
     AnimeReaction,
     AnimeRoom,
-    AnimeUser,
     ReactionStat,
     ReactionType,
 )
@@ -146,7 +150,7 @@ async def test_join_with_malformed_room_id_fails():
     message = await communicator.receive_json_from()
     assert message == {"action": "server_message", "message_type": "failed_join"}
     assert (await communicator.receive_output())["type"] == "websocket.close"
-    assert not await database_sync_to_async(AnimeUser.objects.exists)()
+    assert not anyone_in_any_room()
 
 
 async def test_join_to_closed_room_fails():
@@ -172,15 +176,15 @@ async def test_leave_closes_the_connection_and_removes_the_user():
 
     await guest.send_json_to({"action": "leave", "request_id": 2})
     assert (await guest.receive_output()) == {"type": "websocket.close", "code": 1000}
-    # 退室は close より先に済んでいる（close の後の配信で落ちても行が残らない）。
-    assert not await _is_alive(AnimeUser, guest_user["user_id"])
+    # 退室は close より先に済んでいる（close の後の配信で落ちても在室のまま残らない）。
+    assert not is_in_any_room(guest_user["user_id"])
     await guest.disconnect()
 
     left = await _recv_until(host, "leave")
     assert left["user"]["user_id"] == guest_user["user_id"]
     user_list = await _recv_until(host, "user_list")
     assert [user["user_name"] for user in user_list["user_list"]] == ["host"]
-    assert not await _is_alive(AnimeUser, guest_user["user_id"])
+    assert not is_in_any_room(guest_user["user_id"])
     assert await _is_alive(AnimeRoom, created["room_id"])
     await host.disconnect()
 
@@ -224,7 +228,7 @@ async def test_sync_response_reaches_only_the_addressed_user():
     }
     assert await other.receive_nothing()
     assert await host.receive_nothing()
-    # 観覧の接続は AnimeUser を持たないので、宛先にならない。
+    # 観覧の接続は参加者ではないので、宛先にならない。
     assert await spectator.receive_nothing()
     for communicator in (host, asker, other, spectator):
         await communicator.disconnect()
@@ -265,13 +269,16 @@ async def test_sync_response_from_a_guest_is_dropped(one_way):
 
 
 async def test_sync_response_checks_the_stored_host_flag():
-    """接続が持っている is_host ではなく、DB の値で判定する（委譲は別の接続が書く）。"""
+    """接続が持っている is_host ではなく、在室情報の値で判定する（委譲は別の接続が書く）。"""
     host, _, [(promoted, promoted_user), (asker, asker_user)] = await _room_with_guests(
         "a", "b"
     )
-    await database_sync_to_async(
-        AnimeUser.objects.filter(user_id=promoted_user["user_id"]).update
-    )(is_host=True)
+    await host.disconnect()  # 最も早く入った promoted へ委譲される
+    assert (await _recv_until(promoted, "server_message"))["message_type"] == (
+        "host_change"
+    )
+    await _drain(promoted)
+    await _drain(asker)
 
     await promoted.send_json_to(
         {
@@ -283,7 +290,7 @@ async def test_sync_response_checks_the_stored_host_flag():
     )
 
     assert (await asker.receive_json_from())["action"] == "sync_response"
-    for communicator in (host, promoted, asker):
+    for communicator in (promoted, asker):
         await communicator.disconnect()
 
 
@@ -402,19 +409,21 @@ async def test_host_leave_without_a_successor_still_announces_the_leave(monkeypa
     await guest.disconnect()
 
 
-async def test_promote_next_host_picks_the_oldest_alive_user():
+async def test_promote_next_host_picks_the_earliest_member_still_in_the_room():
     room = await database_sync_to_async(AnimeRoomFactory)()
-    gone = await database_sync_to_async(AnimeUserFactory)(room_id=room)
-    await database_sync_to_async(gone.delete)()
-    oldest = await database_sync_to_async(AnimeUserFactory)(room_id=room)
-    await database_sync_to_async(AnimeUserFactory)(room_id=room)
+    gone = enter(room, user_name="gone")
+    presence.remove_member(room.room_id, gone.user_id)
+    earliest = enter(room, user_name="earliest")
+    enter(room, user_name="later")
 
     assert await repository.promote_next_host(room)
 
-    hosts = await database_sync_to_async(
-        lambda: list(AnimeUser.objects.filter(is_host=True))
-    )()
-    assert hosts == [oldest]
+    hosts = [
+        user["user_id"]
+        for user in presence.list_members(room.room_id)
+        if user["is_host"]
+    ]
+    assert hosts == [str(earliest.user_id)]
 
 
 async def test_promote_next_host_reports_an_empty_room():
@@ -433,7 +442,7 @@ async def test_spectator_disconnect_leaves_the_room_untouched():
 
     await spectator.disconnect()
 
-    # 観覧は AnimeUser を持たないので、退室の通知も人数の変化も無い。
+    # 観覧は参加者として入室しないので、退室の通知も人数の変化も無い。
     assert await host.receive_nothing()
     assert await _is_alive(AnimeRoom, created["room_id"])
     assert created["room_id"] not in consumers._pending_room_deletes
@@ -458,7 +467,7 @@ class TestRoomGracePeriod:
 
     async def test_room_someone_came_back_to_is_kept(self):
         room = await database_sync_to_async(AnimeRoomFactory)()
-        await database_sync_to_async(AnimeUserFactory)(room_id=room)
+        enter(room)
 
         assert not await repository.close_room_if_empty(ANIME_STORE, str(room.room_id))
 

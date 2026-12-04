@@ -2,7 +2,7 @@
 
 同時視聴の同期本体は ``BasePartyConsumer`` で dアニメと共有しており、その網羅的な
 テストは ``tests.py``（``AnimePartyConsumer``）にある。ここでは DMM 用のサブクラスが
-**正しく DMM 専用モデル（``DmmRoom`` / ``DmmUser`` / ``DmmReaction`` /
+**正しく DMM 専用モデル（``DmmRoom`` / ``DmmReaction`` /
 ``DmmReactionStat``）を対象に動く**ことだけを確認する（サービス分離の回帰防止）。
 """
 
@@ -13,13 +13,13 @@ from django.db.models import Sum
 from django.test import TransactionTestCase
 
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
+from .factories import is_in_any_room
 from .models import (
     DMM_PART_ID_MAX_LENGTH,
     DmmReaction,
     DmmReactionStat,
     DmmRoom,
     DmmSetting,
-    DmmUser,
     Setting,
 )
 
@@ -40,7 +40,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
     @pytest.mark.django_db(transaction=True)
     @pytest.mark.asyncio
     async def test_dmm_create_persists_dmm_models(self):
-        """create が DmmRoom/DmmUser を生成し、長い DMM content id が切り詰められないこと。"""
+        """create が DmmRoom を作って入室させ、長い DMM content id が切り詰められないこと。"""
         communicator = WebsocketCommunicator(
             DmmPartyConsumer.as_asgi(), "/dmm-tv/party/"
         )
@@ -112,7 +112,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
     # ── DB ヘルパ ─────────────────────────────────────────────────────────
     @database_sync_to_async
     def dmm_user_exist(self, user_id):
-        return DmmUser.objects.filter(user_id=user_id).exists()
+        return is_in_any_room(user_id)
 
     @database_sync_to_async
     def dmm_room_exist(self, room_id):

@@ -14,21 +14,14 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
 
-from .factories import (
-    AnimeRoomFactory,
-    AnimeUserFactory,
-    DmmRoomFactory,
-    DmmUserFactory,
-)
+from . import presence
+from .factories import AnimeRoomFactory, DmmRoomFactory, enter
 from .models import (
-    ANIME_STORE,
     AnimeReaction,
     AnimeRoom,
-    AnimeUser,
     DmmReaction,
     DmmReactionStat,
     DmmRoom,
-    DmmUser,
     ReactionStat,
 )
 
@@ -41,7 +34,7 @@ def _make_room(age: datetime.timedelta, *, users: int = 1) -> AnimeRoom:
         created_at=timezone.now() - age, updated_at=timezone.now()
     )
     for _ in range(users):
-        AnimeUserFactory(room_id=room)
+        enter(room)
     return room
 
 
@@ -52,7 +45,7 @@ def _make_dmm_room(age: datetime.timedelta, *, users: int = 1) -> DmmRoom:
         created_at=timezone.now() - age, updated_at=timezone.now()
     )
     for _ in range(users):
-        DmmUserFactory(room_id=room)
+        enter(room)
     return room
 
 
@@ -90,9 +83,10 @@ def test_closes_rooms_older_than_48_hours_even_if_in_use():
 
     # 直近に更新されていても（＝利用中でも）48 時間を超えたルームは閉じる。
     assert _is_alive(expired) is False
-    assert AnimeUser.objects.alive().filter(room_id=expired).count() == 0
+    assert presence.room_exists(expired.room_id) is False
+    assert presence.count_members(expired.room_id) == 0
     assert _is_alive(young) is True
-    assert AnimeUser.objects.alive().filter(room_id=young).count() == 2
+    assert presence.count_members(young.room_id) == 2
 
 
 @pytest.mark.django_db
@@ -148,19 +142,6 @@ def test_rejects_non_positive_hours():
 
 
 @pytest.mark.django_db
-def test_close_room_reports_a_room_someone_else_already_closed():
-    from .management.commands.close_expired_rooms import close_room
-
-    room = _make_room(datetime.timedelta(hours=49))
-    user = AnimeUser.objects.get(room_id=room)
-    room.delete()
-
-    assert close_room(room.pk, service=ANIME_STORE) is False
-    # ルームを閉じた側がユーザーも閉じる。負けた側は触らない。
-    assert AnimeUser.objects.alive().filter(pk=user.pk).exists()
-
-
-@pytest.mark.django_db
 def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
     monkeypatch, caplog
 ):
@@ -169,7 +150,7 @@ def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
     _make_room(datetime.timedelta(hours=49))
     notified = []
     monkeypatch.setattr(
-        close_expired_rooms, "close_room", lambda room_id, *, service: False
+        close_expired_rooms, "close_room_now", lambda service, room_id: False
     )
     monkeypatch.setattr(close_expired_rooms, "notify_room_deleted", notified.append)
 
@@ -211,13 +192,16 @@ def test_closes_expired_dmm_rooms_too(caplog):
     call_command("close_expired_rooms")
 
     assert _is_alive(expired) is False
-    assert DmmUser.objects.alive().filter(room_id=expired).count() == 0
+    assert presence.count_members(expired.room_id) == 0
     assert _is_alive(young) is True
-    assert DmmUser.objects.alive().filter(room_id=young).count() == 2
+    assert presence.count_members(young.room_id) == 2
     assert _is_alive(anime) is False
     (summary,) = _events(caplog, "expired_rooms_closed")
     assert (summary.rooms, summary.hours) == (2, 48)
-    assert summary.getMessage() == "closed 2 room(s) older than 48 hour(s)"
+    assert (
+        summary.getMessage()
+        == "closed 2 room(s) older than 48 hour(s) and 0 room(s) without presence"
+    )
     closed = {(r.service, r.room_id, r.reason) for r in _events(caplog, "room_closed")}
     assert closed == {
         ("dmm_tv", str(expired.pk), "expired"),
@@ -251,3 +235,36 @@ def test_notifies_connections_still_in_a_dmm_room():
 
     message = async_to_sync(layer.receive)(channel)
     assert message["response"]["message_type"] == "room_deleted"
+
+
+@pytest.mark.django_db
+def test_closes_rooms_whose_presence_is_gone(caplog):
+    """Redis が再起動して在室情報が消えたルームは、寿命の前でも閉じて知らせる。"""
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    lost = _make_room(datetime.timedelta(hours=1))
+    kept = _make_room(datetime.timedelta(hours=1))
+    presence.close_room(lost.room_id)
+    channel_layer = get_channel_layer()
+    async_to_sync(channel_layer.group_add)(str(lost.pk), "test-lost")
+
+    call_command("close_expired_rooms")
+
+    assert _is_alive(lost) is False
+    assert _is_alive(kept) is True
+    (summary,) = _events(caplog, "expired_rooms_closed")
+    assert (summary.rooms, summary.presence_lost) == (0, 1)
+    closed = [(r.room_id, r.reason) for r in _events(caplog, "room_closed")]
+    assert closed == [(str(lost.pk), "presence_lost")]
+    message = async_to_sync(channel_layer.receive)("test-lost")
+    assert message["response"]["message_type"] == "room_deleted"
+
+
+@pytest.mark.django_db
+def test_a_room_just_created_is_not_taken_for_one_without_presence():
+    """行を作ってから在室情報を書くまでの合間のルームを、消えたものと見誤らない。"""
+    room = _make_room(datetime.timedelta(minutes=1))
+    presence.close_room(room.room_id)
+
+    call_command("close_expired_rooms")
+
+    assert _is_alive(room) is True
