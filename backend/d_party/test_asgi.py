@@ -1,6 +1,7 @@
 """ASGI エントリポイント（``asgi.py``）の WebSocket の Origin 検査のテスト。"""
 
 import importlib
+import logging
 
 import pytest
 from channels.testing import WebsocketCommunicator
@@ -14,6 +15,8 @@ def load_application(settings):
     settings.MY_DOMAIN = "d-party.example"
     settings.D_ANIME_STORE_DOMAIN = "animestore.example"
     settings.DMM_TV_DOMAIN = "tv.dmm.example"
+    # 読み直しの django.setup() がログを設定し直すと、caplog のハンドラが root から外れる。
+    settings.LOGGING_CONFIG = None
 
     def load(*, debug: bool):
         settings.DEBUG = debug
@@ -67,6 +70,44 @@ async def test_production_accepts_known_origins(load_application, origin, path):
 )
 async def test_production_rejects_other_origins(load_application, origin, path):
     assert not await _connects(load_application(debug=False), origin, path)
+
+
+def _rejections(caplog) -> list[logging.LogRecord]:
+    return [
+        r
+        for r in caplog.records
+        if r.name == "d_party.asgi" and getattr(r, "event", None) == "origin_rejected"
+    ]
+
+
+@pytest.mark.parametrize("origin", ["https://www.dmm.example", None])
+async def test_rejected_origins_are_logged(load_application, caplog, origin):
+    application = load_application(debug=False)
+
+    assert not await _connects(application, origin, DMM_TV_PATH)
+
+    (rejected,) = _rejections(caplog)
+    assert rejected.levelno == logging.WARNING
+    assert rejected.origin == origin
+
+
+async def test_the_logged_origin_is_truncated(load_application, caplog):
+    application = load_application(debug=False)
+    origin = "https://" + "a" * 500 + ".example"
+
+    assert not await _connects(application, origin)
+
+    (rejected,) = _rejections(caplog)
+    assert rejected.origin == origin[: d_party.asgi.MAX_LOGGED_ORIGIN_LENGTH]
+
+
+async def test_accepted_origins_are_not_logged(load_application, caplog):
+    application = load_application(debug=False)
+
+    assert await _connects(application, "https://tv.dmm.example", DMM_TV_PATH)
+    assert await _connects(load_application(debug=True), "http://localhost:3000")
+
+    assert _rejections(caplog) == []
 
 
 async def test_production_accepts_the_real_dmm_tv_origin_by_default(settings):

@@ -17,6 +17,7 @@ Django へ振り分ける。
 ```
 d_party/        settings.py · asgi.py（ProtocolTypeRouter / OriginValidator）· urls.py
                 · workers.py（gunicorn の worker。WebSocket の 1 メッセージの上限）
+                · logs.py（ログの形。settings.LOGGING と gunicorn の logconfig_dict の元）
 streamer/       同時視聴のコア
   consumers.py    BasePartyConsumer（create / join / leave / video_operation / reaction …）と、
                   モデル一式（Service）だけを差し替える AnimePartyConsumer / DmmPartyConsumer
@@ -27,6 +28,7 @@ streamer/       同時視聴のコア
                   AnimeRoomHistory / Setting / ReactionStat、DMM TV: Dmm*）· サービスの組（ANIME_STORE / DMM_TV）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）
+  signals.py      管理画面のアカウントまわりの監査ログ（パスキーの登録・削除）
   management/commands/close_active_sessions.py   起動時の ghost 回収
   management/commands/close_expired_rooms.py     48 時間を超えたルームの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
@@ -41,7 +43,30 @@ compose・nginx・env はルートが持ち、`backend/` は build context と�
 ホストの解決先は env（`DATABASE_HOST` · `REDIS_HOST` など）で差し替える。
 env を読むのは `settings.py` だけにし、ほかは `django.conf.settings` から参照する。
 任意の env は `STATS_CACHE_SECONDS`（統計 API と shields バッジのキャッシュ秒数。既定 300）と
-`DMM_TV_DOMAIN`（DMM TV のロビー解決が返す再生ページのドメインで、WebSocket の Origin の許可にも使う。既定 `tv.dmm.com`）。
+`DMM_TV_DOMAIN`（DMM TV のロビー解決が返す再生ページのドメインで、WebSocket の Origin の許可にも使う。既定 `tv.dmm.com`）と
+`LOG_LEVEL`（ログの閾値。`logging` のレベル名。既定 `INFO`）。
+
+## ログ
+
+- 形は `d_party/logs.py` の 1 か所で決め、`settings.LOGGING` と `gunicorn.conf.py` の
+  `logconfig_dict` がそこから組み立てる。本番（`DEBUG=0`）は 1 行 1 JSON を stdout へ
+  （`time`（UTC）· `level` · `logger` · `message` · `pid`。例外は `exception`）、dev は
+  テキスト。`kubectl logs` / `docker compose logs django` でそのまま読む。
+- root に 1 本のハンドラを付けて全部そこへ流す。Django の既定（本番で `ADMINS` へメール）は
+  使わない。`django.server`（runserver のアクセスログ）だけは Django の既定のまま。
+  HTTP のアクセスログは nginx が持つので、gunicorn / uvicorn のアクセスログは出さない。
+- 構造化したい値は `extra={"room_id": ...}` で渡す（JSON のトップレベルのキーになる）。
+  メッセージに f-string で埋め込まない。`print` は使わない（ruff の `T20`）。
+- ユーザーの入力（ユーザー名 · フレームの中身）や IP はログに書かない。
+- WebSocket は入退室などの節目だけを INFO で記録し、`extra` の `event` で引けるようにする
+  （`consumers.py`）。`room_created` · `user_joined` · `join_failed` · `spectator_joined` ·
+  `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`）· `spectator_left` ·
+  `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
+  `host_delete` / `owner_left` / `empty`。管理コマンドが閉じたものは `stale` / `expired`）·
+  `room_close_failed`（ERROR）。載せるのは
+  `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
+  件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
+  1 ルーム N 人で増幅するので記録しない。
 
 ## 壊してはいけないもの
 
@@ -53,20 +78,30 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   定数）。配信するだけの値にも上限を付ける（ルームの全接続へ渡るので）。検証エラーや想定外の
   例外では、`handle_exception` が退室の後始末をしてから接続を閉じる。例外を素通しすると
   `disconnect` が呼ばれず、在室者の行が alive のまま残る。
+  - 受け付けなかったメッセージは `event` 付きで記録する。壊れたフレーム `malformed_frame`
+    （`kind` · `length`）· 検証エラー `invalid_message` · 想定外の例外 `action_failed`（ERROR）·
+    未知の action や action の無いメッセージ `action_rejected`（`status_code`。エラーを返すだけで
+    切らない）。どれも `service` と `action`（64 文字まで）を載せ、入力そのものは載せない。
   - JSON として読めない・オブジェクトでない・バイナリ・大きすぎるフレームは、DCRF の
     `handle_action` より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
+  管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
+  `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。
 - **暗号化**: `AnimeUser.user_name` の鍵は `SECRET_KEY` から作る。`SECRET_KEY` を変えると既存行は復号できない。
 - **REST API**: `api/urls.py` のパスとレスポンスの形は外部から参照される（shields は `{"schemaVersion": 1, ...}`）。
   レスポンスの形は `api/serializers.py` に宣言し、`@extend_schema` の `operation_id` が
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
+  バージョン確認は `CHROME_EXTENSION_REQUIRED_VERSION` が `x.y.z` でないと全員に 406 を返すので、
+  そのときは `required_version_misconfigured`（ERROR）を記録する。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、
   対応サービスを増やしたらそのドメインも足す。`anime.dmkt-sp.jp` は `animestore.docomo.ne.jp` へ
   301 で転送されてページが開かないので許可していない。
+  拒否は 403 で閉じるだけなので、弾いた Origin を `origin_rejected`（WARNING · `origin`。200 文字まで）
+  で記録する（`LoggingOriginValidator`）。配信サービスがドメインを変えたときはここに出る。
 - **ヘルスチェック（`/api/v1/health`）**: PostgreSQL と Redis まで確かめ、どれかが落ちていれば 503
   （本文は空）。拡張機能は 200 以外で「ルームを作成」ボタンを無効にする。コンテナの
   liveness / readiness には使わない（DB の障害で django が再起動を繰り返すため。probe は TCP）。
@@ -106,10 +141,13 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   ホストかどうかは接続が持つ値ではなく、`repository.refresh` した DB の値で判定する。
 - **ghost の回収**: graceful でない停止で alive のまま残った行は、起動時の
   `close_active_sessions` が全サービス（`SERVICES`）について `updated_at` が 1 日以上前のものだけ論理削除する（別 Pod の稼働中セッションを巻き込まない）。
+  閉じたルームは 1 件ずつ `room_closed`（`reason` は `stale`）、最後に件数を `stale_sessions_closed`
+  で記録する。結果は stdout のテキストではなくログで出す（本番のログを全行 JSON に保つため）。
 - **ルームの寿命**: 作成（`created_at`）から 48 時間を超えたルームは、在室中でも
   `close_expired_rooms` が全サービス（`SERVICES`）について強制クローズする（統計に alive のまま残さない）。ホストの `delete_room` と同じく
   リアクションを畳み込み、ユーザーとルームを論理削除し、`room_deleted` を配信する。起動時ではなく
-  cron で走らせる（k3s では Helm の CronJob）。
+  cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
+  `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。
 - **管理画面のパスキー**: django-otp-webauthn。パスワードのログインも残している。
   - URL は `/admin/passkey/`。nginx が Django へ流すのは `/admin/` 配下だけなので外へ出さない。
     `urls.py` では `admin.site.urls` より前に置く。
@@ -118,6 +156,9 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   - 登録は管理画面の「パスキー」一覧から。登録済みのパスキーがあるアカウントへの追加は、
     パスキーでログインしたセッションからしかできない（ライブラリの仕様）。パスキーを失くしたら、
     パスワードで入って一覧から古い行を消すと登録し直せる。
+  - 登録は API 経由で管理画面の履歴（LogEntry）に残らないので、登録・削除を `streamer/signals.py` が
+    `passkey_registered` / `passkey_removed`（`credential_id` · `admin_user_id`）で記録する。
+    ログイン成否は django-axes、パスキーの検証失敗は django-otp-webauthn が自分でログに出す。
   - ログイン試行のロック（django-axes、本番だけ有効）はユーザー名と IP の組で効く。IP は
     Cloudflare の `CF-Connecting-IP` から取り、IPv6 は /56 でまとめる（`d_party/client_ip.py`）。
     このヘッダーはクライアントが偽れるので、信頼できるのは Cloudflare を通ったときだけ。

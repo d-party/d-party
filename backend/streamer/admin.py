@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
@@ -21,12 +23,39 @@ from .models import (
     Setting,
 )
 
+logger = logging.getLogger(__name__)
+
+# 1 回のアクションでログに載せる主キーの上限（「すべて選択」で全行を選べるため）。
+MAX_LOGGED_PKS = 100
+
+
+def _log_admin_action(event: str, request, queryset) -> None:
+    """独自のアクションは管理画面の履歴（LogEntry）に残らないので、誰が何をしたかをログに残す。"""
+    pks = [str(pk) for pk in queryset.values_list("pk", flat=True)[:MAX_LOGGED_PKS]]
+    count = queryset.count()
+    logger.info(
+        "%s %d %s by %s",
+        event,
+        count,
+        queryset.model._meta.label,
+        request.user.get_username(),
+        extra={
+            "event": event,
+            "model": queryset.model._meta.label,
+            "count": count,
+            "pks": pks,
+            "admin_user_id": request.user.pk,
+        },
+    )
+
 
 @admin.action(
     description="Logically delete selected items",
     permissions=["change", "delete"],
 )
 def logically_delete(modeladmin, request, queryset):
+    # 論理削除で alive() から外れる前に記録する。
+    _log_admin_action("admin_logically_deleted", request, queryset)
     queryset.delete()
 
 
@@ -35,6 +64,7 @@ def logically_delete(modeladmin, request, queryset):
     permissions=["change", "delete"],
 )
 def revive(modeladmin, request, queryset):
+    _log_admin_action("admin_revived", request, queryset)
     queryset.revive()
 
 

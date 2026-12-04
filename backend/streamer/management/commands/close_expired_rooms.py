@@ -10,6 +10,10 @@ Closing a room is the same as a host delete: the room's reactions are folded
 into its service's reaction stats, its users and the room are logically
 deleted, and ``room_deleted`` is pushed to whoever is still connected. Meant to
 run from cron; safe to run repeatedly and concurrently.
+
+Each closed room is logged as ``room_closed`` (reason ``expired``) like the
+rooms the consumer closes, and the run ends with an ``expired_rooms_closed``
+summary.
 """
 
 import datetime
@@ -45,7 +49,7 @@ def close_room(room_id, *, service: Service) -> bool:
     return True
 
 
-def notify_room_deleted(room_id) -> None:
+def notify_room_deleted(room_id, *, service: Service) -> None:
     """Tell the connections still in the room that it is gone (best effort).
 
     The database is already consistent at this point, so a channel layer
@@ -60,7 +64,15 @@ def notify_room_deleted(room_id) -> None:
             str(room_id), message.model_dump(mode="json")
         )
     except Exception:
-        logger.exception("failed to notify room %s of its deletion", room_id)
+        logger.exception(
+            "failed to notify room %s of its deletion",
+            room_id,
+            extra={
+                "event": "room_notify_failed",
+                "service": service.key,
+                "room_id": str(room_id),
+            },
+        )
 
 
 class Command(BaseCommand):
@@ -92,8 +104,21 @@ class Command(BaseCommand):
             )
             for room_id in room_ids:
                 if close_room(room_id, service=service):
-                    notify_room_deleted(room_id)
+                    logger.info(
+                        "room closed",
+                        extra={
+                            "event": "room_closed",
+                            "service": service.key,
+                            "room_id": str(room_id),
+                            "reason": "expired",
+                        },
+                    )
+                    notify_room_deleted(room_id, service=service)
                     closed += 1
-        self.stdout.write(
-            self.style.SUCCESS(f"closed {closed} room(s) older than {hours} hour(s)")
+        # stdout へ素のテキストを書かない（本番のログは 1 行 1 JSON）。
+        logger.info(
+            "closed %d room(s) older than %d hour(s)",
+            closed,
+            hours,
+            extra={"event": "expired_rooms_closed", "rooms": closed, "hours": hours},
         )

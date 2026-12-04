@@ -5,7 +5,7 @@ they are still in use; younger rooms are left alone.
 """
 
 import datetime
-import io
+import logging
 
 import pytest
 from asgiref.sync import async_to_sync
@@ -54,6 +54,27 @@ def _make_dmm_room(age: datetime.timedelta, *, users: int = 1) -> DmmRoom:
     for _ in range(users):
         DmmUserFactory(room_id=room)
     return room
+
+
+LOGGER = "streamer.management.commands.close_expired_rooms"
+
+
+@pytest.fixture(autouse=True)
+def capture_info(caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+
+
+def _events(caplog, event: str) -> list[logging.LogRecord]:
+    return [
+        r
+        for r in caplog.records
+        if r.name == LOGGER and getattr(r, "event", None) == event
+    ]
+
+
+def _closed_count(caplog) -> int:
+    (summary,) = _events(caplog, "expired_rooms_closed")
+    return summary.rooms
 
 
 def _is_alive(room: AnimeRoom | DmmRoom) -> bool:
@@ -140,7 +161,9 @@ def test_close_room_reports_a_room_someone_else_already_closed():
 
 
 @pytest.mark.django_db
-def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(monkeypatch):
+def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
+    monkeypatch, caplog
+):
     from .management.commands import close_expired_rooms
 
     _make_room(datetime.timedelta(hours=49))
@@ -149,12 +172,12 @@ def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(monkeypatch)
         close_expired_rooms, "close_room", lambda room_id, *, service: False
     )
     monkeypatch.setattr(close_expired_rooms, "notify_room_deleted", notified.append)
-    out = io.StringIO()
 
-    call_command("close_expired_rooms", stdout=out)
+    call_command("close_expired_rooms")
 
     assert notified == []
-    assert "closed 0 room(s)" in out.getvalue()
+    assert _closed_count(caplog) == 0
+    assert _events(caplog, "room_closed") == []
 
 
 @pytest.mark.django_db
@@ -167,30 +190,39 @@ def test_channel_layer_failure_does_not_fail_the_run(monkeypatch, caplog):
 
     expired = _make_room(datetime.timedelta(hours=49))
     monkeypatch.setattr(close_expired_rooms, "get_channel_layer", BrokenLayer)
-    out = io.StringIO()
 
-    call_command("close_expired_rooms", stdout=out)
+    call_command("close_expired_rooms")
 
     assert not _is_alive(expired)
-    assert "closed 1 room(s)" in out.getvalue()
-    assert f"failed to notify room {expired.pk}" in caplog.text
+    assert _closed_count(caplog) == 1
+    (failed,) = _events(caplog, "room_notify_failed")
+    assert failed.levelno == logging.ERROR
+    assert (failed.service, failed.room_id) == ("anime_store", str(expired.pk))
+    assert f"failed to notify room {expired.pk}" in failed.getMessage()
+    assert "redis is down" in failed.exc_text
 
 
 @pytest.mark.django_db
-def test_closes_expired_dmm_rooms_too():
+def test_closes_expired_dmm_rooms_too(caplog):
     expired = _make_dmm_room(datetime.timedelta(hours=49), users=2)
     young = _make_dmm_room(datetime.timedelta(hours=47), users=2)
     anime = _make_room(datetime.timedelta(hours=49))
-    out = io.StringIO()
 
-    call_command("close_expired_rooms", stdout=out)
+    call_command("close_expired_rooms")
 
     assert _is_alive(expired) is False
     assert DmmUser.objects.alive().filter(room_id=expired).count() == 0
     assert _is_alive(young) is True
     assert DmmUser.objects.alive().filter(room_id=young).count() == 2
     assert _is_alive(anime) is False
-    assert "closed 2 room(s)" in out.getvalue()
+    (summary,) = _events(caplog, "expired_rooms_closed")
+    assert (summary.rooms, summary.hours) == (2, 48)
+    assert summary.getMessage() == "closed 2 room(s) older than 48 hour(s)"
+    closed = {(r.service, r.room_id, r.reason) for r in _events(caplog, "room_closed")}
+    assert closed == {
+        ("dmm_tv", str(expired.pk), "expired"),
+        ("anime_store", str(anime.pk), "expired"),
+    }
 
 
 @pytest.mark.django_db

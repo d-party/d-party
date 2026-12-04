@@ -10,15 +10,21 @@ which leaves the live sessions of other replicas alone. Safe to run on every sta
 Stale rooms are closed the way a room normally ends: their reactions are folded
 into their service's reaction stats first, otherwise they would drop out of the
 statistics.
+
+Each closed room is logged as ``room_closed`` (reason ``stale``) like the rooms
+the consumer closes, and the run ends with a ``stale_sessions_closed`` summary.
 """
 
 import datetime
+import logging
 
 from django.core.management.base import BaseCommand
 from django.utils.timezone import now
 
 from streamer.models import SERVICES, Service
 from streamer.reactions import fold_room_reactions
+
+logger = logging.getLogger(__name__)
 
 STALE_AFTER = datetime.timedelta(days=1)
 
@@ -36,10 +42,16 @@ class Command(BaseCommand):
             users, rooms = _close_stale(service, cutoff)
             user_count += users
             room_count += rooms
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"closed {user_count} stale user(s) and {room_count} stale room(s)"
-            )
+        # stdout へ素のテキストを書かない（本番のログは 1 行 1 JSON）。
+        logger.info(
+            "closed %d stale user(s) and %d stale room(s)",
+            user_count,
+            room_count,
+            extra={
+                "event": "stale_sessions_closed",
+                "users": user_count,
+                "rooms": room_count,
+            },
         )
 
 
@@ -53,4 +65,14 @@ def _close_stale(service: Service, cutoff: datetime.datetime) -> tuple[int, int]
     for room_id in room_ids:
         fold_room_reactions(room_id, service=service)
     service.room.objects.filter(room_id__in=room_ids).delete()
+    for room_id in room_ids:
+        logger.info(
+            "room closed",
+            extra={
+                "event": "room_closed",
+                "service": service.key,
+                "room_id": str(room_id),
+                "reason": "stale",
+            },
+        )
     return user_count, len(room_ids)

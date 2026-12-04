@@ -314,6 +314,14 @@ class ChromeExtensionVersionCheckAPI(APIView):
         required_version = _parse_strict_version(
             settings.CHROME_EXTENSION_REQUIRED_VERSION
         )
+        if required_version is None:
+            # サーバの設定ミス。どの拡張機能にも 406 を返し続けるが、応答は拡張機能の
+            # 入力の誤りと同じなので、ここで残さないと気付けない。
+            logger.error(
+                "CHROME_EXTENSION_REQUIRED_VERSION is not x.y.z: %r",
+                settings.CHROME_EXTENSION_REQUIRED_VERSION,
+                extra={"event": "required_version_misconfigured"},
+            )
         if current_version is None or required_version is None:
             return Response(
                 {"message": "求めているバージョンの記法と一致しません"},
