@@ -163,33 +163,12 @@ ruff は `uv run ruff` で実行してください。`backend/uv.lock` で固定
 
 UI コンポーネントの Storybook を GitHub Pages で公開しています。`main` にマージすると更新されます。
 
-- <https://d-party.github.io/d-party/extension/> — 拡張機能（暗いテーマ）
-- <https://d-party.github.io/d-party/frontend/> — 公開サイト（暗いテーマ）
+- <https://d-party.github.io/d-party/extension/> — 拡張機能
+- <https://d-party.github.io/d-party/frontend/> — 公開サイト
 - ローカル: `pnpm --filter d-party-frontend run storybook`（<http://localhost:6006>）
 
 `packages/ui` のコンポーネントは両方に載っており、それぞれのテーマトークンでの見た目を確認できます。
 
-### CI
-
-ワークフローはすべてルートの `.github/workflows/` にあり、`paths` フィルタによって、
-変更したディレクトリに対応するものだけが走ります。`<Scope> / CI` は lint・型検査・テストを、
-`<Scope> / Build` は成果物をビルドして実際に動くことを確認します。
-
-| ワークフロー | 対象 |
-| --- | --- |
-| `Backend / CI` | ruff · pytest · mypy · license-check |
-| `Backend / Build` | イメージをビルドして migrate し、起動後に API が応答することを確認 |
-| `Frontend / CI` · `Extension / CI` | 生成コードの差分検出 · typecheck · lint · license-check |
-| `Frontend / Build` | next build · storybook · イメージを起動してページの応答を確認 |
-| `Extension / Build` | 本番ビルド · manifest が参照するファイルの存在確認 · zip · storybook |
-| `Infra / CI` | helm lint · helm template |
-| `WebServer / CI` | nginx テンプレートの構文チェック |
-| `Repo / CI` | actionlint · shellcheck · yamllint · CodeQL |
-| `Storybook / Deploy` | 2 つの Storybook を GitHub Pages に公開 |
-| `Release` | 全パッケージのリリース（手動実行） |
-
-依存のキャッシュはロックファイルのハッシュをキーにしています。pnpm ストア、Turborepo、
-Next の `.next/cache` は `pnpm-lock.yaml`、uv は `backend/uv.lock` です。
 
 ### 環境変数
 
@@ -201,35 +180,3 @@ compose が読む環境変数は次の env ファイルに分けてあります�
 | `.env.global` | 全サービス共通 | `POSTGRES_*` · `*_UPSTREAM` · `TZ` · `D_ANIME_STORE_DOMAIN` |
 | `.env.dev` | 接続先など | `DEBUG=1` · `MY_DOMAIN=localhost` · `NEXT_PUBLIC_*`（http / ws） |
 
-## 本番デプロイ
-
-Raspberry Pi の k3s クラスタに Helm chart をデプロイし、Argo CD で同期します。外部からの
-アクセスは Cloudflare Tunnel 経由で、TLS も Cloudflare 側で終端します。設定は
-[`infra/`](infra/README.md) にあります。
-
-リリースは GitHub Actions の `Release` ワークフローを手動で実行します。このワークフローは
-次のことを行います。
-
-1. 全パッケージの version を揃えてタグを打つ
-2. backend と frontend のイメージ（amd64 / arm64）を GHCR に push する
-3. 拡張機能を Chrome Web Store にアップロードする
-
-GHCR に `vX.Y.Z` タグのイメージが上がると argocd-image-updater が検知し、Argo CD が
-ローリング更新します。
-
-## 負荷試験
-
-```bash
-docker compose up -d
-
-# スモーク（1 ルーム×3 人、30 秒）
-docker compose -f compose.yml -f compose.override.yml \
-  -f compose.loadtest.yml --profile loadtest run --rm k6
-
-# スケール例（20 ルーム×5 人 = 100 接続、2 分）
-LOADTEST_VUS=20 LOADTEST_ROOM_SIZE=5 LOADTEST_DURATION=2m \
-  docker compose -f compose.yml -f compose.override.yml \
-  -f compose.loadtest.yml --profile loadtest run --rm k6
-```
-
-パラメータと計測している指標は [`loadtest/README.md`](loadtest/README.md) にあります。
