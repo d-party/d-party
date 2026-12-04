@@ -42,6 +42,11 @@ pnpm storybook
 `include` の `.next/dev/types/**/*.ts` は `next dev` が足し直すので残す。ルートの型の検証は
 ビルドの `.next/types` が同じものを持つ。
 
+`next.config.ts` の `headers()` が全ページにセキュリティヘッダ（`X-Content-Type-Options` · `Referrer-Policy` ·
+`X-Frame-Options: DENY` · `Content-Security-Policy: frame-ancestors 'none'` · `Permissions-Policy`）を付ける。
+ページを iframe に入れる用途を作るなら、ここを先に変える。script を縛る CSP はまだ無い（nonce が要る）。
+Frontend / Build のイメージの smoke が、ヘッダが付いていることを確かめる。
+
 ## ロビー `/anime-store/lobby/[roomId]` — 契約
 
 拡張機能と backend の両方と結合しているので変えないこと。
