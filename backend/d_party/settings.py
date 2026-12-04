@@ -28,8 +28,9 @@ MY_DOMAIN = os.environ["MY_DOMAIN"]
 D_ANIME_STORE_DOMAIN = os.environ["D_ANIME_STORE_DOMAIN"]
 DMM_TV_DOMAIN = os.environ.get("DMM_TV_DOMAIN", "tv.dmm.com")
 
-# これより古い拡張機能にはロビーで更新を促す（``x.y.z``）。
-CHROME_EXTENSION_REQUIRED_VERSION = os.environ.get("CHROME_EXTENSION_REQUIRED_VERSION")
+# これより古い拡張機能にはロビーで更新を促す（``x.y.z``）。無いとバージョン確認が全員に 406 を
+# 返し続けるので、既定値を持たせず起動で落とす。
+CHROME_EXTENSION_REQUIRED_VERSION = os.environ["CHROME_EXTENSION_REQUIRED_VERSION"]
 
 # 統計 API のレスポンスをキャッシュする秒数。
 STATS_CACHE_SECONDS = int(os.environ.get("STATS_CACHE_SECONDS", "300"))
@@ -39,7 +40,10 @@ STATS_CACHE_SECONDS = int(os.environ.get("STATS_CACHE_SECONDS", "300"))
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 LOGGING = build_logging_config(debug=DEBUG, level=LOG_LEVEL)
 
-ALLOWED_HOSTS = [MY_DOMAIN, f"www.{MY_DOMAIN}", "django"]
+# クラスタ内から Django を直接呼ぶときのホスト名（frontend の SSR が使う ``BACKEND_INTERNAL_ORIGIN``
+# のホスト）。compose はサービス名の ``django``、k3s は Helm が Service 名（``<release>-django``）を渡す。
+DJANGO_INTERNAL_HOST = os.environ.get("DJANGO_INTERNAL_HOST", "django")
+ALLOWED_HOSTS = [MY_DOMAIN, f"www.{MY_DOMAIN}", DJANGO_INTERNAL_HOST]
 if DEBUG:
     # ``["*"]`` にしない。DEBUG=1 のまま本番に出ても Host ヘッダを偽装させないため。
     ALLOWED_HOSTS += ["localhost", "127.0.0.1", "[::1]", "testserver"]

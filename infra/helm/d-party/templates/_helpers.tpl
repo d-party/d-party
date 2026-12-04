@@ -76,4 +76,7 @@ backend イメージを使うコンテナ（django / migrate / collectstatic）�
   value: {{ include "d-party.redis.fullname" . | quote }}
 - name: REDIS_PORT
   value: {{ .Values.redis.service.port | quote }}
+{{- /* frontend の SSR が BACKEND_INTERNAL_ORIGIN で呼ぶ Service 名。ALLOWED_HOSTS に入れる。 */}}
+- name: DJANGO_INTERNAL_HOST
+  value: {{ include "d-party.django.fullname" . | quote }}
 {{- end -}}

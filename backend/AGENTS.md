@@ -46,7 +46,11 @@ compose・nginx・env はルートが持ち、`backend/` は build context と�
 env を読むのは `settings.py` だけにし、ほかは `django.conf.settings` から参照する。
 任意の env は `STATS_CACHE_SECONDS`（統計 API と shields バッジのキャッシュ秒数。既定 300）と
 `DMM_TV_DOMAIN`（DMM TV のロビー解決が返す再生ページのドメインで、WebSocket の Origin の許可にも使う。既定 `tv.dmm.com`）と
-`LOG_LEVEL`（ログの閾値。`logging` のレベル名。既定 `INFO`）。
+`LOG_LEVEL`（ログの閾値。`logging` のレベル名。既定 `INFO`）と
+`DJANGO_INTERNAL_HOST`（クラスタ内から Django を直接呼ぶときのホスト名で、`ALLOWED_HOSTS` に入る。
+frontend の SSR が `BACKEND_INTERNAL_ORIGIN` で使う。既定は compose のサービス名 `django`、k3s では
+Helm が Service 名 `<release>-django` を渡す）。
+`CHROME_EXTENSION_REQUIRED_VERSION` には既定値を持たせない（無いと起動しない）。
 
 ## ログ
 
