@@ -50,7 +50,8 @@ spec:
       {{- end }}
       # ── グレースフル更新の要 ──
       # preStop の間に Endpoints から外れて新規接続が新 Pod へ向き、その後の SIGTERM で
-      # gunicorn が停止する（WebSocket は uvicorn が 1012 で閉じ、leave_party が後始末する）。
+      # gunicorn が停止する（WebSocket は uvicorn が 1012 で閉じる。
+      # 切れた参加者は 60 秒「離席」として残り、拡張機能が新 Pod へつなぎ直して戻る）。
       terminationGracePeriodSeconds: {{ .Values.django.terminationGracePeriodSeconds }}
       containers:
         - name: django

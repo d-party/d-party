@@ -62,10 +62,11 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
 - ユーザーの入力（ユーザー名 · フレームの中身）や IP はログに書かない。
 - WebSocket は入退室などの節目だけを INFO で記録し、`extra` の `event` で引けるようにする
   （`consumers.py`）。`room_created` · `user_joined` · `join_failed` · `spectator_joined` ·
-  `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`）· `spectator_left` ·
+  `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`。離席のまま猶予が切れたときは
+  `reason` が `away_expired`）· `user_away`（`close_code`）· `user_resumed` · `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
   `host_delete` / `owner_left` / `empty` / `presence_lost`。管理コマンドが閉じたものは `stale` / `expired` / `presence_lost`）·
-  `room_close_failed`（ERROR）。載せるのは
+  `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
   件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
   1 ルーム N 人で増幅するので記録しない。
@@ -102,7 +103,7 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
 - **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホスト · 再生中の話は Redis にだけ持ち、
   PostgreSQL には書かない（残るのはルームの行 · ルーム設定 · 統計の集計）。以前の参加ユーザーの
   テーブル（`streamer_animeuser` / `streamer_dmmuser`）は migration 0009 で消した。
-  - キーはルームごとに `dparty:room:<room_id>:meta` / `:members` / `:order`。入室順は時計ではなく
+  - キーはルームごとに `dparty:room:<room_id>:meta` / `:members`（再接続トークンと今の接続も持つ）/ `:order`。入室順は時計ではなく
     ルームごとの連番で決める（ホスト委譲は最も早く入った在室者へ）。どのキーにも 72 時間の期限を付ける
     （ルームの寿命 48 時間より長く）。
   - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
@@ -154,6 +155,42 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
     順（`2.10.0` > `2.9.0`）になる。Python 側では `x.y.z` の文字列で扱い、比較の lookup に
     文字列を渡せる。受け付けるのは数字 3 つで、各部は 0〜65535（Chrome の manifest と同じ）。
     下限 ≤ 上限は `clean()` と DB の制約の両方で守る。
+- **離席と再接続**: 接続が切れても、すぐには退室にしない。Pod の入れ替え（uvicorn が 1012 で閉じる）や
+  回線の瞬断で、拡張機能が同じ参加者として戻れるようにするため。
+  - 閉じ方が `DEPARTING_CLOSE_CODES`（1000 · 1001 · 1005。タブを閉じた・退室した）なら即退室。それ以外
+    （1012 · 1006 など）は**離席**にして `AWAY_GRACE_SECONDS`（60 秒）待つ。離席の間は在室者のまま
+    （人数 · 一覧 · ホストは変わらず、`leave` も配らない）。
+    こちらの不具合で閉じるとき（`handle_exception` の 1011）も離席にする。検証エラー（1008）は即退室。
+  - 離席は全ルーム共通の zset `dparty:away`（member `<room_id>:<user_id>`、score は期限）に持つ。
+    各ワーカーの asyncio タスク（`_sweep_forever`。`AWAY_SWEEP_SECONDS` ごと）が
+    期限切れを退室にし、通常の退室と同じ後始末（`leave` の配信 · ホスト委譲 ·
+    `owner_leave_delete` · 空ならルームを閉じる）をする。どのワーカーが拾ってもよく、
+    `presence.expire_away` が WATCH / MULTI で 1 回だけ成立させる。
+  - 掃除のタスクはワーカーの起動時に始める（`d_party/asgi.py` の `lifespan`。uvicorn が呼ぶ）。入れ替え後に
+    接続が 1 つも来なくても、前の Pod が残した離席者を片付けるため。lifespan を持たない runserver の
+    ために、接続のたび（`connect`）にも `ensure_sweeper()` を呼ぶ。`ProtocolTypeRouter` から
+    `lifespan` を外さない。
+  - 掃除は 1 人ずつ try で包み、失敗しうる DB の読み（ルーム · 設定）を退室させる前に済ませる
+    （退室だけして後始末が抜けると、ホスト不在や空のルームが残る）。失敗は `away_sweep_failed` で
+    記録し、次の回にやり直す。
+  - 本人への `create` / `join` の応答にだけ `resume_token`（`<user_id>.<乱数>`）を載せる。他の参加者へ
+    配るメッセージ · `user_list` · ログには載せない。`join` に `resume_token` を付けて戻ると
+    （`_resume`）、同じ `user_id` · ホスト権限 · 入室順のまま復帰し、`user_add` は配らず入室数も足さない。
+    トークンが合わない · 猶予が切れた後は、新しい参加者としての通常の入室になる（弾かない）。
+  - 在室者ごとに今の接続（channel 名。`members` の `conn`）を持つ。古い接続の `disconnect` が遅れて
+    届いても、`conn` が違えば退室 · 離席にしない。まだ生きている古い接続があるまま同じトークンで
+    戻ったら、古い方へ `superseded` を送って 4001 で閉じさせる。
+  - ホストが離席している間に入った人はホストにならない（委譲は猶予が切れたとき。離席していない人を
+    優先する）。入室のたびに `ensure_host` を呼び、ホストが在室していなければ委譲と同じ規則
+    （最も早く入った、離席していない人）で決めて `host_change` を配る。全員が抜けたルームへ猶予の間に
+    入った人はホストになる（旧拡張機能は `join` の `is_host` を見ないので `host_change` でも伝える）。
+    ホストが抜けて委譲される前に入った人がいても、委譲と同じ人が選ばれるので 2 人がホストにはならない。
+    入室した接続は、在室者になったらすぐルームへ結び付け（`_enter`）、ホストかどうかは `ensure_host` の後に
+    Redis から読み直す（同時に入った接続や委譲に、自分が選ばれていることがある）。
+  - 旧拡張機能（`resume_token` を送らない · 自動再接続しない）は、異常切断のあと 60〜70 秒は在室者として
+    残ってから退室になる。入り直すと別の参加者として入る（猶予の間は一覧に 2 人並ぶ）。
+  - テストでは掃除のタスクを起動しない（`conftest.py` の `stop_away_sweeper`）。掃除は `sweep_away()` を
+    直接呼んで確かめる。
 - **観覧専用（`spectate`）**: 在室者にならずにグループへ読み取り参加する（人数・一覧・
   ホスト委譲・自動削除に影響しない）。フロントのタイマー画面が使う。`host_send` / `user_send` は
   接続の参加者が `None`（観覧）の場合を必ずガードする。フロントのオリジンから張るので `asgi.py` で `MY_DOMAIN` を許可している。

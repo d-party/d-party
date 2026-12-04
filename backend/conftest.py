@@ -52,3 +52,11 @@ def use_local_memory_cache(settings):
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def stop_away_sweeper(monkeypatch):
+    """離席者の掃除（ワーカーごとの常駐タスク）を止める。テストは ``sweep_away`` を直に呼ぶ。"""
+    from streamer import consumers
+
+    monkeypatch.setattr(consumers, "SWEEPER_ENABLED", False)

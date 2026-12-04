@@ -54,8 +54,25 @@ allowed_origins = [
 if settings.DEBUG:
     allowed_origins.append("*")
 
+
+async def lifespan(scope, receive, send):
+    """ワーカーの起動と停止（uvicorn の lifespan）。離席者の掃除を起動時から回す。"""
+    from streamer import consumers  # noqa: PLC0415 - アプリの読み込み後に
+
+    while True:
+        message = await receive()
+        if message["type"] == "lifespan.startup":
+            consumers.ensure_sweeper()
+            await send({"type": "lifespan.startup.complete"})
+        else:  # lifespan.shutdown
+            consumers.stop_sweeper()
+            await send({"type": "lifespan.shutdown.complete"})
+            return
+
+
 application = ProtocolTypeRouter(
     {
+        "lifespan": lifespan,
         "http": django_asgi_app,
         # 認証を使わないので AuthMiddlewareStack は挟まない。
         "websocket": LoggingOriginValidator(

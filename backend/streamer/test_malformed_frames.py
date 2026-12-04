@@ -209,8 +209,12 @@ async def test_missing_action_keeps_the_connection():
 
 
 async def test_an_exception_escaping_receive_json_still_cleans_up(monkeypatch):
-    """上で弾けなかった例外も、受け皿の handle_exception を通って退室させる。"""
+    """上で弾けなかった例外も、受け皿の handle_exception を通って後始末する。
+
+    こちらの不具合（1011）なので、すぐには退室させず離席にする。戻らなければ掃除が退室させる。
+    """
     host, _, guest, guest_user = await _room_with_guest()
+    monkeypatch.setattr(consumers, "AWAY_GRACE_SECONDS", -1.0)
 
     async def broken(self, content, **kwargs):
         raise RuntimeError("boom")
@@ -220,6 +224,8 @@ async def test_an_exception_escaping_receive_json_still_cleans_up(monkeypatch):
 
     closed = await guest.receive_output()
     assert closed == {"type": "websocket.close", "code": CLOSE_INTERNAL_ERROR}
+    assert is_in_any_room(guest_user["user_id"])
+    await consumers.sweep_away()
     await _recv_until(host, "leave")
     assert not is_in_any_room(guest_user["user_id"])
     await host.disconnect()
@@ -228,6 +234,7 @@ async def test_an_exception_escaping_receive_json_still_cleans_up(monkeypatch):
 async def test_an_error_while_cleaning_up_is_logged_once(monkeypatch, caplog):
     """切断済みの相手への close が落ちても、受け皿で二重に記録・後始末しない。"""
     host, _, guest, guest_user = await _room_with_guest()
+    monkeypatch.setattr(consumers, "AWAY_GRACE_SECONDS", -1.0)
 
     class ClientDisconnectedError(OSError):
         pass
@@ -246,6 +253,7 @@ async def test_an_error_while_cleaning_up_is_logged_once(monkeypatch, caplog):
             await guest.receive_output()
         errors = [r for r in caplog.records if r.levelname == "ERROR"]
         assert len(errors) == 1
+        await consumers.sweep_away()
         left = await _recv_until(host, "leave")
         assert left["user"]["user_id"] == guest_user["user_id"]
         assert not is_in_any_room(guest_user["user_id"])

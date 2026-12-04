@@ -16,7 +16,8 @@ import type { ReactionDisplayMode, Settings } from "@/domain/settings";
 export interface PartySocketHandlers {
   onOpen?: () => void;
   onMessage: (message: IncomingMessage) => void;
-  onClose: () => void;
+  /** `code` は WebSocket の close code（サーバーが閉じた理由。分からなければ省く）。 */
+  onClose: (code?: number) => void;
 }
 
 /** The party WebSocket. `connect()` again replaces the previous connection. */
@@ -25,6 +26,8 @@ export interface PartySocket {
   /** Throws when the socket is closing or closed. */
   send(message: OutgoingMessage): void;
   close(): void;
+  /** 応答の無い接続を見切る。閉じるが、その `onClose` は呼ばれない。 */
+  abandon(): void;
 }
 
 export interface Notifier {

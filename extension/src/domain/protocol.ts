@@ -47,6 +47,11 @@ export interface JoinRoomMessage {
   user_name: string;
   user_icon: string;
   room_id: string;
+  /**
+   * 切断から戻るときに付ける（create / join の応答で受け取った値）。サーバが覚えていれば
+   * 同じ参加者（同じ user_id · ホストならホスト）として戻り、覚えていなければ新しい参加者になる。
+   */
+  resume_token?: string;
   request_id: number;
 }
 
@@ -137,12 +142,16 @@ export interface CreateEvent {
   action: "create";
   room_id: string;
   user: User;
+  /** 本人にだけ届く、再接続用の値。対応していないサーバからは届かない。 */
+  resume_token?: string;
 }
 
 export interface JoinEvent {
   action: "join";
   room_id: string;
+  /** `is_host` が true なら、ホストとして入った（ホストとして戻った · ホストのいないルームへ入った）。 */
   user: User;
+  resume_token?: string;
 }
 
 export interface ServerMessageEvent {
