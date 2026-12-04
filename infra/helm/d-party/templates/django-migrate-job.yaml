@@ -22,6 +22,8 @@ spec:
         {{- include "d-party.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: migrate
     spec:
+      # どのコンテナも Kubernetes API を使わない。
+      automountServiceAccountToken: false
       restartPolicy: Never
       {{- with (include "d-party.priorityClassName.app" .) }}
       priorityClassName: {{ . }}
@@ -43,6 +45,20 @@ spec:
       initContainers:
         - name: wait-for-postgres
           image: busybox:1.38
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
           command:
             - sh
             - -c
@@ -54,6 +70,8 @@ spec:
           securityContext:
             {{- toYaml .Values.django.securityContext | nindent 12 }}
           command: ["python", "manage.py", "migrate", "--noinput"]
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
           envFrom:
             - secretRef:
                 name: {{ include "d-party.secretName" . }}

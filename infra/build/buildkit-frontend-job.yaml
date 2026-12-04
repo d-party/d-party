@@ -1,8 +1,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # frontend イメージを「クラスタ内」でビルドし、ローカルレジストリへ push する Job。
 #
-# frontend は NEXT_PUBLIC_* を build 時に焼き込む（src/infrastructure/env.ts）。
-# 公開ドメイン（cloudflared が終端する MY_DOMAIN）に合わせて build-arg を渡すこと。
+# NEXT_PUBLIC_* は渡さない（Release ワークフローと同じ）。k3s では nginx が frontend と API を
+# 同じ origin で出すので、ブラウザは自分の origin へ接続する（frontend/src/infrastructure/env.ts）。
+# 焼き込むとその値に固定され、ドメインを変えても追従しない。
 #
 # 実行:
 #   kubectl create -f infra/build/buildkit-frontend-job.yaml
@@ -47,13 +48,6 @@ spec:
             - filename=frontend/Dockerfile
             - --opt
             - platform=linux/arm64
-            # ↓ 公開ドメインに合わせて編集する。
-            - --opt
-            - build-arg:NEXT_PUBLIC_BACKEND_PROTOCOL=https://
-            - --opt
-            - build-arg:NEXT_PUBLIC_BACKEND_HOST=d-party.example/
-            - --opt
-            - build-arg:NEXT_PUBLIC_WEBSOCKET_PROTOCOL=wss://
             - --output
             - type=image,name=registry.registry.svc.cluster.local:5000/frontend:latest,push=true,registry.insecure=true
           securityContext:

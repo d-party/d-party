@@ -23,6 +23,11 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
   からしか届かないようにし、`PriorityClass`（stateful > app）でメモリ逼迫時も DB を守る。
 - redis は永続化しない。在室情報（参加者・ホスト）も持つので、redis の Pod が再起動すると進行中の
   ルームは終了する。`maxmemory` を付けるなら eviction は無効（noeviction）のままにする。
+- どのコンテナも root で動かさない（`allowPrivilegeEscalation: false` · capabilities は全部落とす）。
+  nginx は公式イメージの uid 101 で 8080 を listen し（Service が 80 から向ける）、書き込みは emptyDir の
+  `/var/cache/nginx` · `/tmp` だけ。postgres / redis は公式イメージの uid 999 で直接動かす（root の
+  entrypoint が chown して gosu で降りる経路を通らない。既存の PGDATA は uid 999 の所有なのでそのまま開ける）。
+  どの Pod も Kubernetes API を使わないので、ServiceAccount のトークンはマウントしない。
 - `platform/` は d-party の持ち物ではない。chart は「既にある共有レジストリ」として参照するだけ。
 - `SECRET_KEY` / `POSTGRES_PASSWORD` は values に書かず `secret.existingSecret` で渡す。
   `config.MY_DOMAIN` は 1 ドメインのみ。

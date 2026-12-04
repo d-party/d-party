@@ -235,9 +235,9 @@ kubectl create -f infra/build/buildkit-frontend-job.yaml
 kubectl -n registry get jobs -w
 ```
 
-> **frontend の build-arg**: `NEXT_PUBLIC_*` はビルド時に焼き込まれます。
-> `infra/build/buildkit-frontend-job.yaml` の `build-arg:NEXT_PUBLIC_BACKEND_HOST` 等を
-> 公開ドメインに合わせて編集してください。
+> **frontend の build-arg**: `NEXT_PUBLIC_*` は渡しません（Release ワークフローのイメージと同じ）。
+> nginx が frontend と API を同じ origin で出すので、ブラウザは自分の origin へ接続します
+> （`frontend/src/infrastructure/env.ts`）。焼き込むとその値に固定され、ドメインを変えても追従しません。
 
 > **ノード前提（rootless ビルド）**: rootless BuildKit は user namespace を使います。
 > Ubuntu 24.04 (arm64) では以下をノードで有効化してください。
