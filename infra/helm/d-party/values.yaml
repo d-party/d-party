@@ -80,6 +80,13 @@ django:
 migrate:
   enabled: true
   backoffLimit: 2
+  # migrate と、nginx Pod の initContainer（collectstatic）が使う。
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
 
 # ── 期限切れルームの強制クローズ（CronJob）───────────────────────────────────
 # backend イメージ（django.image）で close_expired_rooms を定期実行する。閉じられずに残った
@@ -153,6 +160,15 @@ nginx:
   # django / frontend が落ちているときは、この値に関係なく同じページが出る。
   maintenance:
     enabled: false
+  # 公式イメージの nginx ユーザー（uid 101）。8080 で listen し、書き込みは emptyDir だけ。
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
   resources:
     requests:
       cpu: 50m
@@ -171,6 +187,15 @@ postgres:
   # 新しい名前の空ディレクトリで initdb し、dump を restore する。旧版のディレクトリは
   # 残るので、image.tag と dataSubdir を戻せば切り戻せる（手順は infra/README.md §3.6）。
   dataSubdir: pgdata19
+  # 公式イメージの postgres ユーザー（uid 999）で直接動かす。root の entrypoint が chown して
+  # gosu で降りる経路を通らないので、既存の PGDATA（uid 999 の所有）はそのまま開ける。
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
   auth:
     database: d_party
     username: d_party
@@ -194,6 +219,14 @@ redis:
     repository: redis
     tag: "8.12"
     pullPolicy: IfNotPresent
+  # 公式イメージの redis ユーザー（uid 999）で直接動かす。
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
   service:
     port: 6379
   persistence:

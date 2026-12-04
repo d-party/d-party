@@ -27,6 +27,8 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap-env.yaml") . | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
+      # どのコンテナも Kubernetes API を使わない。
+      automountServiceAccountToken: false
       {{- with (include "d-party.priorityClassName.app" .) }}
       priorityClassName: {{ . }}
       {{- end }}

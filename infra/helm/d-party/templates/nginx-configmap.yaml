@@ -31,7 +31,8 @@ data:
         }
 
         server {
-            listen 80 default;
+            # nginx は非 root（uid 101）で動くので 1024 以上で listen する（Service が 80 から向ける）。
+            listen 8080 default;
             keepalive_timeout 10;
 
             # proxy_pass する location はすべてこれを継承する。location の中に proxy_set_header を

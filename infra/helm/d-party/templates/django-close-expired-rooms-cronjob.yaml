@@ -28,6 +28,8 @@ spec:
             {{- include "d-party.selectorLabels" . | nindent 12 }}
             app.kubernetes.io/component: close-expired-rooms
         spec:
+          # どのコンテナも Kubernetes API を使わない。
+          automountServiceAccountToken: false
           restartPolicy: Never
           {{- with (include "d-party.priorityClassName.app" .) }}
           priorityClassName: {{ . }}

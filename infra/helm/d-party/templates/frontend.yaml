@@ -22,6 +22,8 @@ spec:
         {{- include "d-party.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: frontend
     spec:
+      # どのコンテナも Kubernetes API を使わない。
+      automountServiceAccountToken: false
       {{- with (include "d-party.priorityClassName.app" .) }}
       priorityClassName: {{ . }}
       {{- end }}

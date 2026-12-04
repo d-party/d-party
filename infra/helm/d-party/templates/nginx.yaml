@@ -24,6 +24,8 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/nginx-configmap.yaml") . | sha256sum }}
     spec:
+      # どのコンテナも Kubernetes API を使わない。
+      automountServiceAccountToken: false
       {{- with (include "d-party.priorityClassName.app" .) }}
       priorityClassName: {{ . }}
       {{- end }}
@@ -53,6 +55,8 @@ spec:
           securityContext:
             {{- toYaml .Values.django.securityContext | nindent 12 }}
           command: ["python", "manage.py", "collectstatic", "--noinput"]
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
           envFrom:
             - configMapRef:
                 name: {{ include "d-party.configName" . }}
@@ -67,9 +71,12 @@ spec:
         - name: nginx
           image: "{{ .Values.nginx.image.repository }}:{{ .Values.nginx.image.tag }}"
           imagePullPolicy: {{ .Values.nginx.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.nginx.securityContext | nindent 12 }}
+          # 非 root なので 1024 未満では listen できない。Service は 80 → http（8080）へ向ける。
           ports:
             - name: http
-              containerPort: 80
+              containerPort: 8080
           lifecycle:
             preStop:
               exec:
@@ -78,14 +85,14 @@ spec:
           readinessProbe:
             httpGet:
               path: /healthz
-              port: 80
+              port: http
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 80
+              port: http
             initialDelaySeconds: 10
             periodSeconds: 15
             timeoutSeconds: 3
@@ -103,11 +110,20 @@ spec:
             - name: static
               mountPath: /static
               readOnly: true
+            # readOnlyRootFilesystem なので、nginx が書く一時ファイル（proxy のバッファなど）の置き場。
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: nginx-conf
           configMap:
             name: {{ include "d-party.nginx.fullname" . }}
         - name: static
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        - name: tmp
           emptyDir: {}
 ---
 apiVersion: v1
