@@ -53,17 +53,24 @@ export function Hero(): React.JSX.Element {
                 ? undefined
                 : { duration: 5, repeat: Infinity, ease: "easeInOut" }
             }
-            className="flex size-28 items-center justify-center rounded-3xl border border-border bg-card/70 shadow-xl shadow-primary/10 ring-1 ring-primary/20 backdrop-blur sm:size-32"
+            // backdrop-blur は付けない。opacity をアニメーションする親の中だと
+            // iOS Safari で正しく描かれず、枠が選択されたように明るく見える。
+            className="flex size-28 select-none items-center justify-center rounded-3xl border border-border bg-card/70 shadow-xl shadow-primary/10 ring-1 ring-primary/20 sm:size-32"
           >
-            <Logo className="size-16 sm:size-20" />
+            <Logo className="size-16 sm:size-20" draggable={false} />
           </motion.div>
         </motion.div>
 
         <motion.h1
           variants={item}
-          className="mt-8 bg-gradient-to-b from-foreground to-foreground/60 bg-clip-text text-5xl font-bold tracking-tight text-transparent sm:text-6xl"
+          className="mt-8 select-none text-5xl font-bold tracking-tight sm:text-6xl"
         >
-          d-party
+          {/* グラデーション文字は動かさない子要素に付ける。bg-clip-text の要素そのものが
+              transform / opacity で別レイヤーになると、iOS Safari は背景をクリップせずに
+              四角く塗り、選択されたように見える。 */}
+          <span className="bg-gradient-to-b from-foreground to-foreground/60 bg-clip-text text-transparent">
+            d-party
+          </span>
         </motion.h1>
 
         <motion.p
