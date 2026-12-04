@@ -19,7 +19,7 @@ export default function SettingsPage(): React.JSX.Element {
   return (
     <DocArticle
       slug="settings"
-      lead="ブラウザのツールバーにある d-party のアイコンを押すと、設定のポップアップが開きます。ポップアップ右上の歯車のボタンを押すと、同じ設定を新しいタブの広い画面で開けます。変更はその場で保存され、多くの設定は開いている dアニメストアのページにもすぐに反映されます（表示名とアイコンは次にルームへ入ったときから）。"
+      lead="ブラウザのツールバーにある d-party のアイコンを押すと、設定のポップアップが開きます。ポップアップ右上の歯車のボタンを押すと、同じ設定を新しいタブの広い画面で開けます。変更はその場で保存され、多くの設定は開いている dアニメストア・DMM TV のページにもすぐに反映されます（表示名とアイコンは次にルームへ入ったときから）。"
     >
       <DocSection id="popup" title="ポップアップの構成">
         <p>
@@ -28,7 +28,7 @@ export default function SettingsPage(): React.JSX.Element {
         </p>
         <DefinitionList
           items={[
-            { term: "設定（歯車）", description: "表示名・アイコン、同時視聴の設定、便利機能の設定。" },
+            { term: "設定（歯車）", description: "表示名・アイコン、サービスごとの有効化、同時視聴の設定、便利機能の設定。" },
             { term: "リアクション（笑顔）", description: "エクストラリアクションの追加と削除。" },
             { term: "実績（グラフ）", description: "これまでに作成・参加したルームの数などの記録。" },
             { term: "情報（i）", description: "公式サイトや Chrome ウェブストアなどへのリンク。" },
@@ -63,7 +63,7 @@ export default function SettingsPage(): React.JSX.Element {
         </p>
         <DocFigure
           name="options-settings"
-          alt="新しいタブで開いた設定。左に 設定・リアクション・実績・情報 のメニューが並んで 設定 が選ばれ、右にユーザー設定、同時視聴設定（リアクションの表示方法の 3 つの選択肢を含む）、ユーティリティ設定が開いた状態で上から順に並んでいる"
+          alt="新しいタブで開いた設定。左に 設定・リアクション・実績・情報 のメニューが並んで 設定 が選ばれ、右にユーザー設定、d-party の有効化、同時視聴設定（リアクションの表示方法の 3 つの選択肢を含む）、ユーティリティ設定が開いた状態で上から順に並んでいる"
           caption="別タブで開いた設定（設定タブ）"
         />
       </DocSection>
@@ -76,7 +76,7 @@ export default function SettingsPage(): React.JSX.Element {
         <DocFigureRow>
           <DocFigure
             name="popup-settings"
-            alt="設定タブ。ユーザー設定、同時視聴設定、ユーティリティ設定の 3 つの枠"
+            alt="設定タブ。ユーザー設定、d-party の有効化、同時視聴設定、ユーティリティ設定の 4 つの枠"
             caption="設定タブ"
             maxWidth={360}
           />
@@ -87,6 +87,36 @@ export default function SettingsPage(): React.JSX.Element {
             maxWidth={360}
           />
         </DocFigureRow>
+      </DocSection>
+
+      <DocSection id="enable" title="d-party の有効化">
+        <p>
+          <Ui>d-party の有効化</Ui> を押すと開きます。サービスごとに d-party を使うかを選べます。どちらも既定はオンです。片方のサービスだけで使うときは、もう片方をオフにしておくと、そのサービスのページには何も足されません。
+        </p>
+        <DocFigure
+          name="popup-enable-settings"
+          alt="d-party の有効化を開いたポップアップ。DMM TV で有効にする、dアニメストアで有効にする の 2 つのスイッチと、反映についての注意書き"
+          caption="d-party の有効化"
+          maxWidth={360}
+        />
+        <DefinitionList
+          items={[
+            {
+              term: "DMM TV で有効にする",
+              description:
+                "オフにすると、DMM TV の作品ページの「パーティールームを作成」、再生ページのサイドバー・シンクとリアクションのボタンが出なくなります。",
+            },
+            {
+              term: "dアニメストアで有効にする",
+              description:
+                "オフにすると、dアニメストアの一覧のボタン、詳細画面の「別タブで視聴する」、プレイヤーのサイドバー・シンクとリアクションのボタン・ピクチャーインピクチャーのボタンが出なくなります。「動画は全て別タブで開く」も働きません。",
+            },
+          ]}
+        />
+        <p>
+          オフにしたサービスのルームの招待リンクを開くと、プレイヤーへは移らずに「d-party の設定で … での利用は無効になっています」と案内されます（
+          <DocLink href={`${docPath("troubleshooting")}#disabled`}>無効になっていると出る</DocLink>）。作品ページや一覧のボタンには切り替えるとすぐに反映されますが、開いているプレイヤーには再読み込みすると反映されます。
+        </p>
       </DocSection>
 
       <DocSection id="sync-settings" title="同時視聴設定">
@@ -128,7 +158,7 @@ export default function SettingsPage(): React.JSX.Element {
       </DocSection>
 
       <DocSection id="utility" title="ユーティリティ設定">
-        <p>ルームに関係なく、dアニメストアを少し便利にする設定です。</p>
+        <p>ルームに関係なく、dアニメストアを少し便利にする設定です。DMM TV には効きません。</p>
         <DocFigure
           name="popup-utility-settings"
           alt="ユーティリティ設定を開いたポップアップ。動画は全て別タブで開く、ピクチャーインピクチャーを有効 の 2 つのスイッチ"
@@ -195,11 +225,11 @@ export default function SettingsPage(): React.JSX.Element {
 
       <DocSection id="info" title="情報タブ">
         <p>
-          d-party のホームページ、この利用マニュアル（<Ui>使い方</Ui>）、dアニメストアのトップ、Chrome ウェブストア（レビューの投稿もここから）、開発を支援する GitHub Sponsors へのリンクがあります。
+          d-party のホームページ、この利用マニュアル（<Ui>使い方</Ui>）、dアニメストアと DMM TV のトップ、Chrome ウェブストア（レビューの投稿もここから）、開発を支援する GitHub Sponsors へのリンクがあります。
         </p>
         <DocFigure
           name="popup-info"
-          alt="情報タブ。ホームページ、使い方、dアニメストア、Chrome ウェブストア、寄付（GitHub Sponsors）へのリンク"
+          alt="情報タブ。ホームページ、使い方、dアニメストア、DMM TV、Chrome ウェブストア、寄付（GitHub Sponsors）へのリンク"
           caption="情報タブ"
           maxWidth={360}
         />

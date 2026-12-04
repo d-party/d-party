@@ -1,7 +1,13 @@
-import { DEFAULT_SETTINGS, type Settings } from "@/domain/settings";
+import {
+  DEFAULT_SETTINGS,
+  type Settings,
+  isServiceEnabled,
+} from "@/domain/settings";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 
-import { makeFontFace } from "../dom/utils";
+import { iconButton } from "../dom/iconButton";
+import type { IconName } from "../dom/icons";
+import { reflectServiceEnabled } from "../dom/serviceEnabled";
 
 /**
  * Episode-list pages (ci_pc / tp_pc): adds "open in another tab" and "create
@@ -31,13 +37,16 @@ function openInNewTab(url: string): void {
 const settingsRepo = new ChromeStorageSettingsRepository();
 /** Kept in sync with chrome.storage and read at click time, so changes apply without reload. */
 let currentSettings: Settings = DEFAULT_SETTINGS;
+// 最初の設定を読むまでは差し込まない（オフにしている人にボタンが一瞬出ないように）。
+let settingsLoaded = false;
 
-makeFontFace();
 ready(main);
 // Subscribe before the first read so a change in between is not lost. A failed
-// read leaves the defaults in place.
+// read falls back to the defaults.
 settingsRepo.onChange(applySettings);
-settingsRepo.getAll().then(applySettings, () => undefined);
+settingsRepo
+  .getAll()
+  .then(applySettings, () => applySettings(DEFAULT_SETTINGS));
 
 function main(): void {
   decorate();
@@ -46,7 +55,13 @@ function main(): void {
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
+/** 設定の「dアニメストアで有効にする」。オフなら差し込まず、差し込み済みは CSS で隠す。 */
+function enabled(): boolean {
+  return settingsLoaded && isServiceEnabled(currentSettings, "anime-store");
+}
+
 function decorate(): void {
+  if (!enabled()) return;
   decorateEpisodes();
   decorateModal();
   decoratePlaylinks();
@@ -54,11 +69,14 @@ function decorate(): void {
 
 function applySettings(next: Settings): void {
   currentSettings = next;
+  settingsLoaded = true;
+  reflectServiceEnabled(enabled());
   decorate();
 }
 
 function decorateEpisodes(): void {
-  const itemList = document.querySelectorAll<HTMLAnchorElement>(".itemModule.list a");
+  const itemList =
+    document.querySelectorAll<HTMLAnchorElement>(".itemModule.list a");
 
   for (const item of itemList) {
     const href = item.getAttribute("href");
@@ -94,7 +112,7 @@ function decorateEpisodes(): void {
 }
 
 function createButton(opts: {
-  icon: string;
+  icon: IconName;
   variant: "play" | "party";
   tooltip: string;
   url: string;
@@ -105,71 +123,6 @@ function createButton(opts: {
     tooltip: opts.tooltip,
     onClick: () => openInNewTab(opts.url),
   });
-}
-
-/**
- * A <button>, not an <a>: the page styles `.itemModule .list a` (underline,
- * `position`, click handlers) with rules that outrank ours.
- */
-function iconButton(opts: {
-  icon: string;
-  className: string;
-  tooltip: string;
-  onClick: () => void;
-}): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = opts.className;
-  button.setAttribute("aria-label", opts.tooltip);
-
-  // Capture phase, so the page's own handlers never see the click.
-  button.addEventListener(
-    "click",
-    (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      hideTooltip();
-      opts.onClick();
-    },
-    true,
-  );
-
-  button.addEventListener("mouseenter", () => showTooltip(button, opts.tooltip));
-  button.addEventListener("mouseleave", hideTooltip);
-  button.addEventListener("focus", () => showTooltip(button, opts.tooltip));
-  button.addEventListener("blur", hideTooltip);
-
-  // Inner span keeps material-icons' font sizing off the button box.
-  const glyph = document.createElement("span");
-  glyph.className = "material-icons";
-  glyph.setAttribute("aria-hidden", "true");
-  glyph.textContent = opts.icon;
-  button.appendChild(glyph);
-
-  return button;
-}
-
-/**
- * One tooltip on document.body for every button. Inside the carousel it would be
- * clipped by overflow:hidden, and the wrapper's transform traps position:fixed.
- */
-let tooltipEl: HTMLDivElement | null = null;
-
-function showTooltip(target: HTMLElement, text: string): void {
-  if (!tooltipEl) {
-    tooltipEl = document.createElement("div");
-    tooltipEl.className = "dparty-tooltip";
-    document.body.appendChild(tooltipEl);
-  }
-  tooltipEl.textContent = text;
-  const rect = target.getBoundingClientRect();
-  tooltipEl.style.left = `${rect.left + rect.width / 2}px`;
-  tooltipEl.style.top = `${rect.top}px`;
-  tooltipEl.classList.add("dparty-tooltip--visible");
-}
-
-function hideTooltip(): void {
-  tooltipEl?.classList.remove("dparty-tooltip--visible");
 }
 
 /**
@@ -190,7 +143,7 @@ function decorateModal(): void {
     watchButton.addEventListener(
       "click",
       (event) => {
-        if (!currentSettings.autoAnotherTab) return; // keep native inline play
+        if (!enabled() || !currentSettings.autoAnotherTab) return; // keep native inline play
         if (!openPlayerInNewTab()) return;
         event.preventDefault();
         event.stopPropagation();
@@ -229,7 +182,7 @@ function decoratePlaylinks(): void {
     link.addEventListener(
       "click",
       (event) => {
-        if (!currentSettings.autoAnotherTab) return; // keep native inline play
+        if (!enabled() || !currentSettings.autoAnotherTab) return; // keep native inline play
         const partId = link.getAttribute("data-partid");
         if (!partId) return;
         event.preventDefault();

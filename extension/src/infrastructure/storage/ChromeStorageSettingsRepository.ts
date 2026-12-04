@@ -14,6 +14,14 @@ export class ChromeStorageSettingsRepository {
   async getAll(): Promise<Settings> {
     const stored = await chrome.storage.sync.get([...ALL_KEYS]);
     return {
+      enableAnimeStore: bool(
+        stored[STORAGE_KEYS.enableAnimeStore],
+        DEFAULT_SETTINGS.enableAnimeStore,
+      ),
+      enableDmmTv: bool(
+        stored[STORAGE_KEYS.enableDmmTv],
+        DEFAULT_SETTINGS.enableDmmTv,
+      ),
       autoAnotherTab: bool(
         stored[STORAGE_KEYS.autoAnotherTab],
         DEFAULT_SETTINGS.autoAnotherTab,

@@ -2,6 +2,7 @@ import datetime
 import logging
 import re
 import urllib.parse
+from collections import Counter
 
 import redis
 from django.conf import settings
@@ -18,7 +19,14 @@ from rest_framework.views import APIView
 
 from announcements import versions
 from announcements.models import Announcement
-from streamer.models import AnimeRoom, AnimeUser, ReactionType
+from streamer.models import (
+    ANIME_STORE,
+    DMM_TV,
+    SERVICES,
+    BaseRoom,
+    ReactionType,
+    Service,
+)
 from streamer.reactions import reaction_counts_by_type
 
 from .serializers import (
@@ -38,6 +46,10 @@ logger = logging.getLogger(__name__)
 
 # ヘルスチェックが Redis の応答を待つ上限（秒）。
 HEALTH_CHECK_REDIS_TIMEOUT_SECONDS = 2
+
+# 統計は全サービス（``streamer.models.SERVICES``）の合算。
+ROOM_MODELS = tuple(service.room for service in SERVICES)
+USER_MODELS = tuple(service.user for service in SERVICES)
 
 # A strict ``major.minor.patch`` triple.
 _STRICT_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
@@ -158,23 +170,55 @@ def _mean_per_day(rows: list[dict]) -> float:
     return sum(row["count"] for row in rows) / len(rows) if rows else 0.0
 
 
+def _combined_per_day(models, since: datetime.date | None = None) -> list[dict]:
+    """``_per_day_counts`` を複数のモデル（全サービス）で日ごとに合算する。"""
+    merged: Counter[datetime.date] = Counter()
+    for model in models:
+        for row in _per_day_counts(model, since):
+            merged[row["day"]] += row["count"]
+    return [{"day": day, "count": merged[day]} for day in sorted(merged)]
+
+
+def _sum_created(models, since: datetime.date) -> int:
+    return sum(m.objects.filter(created_at__date__gte=since).count() for m in models)
+
+
+def _sum_all(models) -> int:
+    """論理削除済みも含む行数を全サービスで合算する。"""
+    return sum(m.objects.count() for m in models)
+
+
+def _sum_alive(models) -> int:
+    return sum(m.objects.alive().count() for m in models)
+
+
 def _hourly_average_entries(since: datetime.date) -> list[dict]:
     """``[{"hour": 0..23, "average": x}, ...]``。時間帯ごとの 1 日あたり平均入室数。
 
-    入室時刻（``AnimeUser.created_at``）だけで数え、退室時刻は見ない。時刻は settings の
-    TIME_ZONE で切る。分母はその時間帯が来た日数で、期間は ``since`` と最初の入室日の
-    遅い方から今日まで。今日のまだ来ていない時間帯は分母に入れない。
+    入室時刻（参加ユーザーの ``created_at``。全サービスの合算）だけで数え、退室時刻は
+    見ない。時刻は settings の TIME_ZONE で切る。分母はその時間帯が来た日数で、期間は
+    ``since`` と最初の入室日の遅い方から今日まで。今日のまだ来ていない時間帯は分母に
+    入れない。
     """
-    rows = AnimeUser.objects.filter(created_at__date__gte=since)
-    first = rows.aggregate(first=Min("created_at"))["first"]
-    if first is None:
+    counts: Counter[int] = Counter()
+    firsts = []
+    for model in USER_MODELS:
+        rows = model.objects.filter(created_at__date__gte=since)
+        first = rows.aggregate(first=Min("created_at"))["first"]
+        if first is None:
+            continue
+        firsts.append(first)
+        counts.update(
+            dict(
+                rows.annotate(hour=ExtractHour("created_at"))
+                .values("hour")
+                .annotate(count=Count("pk"))
+                .values_list("hour", "count")
+            )
+        )
+    if not firsts:
         return [{"hour": hour, "average": 0.0} for hour in range(24)]
-    counts = dict(
-        rows.annotate(hour=ExtractHour("created_at"))
-        .values("hour")
-        .annotate(count=Count("pk"))
-        .values_list("hour", "count")
-    )
+    first = min(firsts)
     now = timezone.localtime()
     days = (now.date() - max(since, timezone.localdate(first))).days + 1
 
@@ -185,9 +229,9 @@ def _hourly_average_entries(since: datetime.date) -> list[dict]:
     return [{"hour": hour, "average": average(hour)} for hour in range(24)]
 
 
-def _mean_created_per_day(model) -> float:
-    """全期間の 1 日あたりの平均作成数。"""
-    return _mean_per_day(_resample_per_day(_per_day_counts(model)))
+def _mean_created_per_day(models) -> float:
+    """全期間の 1 日あたりの平均作成数（全サービスの合算）。"""
+    return _mean_per_day(_resample_per_day(_combined_per_day(models)))
 
 
 def _database_ok() -> bool:
@@ -311,7 +355,7 @@ class AnimeActiveUserPerDayAPI(_StatsView):
     cache_key = "active-user-per-day"
 
     def produce(self, since):
-        return _resample_per_day(_per_day_counts(AnimeUser, since), since)
+        return _resample_per_day(_combined_per_day(USER_MODELS, since), since)
 
     @_stats_schema("statsActiveUserPerDay", PerDayResultSerializer)
     def get(self, request, format=None) -> Response:
@@ -324,7 +368,7 @@ class AnimeActiveRoomPerDayAPI(_StatsView):
     cache_key = "active-room-per-day"
 
     def produce(self, since):
-        return _resample_per_day(_per_day_counts(AnimeRoom, since), since)
+        return _resample_per_day(_combined_per_day(ROOM_MODELS, since), since)
 
     @_stats_schema("statsActiveRoomPerDay", PerDayResultSerializer)
     def get(self, request, format=None) -> Response:
@@ -380,7 +424,7 @@ class AnimeUserAllCountAPI(_StatsView):
     cache_key = "user-all-count"
 
     def produce(self, since):
-        return {"count": AnimeUser.objects.filter(created_at__date__gte=since).count()}
+        return {"count": _sum_created(USER_MODELS, since)}
 
     @_stats_schema("statsUserAllCount", CountResultSerializer)
     def get(self, request, format=None) -> Response:
@@ -393,7 +437,7 @@ class AnimeRoomAllCountAPI(_StatsView):
     cache_key = "room-all-count"
 
     def produce(self, since):
-        return {"count": AnimeRoom.objects.filter(created_at__date__gte=since).count()}
+        return {"count": _sum_created(ROOM_MODELS, since)}
 
     @_stats_schema("statsRoomAllCount", CountResultSerializer)
     def get(self, request, format=None) -> Response:
@@ -405,7 +449,7 @@ class AnimeUserAliveCountAPI(APIView):
 
     @_stats_schema("statsUserAliveCount", CountResultSerializer, days=False)
     def get(self, request, format=None) -> Response:
-        return Response({"data": {"count": AnimeUser.objects.alive().count()}})
+        return Response({"data": {"count": _sum_alive(USER_MODELS)}})
 
 
 class AnimeRoomAliveCountAPI(APIView):
@@ -413,7 +457,7 @@ class AnimeRoomAliveCountAPI(APIView):
 
     @_stats_schema("statsRoomAliveCount", CountResultSerializer, days=False)
     def get(self, request, format=None) -> Response:
-        return Response({"data": {"count": AnimeRoom.objects.alive().count()}})
+        return Response({"data": {"count": _sum_alive(ROOM_MODELS)}})
 
 
 class _ShieldsView(APIView):
@@ -434,14 +478,14 @@ class _ShieldsView(APIView):
 
 class RoomCountShieldsAPI(_ShieldsView):
     def shields_data(self) -> dict:
-        return {"label": "TotalRoom", "message": str(AnimeRoom.objects.count())}
+        return {"label": "TotalRoom", "message": str(_sum_all(ROOM_MODELS))}
 
 
 class RoomCountParDayShieldsAPI(_ShieldsView):
     def shields_data(self) -> dict:
         return {
             "label": "Room",
-            "message": f"{_mean_created_per_day(AnimeRoom):.2f}/day",
+            "message": f"{_mean_created_per_day(ROOM_MODELS):.2f}/day",
             "color": "brightgreen",
             "cacheSeconds": 86400,
         }
@@ -449,14 +493,14 @@ class RoomCountParDayShieldsAPI(_ShieldsView):
 
 class UserCountShieldsAPI(_ShieldsView):
     def shields_data(self) -> dict:
-        return {"label": "TotalUser", "message": str(AnimeUser.objects.count())}
+        return {"label": "TotalUser", "message": str(_sum_all(USER_MODELS))}
 
 
 class UserCountParDayShieldsAPI(_ShieldsView):
     def shields_data(self) -> dict:
         return {
             "label": "User",
-            "message": f"{_mean_created_per_day(AnimeUser):.2f}/day",
+            "message": f"{_mean_created_per_day(USER_MODELS):.2f}/day",
             "color": "brightgreen",
             "cacheSeconds": 86400,
         }
@@ -470,42 +514,90 @@ class ReactionCountShieldsAPI(_ShieldsView):
         }
 
 
-class AnimeStoreLobbyResolveAPI(APIView):
+class _LobbyResolveAPI(APIView):
+    """ルーム id から、そのサービスの再生ページ（``party=join`` 付き）の URL を引く。
+
+    フロント（ロビー・確認ページ・OGP の作品名）が呼ぶ。応答の形（``LobbyRedirect``）は
+    サービスで共通。
+    サブクラスは ``service`` と、ルームから再生ページの URL を組む ``redirect_url`` を持ち、
+    ``get`` を ``operation_id`` 付きで宣言する（TypeScript の関数名が view ごとに決まる）。
+    """
+
+    service: Service
+
+    def redirect_url(self, room: BaseRoom) -> str:
+        raise NotImplementedError
+
+    def respond(self, room_id) -> Response:
+        room = self.service.room.objects.filter(room_id=room_id).first()
+        if room is None:
+            return Response(
+                {"message": "ルームが見つかりません"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if room.is_dead():
+            return Response(
+                {"message": "ルームは終了しています"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(
+            {
+                "redirect_url": self.redirect_url(room),
+                "part_id": room.part_id,
+                "room_id": str(room_id),
+                "title": room.title,
+            }
+        )
+
+
+class AnimeStoreLobbyResolveAPI(_LobbyResolveAPI):
     """Resolve a room id to the dアニメストア redirect URL.
 
     Called by the frontend's lobby page (``/anime-store/lobby/<room_id>``).
     """
+
+    service = ANIME_STORE
+
+    def redirect_url(self, room: BaseRoom) -> str:
+        query = urllib.parse.urlencode(
+            {"partId": room.part_id, "party": "join", "room_id": str(room.room_id)}
+        )
+        return f"https://{settings.D_ANIME_STORE_DOMAIN}/animestore/sc_d_pc?{query}"
 
     @extend_schema(
         operation_id="lobbyResolve",
         responses={200: LobbyRedirectSerializer, 404: ApiMessageSerializer},
     )
     def get(self, request, room_id, format=None) -> Response:
-        anime_room = AnimeRoom.objects.filter(room_id=room_id).first()
-        if anime_room is None:
-            return Response(
-                {"message": "ルームが見つかりません"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        if anime_room.is_dead():
-            return Response(
-                {"message": "ルームは終了しています"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        return self.respond(room_id)
 
-        query = urllib.parse.urlencode(
-            {"partId": anime_room.part_id, "party": "join", "room_id": str(room_id)}
-        )
-        return Response(
-            {
-                "redirect_url": (
-                    f"https://{settings.D_ANIME_STORE_DOMAIN}/animestore/sc_d_pc?{query}"
-                ),
-                "part_id": anime_room.part_id,
-                "room_id": str(room_id),
-                "title": anime_room.title,
-            }
-        )
+
+class DmmTvLobbyResolveAPI(_LobbyResolveAPI):
+    """Resolve a room id to the DMM TV redirect URL.
+
+    Called by the frontend's lobby page (``/dmm-tv/lobby/<room_id>``).
+    """
+
+    # docstring は OpenAPI の description になるので、実装の事情はコメントに書く。
+    # DMM の再生ページは ``?season=..&content=..`` の両方で再生する話が決まるので、拡張機能は
+    # ``part_id`` に ``season/content`` をまとめて載せる。スラッシュが無ければ content だけとして扱う。
+
+    service = DMM_TV
+
+    def redirect_url(self, room: BaseRoom) -> str:
+        season, _, content = room.part_id.rpartition("/")
+        params = {"content": content, "party": "join", "room_id": str(room.room_id)}
+        if season:
+            params["season"] = season
+        query = urllib.parse.urlencode(params)
+        return f"https://{settings.DMM_TV_DOMAIN}/vod/playback/on-demand/?{query}"
+
+    @extend_schema(
+        operation_id="dmmLobbyResolve",
+        responses={200: LobbyRedirectSerializer, 404: ApiMessageSerializer},
+    )
+    def get(self, request, room_id, format=None) -> Response:
+        return self.respond(room_id)
 
 
 class AnnouncementsActiveAPI(APIView):

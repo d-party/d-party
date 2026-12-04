@@ -226,7 +226,7 @@ GATES_LOG_DIR=<W>/final .claude/skills/maintenance/scripts/gates.sh
 | `!:` か `BREAKING CHANGE` がある | リリースするか。するなら種別 |
 | 拡張機能に、ここでは動作を確かめられない変更が入る（下のどれか） | そのまま公開するか、アップロードだけにして手で確かめるか |
 
-3 行目に当たるもの（拡張機能には自動テストが無く、dアニメストア上の動作は確かめられない）:
+3 行目に当たるもの（拡張機能には自動テストが無く、dアニメストア・DMM TV 上の動作は確かめられない）:
 
 - 拡張機能に同梱される依存の major 更新、または [investigation.md](investigation.md) で
   「挙動が変わる」と判定した更新
@@ -253,9 +253,6 @@ run の id は `<W>/release-run` に置き、`gh run watch` ではなく
 完了確認に足すこと:
 
 - タグの親が確かめた commit である（`git rev-parse '<タグ>^'` が `<W>/verified-sha` と同じ）
-- イメージに amd64 と arm64 がある
-  （`docker buildx imagetools inspect ghcr.io/d-party/backend:<タグ>`。frontend も。
-  `release` §4 の `gh api orgs/...` は `read:packages` スコープが無いと 403 になる）
 - `extension` ジョブで Chrome Web Store への upload と publish が成功している
 - 数分後に本番が応答する。応答しなければすぐユーザーに知らせる。新しい版に入れ替わったこと
   まではここから確かめられないので、報告にそう書く

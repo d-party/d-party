@@ -17,11 +17,19 @@ function loadCss(): Promise<string> {
  */
 export function attachShadowStyles(shadow: ShadowRoot): void {
   const style = document.createElement("style");
+  // CSS は非同期に届くので、それまで中身を隠す。React の描画が先に走ると、スタイルの無い
+  // 文字だけが一瞬見えてしまう。visibility なのでホストの幅（レイアウト）は変わらない。
+  style.textContent = HIDE_UNTIL_STYLED;
   shadow.appendChild(style);
   loadCss().then(
     (css) => {
       style.textContent = css;
     },
-    () => undefined,
+    // 読めなければスタイル無しでも見せる（隠したままにすると操作できない）。
+    () => {
+      style.textContent = "";
+    },
   );
 }
+
+const HIDE_UNTIL_STYLED = ":host { visibility: hidden !important; }";

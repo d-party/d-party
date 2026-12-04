@@ -7,8 +7,10 @@ import {
   type LucideIcon,
   MonitorPlay,
   PictureInPicture2,
+  Power,
   SlidersHorizontal,
   Smile,
+  Tv,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -32,6 +34,21 @@ interface Toggle {
   /** Show the inverse, so ON means "enabled" even for keys like `hideReaction`. */
   invert?: boolean;
 }
+
+const ENABLE_TOGGLES: Toggle[] = [
+  {
+    key: "enableDmmTv",
+    label: "DMM TV で有効にする",
+    description: "DMM TV のページに d-party のボタンとサイドバーを出す",
+    icon: Tv,
+  },
+  {
+    key: "enableAnimeStore",
+    label: "dアニメストアで有効にする",
+    description: "dアニメストアのページに d-party のボタンとサイドバーを出す",
+    icon: Tv,
+  },
+];
 
 const SYNC_TOGGLES: Toggle[] = [
   {
@@ -62,18 +79,18 @@ const UTILITY_TOGGLES: Toggle[] = [
   {
     key: "autoAnotherTab",
     label: "動画は全て別タブで開く",
-    description: "再生を常に新しいタブで開く",
+    description: "dアニメストアで再生を常に新しいタブで開く",
     icon: ExternalLink,
   },
   {
     key: "enablePictureInPicture",
     label: "ピクチャーインピクチャーを有効",
-    description: "プレイヤーに PiP ボタンを表示する",
+    description: "dアニメストアのプレイヤーに PiP ボタンを表示する",
     icon: PictureInPicture2,
   },
 ];
 
-type SectionId = "sync" | "utility";
+type SectionId = "enable" | "sync" | "utility";
 
 export function SettingsPanel({
   settings,
@@ -102,6 +119,19 @@ export function SettingsPanel({
       <UserProfileSection settings={settings} update={update} />
 
       <ToggleSection
+        title="d-party の有効化"
+        icon={Power}
+        toggles={ENABLE_TOGGLES}
+        settings={settings}
+        update={update}
+        {...sectionProps("enable")}
+      >
+        <p className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">
+          オフにしたサービスでは、ボタンやサイドバーを出さず、招待リンクからも移動しません。開いているプレイヤーには、再読み込みすると反映されます。
+        </p>
+      </ToggleSection>
+
+      <ToggleSection
         title="同時視聴設定"
         icon={MonitorPlay}
         toggles={SYNC_TOGGLES}
@@ -118,6 +148,7 @@ export function SettingsPanel({
 
       <ToggleSection
         title="ユーティリティ設定"
+        badge={<AnimeStoreOnlyBadge />}
         icon={SlidersHorizontal}
         toggles={UTILITY_TOGGLES}
         settings={settings}
@@ -130,6 +161,7 @@ export function SettingsPanel({
 
 function ToggleSection({
   title,
+  badge,
   icon: Icon,
   toggles,
   settings,
@@ -139,6 +171,8 @@ function ToggleSection({
   children,
 }: {
   title: string;
+  /** 見出しの横に出す短い注記。 */
+  badge?: React.ReactNode;
   icon: LucideIcon;
   toggles: Toggle[];
   settings: Settings;
@@ -161,6 +195,7 @@ function ToggleSection({
         >
           <Icon className="size-4 text-red-600" aria-hidden />
           <h2 className="text-sm font-semibold">{title}</h2>
+          {badge}
           <ChevronDown
             className={cn(
               "ml-auto size-4 text-muted-foreground transition-transform",
@@ -173,6 +208,7 @@ function ToggleSection({
         <div className="flex items-center gap-2 px-2 py-1.5">
           <Icon className="size-4 text-red-600" aria-hidden />
           <h2 className="text-sm font-semibold">{title}</h2>
+          {badge}
         </div>
       )}
       <AnimatePresence initial={false}>
@@ -202,6 +238,22 @@ function ToggleSection({
         )}
       </AnimatePresence>
     </section>
+  );
+}
+
+/**
+ * dアニメストアでしか効かないセクションの印。読み上げとツールチップでは略さずに言う。
+ * 文字は黒にする（白だと橙の上でコントラストが 3.6:1 しかない）。
+ */
+function AnimeStoreOnlyBadge(): React.JSX.Element {
+  return (
+    <span
+      title="dアニメストア限定"
+      className="rounded-full bg-anime-store px-1.5 py-px text-[10px] font-bold leading-4 text-black"
+    >
+      <span aria-hidden>dアニ</span>
+      <span className="sr-only">dアニメストア限定</span>
+    </span>
   );
 }
 

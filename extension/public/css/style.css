@@ -66,15 +66,15 @@
         color 0.15s ease;
 }
 
-/* material-icons' metrics push the glyph up; fill the button to center it. */
-.dparty-btn .material-icons {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    font-size: 20px;
-    line-height: 1;
+/* SVG のアイコン（content/dom/icons.ts）。ボタンの inline-flex が中央に置く。
+   !important はページの svg 向けの規則（大きさ・塗り）に負けないため。 */
+.dparty-btn .dparty-icon {
+    display: block;
+    flex: none;
+    width: 20px !important;
+    height: 20px !important;
+    fill: currentColor !important;
+    pointer-events: none;
 }
 
 /* Needs these selectors to outrank the page's `a:hover { text-decoration: underline }`. */
@@ -102,6 +102,42 @@
 .dparty-btn:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px var(--dp-ring);
+}
+
+/* DMM TV の「お気に入り / シェア」の行（作品ページ・再生ページ）に並べる丸いボタン。
+   DMM のクラスに頼らず、~48px のアクションボタンに合わせる。 */
+.dparty-btn.dparty-btn--dmm {
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 9999px;
+    border: none;
+    background-color: rgba(255, 255, 255, 0.12);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    color: #fff;
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
+}
+
+/* アイコン色はボタンの color を継承するので、ホバーで背景と一緒に反転する。 */
+.dparty-btn.dparty-btn--dmm .dparty-icon {
+    width: 24px !important;
+    height: 24px !important;
+}
+
+/* DMM のアクションボタンと同じく、ホバーで白黒を反転する。 */
+.dparty-btn.dparty-btn--dmm:hover {
+    transform: none;
+    box-shadow: none;
+    background-color: #fff;
+    color: #1a1a1a;
+}
+
+.dparty-btn.dparty-btn--dmm:active {
+    transform: none;
+    box-shadow: none;
 }
 
 /* "別タブで視聴する" in the detail modal: placed just outside 視聴する's right edge. */
@@ -167,4 +203,11 @@
 
 .watched_episode {
     background-color: #f8f8f8;
+}
+/* 設定の「d-party の有効化」でオフにしたサービスでは、差し込んだボタンを隠す
+   （content/dom/serviceEnabled.ts が <html> に付ける）。 */
+html.dparty-off .dparty-overlay,
+html.dparty-off .dparty-modal-open,
+html.dparty-off [data-dparty-dmm-party] {
+    display: none !important;
 }

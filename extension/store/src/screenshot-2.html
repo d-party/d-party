@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- スクリーンショット 2（1280×800）: サイドバー。右はマニュアルの場面（Manual/Player の Created）のシェアタブ。 -->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="brand.css" />
+    <style>
+      .corner {
+        position: absolute;
+        top: 40px;
+        left: 56px;
+      }
+      .headline {
+        position: absolute;
+        top: 50%;
+        left: 56px;
+        transform: translateY(-50%);
+        color: var(--primary);
+        font-size: 80px;
+        font-weight: 700;
+        line-height: 1.3;
+      }
+      .sidebar {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 400px;
+        height: 800px;
+        border-left: 1px solid rgb(255 255 255 / 0.06);
+        box-shadow: -24px 0 64px rgb(0 0 0 / 0.55);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand-bg"></div>
+    <header class="corner lockup">
+      <div class="logo-tile" style="--size: 56px"><img data-logo alt="" /></div>
+      <div class="wordmark" style="margin-left: 16px; font-size: 40px">
+        d-party
+      </div>
+    </header>
+    <h1 class="headline">直観的に操作可能な<br />サイドバーデザイン</h1>
+    <img class="sidebar" data-raw="sidebar" alt="" />
+    <script src="inject.js"></script>
+  </body>
+</html>

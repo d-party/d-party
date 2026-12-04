@@ -360,6 +360,51 @@ export const versionCheck = async (params: VersionCheckParams, options?: Paramet
 
 
 
+export type dmmLobbyResolveResponse200 = {
+  data: LobbyRedirect
+  status: 200
+}
+
+export type dmmLobbyResolveResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type dmmLobbyResolveResponseSuccess = (dmmLobbyResolveResponse200) & {
+  headers: Headers;
+};
+export type dmmLobbyResolveResponseError = (dmmLobbyResolveResponse404) & {
+  headers: Headers;
+};
+
+export type dmmLobbyResolveResponse = (dmmLobbyResolveResponseSuccess | dmmLobbyResolveResponseError)
+
+export const getDmmLobbyResolveUrl = (roomId: string,) => {
+
+
+
+
+  return `/api/v1/dmm-tv/lobby/${roomId}`
+}
+
+/**
+ * Resolve a room id to the DMM TV redirect URL.
+ *
+ * Called by the frontend's lobby page (``/dmm-tv/lobby/<room_id>``).
+ */
+export const dmmLobbyResolve = async (roomId: string, options?: Parameters<typeof customFetch>[1]): Promise<dmmLobbyResolveResponse> => {
+
+  return customFetch<dmmLobbyResolveResponse>(getDmmLobbyResolveUrl(roomId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export type healthResponse200 = {
   data: void
   status: 200

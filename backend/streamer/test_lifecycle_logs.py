@@ -8,7 +8,8 @@ import pytest
 from channels.testing import WebsocketCommunicator
 
 from . import consumers, repository
-from .consumers import CLOSE_NORMAL, AnimePartyConsumer
+from .consumers import CLOSE_NORMAL, AnimePartyConsumer, DmmPartyConsumer
+from .models import ANIME_STORE
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -23,10 +24,10 @@ def capture_info(caplog):
     consumers._pending_room_deletes.clear()
 
 
-async def _connect() -> WebsocketCommunicator:
-    communicator = WebsocketCommunicator(
-        AnimePartyConsumer.as_asgi(), "/anime-store/party/"
-    )
+async def _connect(
+    consumer=AnimePartyConsumer, path: str = "/anime-store/party/"
+) -> WebsocketCommunicator:
+    communicator = WebsocketCommunicator(consumer.as_asgi(), path)
     connected, _ = await communicator.connect()
     assert connected
     return communicator
@@ -82,7 +83,8 @@ async def test_create_and_join_are_logged_with_ids_only(caplog):
     joined = await _join(guest, created["room_id"])
 
     (room_created,) = _events(caplog, "room_created")
-    assert _fields(room_created, "room_id", "user_id") == {
+    assert _fields(room_created, "service", "room_id", "user_id") == {
+        "service": "anime_store",
         "room_id": created["room_id"],
         "user_id": created["user"]["user_id"],
     }
@@ -203,7 +205,7 @@ async def test_a_grace_delete_that_finds_someone_back_logs_nothing(caplog):
     caplog.clear()
 
     # 別ワーカーの予約が残っていた場合。削除前の生存確認で何もしない。
-    consumers._schedule_room_delete(created["room_id"], delay=0)
+    consumers._schedule_room_delete(ANIME_STORE, created["room_id"], delay=0)
     await consumers._pending_room_deletes[created["room_id"]]
 
     assert _events(caplog, "room_closed") == []
@@ -217,11 +219,12 @@ async def test_the_grace_delete_logs_the_close_as_empty(caplog):
     await host.disconnect()
     assert created["room_id"] in consumers._pending_room_deletes
 
-    consumers._schedule_room_delete(created["room_id"], delay=0)
+    consumers._schedule_room_delete(ANIME_STORE, created["room_id"], delay=0)
     await consumers._pending_room_deletes[created["room_id"]]
 
     (closed,) = _events(caplog, "room_closed")
-    assert _fields(closed, "room_id", "reason") == {
+    assert _fields(closed, "service", "room_id", "reason") == {
+        "service": "anime_store",
         "room_id": created["room_id"],
         "reason": "empty",
     }
@@ -232,11 +235,11 @@ async def test_a_failing_grace_delete_is_logged_instead_of_lost(monkeypatch, cap
     created = await _create(host)
     await host.disconnect()
 
-    async def boom(room_id):
+    async def boom(service, room_id):
         raise RuntimeError("database is gone")
 
     monkeypatch.setattr(repository, "close_room_if_empty", boom)
-    consumers._schedule_room_delete(created["room_id"], delay=0)
+    consumers._schedule_room_delete(ANIME_STORE, created["room_id"], delay=0)
     task = consumers._pending_room_deletes[created["room_id"]]
     await task  # タスク自身は落ちない（例外は記録して飲む）。
     assert task.exception() is None
@@ -317,4 +320,18 @@ async def test_amplified_operations_are_not_logged(caplog):
 
     assert [r for r in caplog.records if r.name == LOGGER] == []
     await guest.disconnect()
+    await host.disconnect()
+
+
+async def test_dmm_tv_rooms_are_logged_under_their_own_service(caplog):
+    host = await _connect(DmmPartyConsumer, "/dmm-tv/party/")
+    created = await _create(host)
+    await host.send_json_to({"action": "delete_room", "request_id": 2})
+    await _recv_until(host, "server_message")
+
+    (room_created,) = _events(caplog, "room_created")
+    (room_closed,) = _events(caplog, "room_closed")
+    assert room_created.service == room_closed.service == "dmm_tv"
+    assert room_closed.room_id == created["room_id"]
+    assert room_closed.reason == "host_delete"
     await host.disconnect()

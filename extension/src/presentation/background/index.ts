@@ -12,6 +12,9 @@ import type {
   AnnouncementsResponse,
   HealthCheckRequest,
   HealthCheckResponse,
+  InjectDmmPlayerRequest,
+  SpaNavigateRequest,
+  SpaNavigateResponse,
 } from "@/infrastructure/messages";
 
 // 旧「使い方」ページの頃からのキー。変えると既存の利用者にもう一度ページが開くので、
@@ -56,5 +59,83 @@ chrome.runtime.onMessage.addListener(
       sendResponse({ announcements }),
     );
     return true;
+  },
+);
+
+/**
+ * ページの世界で実行する。Next.js（pages router）は `window.next.router` を公開しているので、
+ * それで遷移すると content script が生きたまま話が切り替わる。無ければ false。
+ * 関数は文字列化されて渡るので、外の変数を参照しない。
+ */
+function pushRouteInPage(url: string): boolean {
+  const router = (
+    window as unknown as {
+      next?: { router?: { push?: (href: string) => Promise<unknown> } };
+    }
+  ).next?.router;
+  if (!router?.push) return false;
+  void router.push(url);
+  return true;
+}
+
+const DMM_ORIGIN = "https://tv.dmm.com";
+
+/**
+ * DMM TV の再生ページを開いているタブの、最上位のフレームから来たか。`sender.url` は文書を
+ * 読み込んだときの URL のままで、サイト内の移動（pushState）では変わらないので、今の URL は
+ * タブから読む。
+ */
+function fromDmmPlayback(sender: chrome.runtime.MessageSender): boolean {
+  return (
+    sender.origin === DMM_ORIGIN &&
+    sender.frameId === 0 &&
+    sender.tab?.url?.startsWith(`${DMM_ORIGIN}/vod/playback/on-demand/`) ===
+      true
+  );
+}
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: SpaNavigateRequest,
+    sender,
+    sendResponse: (response: SpaNavigateResponse) => void,
+  ) => {
+    if (message?.type !== "spaNavigate") return undefined;
+    const tabId = sender.tab?.id;
+    // DMM TV の再生ページから、別の再生ページへの移動だけ受ける。
+    if (
+      tabId === undefined ||
+      !fromDmmPlayback(sender) ||
+      typeof message.url !== "string" ||
+      !message.url.startsWith("/vod/playback/on-demand/")
+    ) {
+      sendResponse({ ok: false });
+      return undefined;
+    }
+    chrome.scripting
+      .executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: pushRouteInPage,
+        args: [message.url],
+      })
+      .then((results) => sendResponse({ ok: results[0]?.result === true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  },
+);
+
+chrome.runtime.onMessage.addListener(
+  (message: InjectDmmPlayerRequest, sender) => {
+    if (message?.type !== "injectDmmPlayer") return undefined;
+    const tabId = sender.tab?.id;
+    if (tabId === undefined || !fromDmmPlayback(sender)) return undefined;
+    void chrome.scripting
+      .executeScript({
+        target: { tabId, frameIds: [0] },
+        files: ["js/content-dmm-player.js"],
+      })
+      .catch(() => undefined);
+    return undefined;
   },
 );

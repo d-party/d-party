@@ -192,7 +192,7 @@ ecosystem ごとの注意:
   変わっていないか。`gates.sh docker` でビルドし、起動後の疎通は PR の Backend / Build ·
   Frontend / Build で見る。本番は arm64 なので、タグに arm64 のイメージがあることも確かめる
   （`docker buildx imagetools inspect <image>`）。
-- **docker-compose**: `Nginx / CI` はイメージを固定で持っていて、compose の nginx を上げても
+- **docker-compose**: `WebServer / CI` はイメージを固定で持っていて、compose の nginx を上げても
   追従しない。`gates.sh nginx` が compose の実際のイメージで構文を検査する。postgres の major は
   データディレクトリの移行が要るので、bump だけでは取り込めない（見送って報告する）。
 - **github-actions**: action の major は入力名と既定値、要求するランナーの Node を見る。
@@ -218,7 +218,7 @@ ecosystem ごとの注意:
 - **frontend**: `gates.sh smoke` が本番と同じ `server.js` を起動し、ページ · DOM 契約 ·
   OG 画像を叩く。
 - **拡張機能**: 自動テストが無い。確かめられるのは typecheck · lint · 本番バンドル
-  （`gates.sh bundle`）· Storybook のビルドまで。dアニメストア上の動作はこの環境から
+  （`gates.sh bundle`）· Storybook のビルドまで。dアニメストア・DMM TV 上の動作はこの環境から
   確かめられない。同梱される依存の挙動が変わる更新は、その旨を報告に書き、
   SKILL.md の「リリース」の確認に回す。
 

@@ -1,6 +1,6 @@
 # AGENTS.md — extension
 
-dアニメストアのページに注入して同時視聴を実現する Manifest V3 拡張機能。
+dアニメストア・DMM TV のページに注入して同時視聴を実現する Manifest V3 拡張機能。
 
 - TypeScript（strict）· React 19 · rspack（swc）· Tailwind CSS v4 · shadcn/ui
 - primitive と `cn` は `@d-party/ui`。`Button` だけ `src/components/ui/button.tsx` に自前で持つ。
@@ -22,19 +22,38 @@ src/
     background/      service worker
     content/store/   作品ページ
     content/party/   プレイヤーページ（サイドバー・プレイヤー・リアクション）
+    content/dmm/     DMM TV の入口（index.ts。パスで切り替え）· 作品詳細（detail/）· 再生ページ（player/。サイドバー・通知・リアクションは party/ を再利用。
+                     unmuteOverlay.ts はミュート解除のオーバーレイの組み立て）
     content/version/ ロビーでのバージョン確認
     popup/           設定 UI（ポップアップ）。パネルは options と共有する
     options/         別タブの設定ページ（options.html）。popup/ のパネルを広く並べる
   manual/          frontend の利用マニュアル（/docs）を撮るための Storybook の場面（Manual/*）。架空のデータだけを使い、
-                   ダークモード（prefers-color-scheme: dark）で撮る
+                   ダークモード（prefers-color-scheme: dark）で撮る。Manual/Dmm は DMM TV へ差し込む部品
+                   （作品ページのボタン・コントロールバーのボタン・ミュート解除のオーバーレイ）を、同じ目印を
+                   持つ架空のページに実物の注入処理で当てたもの
 ```
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
-`popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
+`content-dmm` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
 注入し、Shadow DOM 用の CSS（`sidebar-style`）だけをバンドルして実行時に読み込む。
+dアニメストアのプレイヤーの本体（`content/party/main.ts`）は、入口の `content/party/index.ts` が設定を読んで
+有効なときだけ `import()` する。content script は追加のチャンクを読めないので、rspack の
+`output.asyncChunks: false` でこの import を同じファイルに入れている。外さない。
+DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ）では content script が読み直されない。
+`content-dmm`（小さい）を `tv.dmm.com/*` に入れ、作品ページのボタン（`dmm/detail`）はパスで出し分ける。
+再生ページの本体 `content-dmm-player`（サイドバー・リアクションの素材で大きい）は manifest に載せず、
+再生ページに入ったとき（読み込み時でもサイト内の移動でも）に一度だけ、有効なら background が
+`chrome.scripting.executeScript` で入れる。入室したまま再生ページを離れたら退室し（dアニメストアでプレイヤーの
+ページを閉じるのと同じ）、離れている間はサイドバーを隠す。
 
 ## 約束
 
+- 設定の「d-party の有効化」（`enableAnimeStore` / `enableDmmTv`。既定はどちらもオン）でオフにした
+  サービスでは何も出さない（`content/dom/serviceEnabled.ts`）。プレイヤーのページは開いたときに一度だけ
+  確かめ、オフなら `main.ts` を読まない（入室中に止めると同期が半端になるので、切り替えは再読み込みで反映）。
+  ボタンを差し込むだけのページ（dアニメストアの一覧・DMM TV の作品ページ）は設定に追従し、オフの間は
+  `<html class="dparty-off">` で差し込んだ要素を隠す（`public/css/style.css`）。ロビーでは `content-version` が
+  `"disabled"` を書き、frontend が「設定で無効になっています」を出してプレイヤーへは移らない。
 - `application/` は `infrastructure/` を import しない。WebSocket は `ports.ts` の `PartySocket`、
   共有リンクの URL は `RoomSessionDeps.shareLinkFor` で受け取る。
 - `domain/protocol.ts` は backend の `streamer/format.py` と一致させる。アクション名・
@@ -47,7 +66,8 @@ rspack のエントリは `background` · `content-store` · `content-party` · 
 - サイドバーは初回表示時に background 経由で `/api/v1/health` を確かめる。200 以外なら
   `connectionStatus` を `maintenance` にし、「ルームを作成」ボタンを無効化して「メンテナンス中です」
   のツールチップを出す。メンテナンス中は 30 秒ごとに確かめ直し、通れば `idle` に戻す。
-- 共有パネルの「タイマーのみの URL」はロビー URL に `?timer=true` を付けたもの。
+- 共有パネルの「タイマーのみの URL」はロビー URL に `?timer=true` を付けたもの。タイマー画面は
+  dアニメストアのロビーにしか無いので、DMM TV では `mountSidebar` に `showTimerUrl: false` を渡して出さない。
 - 設定 UI はポップアップ（`popup.html`）と設定タブ（`options.html`、manifest の `options_ui`）の 2 つ。
   設定タブはポップアップのヘッダー右上の歯車のボタン（`chrome.runtime.openOptionsPage()`。開いていれば
   そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 4 つの
@@ -90,9 +110,67 @@ pnpm storybook      # :6006
 対象ページ:
 
 - `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
-- `https://d-party.net/anime-store/lobby/*`（dev は `http://localhost/anime-store/lobby/*`）
+- `https://tv.dmm.com/*`（`content-dmm` が作品ページのアイコンを出し、再生ページでは本体 `content-dmm-player` を
+  background に入れてもらう）
+- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`。移行先の
+  `https://d-party.u-not.app/...` も、権限の承認を 1 回で済ませるため先に入れてある）。`content-version` は
+  `.chrome_extension_field` に、まず `data-extension-version`（v3.0.0 から。DMM TV 対応版の目印）をすぐ書き、
+  次に判定（`"true"` / `"false"` / 設定でそのサービスがオフなら `"disabled"`）を書く。
+  `/anime-store/lobby/probe` は、DMM TV のロビーが目印を見られなかったときに最上位で移ってくる確認ページ。
+  v3.0.0 より前の版は `/dmm-tv/lobby/*` で動かない（content script は最上位のフレームにしか入らないので
+  iframe では確かめられない）が、このパスでは判定だけを書くので「入っているが古い」と分かる。
+  `content-version` の match からこのパスが外れないようにする
 
-content script の DOM 操作は、有料の dアニメストア実ページでしか最終確認できない。
+### DMM TV の DOM との契約
+
+DMM TV は Next.js の SPA で、要素は Tailwind のユーティリティクラスだけで組まれている（版で変わる）。
+content script は役割の分かる属性だけを頼りにする。セレクタは `content/dmm/player/main.ts` の
+`SELECTORS` と `PlayerControllerDmm.ts` の `VIDEO_SELECTORS` · `TITLE_SELECTORS`、
+`dom/dmmPartyButton.ts` の `findActionRow` に集約してある。実ページの HTML を保存して照らし合わせる。
+
+| 役割 | 目印 |
+| --- | --- |
+| 主プレイヤー | `video[aria-label="OnDemandPlayerV2"]`（`#vodWrapper` の中。MSE の blob） |
+| プレイヤー全体（サイドバーの右寄せ・リアクションの重ね先） | `#vodWrapper` |
+| 操作ボタンの差し込み先 | `button[name="再生・停止を切り替えるボタン"]` のセル `div.group` が並ぶ `div.grid.grid-flow-col` の末尾 |
+| 話数名 | 上部コントローラの `[class~="grid-area-title"]`。無ければ `#detail-header [role="heading"]` |
+| 作品名 | `#detail-header span.mr-xs`（1 つ目）。どちらも無ければ `document.title` の `話数名 | 作品名 (アニメ/2022年)｜…` を読む |
+| 「パーティー作成」アイコンの行 | `button[aria-label="お気に入りボタン"]` / `[aria-label="シェアボタン"]` が並ぶ `div.grid` |
+| 再生ページ | `/vod/playback/on-demand/?season=…&content=…`。詳細は `/vod/detail/?season=…&content=…` |
+
+- エピソードは `season/content` を `part_id` に載せる（backend の `DmmTvLobbyResolveAPI` が分解する）。
+- 話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、URL と video 要素が置き換わる。
+  `syncWithDom` が video のイベント・操作ボタン・サイドバーの配置・話数名を付け直す。
+  届いた操作の `part_id` が自分と違ったら、誰の操作でもその話へ移る（`PlayerControllerDmm.followEpisode`。
+  dアニメストアの `next` / `prev` に当たる）。移るのはページ自身のルーター（`spaNavigate` →
+  background の `chrome.scripting`、MAIN world で `window.next.router.push`）で、接続とホストの権限を
+  保つ。ルーターが無いときだけ、ゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らない。
+
+dアニメストアの `content/party/main.ts` との対応。DMM で足りないものを足すときはここを更新する。
+
+| dアニメストア | DMM TV |
+| --- | --- |
+| 操作の通知（`operation_notification`）はコントロールのクリックとキー操作から出す | メディアイベントから出す（`playing` → 再生、`pause` → 停止、`seeked` → スキップ（1.5 秒で間引く）、`ratechange` → `ratechange<倍速>`）。他の参加者の操作を当てた直後 1.5 秒のイベントは反響として通知しない（`PlayerControllerDmm.recentlyApplied`） |
+| `next` / `prev` で全員のプレイヤーが話を移す | 操作に載る `part_id` が自分と違ったら、誰の操作でもその話へ移る（上の追従）。まずページのルーター（`window.next.router`。background が `chrome.scripting` の MAIN world で呼ぶ）で移り、接続とホストの権限を保つ。ルーターが無いゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らずにトーストで知らせる。自分で話を変えた直後 10 秒は、前の話に残る人の操作で引き戻されないようにする。通知は出さない |
+| `loadeddata` で `loaded` を送る | 同じ（話の切り替えで新しい `part_id` を早く知らせる）。自分で話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあと（1.5 秒後）に `seek` も送って自分の位置を知らせる |
+| 入室前にプレイヤーを温めるので、入室直後の video の自動イベントは流れない | DMM は視聴履歴の位置から再生を始め、その自動の `seeking` / `playing` を送ると全員を引きずる。入室・追従の直後は `PlayerControllerDmm.isSettling` の間（基準の状態を当てるまで、上限 10 秒）自分の操作を送らない。届いた状態は video が再生できるまで溜め、`loadeddata` で当てる（`applyPendingState`）。無ければホストへ sync を求め、ホストの sync を当てたら通常に戻る |
+| `?party=create` / `join` は URL だけで決まる | 通常視聴の再生ページにも「パーティールームを作成」を出し、その場でサイドバーを開く（URL は変わらない）。全画面の戻しは URL ではなく直前の表示状態で判断する |
+| 全画面中はサイドバーを隠す | 同じ |
+| join 前にミュートで再生 → 停止してプレイヤーを温める（`primePausedOverlay`） | ロビーから来たゲストは未操作なので音ありの `play()` が拒まれる。`PlayerControllerDmm.play` がミュートで再生を始め、画面全体の半透明オーバーレイ（`showUnmuteOverlay`。「一度クリックしてください」）を出す。オーバーレイへのクリックかキー操作でミュートを戻して sync し直す。ページのどこかをクリックさせると DMM のプレイヤーに届いて一時停止するので、オーバーレイが操作を受け止める |
+| 一覧の各話に「別タブで再生」「パーティールームを作成」、詳細モーダルに「別タブで視聴する」 | 作品ページ（`/vod/detail`）のお気に入り・シェアの行に「パーティールームを作成」だけ。話ごとのボタンは無い |
+| ユーティリティ設定（別タブで開く・PiP）・タイマー画面 | 無い（設定では「dアニ」のバッジで示す） |
+
+DMM TV は、保存した再生ページで content script まで動かして確かめられる（`scripts/dmm-saved-page.mjs`）。
+保存した HTML を `https://tv.dmm.com/vod/playback/on-demand/` として偽装配信し、dev ビルドの `dist/` を
+読み込んだ headless Chromium でホストのルーム作成・サイドバーの折りたたみ・ロビー経由のゲストの参加まで
+通し、スクリーンショットを残す。backend は `docker compose up -d` の localhost を使う。動画は blob なので
+再生の同期だけは見られない。
+
+```bash
+pnpm build && node extension/scripts/dmm-saved-page.mjs "<完全保存した再生ページ.html>" /tmp/dmm-out
+```
+
+content script の DOM 操作は、dアニメストア・DMM TV の実ページ（視聴には契約が要る）でしか最終確認できない。
 実ページから localhost の backend へつなぐには `chrome://flags/#block-insecure-private-network-requests`
 を Disabled にする。
 
@@ -114,7 +192,8 @@ content script の DOM 操作は、有料の dアニメストア実ページで�
   `applyTheme()` を呼ぶ。
 - トークン（`src/styles/theme.css`）はダークが既定（`:root, :host`）で、`color-scheme: dark` も
   ここで効かせる。ライトのトークンは `[data-theme="light"]` の下に残してあり、今はどこにも当たらない。
-  トークンを足すときは両方のブロックに足す。
+  トークンを足すときは両方のブロックに足す。サービスのテーマカラー（`bg-anime-store` · `bg-dmm-tv`）は
+  テーマによらないので、frontend と共有する `@d-party/ui/service-colors.css` に置く。
 - `dark:` バリアントは `@custom-variant dark` でテーマ属性に従わせてある（`[data-theme="light"]`
   の下に無ければダーク）。トークンで書けない色（`text-amber-700 dark:text-amber-400` など）は
   ライト用を素のクラス、ダーク用を `dark:` に書く。ライトを使わない今も両方書いておく。
@@ -130,6 +209,20 @@ content script の DOM 操作は、有料の dアニメストア実ページで�
    に従わせる。設定の変更やシステム設定の変化に追従するなら、そのときに `applyTheme()` を呼び直す。
 2. `[data-theme="light"]` のトークンを見直し、固定色を持つ UI と `dark:` の無い固定色を確かめる。
 3. Storybook の preview でテーマを切り替えられるようにする（toolbar の globals など）。
+
+## ストアの掲載物
+
+Chrome ウェブストアに登録する画像と文章は `store/` に置き、デベロッパーダッシュボードへは手で登録する。
+
+- `store/listing.md`: 説明文・権限の正当性・画像の一覧と条件。権限を足したら正当性も書いてダッシュボードに
+  登録する（無いと Release の公開が `Publish condition not met` で失敗する）。
+- 画像は `store/src/` の HTML テンプレートから作る。UI の部分は Storybook の Manual/Player の場面から撮るので、
+  サイドバーやプレイヤーの見た目を変えたら作り直す。
+
+```bash
+pnpm --filter d-party-chrome-extension run build-storybook
+node extension/store/src/render.mjs   # extension/store/*.png を書き、寸法とアルファの有無を確かめる
+```
 
 ## CI
 
