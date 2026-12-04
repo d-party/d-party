@@ -1,10 +1,15 @@
 import type { NextConfig } from "next";
 
+import packageJson from "./package.json";
+
 /** Not a static export: lobby room ids are only known at runtime. */
 const nextConfig: NextConfig = {
   output: "standalone",
   // 応答に `X-Powered-By: Next.js` を付けない。
   poweredByHeader: false,
+  // デプロイしている版をフッターに出す。Release ワークフローはタグを checkout して
+  // package.json の版を上げてからイメージを作るので、ビルド時に埋め込めばその版になる。
+  env: { NEXT_PUBLIC_APP_VERSION: packageJson.version },
   // `next dev` が AI エージェントを検出したときに、AGENTS.md へ英語のブロックを書き足さない
   // （すでにあるブロックは取り除かれる）。ルートの turbo.json の `agentGuidance: false` と同じ理由。
   agentRules: false,

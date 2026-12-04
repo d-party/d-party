@@ -1,6 +1,7 @@
 """Django settings for the d-party backend. All deployment values come from env vars."""
 
 import os
+import tomllib
 from pathlib import Path
 
 from django.templatetags.static import static
@@ -15,6 +16,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ["SECRET_KEY"]
 
 DEBUG = os.environ["DEBUG"] == "1"
+
+# デプロイしている版（``pyproject.toml`` の ``version``）。管理画面の環境バッジに出す。
+# イメージはプロジェクトを install しない（``uv sync --no-install-project``）ので、
+# importlib.metadata ではなくファイルから読む。版は Release ワークフローが書き換える。
+with (BASE_DIR / "pyproject.toml").open("rb") as _pyproject:
+    APP_VERSION: str = tomllib.load(_pyproject)["project"]["version"]
 
 # 公開サイトのドメインと、拡張機能が動く動画配信サービス（dアニメストア・DMM TV）のドメイン。
 MY_DOMAIN = os.environ["MY_DOMAIN"]

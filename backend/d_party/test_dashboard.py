@@ -1,6 +1,7 @@
 """管理画面トップ（``dashboard.py``）のテスト。"""
 
 import datetime
+import tomllib
 
 import pytest
 from django.contrib.auth.models import User
@@ -19,10 +20,14 @@ from streamer.models import AnimeReaction, AnimeRoom, ReactionStat
 
 @pytest.mark.parametrize(
     ("debug", "badge"),
-    [(True, ["Development", "warning"]), (False, ["Production", "danger"])],
+    [
+        (True, ["Development · v1.2.3", "warning"]),
+        (False, ["Production · v1.2.3", "danger"]),
+    ],
 )
 def test_environment_badge(settings, debug, badge):
     settings.DEBUG = debug
+    settings.APP_VERSION = "1.2.3"
 
     assert environment_callback(None) == badge
 
@@ -137,3 +142,10 @@ def test_admin_index_renders_the_dashboard(client):
     content = response.content.decode()
     assert "アクティブなルーム" in content
     assert "累計リアクション" in content
+
+
+def test_app_version_matches_pyproject(settings):
+    with (settings.BASE_DIR / "pyproject.toml").open("rb") as f:
+        version = tomllib.load(f)["project"]["version"]
+
+    assert version == settings.APP_VERSION
