@@ -3,6 +3,10 @@
   "ui": "stream",
   "agentGuidance": false,
   "tasks": {
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+
     "api:generate": {
       "inputs": [
         "$TURBO_ROOT$/backend/openapi.json",
@@ -13,7 +17,7 @@
     },
 
     "typecheck": {
-      "dependsOn": ["api:generate"],
+      "dependsOn": ["^transit", "api:generate"],
       "inputs": [
         "src/**",
         "*.ts",
@@ -25,8 +29,16 @@
     },
 
     "lint": {
-      "dependsOn": ["api:generate"],
-      "inputs": ["src/**", "*.ts", "*.mjs", "eslint.config.mjs", ".storybook/**"]
+      "dependsOn": ["^transit", "api:generate"],
+      "inputs": [
+        "src/**",
+        "*.ts",
+        "*.mjs",
+        "eslint.config.mjs",
+        ".storybook/**",
+        "scripts/**",
+        "store/src/**"
+      ]
     },
 
     "lint:fix": {
@@ -35,17 +47,17 @@
     },
 
     "build": {
-      "dependsOn": ["api:generate"],
+      "dependsOn": ["^transit", "api:generate"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
 
     "build:prod": {
-      "dependsOn": ["api:generate"],
+      "dependsOn": ["^transit", "api:generate"],
       "outputs": ["dist/**"]
     },
 
     "build-storybook": {
-      "dependsOn": ["api:generate"],
+      "dependsOn": ["^transit", "api:generate"],
       "outputs": ["storybook-static/**"]
     },
 

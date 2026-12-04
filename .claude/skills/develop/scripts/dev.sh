@@ -165,12 +165,14 @@ checks() {
   check_http "http: admin" /admin/login/ 200
   check_http "http: static (collectstatic)" /static/admin/css/base.css 200
 
-  # 拡張機能との DOM 契約。末尾に / を付けると 308 になり本文が空になる。
-  if grep -q chrome_extension_field <<<"$(curl -s -m 60 "$URL/anime-store/lobby/dev-check")"; then
-    record "lobby: DOM contract" OK ".chrome_extension_field あり"
-  else
-    record "lobby: DOM contract" FAIL ".chrome_extension_field が無い"
-  fi
+  # 拡張機能との DOM 契約（両サービスのロビーと probe）。末尾に / を付けると 308 になり本文が空になる。
+  for path in /anime-store/lobby/dev-check /dmm-tv/lobby/dev-check /anime-store/lobby/probe; do
+    if grep -q chrome_extension_field <<<"$(curl -s -m 60 "$URL$path")"; then
+      record "lobby: DOM contract $path" OK ".chrome_extension_field あり"
+    else
+      record "lobby: DOM contract $path" FAIL ".chrome_extension_field が無い"
+    fi
+  done
 
   # 101 を受けたあと curl はフレームを待ち続けるので、-m で切る（終了コード 28 は想定どおり）。
   got=$(curl -s -o /dev/null -m 3 -w '%{http_code}' --http1.1 \
@@ -178,6 +180,11 @@ checks() {
     -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: https://animestore.docomo.ne.jp' \
     "$URL/anime-store/party/")
   if [ "$got" = 101 ]; then record "websocket" OK "/anime-store/party/ 101"; else record "websocket" FAIL "/anime-store/party/ $got（期待 101）"; fi
+  got=$(curl -s -o /dev/null -m 3 -w '%{http_code}' --http1.1 \
+    -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: https://tv.dmm.com' \
+    "$URL/dmm-tv/party/")
+  if [ "$got" = 101 ]; then record "websocket (dmm-tv)" OK "/dmm-tv/party/ 101"; else record "websocket (dmm-tv)" FAIL "/dmm-tv/party/ $got（期待 101）"; fi
 
   got=$(not_mine | paste -sd ' ')
   if [ -z "$got" ]; then record "host paths owner" OK; else record "host paths owner" FAIL "root などの所有: $got（up で直る）"; fi

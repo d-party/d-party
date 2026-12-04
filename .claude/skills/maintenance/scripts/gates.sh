@@ -105,17 +105,31 @@ gate_backend() {
   step "backend: ruff check" backend uv run ruff check .
   step "backend: mypy" backend uv run mypy .
   step "backend: makemigrations --check" backend uv run python manage.py makemigrations --check --dry-run
+  # Backend / CI の openapi ジョブと同じ。生成し直して、コミット済みの openapi.json と比べる。
+  step "backend: openapi.json" backend uv run python manage.py spectacular \
+    --format openapi-json --file openapi.json --validate --fail-on-warn
+  step "backend: openapi.json drift" . generated_drift backend/openapi.json
   # --create-db: 古いテスト DB が残っていると偽の失敗が出る。
   step "backend: pytest" backend uv run pytest -q --create-db --cov
   step "backend: license" backend backend_license
 }
 
 # ── extension + frontend + packages/ui ───────────────────────────────────────
+# 生成物に差分か未追跡のファイルがあれば失敗。git diff だけだと新しく生成されたファイルを見落とす。
+generated_drift() {
+  local changes
+  changes=$(git status --porcelain --untracked-files=all -- "$@")
+  [ -z "$changes" ] && return
+  echo "$changes"
+  git diff -- "$@"
+  return 1
+}
+
 gate_web() {
   step "web: pnpm install --frozen-lockfile" . pnpm install --frozen-lockfile
   # 判定に使う実行は turbo のキャッシュを使わない。
   step "web: api:generate" . pnpm exec turbo run api:generate --force
-  step "web: api:generate drift" . git diff --exit-code -- \
+  step "web: api:generate drift" . generated_drift \
     extension/src/infrastructure/api/generated frontend/src/infrastructure/api/generated
   step "web: typecheck" . pnpm exec turbo run typecheck --force
   step "web: lint" . pnpm exec turbo run lint --force
@@ -127,31 +141,7 @@ gate_web() {
 # ── 拡張機能の本番バンドル ───────────────────────────────────────────────────
 # Extension / Build と同じ確認。rspack は黙って空の出力を出すことがある。
 bundle_verify() {
-  test -f manifest.json || {
-    echo "manifest.json がない"
-    return 1
-  }
-  node -e '
-    const fs = require("fs");
-    const m = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
-    const files = new Set();
-    files.add(m.background.service_worker);
-    for (const cs of m.content_scripts ?? []) {
-      for (const f of [...(cs.js ?? []), ...(cs.css ?? [])]) files.add(f);
-    }
-    if (m.action?.default_popup) files.add(m.action.default_popup);
-    let bad = 0;
-    for (const f of files) {
-      const ok = fs.existsSync(f) && fs.statSync(f).size > 0;
-      console.log("  " + (ok ? "ok  " : "MISS") + " " + f);
-      if (!ok) bad++;
-    }
-    if (bad) { console.error(bad + " 個の参照先が空か存在しない"); process.exit(1); }
-    if (/localhost/.test(JSON.stringify(m))) {
-      console.error("manifest に localhost が残っている"); process.exit(1);
-    }
-    console.log("manifest version: " + m.version);
-  ' || return 1
+  node "$ROOT/.github/scripts/verify-extension-bundle.mjs" . || return 1
   du -sh . | sed 's/^/bundle size: /'
   # 配布物の指紋。control と比べれば、更新が拡張機能の中身を変えたかどうかが分かる。
   find . -type f -print0 | sort -z | xargs -0 sha256sum >"$LOG_DIR/bundle.sha256" || return 1
@@ -203,7 +193,8 @@ smoke_frontend() {
     return 1
   fi
 
-  for path in / /docs /qa /privacy /stats /anime-store/lobby/test-room-123; do
+  for path in / /docs /qa /privacy /stats /anime-store/lobby/test-room-123 \
+    /dmm-tv/lobby/test-room-123 /anime-store/lobby/probe; do
     expect_status "$path" 200 || rc=1
   done
   # 【暫定】旧「使い方」は /docs へ 307 で転送する（古い版の拡張機能が開く）。
@@ -211,20 +202,24 @@ smoke_frontend() {
   expect_status /usage 307 || rc=1
   expect_status /nope 404 || rc=1
 
-  # 拡張機能との DOM 契約。壊れるとロビーからルームへ遷移できなくなる。
+  # 拡張機能との DOM 契約（両サービスのロビーと、古い版を見分ける probe）。壊れるとロビーから
+  # ルームへ遷移できなくなる。古い版は一度しか探さないので、サーバーが描いた HTML にあること。
   # 末尾に / を付けると 308 が返り、本文が空になる。
-  if grep -q chrome_extension_field <<<"$(curl -s "http://127.0.0.1:${SMOKE_PORT}/anime-store/lobby/test-room-123")"; then
-    echo "chrome_extension_field: あり"
-  else
-    echo "chrome_extension_field: なし"
-    rc=1
-  fi
+  for path in /anime-store/lobby/test-room-123 /dmm-tv/lobby/test-room-123 /anime-store/lobby/probe; do
+    if grep -q chrome_extension_field <<<"$(curl -s "http://127.0.0.1:${SMOKE_PORT}$path")"; then
+      echo "chrome_extension_field: あり $path"
+    else
+      echo "chrome_extension_field: なし $path"
+      rc=1
+    fi
+  done
 
   # OG 画像（Satori + 日本語フォント）が実際に PNG を返すか。
-  ctype=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' \
-    "http://127.0.0.1:${SMOKE_PORT}/anime-store/lobby/test/opengraph-image")
-  echo "opengraph-image: $ctype"
-  [ "$ctype" = "200 image/png" ] || rc=1
+  for path in /anime-store/lobby/test/opengraph-image /dmm-tv/lobby/test/opengraph-image; do
+    ctype=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "http://127.0.0.1:${SMOKE_PORT}$path")
+    echo "opengraph-image: $ctype $path"
+    [ "$ctype" = "200 image/png" ] || rc=1
+  done
 
   kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null
   wait "$pid" 2>/dev/null
