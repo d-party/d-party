@@ -20,7 +20,7 @@
 | d\_party/client\_ip.py                                  |       24 |        0 |        8 |        0 |     100% |           |
 | d\_party/dashboard.py                                   |       31 |        0 |        2 |        0 |     100% |           |
 | d\_party/logs.py                                        |       28 |        0 |       10 |        0 |     100% |           |
-| d\_party/settings.py                                    |       68 |        0 |       10 |        0 |     100% |           |
+| d\_party/settings.py                                    |       69 |        0 |       10 |        0 |     100% |           |
 | d\_party/urls.py                                        |        7 |        0 |        2 |        0 |     100% |           |
 | d\_party/workers.py                                     |        4 |        0 |        0 |        0 |     100% |           |
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |     100% |           |
@@ -42,7 +42,7 @@
 | streamer/routing.py                                     |        3 |        0 |        0 |        0 |     100% |           |
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |     100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |     100% |           |
-| **TOTAL**                                               | **1963** |    **0** |  **348** |    **0** | **100%** |           |
+| **TOTAL**                                               | **1964** |    **0** |  **348** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
