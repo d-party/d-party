@@ -51,7 +51,8 @@ CSRF_TRUSTED_ORIGINS = [f"https://{MY_DOMAIN}", f"https://www.{MY_DOMAIN}"]
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    # nginx がクライアントの値を上書きして付ける X-Forwarded-Proto を信頼する。
+    # nginx が付ける X-Forwarded-Proto を信頼する。本番の nginx は Cloudflare の値（訪問者の
+    # プロトコル）が https のときだけ引き継ぎ、それ以外は自分の $scheme で上書きする。
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 

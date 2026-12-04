@@ -22,6 +22,15 @@ data:
         access_log /dev/stdout combined;
         sendfile on;
 
+        # TLS は Cloudflare が終端し、cloudflared → nginx は HTTP なので $scheme は常に http。
+        # 訪問者のプロトコルは Cloudflare が付ける X-Forwarded-Proto（クライアントの値は上書き
+        # される）で引き継ぎ、Django の SECURE_PROXY_SSL_HEADER に渡す。nginx は ClusterIP で
+        # cloudflared とクラスタ内からしか届かない（d_party/client_ip.py と同じ信頼の前提）。
+        map $http_x_forwarded_proto $forwarded_proto {
+            default $scheme;
+            https   https;
+        }
+
         # ClusterIP は変わらないので起動時の解決で足りる。
         upstream app_server {
             server {{ include "d-party.django.fullname" . }}:{{ .Values.django.service.port }} fail_timeout=0;
@@ -42,7 +51,7 @@ data:
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Proto $forwarded_proto;
             proxy_redirect off;
 
             # nginx 自身の生死判定（upstream/ALLOWED_HOSTS に依存しない）。
@@ -93,6 +102,12 @@ data:
                     return 204;
                 }
                 proxy_pass http://app_server;
+            }
+            # /admin は下の prefix に合わずフロントの 404 になるので、/admin/ へ飛ばす。
+            location = /admin {
+                # TLS の手前の nginx から見た http:// を Location に入れない。
+                absolute_redirect off;
+                return 301 /admin/;
             }
             location /admin/ {
                 try_files $uri @proxy_to_app;

@@ -20,6 +20,7 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
+    # dev は Cloudflare を通らないので $scheme のまま（本番の Helm は X-Forwarded-Proto を引き継ぐ）。
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_redirect off;
 
@@ -45,6 +46,8 @@ server {
     }
     # /admin は下の prefix に合わずフロントの 404 になるので、/admin/ へ飛ばす。
     location = /admin {
+        # TLS の手前の nginx から見た http:// を Location に入れない。
+        absolute_redirect off;
         return 301 /admin/;
     }
     location /admin/ {
@@ -67,6 +70,9 @@ server {
     # try_files 経由で named location へ渡す。prefix location に proxy_pass を直接書くと、nginx が
     # 末尾スラッシュ無しのリクエスト（/anime-store/party など）を 301 で補完するようになる。
     location @proxy_to_app {
+        # WebSocket は長時間無通信になり得るのでタイムアウトを延ばす（本番の Helm と揃える）。
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
         proxy_pass http://app_server;
     }
     location @proxy_to_frontend {

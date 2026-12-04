@@ -51,6 +51,7 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
 ```bash
 helm lint infra/helm/d-party --set secret.existingSecret=d-party-secret
 helm template d-party infra/helm/d-party --set secret.existingSecret=d-party-secret | less
+infra/scripts/nginx-conf-test.sh   # 本番の nginx.conf（ConfigMap）を nginx -t にかける（CI と同じ）
 
 k3d cluster create d-party --agents 2
 helm upgrade --install d-party infra/helm/d-party -n d-party --create-namespace \
