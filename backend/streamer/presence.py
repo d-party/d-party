@@ -44,7 +44,10 @@ def _client() -> redis.Redis:
 
 
 class RoomLostError(Exception):
-    """ルームの在室情報が Redis に無い（Redis の再起動で消えたか、もう閉じられた）。"""
+    """ルームの在室情報が Redis に無い（Redis の再起動で消えたか、もう閉じられた）。
+
+    ``args[0]`` は気付いた場所が持っていたもの（room_id か、ルームの行）。
+    """
 
 
 @dataclass

@@ -17,7 +17,6 @@ from django.utils import timezone
 from . import presence
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter
 from .models import (
-    ANIME_STORE,
     AnimeReaction,
     AnimeRoom,
     DmmReaction,
@@ -143,16 +142,6 @@ def test_rejects_non_positive_hours():
 
 
 @pytest.mark.django_db
-def test_close_room_reports_a_room_someone_else_already_closed():
-    from .management.commands.close_expired_rooms import close_room
-
-    room = _make_room(datetime.timedelta(hours=49))
-    room.delete()
-
-    assert close_room(room.pk, service=ANIME_STORE) is False
-
-
-@pytest.mark.django_db
 def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
     monkeypatch, caplog
 ):
@@ -161,7 +150,7 @@ def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
     _make_room(datetime.timedelta(hours=49))
     notified = []
     monkeypatch.setattr(
-        close_expired_rooms, "close_room", lambda room_id, *, service: False
+        close_expired_rooms, "close_room_now", lambda service, room_id: False
     )
     monkeypatch.setattr(close_expired_rooms, "notify_room_deleted", notified.append)
 

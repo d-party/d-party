@@ -41,15 +41,6 @@ DEFAULT_MAX_AGE_HOURS = 48
 PRESENCE_GRACE = datetime.timedelta(minutes=5)
 
 
-def close_room(room_id, *, service: Service) -> bool:
-    """Fold reactions, logically delete the room of ``service`` and drop its presence.
-
-    Returns ``False`` if the room was already closed by someone else (a host
-    delete or another run of this command racing this one).
-    """
-    return close_room_now(service, room_id)
-
-
 def notify_room_deleted(room_id, *, service: Service) -> None:
     """Tell the connections still in the room that it is gone (best effort).
 
@@ -130,7 +121,9 @@ class Command(BaseCommand):
 
 
 def _close_and_notify(room_id, *, service: Service, reason: str) -> bool:
-    if not close_room(room_id, service=service):
+    """Close the room like a host delete does. ``False`` if someone else closed it first
+    (a host delete or another run of this command racing this one)."""
+    if not close_room_now(service, room_id):
         return False
     logger.info(
         "room closed",

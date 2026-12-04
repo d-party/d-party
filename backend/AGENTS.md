@@ -105,7 +105,8 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
     配信する。`room_closed` の `reason` は `presence_lost`（WARNING）。作り直しはしない。
   - Redis は `maxmemory` を設定しない（noeviction）。eviction を有効にすると在室中のルームが消える。
   - Lua スクリプトは使わない（テストの fakeredis で動かすため。原子的に要る箇所は WATCH / MULTI）。
-  - 同期クライアントなので、consumer からは `repository.py`（`database_sync_to_async`）越しに呼ぶ。
+  - 同期クライアントなので、consumer からは `repository.py` 越しに呼ぶ。Redis にしか触らない関数は
+    `_redis_only`（スレッドプール）で包み、DB 用の 1 本のスレッド（`database_sync_to_async`）に並べない。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。

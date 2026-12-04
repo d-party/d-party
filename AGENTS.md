@@ -22,7 +22,7 @@ Nginx ──▶ Django (gunicorn + uvicorn-worker / dev は runserver)
         ├─ WebSocket (Channels): /anime-store/party/ · /dmm-tv/party/
         └─ 管理画面 (Unfold)   : /admin/*
       ──▶ Next.js              : それ以外の公開ページ
-Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ）
+Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ · 在室情報）
 ```
 
 同期コア（WebSocket プロトコル・consumer の同期処理・stats・grace 削除、拡張側の

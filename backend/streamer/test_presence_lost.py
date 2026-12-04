@@ -216,25 +216,34 @@ async def test_a_superseded_delete_does_not_drop_the_newer_one():
     await host.disconnect()
 
 
-async def test_a_lost_room_someone_else_closed_meanwhile_is_logged_once(
-    monkeypatch, caplog
-):
-    """入室しようとした接続が閉じる前に、別の接続が閉じていたら、閉じたとは記録しない。"""
-    caplog.set_level(logging.INFO)
+@pytest.mark.parametrize("action", ["join", "spectate"])
+async def test_entering_a_lost_room_tells_those_still_connected(action):
+    """入室しようとした接続が閉じたときも、まだつながっている接続へ知らせる。"""
+    host, guest, room_id = await _room_with_guest()
+    presence.close_room(room_id)
+
+    visitor = await _connect()
+    await visitor.send_json_to(
+        {"action": action, "room_id": room_id, "user_name": "a", "request_id": 1}
+    )
+
+    assert (await visitor.receive_json_from())["message_type"].startswith("failed_")
+    for communicator in (host, guest):
+        message = await communicator.receive_json_from()
+        assert message == {"action": "server_message", "message_type": "room_deleted"}
+    assert await _is_alive(room_id) is False
+    for communicator in (visitor, host, guest):
+        await communicator.disconnect()
+
+
+async def test_closing_a_room_twice_reports_the_second_as_not_closed():
     host = await _connect()
     await host.send_json_to(
         {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
     )
     room_id = (await _recv_until(host, "create"))["room_id"]
+    close = database_sync_to_async(repository.close_room_now)
+
+    assert await close(ANIME_STORE, room_id) is True
+    assert await close(ANIME_STORE, room_id) is False
     await host.disconnect()
-    presence.close_room(room_id)
-    monkeypatch.setattr(repository, "close_room_now", lambda service, room_id: False)
-
-    visitor = await _connect()
-    await visitor.send_json_to(
-        {"action": "join", "room_id": room_id, "user_name": "a", "request_id": 1}
-    )
-
-    assert (await visitor.receive_json_from())["message_type"] == "failed_join"
-    assert _closed(caplog) == []
-    await visitor.disconnect()

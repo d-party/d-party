@@ -327,7 +327,7 @@ class BasePartyConsumer(AsyncAPIConsumer):
         if self._room is not None:
             return
         request = JoinRequest.model_validate(payload)
-        room = await repository.get_alive_room(self.service, request.room_id)
+        room = await self._find_room(request.room_id)
         if room is None:
             logger.info(
                 "join failed: room is not alive",
@@ -362,7 +362,7 @@ class BasePartyConsumer(AsyncAPIConsumer):
         if self._room is not None:
             return
         request = SpectateRequest.model_validate(payload)
-        room = await repository.get_alive_room(self.service, request.room_id)
+        room = await self._find_room(request.room_id)
         if room is None:
             logger.info(
                 "spectate failed: room is not alive",
@@ -592,6 +592,14 @@ class BasePartyConsumer(AsyncAPIConsumer):
             "room closed",
             extra=self._log_fields(room=room, event="room_closed", reason=reason),
         )
+
+    async def _find_room(self, room_id: object) -> BaseRoom | None:
+        """入室・観覧できるルーム。無ければ ``None``（在室情報が消えたルームは、ここで終わらせる）。"""
+        try:
+            return await repository.get_alive_room(self.service, room_id)
+        except RoomLostError as lost:
+            await self._room_lost(lost.args[0])
+            return None
 
     async def _room_lost(self, room: BaseRoom | None) -> None:
         """在室情報が Redis から消えていた（再起動など）。ルームを終わらせ、残っている接続へ知らせる。
