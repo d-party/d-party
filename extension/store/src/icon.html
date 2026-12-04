@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- ストアアイコン（128×128）。公式の目安どおり、四角いアイコンは 96×96 にして四辺に 16px の透明な余白を取る。 -->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="brand.css" />
+    <style>
+      html,
+      body {
+        background: transparent;
+      }
+      .stage {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      /* 大きな影は付けない（ストアの UI が付ける）。暗い背景でも縁が見えるよう、ごく薄く白くにじませる。 */
+      .logo-tile {
+        --size: 96px;
+        box-shadow:
+          0 0 0 1px rgb(251 44 54 / 0.2),
+          0 0 6px rgb(255 255 255 / 0.08);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="logo-tile"><img data-logo alt="" /></div>
+    </div>
+    <script src="inject.js"></script>
+  </body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- スクリーンショット 3（1280×800）: リアクション。背景はマニュアルの場面（Manual/Player の Reactions）の映像部分。 -->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="brand.css" />
+    <style>
+      .scene {
+        position: absolute;
+        inset: 0;
+        width: 1280px;
+        height: 800px;
+      }
+      /* ロゴと見出しを読みやすくするため、上だけ暗くする。 */
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to bottom,
+          rgb(6 7 16 / 0.72) 0%,
+          rgb(6 7 16 / 0.3) 34%,
+          rgb(6 7 16 / 0) 50%
+        );
+      }
+      .corner {
+        position: absolute;
+        top: 40px;
+        left: 56px;
+      }
+      .headline {
+        position: absolute;
+        top: 92px;
+        right: 64px;
+        color: var(--primary);
+        font-size: 80px;
+        font-weight: 700;
+        line-height: 1.25;
+        text-align: right;
+        text-shadow: 0 2px 24px rgb(0 0 0 / 0.5);
+      }
+    </style>
+  </head>
+  <body>
+    <img class="scene" data-raw="reactions" alt="" />
+    <div class="scrim"></div>
+    <header class="corner lockup">
+      <div class="logo-tile" style="--size: 56px"><img data-logo alt="" /></div>
+      <div class="wordmark" style="margin-left: 16px; font-size: 40px">
+        d-party
+      </div>
+    </header>
+    <h1 class="headline">感動を伝える<br />リアクション機能</h1>
+    <script src="inject.js"></script>
+  </body>
+</html>

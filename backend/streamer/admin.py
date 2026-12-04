@@ -10,7 +10,16 @@ from django_otp_webauthn.models import WebAuthnCredential
 from unfold.admin import ModelAdmin
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
-from .models import AnimeReaction, AnimeRoom, AnimeUser, Setting
+from .models import (
+    AnimeReaction,
+    AnimeRoom,
+    AnimeUser,
+    DmmReaction,
+    DmmRoom,
+    DmmSetting,
+    DmmUser,
+    Setting,
+)
 
 
 @admin.action(
@@ -41,8 +50,12 @@ class LogicalDeletionModelAdmin(ModelAdmin):
         return self.model.objects.get_queryset()
 
 
-@admin.register(AnimeRoom)
-class AnimeRoomAdmin(LogicalDeletionModelAdmin):
+class RoomModelAdmin(LogicalDeletionModelAdmin):
+    """ルーム一覧の共通 Admin。dアニメ（``AnimeRoom``）と DMM（``DmmRoom``）で共用する。
+
+    人数はルームのカラムではなく参加ユーザーから導出する（``BaseRoomQuerySet``）。
+    """
+
     list_display = (
         "room_id",
         "title",
@@ -68,19 +81,27 @@ class AnimeRoomAdmin(LogicalDeletionModelAdmin):
         return obj.sum_people
 
 
-@admin.register(AnimeUser)
-class AnimeUserAdmin(LogicalDeletionModelAdmin):
+@admin.register(AnimeRoom)
+class AnimeRoomAdmin(RoomModelAdmin):
+    pass
+
+
+class UserModelAdmin(LogicalDeletionModelAdmin):
+    """参加ユーザー一覧の共通 Admin（``AnimeUser`` / ``DmmUser``）。"""
+
     # user_name は暗号化列なので、表示はできるが DB での並べ替え・検索はできない。
     list_display = ("user_name", "user_id", "is_host", "created_at", "deleted_at")
 
 
-@admin.register(AnimeReaction)
-class AnimeReactionAdmin(LogicalDeletionModelAdmin):
+class ReactionModelAdmin(LogicalDeletionModelAdmin):
+    """リアクション一覧の共通 Admin（``AnimeReaction`` / ``DmmReaction``）。"""
+
     list_display = ("reaction_id", "reaction_type", "created_at", "deleted_at")
 
 
-@admin.register(Setting)
-class SettingAdmin(ModelAdmin):
+class SettingModelAdmin(ModelAdmin):
+    """ルーム設定一覧の共通 Admin（``Setting`` / ``DmmSetting``）。"""
+
     list_display = (
         "room",
         "one_way",
@@ -89,6 +110,46 @@ class SettingAdmin(ModelAdmin):
         "updated_at",
     )
     ordering = ("-created_at",)
+
+
+@admin.register(AnimeUser)
+class AnimeUserAdmin(UserModelAdmin):
+    pass
+
+
+@admin.register(AnimeReaction)
+class AnimeReactionAdmin(ReactionModelAdmin):
+    pass
+
+
+@admin.register(Setting)
+class SettingAdmin(SettingModelAdmin):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# DMM TV
+# ---------------------------------------------------------------------------
+
+
+@admin.register(DmmRoom)
+class DmmRoomAdmin(RoomModelAdmin):
+    pass
+
+
+@admin.register(DmmUser)
+class DmmUserAdmin(UserModelAdmin):
+    pass
+
+
+@admin.register(DmmReaction)
+class DmmReactionAdmin(ReactionModelAdmin):
+    pass
+
+
+@admin.register(DmmSetting)
+class DmmSettingAdmin(SettingModelAdmin):
+    pass
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

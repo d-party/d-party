@@ -21,6 +21,7 @@ const PROBLEMS = [
   { id: "no-sidebar", title: "サイドバーが表示されない" },
   { id: "room-not-found", title: "「ルームが見つかりませんでした」と出る" },
   { id: "outdated", title: "「拡張機能が見つかりませんでした」「拡張機能が最新ではありません」と出る" },
+  { id: "disabled", title: "「d-party の設定で … での利用は無効になっています」と出る" },
   { id: "join-failed", title: "「ルームに参加できませんでした」と出る" },
   { id: "disconnected", title: "「サーバーとの通信が終了」と出た・接続失敗になった" },
   { id: "maintenance", title: "接続状態が「メンテナンス中」になっている" },
@@ -28,7 +29,7 @@ const PROBLEMS = [
   { id: "cannot-operate", title: "「一方通行モードでは操作できません」と出る" },
   { id: "no-reactions", title: "リアクションが表示されない・送れない" },
   { id: "name", title: "名前が「ユーザー」のまま・変わらない" },
-  { id: "after-update", title: "拡張機能を更新したあと動きがおかしい" },
+  { id: "after-update", title: "拡張機能を更新したあと動かない・動きがおかしい" },
   { id: "announcements", title: "閉じたお知らせがまた出る・人によってお知らせが違う" },
   { id: "contact", title: "それでも解決しないとき" },
 ] as const;
@@ -57,9 +58,14 @@ export default function TroubleshootingPage(): React.JSX.Element {
       <DocSection id="no-sidebar" title="サイドバーが表示されない">
         <ul className="list-disc space-y-2 pl-6">
           <li>
-            サイドバーは、作品ページの <Ui>パーティールームを作成</Ui>{" "}
-            から開いたときと、招待リンクから参加したときだけ表示されます。ふつうの「視聴する」から開いたプレイヤーには出ません（
-            <DocLink href={`${docPath("create-room")}#episode-buttons`}>作品ページのボタン</DocLink>）。
+            設定の <Ui>d-party の有効化</Ui> で、そのサービスがオフになっていると、ボタンもサイドバーも出ません（
+            <DocLink href={`${docPath("settings")}#enable`}>d-party の有効化</DocLink>）。オンにしたら、開いているプレイヤーを再読み込みしてください。
+          </li>
+          <li>
+            サイドバーは、<Ui>パーティールームを作成</Ui>{" "}
+            から開いたときと、招待リンクから参加したときだけ表示されます。dアニメストアのふつうの「視聴する」から開いたプレイヤーには出ません。DMM TV では、再生ページの <Ui>パーティールームを作成</Ui> を押すとその場で開きます（
+            <DocLink href={`${docPath("create-room")}#episode-buttons`}>dアニメストア</DocLink>・
+            <DocLink href={`${docPath("create-room")}#dmm-tv`}>DMM TV</DocLink> のボタン）。
           </li>
           <li>
             作品ページにボタンが出ていない場合は、拡張機能が有効になっているか、ブラウザの拡張機能の管理画面で確かめてください。PC 版の Chrome / Edge 以外では動きません。
@@ -92,14 +98,24 @@ export default function TroubleshootingPage(): React.JSX.Element {
             され有効になっているかを確かめてください。
           </li>
           <li>
+            DMM TV のルームの招待リンクでは、v3.0.0 より前の d-party が入っていると「最新ではありません」と「v3.0.0 以降が必要です」の案内が出ます。アップデートしてから、もう一度リンクを開いてください。
+          </li>
+          <li>
             最新でない場合：アップデートは通常ブラウザが自動で行います。ブラウザを再起動すると更新されることがあります。拡張機能の管理画面でデベロッパーモードをオンにすると表示される「更新」ボタンでも、すぐに更新できます。
           </li>
           <li>
             拡張機能を入れられない人は、同じ画面の <Ui>タイマーを見る</Ui>{" "}
-            で再生位置だけを見られます（
+            で再生位置だけを見られます（dアニメストアのルームだけ。
             <DocLink href={`${docPath("invite")}#timer`}>タイマー画面</DocLink>）。
           </li>
         </ul>
+      </DocSection>
+
+      <DocSection id="disabled" title="「d-party の設定で … での利用は無効になっています」と出る">
+        <p>
+          招待リンクを開いたとき、設定の <Ui>d-party の有効化</Ui> でそのルームのサービス（dアニメストアか DMM TV）をオフにしていると、プレイヤーへは移らずにこの案内が出ます。ツールバーの d-party のアイコンから設定を開き、<Ui>DMM TV で有効にする</Ui> か <Ui>dアニメストアで有効にする</Ui> をオンにしてから、<Ui>もう一度開く</Ui> を押してください（
+          <DocLink href={`${docPath("settings")}#enable`}>d-party の有効化</DocLink>）。
+        </p>
       </DocSection>
 
       <DocSection id="join-failed" title="「ルームに参加できませんでした」と出る">
@@ -126,9 +142,6 @@ export default function TroubleshootingPage(): React.JSX.Element {
           <li>
             オーナーも招待リンクから入り直せますが、オーナーの権限はほかの参加者に移っています（「オーナー退室時にルーム自動削除」がオンのルームは、その時点で削除されています）。全員が抜けていた場合は、ルームは約 1 分で閉じられるので、新しくルームを作り直してください。
           </li>
-          <li>
-            自分で <Ui>退室する</Ui> を押した直後にも「サーバーとの通信が終了」と表示されます。これは問題ありません。
-          </li>
         </ul>
       </DocSection>
 
@@ -151,6 +164,9 @@ export default function TroubleshootingPage(): React.JSX.Element {
           </li>
           <li>
             ホストは 5 秒ごとに再生状況を送っているので、少しのずれは数秒で直ります。0.5 秒以下のずれは、音が途切れないようにあえて直していません。
+          </li>
+          <li>
+            DMM TV のルームに招待リンクから参加した直後は、ブラウザの自動再生の制限のため音が出ないまま再生が始まることがあります。そのときは画面全体に「一度クリックしてください」の案内が出るので、それをクリックすると音が出て、ホストに合わせ直されます（案内の上をクリックするので、プレイヤーは止まりません）。
           </li>
           <li>
             読み込みが遅い（通信が不安定な）人がいると、その人だけ遅れることがあります。
@@ -193,9 +209,12 @@ export default function TroubleshootingPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="after-update" title="拡張機能を更新したあと動きがおかしい">
+      <DocSection id="after-update" title="拡張機能を更新したあと動かない・動きがおかしい">
         <p>
-          拡張機能が更新・再読み込みされると、それより前から開いていた dアニメストアのタブでは設定の読み込みなどがうまくいかないことがあります。dアニメストアのタブを再読み込みしてください。
+          新しい権限が必要な更新（DMM TV への対応など）では、Chrome が d-party をいったん無効にし、権限を承認するまで動きません。Chrome の右上のメニューか拡張機能の管理画面で、d-party の新しい権限を承認して有効にしてください。
+        </p>
+        <p>
+          拡張機能が更新・再読み込みされると、それより前から開いていた dアニメストア・DMM TV のタブでは設定の読み込みなどがうまくいかないことがあります。そのタブを再読み込みしてください。
         </p>
       </DocSection>
 

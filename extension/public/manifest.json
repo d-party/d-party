@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "d-party",
-  "description": "dアニメストアでは行う事ができない、オンラインでの『同時に視聴機能』を提供するための拡張機能",
-  "version": "2.16.2",
+  "description": "dアニメストア・DMM TV の動画を、離れた友だちとオンラインで『同時視聴』するための拡張機能",
+  "version": "3.0.0",
   "icons": {
     "16": "icon/icon16.png",
     "48": "icon/icon48.png",
@@ -20,12 +20,15 @@
     "open_in_tab": true
   },
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "https://animestore.docomo.ne.jp/*",
     "https://anime.dmkt-sp.jp/*",
+    "https://tv.dmm.com/*",
     "https://d-party.net/*",
+    "https://d-party.u-not.app/*",
     "http://localhost/*"
   ],
   "content_scripts": [
@@ -61,13 +64,29 @@
     {
       "matches": [
         "https://d-party.net/anime-store/lobby/*",
-        "http://localhost/anime-store/lobby/*"
+        "https://d-party.u-not.app/anime-store/lobby/*",
+        "http://localhost/anime-store/lobby/*",
+        "https://d-party.net/dmm-tv/lobby/*",
+        "https://d-party.u-not.app/dmm-tv/lobby/*",
+        "http://localhost/dmm-tv/lobby/*"
       ],
       "js": [
         "js/content-version.js"
       ],
       "css": [
         "css/style.css"
+      ]
+    },
+    {
+      "matches": [
+        "https://tv.dmm.com/*"
+      ],
+      "js": [
+        "js/content-dmm.js"
+      ],
+      "css": [
+        "css/style.css",
+        "css/dmm-player.css"
       ]
     }
   ],
@@ -79,6 +98,14 @@
       "matches": [
         "https://animestore.docomo.ne.jp/*",
         "https://anime.dmkt-sp.jp/*"
+      ]
+    },
+    {
+      "resources": [
+        "js/sidebar-style.css"
+      ],
+      "matches": [
+        "https://tv.dmm.com/*"
       ]
     }
   ]

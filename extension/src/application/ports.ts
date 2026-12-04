@@ -33,11 +33,13 @@ export interface Notifier {
   alert(message: string): void;
 }
 
-/** Controls the dアニメストア HTML5 player and reads its state. */
+/** Controls the service's player (dアニメストア / DMM TV) and reads its state. */
 export interface PlayerController {
   getOption(): PlayerOption;
   getTitle(): string;
   onAction(operation: string, option: SyncOption): void;
+  /** true の間は基準の状態に合わせ直している途中なので、ホストでもハートビートを送らない。 */
+  readonly isSettling?: boolean;
 }
 
 /** Renders the sidebar (share/history/users/control panels). */

@@ -1,12 +1,13 @@
 {
   "name": "@d-party/ui",
-  "version": "2.16.2",
+  "version": "3.0.0",
   "description": "d-party の extension と frontend で共有する shadcn/ui プリミティブ",
   "private": true,
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./service-colors.css": "./src/service-colors.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -22,7 +23,7 @@
     "@radix-ui/react-tooltip": "^1.4.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.82.0",
+    "lucide-react": "^1.84.0",
     "tailwind-merge": "^3.7.1"
   },
   "peerDependencies": {

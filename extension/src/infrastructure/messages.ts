@@ -22,3 +22,27 @@ export interface AnnouncementsRequest {
 export interface AnnouncementsResponse {
   announcements: Announcement[];
 }
+
+/**
+ * DMM TV の再生ページで、ページ自身のルーター（Next.js の `window.next.router`）で別の URL へ
+ * 移る。ページを読み込み直さないので WebSocket の接続とホストの権限が保たれる。content script
+ * からはページの世界（MAIN world）に触れないので、background が `chrome.scripting` で呼ぶ。
+ */
+export interface SpaNavigateRequest {
+  type: "spaNavigate";
+  /** 同じオリジンのパスとクエリ（`/vod/playback/on-demand/?season=…&content=…`）。 */
+  url: string;
+}
+
+/** `ok` はルーターが見つかって遷移を始めたか。 */
+export interface SpaNavigateResponse {
+  ok: boolean;
+}
+
+/**
+ * DMM TV の再生ページに入ったので、本体（`js/content-dmm-player.js`）を送り主のタブに入れてもらう。
+ * サイドバーやリアクションの素材で大きいので、DMM TV のほかのページでは読まない。
+ */
+export interface InjectDmmPlayerRequest {
+  type: "injectDmmPlayer";
+}

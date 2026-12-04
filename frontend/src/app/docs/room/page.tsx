@@ -44,7 +44,7 @@ export default function RoomPage(): React.JSX.Element {
               term: "コントロールバー（下）",
               description: (
                 <>
-                  dアニメストアのボタンに加えて、シンクボタンとリアクションボタンが並びます（
+                  dアニメストア・DMM TV のボタンに加えて、シンクボタンとリアクションボタンが並びます（
                   <DocLink href="#controls">コントロールバーのボタン</DocLink>）。
                 </>
               ),
@@ -167,7 +167,7 @@ export default function RoomPage(): React.JSX.Element {
 
         <DocSubheading>シェア</DocSubheading>
         <p>
-          招待リンクのコピーや、X・LINE・Facebook・メールでの共有、タイマーのみのURL の表示ができます。詳しくは{" "}
+          招待リンクのコピーや、X・LINE・Facebook・メールでの共有、タイマーのみのURL の表示（dアニメストアのルームだけ）ができます。詳しくは{" "}
           <DocLink href={`${docPath("invite")}#share`}>招待リンクを送る</DocLink> を見てください。
         </p>
 
@@ -276,7 +276,7 @@ export default function RoomPage(): React.JSX.Element {
               term: "ピクチャーインピクチャー",
               description: (
                 <>
-                  全画面ボタンの左にあります。動画を小さなウィンドウに切り出します。自分の画面だけの機能で、ルームがなくても使えます（
+                  dアニメストアだけの機能で、全画面ボタンの左にあります。動画を小さなウィンドウに切り出します。自分の画面だけの機能で、ルームがなくても使えます（
                   <DocLink href={`${docPath("settings")}#utility`}>設定</DocLink>）。
                 </>
               ),
