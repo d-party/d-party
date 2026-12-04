@@ -275,6 +275,8 @@ class Service:
 
     # 管理画面などで人に見せるサービス名。
     label: str
+    # ログなど機械が読む側のサービス名（``anime_store`` / ``dmm_tv``）。
+    key: str
     room: type[BaseRoom]
     user: type[BaseUser]
     reaction: type[BaseReaction]
@@ -290,6 +292,7 @@ class Service:
 
 ANIME_STORE = Service(
     label="dアニメストア",
+    key="anime_store",
     room=AnimeRoom,
     user=AnimeUser,
     reaction=AnimeReaction,
@@ -298,6 +301,7 @@ ANIME_STORE = Service(
 )
 DMM_TV = Service(
     label="DMM TV",
+    key="dmm_tv",
     room=DmmRoom,
     user=DmmUser,
     reaction=DmmReaction,

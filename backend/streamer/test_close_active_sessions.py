@@ -6,7 +6,7 @@ so that running on a fresh replica never wipes another replica's live sessions.
 """
 
 import datetime
-import io
+import logging
 
 import pytest
 from django.core.management import call_command
@@ -28,6 +28,16 @@ from .models import (
     DmmUser,
     ReactionStat,
 )
+
+LOGGER = "streamer.management.commands.close_active_sessions"
+
+
+def _events(caplog, event: str) -> list[logging.LogRecord]:
+    return [
+        r
+        for r in caplog.records
+        if r.name == LOGGER and getattr(r, "event", None) == event
+    ]
 
 
 def _set_updated_at(instance, when):
@@ -121,13 +131,33 @@ def test_folds_reactions_of_stale_dmm_rooms_into_dmm_stats():
 
 
 @pytest.mark.django_db
-def test_counts_rows_of_every_service():
+def test_counts_rows_of_every_service(caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
     stale = timezone.now() - datetime.timedelta(days=2)
-    for user in (AnimeUserFactory(), DmmUserFactory()):
+    users = (AnimeUserFactory(), DmmUserFactory())
+    for user in users:
         _set_updated_at(user.room_id, stale)
         _set_updated_at(user, stale)
-    out = io.StringIO()
 
-    call_command("close_active_sessions", stdout=out)
+    call_command("close_active_sessions")
 
-    assert "closed 2 stale user(s) and 2 stale room(s)" in out.getvalue()
+    (summary,) = _events(caplog, "stale_sessions_closed")
+    assert (summary.users, summary.rooms) == (2, 2)
+    assert summary.getMessage() == "closed 2 stale user(s) and 2 stale room(s)"
+    closed = {(r.service, r.room_id, r.reason) for r in _events(caplog, "room_closed")}
+    assert closed == {
+        ("anime_store", str(users[0].room_id.pk), "stale"),
+        ("dmm_tv", str(users[1].room_id.pk), "stale"),
+    }
+
+
+@pytest.mark.django_db
+def test_a_run_with_nothing_stale_still_logs_its_summary(caplog):
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    AnimeUserFactory()
+
+    call_command("close_active_sessions")
+
+    (summary,) = _events(caplog, "stale_sessions_closed")
+    assert (summary.users, summary.rooms) == (0, 0)
+    assert _events(caplog, "room_closed") == []
