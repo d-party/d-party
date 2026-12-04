@@ -97,6 +97,24 @@ export const ShareTab: Story = {
   },
 };
 
+/** 入室中に接続が切れ、同じルームへ入り直している間。画面は入室中のまま、バッジだけ「再接続中」になる。 */
+export const Reconnecting: Story = {
+  render: () => {
+    const store = new SidebarStore();
+    store.setMode("join");
+    store.setJoined(true);
+    store.setConnectionStatus("reconnecting");
+    store.updateUsers(SAMPLE_USERS);
+    store.addHistory({
+      direction: "system",
+      icon: "info",
+      label: "接続が切れました（再接続中）",
+    });
+    store.setActiveTab("history");
+    return frame(store);
+  },
+};
+
 /** DMM TV のルームの共有タブ。タイマー画面が無いので「タイマーのみの URL」は出さない。 */
 export const ShareTabDmm: Story = {
   render: () => {

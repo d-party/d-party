@@ -105,8 +105,11 @@ async function checkHealth(store: SidebarStore): Promise<void> {
     if (connectionStatus === "maintenance") store.setConnectionStatus("idle");
     return;
   }
-  // 入室できているなら WebSocket は生きているので、表示を変えない。
-  if (connectionStatus === "connected") return;
+  // 入室できているなら WebSocket は生きているので、表示を変えない。再接続中は
+  // RoomSession が結果（接続中 / 接続失敗）を出す。
+  if (connectionStatus === "connected" || connectionStatus === "reconnecting") {
+    return;
+  }
   if (connectionStatus !== "maintenance") {
     store.setConnectionStatus("maintenance");
   }

@@ -11,6 +11,8 @@ PostgreSQL に触る関数は ``database_sync_to_async``（DB 用の 1 本のス
 """
 
 import logging
+import secrets
+import time
 import uuid
 
 from asgiref.sync import sync_to_async
@@ -56,32 +58,14 @@ def _count_entry(service: Service) -> None:
 
 
 @database_sync_to_async
-def create_room(
-    service: Service, *, part_id: str, title: str, user_name: str, user_icon: str
-) -> tuple[BaseRoom, Member]:
-    """ルームと既定値の設定を作り、作った人をホストとして入室させる。"""
+def create_room(service: Service, *, part_id: str, title: str) -> BaseRoom:
+    """ルームと既定値の設定を作る。作った人は、続けて ``add_user(is_host=True)`` で入れる。"""
     with transaction.atomic():
         room = service.room.objects.create(part_id=part_id, title=title)
         service.setting.objects.create(room=room)  # type: ignore[misc]
     # ここで落ちると在室情報の無いルームが残るが、close_expired_rooms が閉じる。
     presence.open_room(room.room_id, part_id)
-    host = _enter(room, user_name=user_name, user_icon=user_icon, is_host=True)
-    _count_entry(service)
-    return room, host
-
-
-def _enter(
-    room: BaseRoom, *, user_name: str, user_icon: str, is_host: bool = False
-) -> Member:
-    member = Member(
-        room_id=room.room_id,
-        user_id=uuid.uuid4(),
-        user_name=user_name,
-        user_icon=user_icon,
-        is_host=is_host,
-    )
-    presence.add_member(member)
-    return member
+    return room
 
 
 @database_sync_to_async
@@ -96,10 +80,65 @@ def get_alive_room(service: Service, room_id: object) -> BaseRoom | None:
 
 
 @database_sync_to_async
-def add_user(room: BaseRoom, *, user_name: str, user_icon: str) -> Member:
-    member = _enter(room, user_name=user_name, user_icon=user_icon)
+def add_user(
+    room: BaseRoom, *, user_name: str, user_icon: str, conn: str, is_host: bool = False
+) -> Member:
+    """接続 ``conn`` を入室させ、入室数に数える。"""
+    user_id = uuid.uuid4()
+    member = Member(
+        room_id=room.room_id,
+        user_id=user_id,
+        user_name=user_name,
+        user_icon=user_icon,
+        is_host=is_host,
+        # 先頭の user_id で持ち主を引く。当てられないのは後ろの乱数。
+        token=f"{user_id}.{secrets.token_urlsafe(24)}",
+    )
+    presence.add_member(member, conn)
     _count_entry(_service_of(room))
     return member
+
+
+@_redis_only
+def resume_user(room: BaseRoom, token: str, conn: str) -> tuple[Member, str] | None:
+    """再接続してきた ``token`` の持ち主を在室に戻す。``(戻した人, それまでの接続)``。
+
+    戻せなければ ``None``（呼び出し側は新しい参加者として入室させる）。入室数には数えない。
+    """
+    return presence.resume(room.room_id, token, conn)
+
+
+@_redis_only
+def mark_away(room: BaseRoom, user: Member, conn: str, grace_seconds: float) -> bool:
+    """切断された在室者を、``grace_seconds`` の間は戻りを待つ離席にする。
+
+    その接続が再接続に取って代わられていたら ``False``。
+    """
+    return presence.mark_away(
+        room.room_id, user.user_id, conn, time.time() + grace_seconds
+    )
+
+
+@_redis_only
+def expired_away() -> list[tuple[str, str]]:
+    """戻りを待つ期限が切れた離席者。``(room_id, user_id)``。"""
+    return presence.expired_away(time.time())
+
+
+@_redis_only
+def expire_away(room_id: str, user_id: str) -> Member | None:
+    """期限の切れた離席者を退室させて返す。もう片付いていたら ``None``。"""
+    return presence.expire_away(room_id, user_id, time.time())
+
+
+@database_sync_to_async
+def find_alive_room(room_id: str) -> tuple[Service, BaseRoom] | None:
+    """``room_id`` の続いているルームと、そのサービス（どのサービスのルームか分からないとき用）。"""
+    for service in SERVICES:
+        room = service.room.objects.alive().filter(room_id=room_id).first()
+        if room is not None:
+            return service, room
+    return None
 
 
 @_redis_only
@@ -131,14 +170,25 @@ def list_users(room: BaseRoom) -> list[User]:
 
 
 @_redis_only
-def remove_user(room: BaseRoom, user: Member) -> int:
-    """退室させ、残った在室人数を返す。"""
-    return presence.remove_member(room.room_id, user.user_id)
+def remove_user(room: BaseRoom, user: Member, conn: str) -> int | None:
+    """退室させ、残った在室人数を返す。接続が再接続に取って代わられていたら ``None``。"""
+    return presence.remove_member(room.room_id, user.user_id, conn)
+
+
+@_redis_only
+def count_users(room: BaseRoom) -> int:
+    return presence.count_members(room.room_id)
+
+
+@_redis_only
+def ensure_host(room: BaseRoom) -> uuid.UUID | None:
+    """ホストが在室していなければ決めて、その ``user_id`` を返す。いれば ``None``。"""
+    return presence.ensure_host(room.room_id)
 
 
 @_redis_only
 def promote_next_host(room: BaseRoom) -> bool:
-    """最も早く入室した在室者をホストにする。誰もいなければ ``False``。"""
+    """最も早く入室した（離席していない）在室者をホストにする。誰もいなければ ``False``。"""
     return presence.promote_next_host(room.room_id) is not None
 
 

@@ -25,8 +25,8 @@ export class PartyWebSocketClient implements PartySocket {
       const message = parseMessage(event.data);
       if (message) handlers.onMessage(message);
     };
-    socket.onclose = () => {
-      if (isCurrent()) handlers.onClose();
+    socket.onclose = (event: CloseEvent) => {
+      if (isCurrent()) handlers.onClose(event.code);
     };
   }
 
@@ -46,13 +46,23 @@ export class PartyWebSocketClient implements PartySocket {
   close(): void {
     this.socket?.close();
   }
+
+  abandon(): void {
+    const socket = this.socket;
+    // 先に切り離して、遅れて届く close を捨てる（開いたまま応答しない接続は、閉じ終わるまで時間がかかる）。
+    this.socket = null;
+    this.outbox = [];
+    socket?.close();
+  }
 }
 
 /** JSON として読めないフレームや、`action` を持たないものは無視する。 */
 function parseMessage(data: string): IncomingMessage | null {
   try {
     const message: unknown = JSON.parse(data);
-    return typeof message === "object" && message !== null && "action" in message
+    return typeof message === "object" &&
+      message !== null &&
+      "action" in message
       ? (message as IncomingMessage)
       : null;
   } catch {

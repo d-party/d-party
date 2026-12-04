@@ -1,5 +1,6 @@
 """在室情報（``presence.py``。Redis）のテスト。conftest が偽の Redis を差し込む。"""
 
+import json
 import uuid
 
 import pytest
@@ -79,8 +80,8 @@ def test_removing_a_member_reports_who_is_left():
         str(second.user_id)
     ]
     assert presence.remove_member(room_id, second.user_id) == 0
-    # もういない人を消しても壊れない。
-    assert presence.remove_member(room_id, second.user_id) == 0
+    # もういない人は消さない。
+    assert presence.remove_member(room_id, second.user_id) is None
 
 
 def test_the_earliest_member_left_becomes_the_host():
@@ -114,16 +115,16 @@ def test_promotion_picks_again_when_the_members_change_meanwhile(monkeypatch):
     calls = []
 
     def multi(self):
-        if not calls:
-            # 別の接続が、選ばれた人を退室させる。
-            presence.remove_member(room_id, leaving.user_id)
         calls.append(1)
+        if len(calls) == 1:
+            # 別の接続が、選ばれた人を退室させる（その中の multi も数える）。
+            presence.remove_member(room_id, leaving.user_id)
         return original(self)
 
     monkeypatch.setattr(pipeline_class, "multi", multi)
 
     assert presence.promote_next_host(room_id) == staying.user_id
-    assert len(calls) == 2
+    assert len(calls) == 3
     assert presence.state(room_id, staying.user_id)[0] is True
 
 
@@ -199,3 +200,188 @@ def test_the_client_is_built_once_from_the_settings(monkeypatch, settings):
     )
     assert kwargs["socket_timeout"] == presence.SOCKET_TIMEOUT_SECONDS
     assert presence._client() is client
+
+
+# --- 離席と再接続 -------------------------------------------------------------
+
+
+def _enter(room_id, name="user", *, conn="conn-1", is_host=False) -> Member:
+    member = _member(room_id, name, is_host=is_host)
+    member.token = f"{member.user_id}.secret-{name}"
+    presence.add_member(member, conn)
+    return member
+
+
+def test_the_resume_token_is_never_listed():
+    room_id = _room()
+    _enter(room_id, is_host=True)
+
+    (listed,) = presence.list_members(room_id)
+
+    assert set(listed) == {"user_id", "user_name", "user_icon", "is_host"}
+
+
+def test_a_room_without_a_host_gets_one_when_someone_enters():
+    room_id = _room()
+    host = _enter(room_id, is_host=True)
+    guest = _enter(room_id)
+    assert presence.ensure_host(room_id) is None
+    presence.remove_member(room_id, host.user_id)
+    presence.remove_member(room_id, guest.user_id)
+    assert presence.ensure_host(room_id) is None
+
+    back = _enter(room_id)
+    assert back.is_host is False
+    assert presence.ensure_host(room_id) == back.user_id
+    _enter(room_id)
+
+    assert presence.ensure_host(room_id) is None
+    assert presence.state(room_id, back.user_id)[0] is True
+
+
+def test_entering_before_the_host_is_handed_over_picks_the_same_host():
+    """ホストが抜けてから委譲されるまでの間に入った人ではなく、委譲と同じ人を選ぶ。"""
+    room_id = _room()
+    host = _enter(room_id, is_host=True)
+    oldest = _enter(room_id)
+    presence.remove_member(room_id, host.user_id)
+
+    _enter(room_id)
+
+    assert presence.ensure_host(room_id) == oldest.user_id
+    assert presence.promote_next_host(room_id) == oldest.user_id
+
+
+def test_a_member_written_before_reconnecting_existed_cannot_be_resumed():
+    """Pod の入れ替え中は、前の版が書いた在室者（token も conn も無い）が混ざる。"""
+    room_id = _room()
+    member = _enter(room_id)
+    presence._client().hset(
+        presence._keys(room_id)[1],
+        str(member.user_id),
+        json.dumps({"user_name": "old", "user_icon": ""}),
+    )
+
+    assert presence.resume(room_id, f"{member.user_id}.x", "conn") is None
+    assert presence.mark_away(room_id, member.user_id, "conn", 0) is False
+    assert presence.remove_member(room_id, member.user_id, "conn") is None
+    assert presence.remove_member(room_id, member.user_id) == 0
+
+
+def test_an_away_member_stays_listed_and_resumes_as_the_same_member():
+    room_id = _room()
+    host = _enter(room_id, "host", is_host=True)
+    _enter(room_id, "guest", conn="conn-2")
+
+    assert presence.mark_away(room_id, host.user_id, "conn-1", deadline=100.0)
+
+    assert [user["user_name"] for user in presence.list_members(room_id)] == [
+        "host",
+        "guest",
+    ]
+    assert presence.expired_away(99.0) == []
+    resumed = presence.resume(room_id, host.token, "conn-9")
+    assert resumed is not None
+    member, previous = resumed
+    assert (member.user_id, member.user_name, member.is_host) == (
+        host.user_id,
+        "host",
+        True,
+    )
+    assert (member.token, previous) == (host.token, "conn-1")
+    # 戻ったので、期限が来ても掃除されない。
+    assert presence.expired_away(1000.0) == []
+    assert presence.expire_away(str(room_id), str(host.user_id), 1000.0) is None
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["", "not-a-uuid.secret", "{user_id}.wrong", "{other}.secret-user"],
+)
+def test_a_wrong_token_resumes_nobody(token):
+    room_id = _room()
+    member = _enter(room_id)
+    token = token.format(user_id=member.user_id, other=uuid.uuid4())
+
+    assert presence.resume(room_id, token, "conn-9") is None
+
+
+def test_a_connection_that_was_superseded_cannot_touch_the_member():
+    """再接続に取って代わられた古い接続の後始末は、戻った参加者を離席にも退室にもしない。"""
+    room_id = _room()
+    member = _enter(room_id, conn="old")
+    assert presence.resume(room_id, member.token, "new") is not None
+
+    assert presence.mark_away(room_id, member.user_id, "old", deadline=0.0) is False
+    assert presence.remove_member(room_id, member.user_id, "old") is None
+
+    assert presence.expired_away(1000.0) == []
+    assert presence.count_members(room_id) == 1
+    assert presence.remove_member(room_id, member.user_id, "new") == 0
+
+
+def test_an_away_member_who_does_not_come_back_is_removed_once():
+    room_id = _room()
+    host = _enter(room_id, "host", is_host=True)
+    _enter(room_id, "guest", conn="conn-2")
+    presence.mark_away(room_id, host.user_id, "conn-1", deadline=100.0)
+
+    assert presence.expired_away(100.0) == [(str(room_id), str(host.user_id))]
+    # 期限の前には消さない。
+    assert presence.expire_away(str(room_id), str(host.user_id), 99.0) is None
+    gone = presence.expire_away(str(room_id), str(host.user_id), 100.0)
+
+    assert gone is not None
+    assert (gone.user_id, gone.user_name, gone.is_host) == (host.user_id, "host", True)
+    assert [user["user_name"] for user in presence.list_members(room_id)] == ["guest"]
+    # 別のワーカーの掃除が重なっても、2 回目は何もしない。
+    assert presence.expire_away(str(room_id), str(host.user_id), 100.0) is None
+    assert presence.expired_away(1000.0) == []
+    # 掃除された後のトークンでは戻れない。
+    assert presence.resume(room_id, host.token, "conn-9") is None
+
+
+def test_the_away_mark_of_a_closed_room_is_just_dropped():
+    room_id = _room()
+    member = _enter(room_id)
+    presence.mark_away(room_id, member.user_id, "conn-1", deadline=100.0)
+    presence.close_room(room_id)
+
+    assert presence.expire_away(str(room_id), str(member.user_id), 100.0) is None
+    assert presence.expired_away(1000.0) == []
+
+
+def test_a_resume_racing_the_sweep_wins_or_loses_as_a_whole(monkeypatch):
+    """掃除が読んでから消すまでの間に戻ってきたら、掃除はやり直して何もしない。"""
+    room_id = _room()
+    member = _enter(room_id)
+    presence.mark_away(room_id, member.user_id, "conn-1", deadline=100.0)
+    pipeline_class = type(presence._client().pipeline())
+    original = pipeline_class.multi
+    calls = []
+
+    def multi(self):
+        calls.append(1)
+        if len(calls) == 1:
+            assert presence.resume(room_id, member.token, "conn-9") is not None
+        return original(self)
+
+    monkeypatch.setattr(pipeline_class, "multi", multi)
+
+    assert presence.expire_away(str(room_id), str(member.user_id), 100.0) is None
+    assert presence.count_members(room_id) == 1
+
+
+def test_the_host_goes_to_someone_present_before_someone_away():
+    room_id = _room()
+    host = _enter(room_id, "host", is_host=True)
+    away = _enter(room_id, "away", conn="conn-2")
+    present = _enter(room_id, "present", conn="conn-3")
+    presence.mark_away(room_id, away.user_id, "conn-2", deadline=100.0)
+    presence.remove_member(room_id, host.user_id)
+
+    assert presence.promote_next_host(room_id) == present.user_id
+
+    # 全員が離席なら、最も早く入った人（戻ってくればその人がホスト）。
+    presence.mark_away(room_id, present.user_id, "conn-3", deadline=100.0)
+    assert presence.promote_next_host(room_id) == away.user_id

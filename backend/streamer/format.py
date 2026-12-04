@@ -91,6 +91,8 @@ class Option(BaseModel):
 
 # 永続化しない（配信するだけの）値の上限。
 OPERATION_MAX_LENGTH = 32
+# 再接続用の値（``repository._enter`` が作る。UUID + 乱数で 69 文字）。
+RESUME_TOKEN_MAX_LENGTH = 128
 REACTION_TYPE_MAX_LENGTH = 32
 
 
@@ -111,6 +113,9 @@ UserIcon = Annotated[str, _clipped(USER_ICON_MAX_LENGTH, DEFAULT_USER_ICON)]
 Operation = Annotated[str, _clipped(OPERATION_MAX_LENGTH)]
 
 
+ResumeToken = Annotated[str, _clipped(RESUME_TOKEN_MAX_LENGTH)]
+
+
 class CreateRequest(BaseModel):
     part_id: PartId
     user_name: UserName
@@ -123,6 +128,9 @@ class JoinRequest(BaseModel):
     room_id: Any = None
     user_name: UserName
     user_icon: UserIcon = DEFAULT_USER_ICON
+    # 切断から戻るときに付ける（create / join の応答で渡した値）。合わなければ、新しい参加者
+    # として入室させる。文字列でない値は無いものとして扱う。
+    resume_token: ResumeToken = ""
 
 
 class SpectateRequest(BaseModel):
@@ -179,6 +187,8 @@ class Join(ResponseBaseFormat):
     action: str = "join"
     room_id: UUID
     user: User
+    # 本人にだけ返す。切断から戻るときの join に付けると、同じ参加者として戻れる。
+    resume_token: str = ""
 
 
 class Leave(ResponseBaseFormat):
@@ -190,6 +200,7 @@ class Create(ResponseBaseFormat):
     action: str = "create"
     room_id: UUID
     user: User
+    resume_token: str = ""
 
 
 class VideoOperation(ResponseBaseFormat):

@@ -35,6 +35,27 @@ export interface RoomSessionDeps {
 
 const SERVER_DISCONNECTED = "サーバーとの通信が終了";
 const CONNECT_FAILED = "サーバーへの接続に失敗しました";
+const RECONNECTING = "サーバーとの接続が切れました。再接続しています";
+/** 履歴の 1 行に収まる長さ。 */
+const RECONNECTING_HISTORY = "接続が切れました（再接続中）";
+const RECONNECTED = "再接続しました";
+/**
+ * サーバーがこの code で閉じたら入り直さない。1008 は送った内容を受け付けなかった（入り直しても
+ * 繰り返す）、4001 は同じ参加者の別の接続に取って代わられた。
+ */
+const NO_RECONNECT_CLOSE_CODES: ReadonlySet<number> = new Set([1008, 4001]);
+
+/** 切断から同じルームへ戻ろうとしている間の状態。 */
+interface Reconnect {
+  /** 切れた時刻（戻れた直後にまた切れたら、その時刻）。打ち切りまでの時間をここから数える。 */
+  startedAt: number;
+  /** 試した回数。待つ間隔を決める。 */
+  attempt: number;
+  /** 戻れた回数。戻りかけのうちに切れるのが続いたら打ち切る。 */
+  rejoins: number;
+  /** 次の試行、試行の応答待ち、または「戻れた状態が続いた」と見なすまでのタイマー。 */
+  timer: number | null;
+}
 
 /**
  * Orchestrates a watch-together session over the party WebSocket. Remote
@@ -77,12 +98,31 @@ export class RoomSession {
   private lastRemoteApplyAt = 0;
   private static readonly REMOTE_APPLY_ECHO_MS = 500;
 
+  // 入室しているルームと、同じ参加者として戻るための値（対応していないサーバでは null）。
+  private roomId: string | null = null;
+  private resumeToken: string | null = null;
+  // 入室後に接続が切れたら（サーバーの入れ替え · 回線の瞬断）、同じルームへ入り直す。
+  private reconnect: Reconnect | null = null;
+  // サーバが離席者を待つのは 60 秒。過ぎても新しい参加者として入り直せるので、少し長く粘る。
+  private static readonly RECONNECT_GIVE_UP_MS = 75000;
+  private static readonly RECONNECT_BASE_DELAY_MS = 1000;
+  private static readonly RECONNECT_MAX_DELAY_MS = 10000;
+  // サーバーの入れ替えでは全員が同時に切れる。同時に押し寄せないよう、待ち時間を散らす。
+  private static readonly RECONNECT_JITTER_MS = 1500;
+  // 戻れてからこの時間は「まだ戻りかけ」と見なし、また切れたら待つ間隔を続きから数える。
+  private static readonly RECONNECT_SETTLE_MS = 30000;
+  // 戻りかけのうちに切れるのがこの回数続いたら（入り直すたびにサーバーに切られる）打ち切る。
+  private static readonly RECONNECT_MAX_REJOINS = 5;
+  // 1 回の試行（接続 → join の応答）を待つ上限。応答の無い接続で止まらないようにする。
+  private static readonly RECONNECT_ATTEMPT_TIMEOUT_MS = 10000;
+
   constructor(deps: RoomSessionDeps) {
     this.deps = deps;
   }
 
+  /** 入室中か。接続が切れて戻ろうとしている間も true（退室の操作で打ち切れるように）。 */
   get inRoom(): boolean {
-    return this._inRoom;
+    return this._inRoom || this.reconnect !== null;
   }
 
   /** 自分がホストか（create した人、またはホストの退室で委譲された人）。 */
@@ -92,6 +132,7 @@ export class RoomSession {
 
   /** `settings` は create の応答後に `update_setting` で送る（既定値なら送らない）。 */
   createRoom(partId: string, title = "", settings?: RoomSettings): void {
+    this.cancelReconnect();
     this._inRoom = true;
     this.joined = false;
     this.resetDelayMs = 100;
@@ -124,17 +165,23 @@ export class RoomSession {
 
   /** Join an existing room and immediately request a sync to the host. */
   joinRoom(roomId: string): void {
+    this.cancelReconnect();
+    this.resetDelayMs = 200;
+    this.deps.sidebar.setConnectionStatus("idle");
+    this.sendJoin(roomId);
+  }
+
+  private sendJoin(roomId: string, resumeToken?: string): void {
     this._inRoom = true;
     this.joined = false;
-    this.resetDelayMs = 200;
     this.roomSettingsInitialized = false;
-    this.deps.sidebar.setConnectionStatus("idle");
     this.openSocket(() => {
       this.send({
         action: "join",
         user_name: this.userName,
         user_icon: this.userIcon,
         room_id: roomId,
+        ...(resumeToken ? { resume_token: resumeToken } : {}),
         request_id: now(),
       });
       this.deps.guard.allow();
@@ -148,9 +195,17 @@ export class RoomSession {
     this.deps.client.connect({
       onOpen,
       onMessage: (message) => this.handleMessage(message),
-      onClose: () => {
+      onClose: (code) => {
         if (this.intentionalTeardown) {
           this.intentionalTeardown = false;
+          return;
+        }
+        if (
+          !NO_RECONNECT_CLOSE_CODES.has(code ?? 0) &&
+          (this.joined || this.reconnect) &&
+          this.roomId !== null
+        ) {
+          this.handleDrop(this.roomId);
           return;
         }
         if (this.joined) {
@@ -171,9 +226,107 @@ export class RoomSession {
     });
   }
 
+  /** 入室後に接続が切れた。画面は入室中のまま、同じルームへ入り直す。 */
+  private handleDrop(roomId: string): void {
+    const { sidebar, notifier } = this.deps;
+    if (this.joined) {
+      if (
+        this.reconnect &&
+        this.reconnect.rejoins >= RoomSession.RECONNECT_MAX_REJOINS
+      ) {
+        this.giveUpReconnect();
+        return;
+      }
+      // 切れた直後。戻れるまで何も送らない（ハートビートも止める）。
+      this.joined = false;
+      this.stopHeartbeat();
+      this.endConnectionTracking();
+      this.closeSyncWindow();
+      // 戻れた直後にまた切れたとき。待つ間隔は続きから、打ち切りまでの時間は数え直す
+      // （サーバーの猶予は切れるたびに始まり直す）。
+      if (this.reconnect) this.reconnect.startedAt = now();
+      sidebar.setConnectionStatus("reconnecting");
+      notifier.info(RECONNECTING);
+      sidebar.addHistory({
+        direction: "system",
+        icon: "info",
+        label: RECONNECTING_HISTORY,
+      });
+    }
+    this._inRoom = false;
+    if (this.reconnect?.timer != null)
+      window.clearTimeout(this.reconnect.timer);
+    this.reconnect ??= {
+      startedAt: now(),
+      attempt: 0,
+      rejoins: 0,
+      timer: null,
+    };
+    const reconnect = this.reconnect;
+    if (now() - reconnect.startedAt > RoomSession.RECONNECT_GIVE_UP_MS) {
+      this.giveUpReconnect();
+      return;
+    }
+    const backoff = Math.min(
+      RoomSession.RECONNECT_BASE_DELAY_MS * 2 ** reconnect.attempt,
+      RoomSession.RECONNECT_MAX_DELAY_MS,
+    );
+    const delay = backoff + Math.random() * RoomSession.RECONNECT_JITTER_MS;
+    reconnect.attempt += 1;
+    reconnect.timer = window.setTimeout(() => {
+      this.sendJoin(roomId, this.resumeToken ?? undefined);
+      // 応答が無ければ見切って、次の試行（か打ち切り）へ。
+      reconnect.timer = window.setTimeout(() => {
+        reconnect.timer = null;
+        this.deps.client.abandon();
+        this.handleDrop(roomId);
+      }, RoomSession.RECONNECT_ATTEMPT_TIMEOUT_MS);
+    }, delay);
+  }
+
+  private giveUpReconnect(): void {
+    const { sidebar, notifier } = this.deps;
+    notifier.alert(SERVER_DISCONNECTED);
+    sidebar.addHistory({
+      direction: "system",
+      icon: "error",
+      label: SERVER_DISCONNECTED,
+    });
+    this.resetRoomState();
+    this.joined = false;
+    sidebar.setJoined(false);
+    sidebar.setConnectionStatus("failed");
+  }
+
+  private cancelReconnect(): void {
+    if (this.reconnect?.timer != null)
+      window.clearTimeout(this.reconnect.timer);
+    this.reconnect = null;
+  }
+
+  /** 切断から戻れた。ホストはハートビートを再開し、ゲストはホストの再生状態に合わせ直す。 */
+  private handleRejoined(reconnect: Reconnect): void {
+    const { sidebar, notifier } = this.deps;
+    notifier.success(RECONNECTED);
+    sidebar.addHistory({
+      direction: "system",
+      icon: "info",
+      label: RECONNECTED,
+    });
+    // すぐにまた切れたら、試行を数え直さずに続きから（RECONNECT_SETTLE_MS）。
+    if (reconnect.timer != null) window.clearTimeout(reconnect.timer);
+    reconnect.rejoins += 1;
+    reconnect.timer = window.setTimeout(() => {
+      if (this.reconnect === reconnect) this.reconnect = null;
+    }, RoomSession.RECONNECT_SETTLE_MS);
+  }
+
   private resetRoomState(): void {
     this.stopHeartbeat();
     this.endConnectionTracking();
+    this.cancelReconnect();
+    this.roomId = null;
+    this.resumeToken = null;
     this._isHost = false;
     this._inRoom = false;
     this.roomSettings = DEFAULT_ROOM_SETTINGS;
@@ -376,7 +529,7 @@ export class RoomSession {
         player.onAction(message.operation, message.option);
         break;
       case "create":
-        this.enterRoom(message.room_id, message.user);
+        this.enterRoom(message.room_id, message.user, message.resume_token);
         this._isHost = true;
         this.deps.stats.roomCreated();
         this.startHeartbeat();
@@ -395,15 +548,29 @@ export class RoomSession {
         }
         this.pendingSettings = null;
         break;
-      case "join":
-        this.enterRoom(message.room_id, message.user);
-        this.deps.stats.roomJoined();
-        notifier.success("ルームに参加");
-        // join の応答より前に送ると、サーバでユーザーが未作成のまま処理されて落ちる。
-        this.requestSync({ manual: false });
+      case "join": {
+        const reconnect = this.reconnect;
+        this.enterRoom(message.room_id, message.user, message.resume_token);
+        // ホストとして戻った（切断の前からホスト）か、ホストのいないルームへ入った。
+        this._isHost = message.user.is_host === true;
+        if (reconnect) {
+          this.handleRejoined(reconnect);
+        } else {
+          this.deps.stats.roomJoined();
+          notifier.success("ルームに参加");
+        }
+        if (this._isHost) {
+          this.startHeartbeat();
+        } else {
+          // join の応答より前に送ると、サーバでユーザーが未作成のまま処理されて落ちる。
+          this.requestSync({ manual: false });
+        }
         break;
+      }
       case "server_message":
         if (message.message_type === "host_change") {
+          // ホストのいないルームへ入ったときは、join の応答でもうホストになっている。
+          if (this._isHost) break;
           this._isHost = true;
           this.startHeartbeat();
           notifier.info("ルームのホスト権限を獲得");
@@ -415,6 +582,8 @@ export class RoomSession {
         } else if (message.message_type === "room_deleted") {
           this.handleRoomDeleted();
         } else if (message.message_type === "failed_join") {
+          // 戻ろうとしたルームがもう無い。サーバが続けて接続を閉じるが、入り直さない。
+          this.cancelReconnect();
           this.joined = false;
           notifier.alert("ルームに参加できませんでした");
           sidebar.addHistory({
@@ -501,8 +670,10 @@ export class RoomSession {
   }
 
   /** create / join をサーバが受理した。 */
-  private enterRoom(roomId: string, self: User): void {
+  private enterRoom(roomId: string, self: User, resumeToken?: string): void {
     const { sidebar } = this.deps;
+    this.roomId = roomId;
+    this.resumeToken = resumeToken ?? null;
     this.joined = true;
     this.startConnectionTracking();
     sidebar.setSelfUserId(self.user_id);
@@ -556,6 +727,8 @@ export class RoomSession {
 
   notifySentOperation(operation: string): void {
     if (this.operationBlocked) return;
+    // 再接続中の操作は送っていない（戻ったらホストの再生状態に合わせ直す）。
+    if (this.reconnect && !this.joined) return;
     const meta = describeOperation(operation);
     if (!meta) return;
     this.deps.notifier.success(meta.label);
