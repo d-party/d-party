@@ -2,7 +2,9 @@
   "name": "d-party Dev Container",
   // ベースイメージと apt の設定は Dockerfile にある。
   "build": { "dockerfile": "Dockerfile" },
-  "postCreateCommand": "(cd backend && uv sync) && pre-commit install --install-hooks && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps --only-shell chromium",
+  // playwright は画面の確認用。chromium（--only-shell はヘッドレス版だけ）と、iOS Safari と同じエンジンの
+  // webkit を、それぞれが要る apt パッケージ（--with-deps）ごと入れる。
+  "postCreateCommand": "(cd backend && uv sync) && pre-commit install --install-hooks && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps --only-shell chromium webkit",
   "features": {
     "ghcr.io/devcontainers/features/python:1": {
       "version": "3.15"
