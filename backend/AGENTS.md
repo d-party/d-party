@@ -62,8 +62,9 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`）· `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
   `host_delete` / `owner_left` / `empty`）· `room_close_failed`（ERROR）。載せるのは
-  `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と件数だけ。`video_operation` · `reaction` · `sync_*` ·
-  `operation_notification` は 1 ルーム N 人で増幅するので記録しない。
+  `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
+  件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
+  1 ルーム N 人で増幅するので記録しない。
 
 ## 壊してはいけないもの
 
