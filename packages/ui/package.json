@@ -1,6 +1,6 @@
 {
   "name": "@d-party/ui",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "d-party の extension と frontend で共有する shadcn/ui プリミティブ",
   "private": true,
   "type": "module",
