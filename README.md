@@ -36,13 +36,13 @@
 | streamer/management/commands/close\_expired\_rooms.py   |       43 |        0 |        6 |        0 |     100% |           |
 | streamer/mixins.py                                      |       35 |        0 |        4 |        0 |     100% |           |
 | streamer/models.py                                      |       89 |        0 |        0 |        0 |     100% |           |
-| streamer/presence.py                                    |      206 |        0 |       38 |        0 |     100% |           |
+| streamer/presence.py                                    |      207 |        0 |       38 |        0 |     100% |           |
 | streamer/reactions.py                                   |       26 |        0 |       10 |        0 |     100% |           |
 | streamer/repository.py                                  |      124 |        0 |       16 |        0 |     100% |           |
 | streamer/routing.py                                     |        3 |        0 |        0 |        0 |     100% |           |
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |     100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |     100% |           |
-| **TOTAL**                                               | **1962** |    **0** |  **348** |    **0** | **100%** |           |
+| **TOTAL**                                               | **1963** |    **0** |  **348** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
