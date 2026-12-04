@@ -20,6 +20,7 @@ def load_settings(monkeypatch):
     def load(*, debug: bool) -> dict:
         monkeypatch.setenv("DEBUG", "1" if debug else "0")
         monkeypatch.setenv("MY_DOMAIN", "d-party.example")
+        monkeypatch.delenv("DJANGO_INTERNAL_HOST", raising=False)
         return runpy.run_path(d_party.settings.__file__)
 
     return load
@@ -54,6 +55,28 @@ def test_production_hardening(load_settings):
         "https://d-party.example",
         "https://www.d-party.example",
     ]
+
+
+def test_internal_host_follows_the_env(load_settings, monkeypatch):
+    # k3s の Service 名は release 名で prefix される（compose の ``django`` とは一致しない）。
+    # frontend の SSR はこの名前で呼ぶので、許可しないと DisallowedHost（400）になる。
+    loaded = load_settings(debug=False)
+    assert loaded["DJANGO_INTERNAL_HOST"] == "django"
+
+    monkeypatch.setenv("DJANGO_INTERNAL_HOST", "d-party-django")
+    loaded = runpy.run_path(d_party.settings.__file__)
+    assert loaded["ALLOWED_HOSTS"] == [
+        "d-party.example",
+        "www.d-party.example",
+        "d-party-django",
+    ]
+
+
+def test_required_extension_version_has_no_default(load_settings, monkeypatch):
+    # 無いとバージョン確認が全員に 406 を返し続けるので、起動で落とす。
+    monkeypatch.delenv("CHROME_EXTENSION_REQUIRED_VERSION")
+    with pytest.raises(KeyError, match="CHROME_EXTENSION_REQUIRED_VERSION"):
+        load_settings(debug=False)
 
 
 def test_debug_relaxations(load_settings):
