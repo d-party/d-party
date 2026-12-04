@@ -44,7 +44,8 @@ from .format import (
     VideoOperation,
     VideoOperationRequest,
 )
-from .models import ANIME_STORE, DMM_TV, BaseRoom, BaseUser, ReactionType, Service
+from .models import ANIME_STORE, DMM_TV, BaseRoom, ReactionType, Service
+from .presence import Member, RoomLostError
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,7 @@ def _group_of(room: BaseRoom) -> str:
     return str(room.room_id)
 
 
-def _wire_user(user: BaseUser) -> User:
+def _wire_user(user: Member) -> User:
     return User.model_validate(user, from_attributes=True)
 
 
@@ -168,12 +169,17 @@ def _member_action(request_model: type[BaseModel] | None = None):
             room, user = self._room, self._user
             if room is None or user is None:
                 return
-            if request_model is None:
-                await handler(self, room, user)
-                return
             # 基底クラスが足す ``action`` を、同名のフィールドを持つモデルへ流し込まない。
             payload.pop("action", None)
-            await handler(self, room, user, request_model.model_validate(payload))
+            args = (
+                ()
+                if request_model is None
+                else (request_model.model_validate(payload),)
+            )
+            try:
+                await handler(self, room, user, *args)
+            except RoomLostError:
+                await self._room_lost(room)
 
         return wrapper
 
@@ -195,7 +201,7 @@ class BasePartyConsumer(AsyncAPIConsumer):
         super().__init__(*args, **kwargs)
         self._room: BaseRoom | None = None
         # spectate の接続は参加ユーザーを持たない。
-        self._user: BaseUser | None = None
+        self._user: Member | None = None
         # Setting のキャッシュ。メッセージごとに DB を引かないため。setting_send で更新する。
         self._setting = RoomSetting()
         # 閉じた後も、同じ読み込みで届いていたフレームは処理されうる。二重に閉じない。
@@ -212,7 +218,7 @@ class BasePartyConsumer(AsyncAPIConsumer):
 
         基底クラスは、JSON として読めない・オブジェクトでない・バイナリのフレームで
         ``handle_action`` より前に例外を投げる。それだと ``handle_exception`` を通らず、
-        ``disconnect`` も呼ばれないので、在室者の行が alive のまま残る。
+        ``disconnect`` も呼ばれないので、在室者が在室のまま残る。
         """
         if self._closing:
             return
@@ -247,8 +253,8 @@ class BasePartyConsumer(AsyncAPIConsumer):
     async def handle_exception(self, exc, action, request_id):
         """想定外の例外では、後始末をしてから接続を閉じる。
 
-        基底クラスは再送出するが、それだと ``disconnect`` が呼ばれず、在室者の行が
-        alive のまま残る（一覧に幽霊が出て、ホストなら委譲もされない）。
+        基底クラスは再送出するが、それだと ``disconnect`` が呼ばれず、在室者が在室のまま
+        残る（一覧に幽霊が出て、ホストなら委譲もされない）。
         """
         fields = {"service": self.service.key, "action": _loggable_action(action)}
         if isinstance(exc, APIException | Http404):
@@ -519,7 +525,11 @@ class BasePartyConsumer(AsyncAPIConsumer):
         user = self._user
         if user is None or self.channel_name == data["sender_channel_name"]:
             return
-        await repository.refresh(user)
+        try:
+            await repository.refresh(user)
+        except RoomLostError:
+            await self._room_lost(self._room)
+            return
         if user.is_host:
             await self.send_json(data["response"])
 
@@ -555,12 +565,12 @@ class BasePartyConsumer(AsyncAPIConsumer):
         users = await repository.list_users(room)
         await self._broadcast(room, UserList(user_list=users), RoomSend)
 
-    async def _enter(self, room: BaseRoom, user: BaseUser | None) -> None:
+    async def _enter(self, room: BaseRoom, user: Member | None) -> None:
         self._room, self._user = room, user
         await self.channel_layer.group_add(_group_of(room), self.channel_name)
 
     def _log_fields(
-        self, user: BaseUser | None = None, *, room: BaseRoom | None = None, **fields
+        self, user: Member | None = None, *, room: BaseRoom | None = None, **fields
     ) -> dict:
         """節目のログの ``extra``。ルームは省略すると今いるルーム。"""
         room = room or self._room
@@ -583,6 +593,24 @@ class BasePartyConsumer(AsyncAPIConsumer):
             extra=self._log_fields(room=room, event="room_closed", reason=reason),
         )
 
+    async def _room_lost(self, room: BaseRoom | None) -> None:
+        """在室情報が Redis から消えていた（再起動など）。ルームを終わらせ、残っている接続へ知らせる。
+
+        気付いた接続のうち、実際に閉じた 1 つだけが知らせる。
+        """
+        if room is None or not await repository.close_room(room):
+            return
+        _cancel_pending_room_delete(_group_of(room))
+        logger.warning(
+            "room closed: presence is gone",
+            extra=self._log_fields(
+                room=room, event="room_closed", reason="presence_lost"
+            ),
+        )
+        await self._broadcast(
+            room, ServerMessage(message_type="room_deleted"), RoomSend
+        )
+
     async def _leave(self, close_code: int | None = None) -> None:
         """退室の後始末。例外処理と ``disconnect`` の両方から呼ばれても 1 回しか走らない。
 
@@ -603,7 +631,11 @@ class BasePartyConsumer(AsyncAPIConsumer):
             return
 
         # 委譲されたまま何も送っていない接続は、手元の is_host が古い。
-        await repository.refresh(user)
+        try:
+            await repository.refresh(user)
+        except RoomLostError:
+            await self._room_lost(room)
+            return
         remaining = await repository.remove_user(room, user)
         logger.info(
             "user left",

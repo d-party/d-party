@@ -10,8 +10,10 @@ from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from api import serializers, views
-from streamer.factories import AnimeRoomFactory, AnimeUserFactory, DmmRoomFactory
+from streamer.entries import record_entry
+from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter
 from streamer.models import (
+    ANIME_STORE,
     AnimeReaction,
     DmmReaction,
     DmmReactionStat,
@@ -232,24 +234,19 @@ class TestStatsPeriodScope(APITestCase):
 
     @pytest.mark.django_db
     def test_user_all_count_respects_days(self):
-        """40 日前のユーザーは 30 日窓では数えず 365 日窓では数える。"""
-        from streamer.models import AnimeUser
-
-        AnimeUserFactory()  # recent（auto_now_add で created_at=now）
-        old = AnimeUserFactory()
-        AnimeUser.objects.filter(pk=old.pk).update(
-            created_at=timezone.now() - datetime.timedelta(days=40)
-        )
+        """40 日前の入室は 30 日窓では数えず 365 日窓では数える。"""
+        record_entry(ANIME_STORE)
+        record_entry(ANIME_STORE, timezone.now() - datetime.timedelta(days=40))
         endpoint = "/api/v1/statistics/anime-store/anime-user-all-count"
 
         c30 = self.client.get(endpoint, {"days": "30"}).data["data"]["count"]
         c365 = self.client.get(endpoint, {"days": "365"}).data["data"]["count"]
         assert c30 == 1  # recent だけ
-        assert c365 == 2  # 40 日前のユーザーも入る
+        assert c365 == 2  # 40 日前の入室も入る
 
     @pytest.mark.django_db
-    def test_reaction_counts_come_from_reactionstat_and_live(self):
-        """リアクション集計は ReactionStat（畳み込み済み）と alive ルームの合算。"""
+    def test_reaction_counts_come_from_reactionstat_only(self):
+        """リアクション集計は ReactionStat（畳み込み済み）だけ。続いているルームの分は数えない。"""
         today = timezone.localdate()
         ReactionStat.objects.create(date=today, reaction_type="S", count=5)
         live_room = AnimeRoomFactory()  # alive
@@ -259,22 +256,22 @@ class TestStatsPeriodScope(APITestCase):
             "/api/v1/statistics/anime-store/anime-reaction-count", {"days": "30"}
         )
         smile = next(r for r in by_type.data["data"] if r["reaction_type"] == "smile")
-        assert smile["count"] == 6  # 5 (folded) + 1 (live)
+        assert smile["count"] == 5  # live の 1 件は、ルームが終わるまで入らない
 
         total = self.client.get(
             "/api/v1/statistics/anime-store/anime-reaction-all-count", {"days": "30"}
         )
-        assert total.data["data"]["count"] == 6
+        assert total.data["data"]["count"] == 5
 
     @pytest.mark.django_db
     def test_reaction_counts_include_dmm_sources(self):
-        """リアクション集計は DMM（DmmReactionStat + alive DmmRoom）も合算する。"""
+        """リアクション集計は DMM（DmmReactionStat）も合算する。続いているルームの分は数えない。"""
         today = timezone.now().date()
-        # dアニメ: 畳み込み 2 + alive 1 = 3
+        # dアニメ: 畳み込み 2（alive の 1 件は数えない）
         ReactionStat.objects.create(date=today, reaction_type="S", count=2)
         anime_room = AnimeRoomFactory()
         self._make_reaction(anime_room, "S", timezone.now())
-        # DMM: 畳み込み 3 + alive 1 = 4
+        # DMM: 畳み込み 3（alive の 1 件は数えない）
         DmmReactionStat.objects.create(date=today, reaction_type="S", count=3)
         dmm_room = DmmRoomFactory()
         dmm = DmmReaction.objects.create(room_id=dmm_room, reaction_type="S")
@@ -284,12 +281,12 @@ class TestStatsPeriodScope(APITestCase):
             "/api/v1/statistics/anime-store/anime-reaction-count", {"days": "30"}
         )
         smile = next(r for r in by_type.data["data"] if r["reaction_type"] == "smile")
-        assert smile["count"] == 7  # (2+1) anime + (3+1) dmm
+        assert smile["count"] == 5  # 2 anime + 3 dmm
 
         total = self.client.get(
             "/api/v1/statistics/anime-store/anime-reaction-all-count", {"days": "30"}
         )
-        assert total.data["data"]["count"] == 7
+        assert total.data["data"]["count"] == 5
 
 
 class TestStatsCache(APITestCase):
@@ -318,8 +315,8 @@ class TestReactionCountShieldsAPI(APITestCase):
         self.endpoint = "/api/shields/total-reaction"
 
     @pytest.mark.django_db
-    def test_counts_folded_and_live_reactions(self):
-        """畳み込み済み（ReactionStat）と生存ルームの未畳み込み分を合算する"""
+    def test_counts_folded_reactions_only(self):
+        """畳み込み済み（ReactionStat）だけを数え、生存ルームの未畳み込み分は足さない"""
         today = timezone.localdate()
         ReactionStat.objects.create(date=today, reaction_type="S", count=5)
         live_room = AnimeRoomFactory()
@@ -327,7 +324,7 @@ class TestReactionCountShieldsAPI(APITestCase):
         response = self.client.get(self.endpoint)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["schemaVersion"] == 1
-        assert response.data["message"] == "6"
+        assert response.data["message"] == "5"
 
 
 class TestResponsesMatchSchema(APITestCase):
@@ -348,7 +345,7 @@ class TestResponsesMatchSchema(APITestCase):
     @pytest.mark.django_db
     def test_responses_match_schema(self):
         room = AnimeRoomFactory(part_id="654321", title="title")
-        AnimeUserFactory(room_id=room)
+        enter(room)
         stats = "/api/v1/statistics/anime-store"
         cases = [
             (

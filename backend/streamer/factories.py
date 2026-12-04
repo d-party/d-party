@@ -1,32 +1,67 @@
+import uuid
+
 import factory
 
+from . import presence
 from .models import (
     DEFAULT_USER_ICON,
     AnimeRoom,
-    AnimeUser,
+    BaseRoom,
     DmmRoom,
     DmmSetting,
-    DmmUser,
     Setting,
 )
+from .presence import Member
 
 
-class AnimeRoomFactory(factory.django.DjangoModelFactory):
+class _RoomFactory(factory.django.DjangoModelFactory):
+    """ルームの行と一緒に、在室情報（Redis）にもルームを開く。
+
+    ``open=False`` を渡すと行だけを作る（Redis から在室情報が消えたルーム）。
+    """
+
+    class Meta:
+        abstract = True
+        skip_postgeneration_save = True
+
+    @factory.post_generation
+    def open(obj: BaseRoom, create, extracted, **kwargs):  # noqa: A003, N805 - factory_boy の流儀
+        if create and extracted is not False:
+            presence.open_room(obj.room_id, obj.part_id)
+
+
+def enter(
+    room: BaseRoom,
+    *,
+    user_name: str = "user",
+    user_icon: str = DEFAULT_USER_ICON,
+    is_host: bool = False,
+) -> Member:
+    """``room`` に参加者を入室させる（WebSocket を張らずに在室情報だけを作る）。"""
+    member = Member(
+        room_id=room.room_id,
+        user_id=uuid.uuid4(),
+        user_name=user_name,
+        user_icon=user_icon,
+        is_host=is_host,
+    )
+    presence.add_member(member)
+    return member
+
+
+def is_in_room(room_id: object, user_id: object) -> bool:
+    """``user_id`` が ``room_id`` に在室しているか。"""
+    return any(
+        member["user_id"] == str(user_id) for member in presence.list_members(room_id)
+    )
+
+
+class AnimeRoomFactory(_RoomFactory):
     class Meta:
         model = AnimeRoom
 
     part_id = "123456"
     title = factory.Faker("sentence", nb_words=3)
-
-
-class AnimeUserFactory(factory.django.DjangoModelFactory):
-    class Meta:
-        model = AnimeUser
-
-    user_name = factory.Faker("name")
-    user_icon = DEFAULT_USER_ICON
-    room_id = factory.SubFactory(AnimeRoomFactory)
-    is_host = False
 
 
 class SettingFactory(factory.django.DjangoModelFactory):
@@ -39,22 +74,12 @@ class SettingFactory(factory.django.DjangoModelFactory):
     disable_reaction = False
 
 
-class DmmRoomFactory(factory.django.DjangoModelFactory):
+class DmmRoomFactory(_RoomFactory):
     class Meta:
         model = DmmRoom
 
     part_id = "c7tzzizzvhuj53zhmpf9aa2c0"
     title = factory.Faker("sentence", nb_words=3)
-
-
-class DmmUserFactory(factory.django.DjangoModelFactory):
-    class Meta:
-        model = DmmUser
-
-    user_name = factory.Faker("name")
-    user_icon = DEFAULT_USER_ICON
-    room_id = factory.SubFactory(DmmRoomFactory)
-    is_host = False
 
 
 class DmmSettingFactory(factory.django.DjangoModelFactory):
@@ -65,3 +90,17 @@ class DmmSettingFactory(factory.django.DjangoModelFactory):
     one_way = False
     owner_leave_delete = False
     disable_reaction = False
+
+
+def is_in_any_room(user_id: object) -> bool:
+    """``user_id`` がどこかのルームに在室しているか。"""
+    client = presence._client()
+    return any(
+        client.hexists(key, str(user_id))
+        for key in client.scan_iter("dparty:room:*:members")
+    )
+
+
+def anyone_in_any_room() -> bool:
+    """どこかのルームに在室者がいるか。"""
+    return any(True for _ in presence._client().scan_iter("dparty:room:*:members"))

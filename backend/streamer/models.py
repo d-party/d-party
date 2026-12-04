@@ -1,16 +1,9 @@
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar
 
 from django.db import models
-from django.db.models import Count, Q
 
-from .fields import EncryptedCharField
-from .mixins import (
-    LogicalDeletionManager,
-    LogicalDeletionMixin,
-    LogicalDeletionQuerySet,
-)
+from .mixins import LogicalDeletionMixin
 
 # 列の長さ。WebSocket の入力検証（``format.py``）も同じ値を使う。
 PART_ID_MAX_LENGTH = 16
@@ -22,32 +15,6 @@ USER_ICON_MAX_LENGTH = 64
 DEFAULT_USER_NAME = "user"
 # react-icons (Font Awesome 6) のキー。
 DEFAULT_USER_ICON = "FaRegUser"
-
-
-class BaseRoomQuerySet(LogicalDeletionQuerySet):
-    """ルーム用のクエリセット。人数の集計ヘルパを提供する。
-
-    ``AnimeRoom`` / ``DmmRoom`` の両方で使う。人数の導出は参加ユーザー
-    （``inroom`` の related_name）を数えるだけなので、サービスに依存しない。
-    """
-
-    def with_people_counts(self):
-        """``num_people`` / ``sum_people`` を参加ユーザーから導出して注釈する。
-
-        * ``num_people``: 現在の在室人数（論理削除されていない参加ユーザー）。
-        * ``sum_people``: 累計参加人数（退室済み＝論理削除済みも含む）。
-          参加ユーザーは物理削除されないため、これが累計になる。
-
-        ホストを含み、spectate の接続は含まない。
-        """
-        return self.annotate(
-            num_people=Count("inroom", filter=Q(inroom__deleted_at__isnull=True)),
-            sum_people=Count("inroom"),
-        )
-
-
-class BaseRoomManager(LogicalDeletionManager.from_queryset(BaseRoomQuerySet)):  # type: ignore[misc]
-    """``BaseRoomQuerySet`` を公開するマネージャ。"""
 
 
 # --- 抽象基底（サービス共通のスキーマ） ---------------------------------------
@@ -66,24 +33,8 @@ class BaseRoom(LogicalDeletionMixin):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    objects: ClassVar[BaseRoomManager] = BaseRoomManager()
-
-    if TYPE_CHECKING:
-        # 具象の参加ユーザーの FK（related_name="inroom"）が実行時に付ける逆参照。
-        inroom: LogicalDeletionManager
-
     class Meta:
         abstract = True
-
-    @property
-    def alive_user_count(self) -> int:
-        """現在の在室人数。複数行では ``with_people_counts()`` を使う（N+1 になる）。"""
-        return self.inroom.alive().count()
-
-    @property
-    def total_user_count(self) -> int:
-        """累計参加人数（退室済みも含む）。``alive_user_count`` と同じ注意点がある。"""
-        return self.inroom.count()
 
 
 class BaseSetting(models.Model):
@@ -109,28 +60,6 @@ class BaseSetting(models.Model):
 
     class Meta:
         abstract = True
-
-
-class BaseUser(LogicalDeletionMixin):
-    """参加ユーザーの共通スキーマ。具象は ``AnimeUser`` / ``DmmUser``。"""
-
-    user_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user_name = EncryptedCharField(
-        default=DEFAULT_USER_NAME, max_length=USER_NAME_MAX_LENGTH
-    )
-    # 個人情報ではないので平文。
-    user_icon = models.CharField(
-        default=DEFAULT_USER_ICON, max_length=USER_ICON_MAX_LENGTH
-    )
-    is_host = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        abstract = True
-
-    def __str__(self):
-        return self.user_name
 
 
 class ReactionType(models.TextChoices):
@@ -183,6 +112,25 @@ class BaseReactionStat(models.Model):
         abstract = True
 
 
+class BaseEntryStat(models.Model):
+    """日 × 時間帯ごとの入室数（共通スキーマ）。具象は ``EntryStat`` / ``DmmEntryStat``。
+
+    入室（ルームの作成と参加）のたびに ``entries.record_entry`` が 1 を足す。統計 API は
+    参加ユーザーの行ではなくここから数えるので、参加ユーザーを消しても統計は変わらない。
+    日付と時間帯は settings の TIME_ZONE で切る。``(date, hour)`` で一意。
+    """
+
+    date = models.DateField()
+    hour = models.PositiveSmallIntegerField()
+    count = models.PositiveIntegerField(default=0)
+
+    # ``BaseSetting`` と同じ。
+    objects = models.Manager()
+
+    class Meta:
+        abstract = True
+
+
 # --- dアニメストア（列は従来と同じに保つ） ---------------------------------------
 
 
@@ -196,12 +144,6 @@ class Setting(BaseSetting):
         primary_key=True,
         on_delete=models.CASCADE,
         related_name="setting",
-    )
-
-
-class AnimeUser(BaseUser):
-    room_id = models.ForeignKey(
-        AnimeRoom, on_delete=models.CASCADE, related_name="inroom"
     )
 
 
@@ -223,6 +165,15 @@ class ReactionStat(BaseReactionStat):
         indexes = [models.Index(fields=["date"])]
 
 
+class EntryStat(BaseEntryStat):
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["date", "hour"], name="uniq_entrystat_date_hour"
+            )
+        ]
+
+
 # --- DMM TV ---------------------------------------------------------------------
 
 
@@ -237,12 +188,6 @@ class DmmSetting(BaseSetting):
         primary_key=True,
         on_delete=models.CASCADE,
         related_name="setting",
-    )
-
-
-class DmmUser(BaseUser):
-    room_id = models.ForeignKey(
-        DmmRoom, on_delete=models.CASCADE, related_name="inroom"
     )
 
 
@@ -265,6 +210,15 @@ class DmmReactionStat(BaseReactionStat):
         indexes = [models.Index(fields=["date"])]
 
 
+class DmmEntryStat(BaseEntryStat):
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["date", "hour"], name="uniq_dmm_entrystat_date_hour"
+            )
+        ]
+
+
 # --- サービスごとのモデル一式 ------------------------------------------------------
 # consumer・``repository.py``・``reactions.py``・統計 API はこれを受け取って動く。
 
@@ -278,10 +232,10 @@ class Service:
     # ログなど機械が読む側のサービス名（``anime_store`` / ``dmm_tv``）。
     key: str
     room: type[BaseRoom]
-    user: type[BaseUser]
     reaction: type[BaseReaction]
     setting: type[BaseSetting]
     reaction_stat: type[BaseReactionStat]
+    entry_stat: type[BaseEntryStat]
 
     @property
     def part_id_max_length(self) -> int:
@@ -294,19 +248,19 @@ ANIME_STORE = Service(
     label="dアニメストア",
     key="anime_store",
     room=AnimeRoom,
-    user=AnimeUser,
     reaction=AnimeReaction,
     setting=Setting,
     reaction_stat=ReactionStat,
+    entry_stat=EntryStat,
 )
 DMM_TV = Service(
     label="DMM TV",
     key="dmm_tv",
     room=DmmRoom,
-    user=DmmUser,
     reaction=DmmReaction,
     setting=DmmSetting,
     reaction_stat=DmmReactionStat,
+    entry_stat=DmmEntryStat,
 )
 # 全サービス。統計・ghost の回収・期限切れのクローズと ``repository._service_of`` が回す
 # （サービスを増やしたらここへ足す）。

@@ -3,6 +3,10 @@
 ``EncryptedCharField`` stores values as Fernet tokens (AES-128-CBC + HMAC, from
 the ``cryptography`` package). The key is derived from ``settings.SECRET_KEY``,
 so rotating ``SECRET_KEY`` makes existing values undecryptable.
+
+No model uses it any more: the participants' names it encrypted (``AnimeUser`` /
+``DmmUser``) moved to Redis (``presence.py``) and their tables were dropped in
+migration 0009. The field stays because the older migrations import it.
 """
 
 from __future__ import annotations

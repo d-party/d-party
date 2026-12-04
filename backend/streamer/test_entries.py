@@ -1,0 +1,230 @@
+"""入室数の集計（``entries.py``）と、入室のたびに数える ``repository`` のテスト。"""
+
+import datetime
+import logging
+
+import pytest
+from channels.db import database_sync_to_async
+from channels.testing import WebsocketCommunicator
+from django.db import DatabaseError, IntegrityError
+from django.db.models import QuerySet
+from django.utils import timezone
+
+from . import repository
+from .consumers import AnimePartyConsumer, DmmPartyConsumer
+from .entries import entries_by_hour, entries_per_day, entries_total, record_entry
+from .factories import AnimeRoomFactory
+from .models import ANIME_STORE, DMM_TV, AnimeRoom, DmmEntryStat, EntryStat
+
+
+def _at(year, month, day, hour, minute=0) -> datetime.datetime:
+    return datetime.datetime(
+        year, month, day, hour, minute, tzinfo=timezone.get_current_timezone()
+    )
+
+
+@pytest.mark.django_db
+class TestRecordEntry:
+    def test_adds_to_the_slot_of_the_local_day_and_hour(self):
+        record_entry(ANIME_STORE, _at(2026, 11, 27, 21, 5))
+        record_entry(ANIME_STORE, _at(2026, 11, 27, 21, 55))
+        record_entry(ANIME_STORE, _at(2026, 11, 27, 22, 0))
+
+        slots = EntryStat.objects.order_by("hour").values_list("date", "hour", "count")
+        assert list(slots) == [
+            (datetime.date(2026, 11, 27), 21, 2),
+            (datetime.date(2026, 11, 27), 22, 1),
+        ]
+
+    def test_buckets_by_time_zone_not_utc(self, settings):
+        """UTC の 11/27 15:30 は、Asia/Tokyo では 11/28 の 0 時台。"""
+        assert settings.TIME_ZONE == "Asia/Tokyo"
+
+        record_entry(
+            ANIME_STORE, datetime.datetime(2026, 11, 27, 15, 30, tzinfo=datetime.UTC)
+        )
+
+        slot = EntryStat.objects.get()
+        assert (slot.date, slot.hour) == (datetime.date(2026, 11, 28), 0)
+
+    def test_defaults_to_now(self):
+        record_entry(ANIME_STORE)
+
+        now = timezone.localtime()
+        slot = EntryStat.objects.get()
+        # 時間帯の変わり目をまたいでも落ちないよう、日付だけを見る。
+        assert slot.count == 1
+        assert abs((slot.date - now.date()).days) <= 1
+
+    def test_services_are_counted_separately(self):
+        record_entry(ANIME_STORE, _at(2026, 11, 27, 21))
+        record_entry(DMM_TV, _at(2026, 11, 27, 21))
+        record_entry(DMM_TV, _at(2026, 11, 27, 21))
+
+        assert EntryStat.objects.get().count == 1
+        assert DmmEntryStat.objects.get().count == 2
+
+    def test_adds_when_another_connection_created_the_slot_first(self, monkeypatch):
+        """行が無いのを見てから作るまでの間に、別の接続が同じ時間帯の行を作った。"""
+        when = _at(2026, 11, 27, 21)
+        EntryStat.objects.create(date=when.date(), hour=when.hour, count=1)
+        real_update = QuerySet.update
+        calls = []
+
+        def miss_the_row_once(queryset, **fields):
+            calls.append(fields)
+            return 0 if len(calls) == 1 else real_update(queryset, **fields)
+
+        monkeypatch.setattr(QuerySet, "update", miss_the_row_once)
+
+        record_entry(ANIME_STORE, when)
+
+        assert EntryStat.objects.get().count == 2
+
+    def test_unique_per_day_and_hour(self):
+        EntryStat.objects.create(date=datetime.date(2026, 11, 27), hour=21, count=1)
+
+        with pytest.raises(IntegrityError):
+            EntryStat.objects.create(date=datetime.date(2026, 11, 27), hour=21, count=1)
+
+
+@pytest.mark.django_db
+class TestReads:
+    @pytest.fixture(autouse=True)
+    def entered(self):
+        for service, when in [
+            (ANIME_STORE, _at(2026, 11, 25, 9)),
+            (ANIME_STORE, _at(2026, 11, 25, 21)),
+            (DMM_TV, _at(2026, 11, 25, 21)),
+            (DMM_TV, _at(2026, 11, 27, 9)),
+        ]:
+            record_entry(service, when)
+
+    def test_per_day_merges_services_in_date_order(self):
+        assert entries_per_day() == [
+            {"day": datetime.date(2026, 11, 25), "count": 3},
+            {"day": datetime.date(2026, 11, 27), "count": 1},
+        ]
+
+    def test_per_day_since(self):
+        assert entries_per_day(datetime.date(2026, 11, 26)) == [
+            {"day": datetime.date(2026, 11, 27), "count": 1},
+        ]
+
+    def test_total(self):
+        assert entries_total() == 4
+        assert entries_total(datetime.date(2026, 11, 26)) == 1
+        assert entries_total(datetime.date(2026, 11, 28)) == 0
+
+    def test_by_hour_merges_services_and_reports_the_first_day(self):
+        counts, first = entries_by_hour(datetime.date(2026, 11, 1))
+
+        assert counts == {9: 2, 21: 2}
+        assert first == datetime.date(2026, 11, 25)
+
+    def test_by_hour_since_skips_services_without_entries(self):
+        counts, first = entries_by_hour(datetime.date(2026, 11, 26))
+
+        assert counts == {9: 1}
+        assert first == datetime.date(2026, 11, 27)
+
+    def test_by_hour_without_entries(self):
+        assert entries_by_hour(datetime.date(2026, 11, 28)) == ({}, None)
+
+
+# --- 入室のたびに数える -----------------------------------------------------------
+
+
+async def _create(consumer, path: str) -> tuple[WebsocketCommunicator, str]:
+    communicator = WebsocketCommunicator(consumer.as_asgi(), path)
+    connected, _ = await communicator.connect()
+    assert connected
+    await communicator.send_json_to(
+        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+    )
+    created = await communicator.receive_json_from()
+    for _ in range(2):  # user_list, room_setting
+        await communicator.receive_json_from()
+    return communicator, created["room_id"]
+
+
+@database_sync_to_async
+def _totals() -> tuple[int, int]:
+    return (
+        sum(EntryStat.objects.values_list("count", flat=True)),
+        sum(DmmEntryStat.objects.values_list("count", flat=True)),
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_create_and_join_each_count_one_entry():
+    host, room_id = await _create(AnimePartyConsumer, "/anime-store/party/")
+    assert await _totals() == (1, 0)
+
+    guest = WebsocketCommunicator(AnimePartyConsumer.as_asgi(), "/anime-store/party/")
+    await guest.connect()
+    await guest.send_json_to(
+        {"action": "join", "room_id": room_id, "user_name": "guest", "request_id": 1}
+    )
+    assert (await guest.receive_json_from())["action"] == "join"
+
+    assert await _totals() == (2, 0)
+    # 退室しても、入室した数は減らない。
+    await guest.disconnect()
+    await host.disconnect()
+    assert await _totals() == (2, 0)
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_dmm_entries_go_to_the_dmm_stat():
+    host, _ = await _create(DmmPartyConsumer, "/dmm-tv/party/")
+
+    assert await _totals() == (0, 1)
+    await host.disconnect()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_spectate_and_failed_join_are_not_entries():
+    room = await database_sync_to_async(AnimeRoomFactory)()
+    spectator = WebsocketCommunicator(
+        AnimePartyConsumer.as_asgi(), "/anime-store/party/"
+    )
+    await spectator.connect()
+    await spectator.send_json_to(
+        {"action": "spectate", "room_id": str(room.room_id), "request_id": 1}
+    )
+    assert (await spectator.receive_json_from())["action"] == "spectate"
+
+    stranger = WebsocketCommunicator(
+        AnimePartyConsumer.as_asgi(), "/anime-store/party/"
+    )
+    await stranger.connect()
+    await stranger.send_json_to(
+        {"action": "join", "room_id": "nope", "user_name": "a", "request_id": 1}
+    )
+    assert (await stranger.receive_json_from())["message_type"] == "failed_join"
+
+    assert await _totals() == (0, 0)
+    await spectator.disconnect()
+
+
+@pytest.mark.django_db
+def test_entering_succeeds_even_if_the_entry_cannot_be_counted(monkeypatch, caplog):
+    """集計のテーブルがまだ無い（migrate の前）ときも、入室は止めない。"""
+
+    def fail(service):
+        # 実際と同じく、失敗した文でトランザクションを壊す。
+        EntryStat.objects.raw("SELECT * FROM no_such_table")[0]
+
+    monkeypatch.setattr(repository, "record_entry", fail)
+
+    with caplog.at_level(logging.ERROR, logger="streamer.repository"):
+        repository._count_entry(ANIME_STORE)
+        # 外側のトランザクションは壊れていないので、続けて書ける。
+        room = AnimeRoomFactory()
+
+    assert AnimeRoom.objects.filter(pk=room.pk).exists()
+    (record,) = caplog.records
+    assert record.event == "entry_count_failed"
+    assert record.service == "anime_store"
+    assert isinstance(record.exc_info[1], DatabaseError)

@@ -167,6 +167,10 @@ CHANNEL_LAYERS = {
     }
 }
 
+# 在室情報（streamer/presence.py。参加者・ホスト・再生中の話）。DB 2 を使う。
+# 消えてよい値ではないので、Redis に maxmemory を付けるなら noeviction のままにする。
+PRESENCE_REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/2"
+
 # 統計 API のキャッシュ。channel layer（DB 0）と分けて DB 1 を使う。
 CACHES = {
     "default": {
@@ -281,11 +285,6 @@ UNFOLD = {
                         "link": reverse_lazy("admin:streamer_animeroom_changelist"),
                     },
                     {
-                        "title": _("ユーザー"),
-                        "icon": "group",
-                        "link": reverse_lazy("admin:streamer_animeuser_changelist"),
-                    },
-                    {
                         "title": _("リアクション"),
                         "icon": "favorite",
                         "link": reverse_lazy("admin:streamer_animereaction_changelist"),
@@ -306,11 +305,6 @@ UNFOLD = {
                         "title": _("ルーム"),
                         "icon": "meeting_room",
                         "link": reverse_lazy("admin:streamer_dmmroom_changelist"),
-                    },
-                    {
-                        "title": _("ユーザー"),
-                        "icon": "group",
-                        "link": reverse_lazy("admin:streamer_dmmuser_changelist"),
                     },
                     {
                         "title": _("リアクション"),

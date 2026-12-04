@@ -22,7 +22,7 @@ dアニメストア・DMM TV の同時視聴サービスの **WebSocket（Channe
     サーバでブロックされる。**配信者 1 + 視聴者多数**の配信型ルームの負荷プロファイル（送信元は host のみ）。
     非オーナー操作が確実にブロックされること（`one_way_enforced`）も併せて検証する。
   - [`scenarios/ws_timer.js`](scenarios/ws_timer.js): タイマー（観覧専用）。host のみが `video_operation`
-    を配信し、`spectate` で参加した観覧者（AnimeUser を作らない読み取り専用）へ配信増幅する。
+    を配信し、`spectate` で参加した観覧者（在室者にならない読み取り専用）へ配信増幅する。
     **配信者 1 + タイマー視聴者多数**の負荷プロファイル。`spectate_success` で受理を検証。
   - プロトコルは [`backend/streamer/consumers.py`](../backend/streamer/consumers.py) の `@action` に対応。
 

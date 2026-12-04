@@ -1,11 +1,6 @@
-"""``EncryptedCharField``（``AnimeUser.user_name``）のテスト。"""
+"""``EncryptedCharField``（以前のマイグレーションが参照するフィールド）のテスト。"""
 
-import pytest
-from django.db import connection
-
-from .factories import AnimeRoomFactory
 from .fields import EncryptedCharField
-from .models import AnimeUser
 
 
 def test_round_trip():
@@ -33,19 +28,3 @@ def test_none_passes_through():
 def test_column_is_text():
     """暗号文は max_length より長いので、列は varchar(20) ではなく text にする。"""
     assert EncryptedCharField(max_length=20).get_internal_type() == "TextField"
-
-
-@pytest.mark.django_db
-def test_user_name_is_not_stored_in_plaintext():
-    user = AnimeUser.objects.create(user_name="ねずこ", room_id=AnimeRoomFactory())
-
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT user_name FROM streamer_animeuser WHERE user_id = %s",
-            [user.user_id],
-        )
-        (stored,) = cursor.fetchone()
-
-    assert "ねずこ" not in stored
-    assert AnimeUser.objects.get(pk=user.pk).user_name == "ねずこ"
-    assert str(user) == "ねずこ"

@@ -18,7 +18,8 @@ from .consumers import (
     MAX_FRAME_LENGTH,
     AnimePartyConsumer,
 )
-from .models import AnimeRoom, AnimeUser
+from .factories import anyone_in_any_room, is_in_any_room
+from .models import AnimeRoom
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -112,7 +113,7 @@ async def test_malformed_text_frame_removes_the_sender_and_closes(text):
     assert left["user"]["user_id"] == guest_user["user_id"]
     user_list = await _recv_until(host, "user_list")
     assert [user["user_name"] for user in user_list["user_list"]] == ["host"]
-    assert not await _is_alive(AnimeUser, guest_user["user_id"])
+    assert not is_in_any_room(guest_user["user_id"])
     assert await _is_alive(AnimeRoom, created["room_id"])
     await host.disconnect()
 
@@ -124,7 +125,7 @@ async def test_binary_frame_removes_the_sender_and_closes():
 
     closed = await guest.receive_output()
     assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
-    assert not await _is_alive(AnimeUser, guest_user["user_id"])
+    assert not is_in_any_room(guest_user["user_id"])
     await host.disconnect()
 
 
@@ -143,7 +144,7 @@ async def test_non_finite_time_is_rejected_instead_of_relayed(time):
     assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
     # ホストに届くのは退室の知らせで、壊れた video_operation ではない。
     assert (await host.receive_json_from())["action"] == "leave"
-    assert not await _is_alive(AnimeUser, guest_user["user_id"])
+    assert not is_in_any_room(guest_user["user_id"])
     await host.disconnect()
 
 
@@ -169,7 +170,7 @@ async def test_malformed_frame_before_entering_a_room_just_closes():
 
     closed = await communicator.receive_output()
     assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
-    assert not await database_sync_to_async(AnimeUser.objects.exists)()
+    assert not anyone_in_any_room()
 
 
 @pytest.mark.parametrize(
@@ -202,7 +203,7 @@ async def test_missing_action_keeps_the_connection():
 
     reply = await guest.receive_json_from()
     assert reply["errors"]
-    assert await _is_alive(AnimeUser, guest_user["user_id"])
+    assert is_in_any_room(guest_user["user_id"])
     await host.disconnect()
     await guest.disconnect()
 
@@ -220,7 +221,7 @@ async def test_an_exception_escaping_receive_json_still_cleans_up(monkeypatch):
     closed = await guest.receive_output()
     assert closed == {"type": "websocket.close", "code": CLOSE_INTERNAL_ERROR}
     await _recv_until(host, "leave")
-    assert not await _is_alive(AnimeUser, guest_user["user_id"])
+    assert not is_in_any_room(guest_user["user_id"])
     await host.disconnect()
 
 
@@ -235,18 +236,19 @@ async def test_an_error_while_cleaning_up_is_logged_once(monkeypatch, caplog):
         raise ClientDisconnectedError
 
     # どちらもゲストの接続しか呼ばない（ホストへの配信は group の送信で、close もしない）。
-    monkeypatch.setattr(AnimePartyConsumer, "_reply", gone)
-    monkeypatch.setattr(AnimePartyConsumer, "close", gone)
-    await guest.send_json_to({"action": "user_list", "request_id": 2})
+    # monkeypatch.undo() は conftest の差し替え（偽の Redis など）まで戻すので使わない。
+    with monkeypatch.context() as patch:
+        patch.setattr(AnimePartyConsumer, "_reply", gone)
+        patch.setattr(AnimePartyConsumer, "close", gone)
+        await guest.send_json_to({"action": "user_list", "request_id": 2})
 
-    with pytest.raises(ClientDisconnectedError):
-        await guest.receive_output()
-    errors = [r for r in caplog.records if r.levelname == "ERROR"]
-    assert len(errors) == 1
-    left = await _recv_until(host, "leave")
-    assert left["user"]["user_id"] == guest_user["user_id"]
-    assert not await _is_alive(AnimeUser, guest_user["user_id"])
-    monkeypatch.undo()
+        with pytest.raises(ClientDisconnectedError):
+            await guest.receive_output()
+        errors = [r for r in caplog.records if r.levelname == "ERROR"]
+        assert len(errors) == 1
+        left = await _recv_until(host, "leave")
+        assert left["user"]["user_id"] == guest_user["user_id"]
+        assert not is_in_any_room(guest_user["user_id"])
     await host.disconnect()
 
 

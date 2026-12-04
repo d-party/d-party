@@ -12,12 +12,8 @@ from d_party.dashboard import (
     dashboard_callback,
     environment_callback,
 )
-from streamer.factories import (
-    AnimeRoomFactory,
-    AnimeUserFactory,
-    DmmRoomFactory,
-    DmmUserFactory,
-)
+from streamer import presence
+from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter
 from streamer.models import AnimeReaction, AnimeRoom, ReactionStat
 
 
@@ -47,30 +43,27 @@ def test_reaction_breakdown_is_empty_without_reactions():
 
 
 @pytest.mark.django_db
-def test_reaction_breakdown_merges_folded_and_live_reactions():
+def test_reaction_breakdown_counts_folded_reactions_only():
     today = timezone.localdate()
     ReactionStat.objects.create(date=today, reaction_type="S", count=5)
     ReactionStat.objects.create(
         date=today - datetime.timedelta(days=1), reaction_type="S", count=1
     )
     ReactionStat.objects.create(date=today, reaction_type="C", count=1)
+    # 畳み込んでいない生データは、ルームが続いていても数えない（統計 API と同じ条件）。
     live_room = AnimeRoomFactory()
     AnimeReaction.objects.create(room_id=live_room, reaction_type="S")
     AnimeReaction.objects.create(room_id=live_room, reaction_type="TU")
-    # 終了したルームの生データは数えない（統計 API と同じ条件）。
-    closed_room = AnimeRoomFactory()
-    AnimeReaction.objects.create(room_id=closed_room, reaction_type="F")
-    closed_room.delete()
 
     breakdown, total = _reaction_breakdown()
 
-    assert total == 9
-    assert breakdown[0] == {"label": "smile", "count": 7, "percent": 78}
+    assert total == 7
+    assert breakdown[0] == {"label": "smile", "count": 6, "percent": 86}
     counts = {row["label"]: row["count"] for row in breakdown}
     assert counts == {
-        "smile": 7,
+        "smile": 6,
         "cry": 1,
-        "thumbs_up": 1,
+        "thumbs_up": 0,
         "favorite": 0,
         "middle_finger": 0,
     }
@@ -80,8 +73,9 @@ def test_reaction_breakdown_merges_folded_and_live_reactions():
 @pytest.mark.django_db
 def test_dashboard_cards_count_alive_rooms_and_users():
     room = AnimeRoomFactory()
-    AnimeUserFactory(room_id=room)
-    AnimeUserFactory(room_id=room).delete()
+    enter(room)
+    left = enter(room)
+    presence.remove_member(room.room_id, left.user_id)
     AnimeRoomFactory().delete()
     yesterday = AnimeRoomFactory()
     AnimeRoom.objects.filter(pk=yesterday.pk).update(
@@ -107,11 +101,12 @@ def test_dashboard_cards_count_alive_rooms_and_users():
 
 @pytest.mark.django_db
 def test_dashboard_cards_count_every_service_with_a_breakdown():
-    AnimeUserFactory()
+    enter(AnimeRoomFactory())
     dmm_room = DmmRoomFactory()
-    DmmUserFactory(room_id=dmm_room)
-    DmmUserFactory(room_id=dmm_room)
-    DmmUserFactory(room_id=dmm_room).delete()
+    enter(dmm_room)
+    enter(dmm_room)
+    left = enter(dmm_room)
+    presence.remove_member(dmm_room.room_id, left.user_id)
     DmmRoomFactory().delete()
 
     context = dashboard_callback(None, {})
@@ -123,7 +118,7 @@ def test_dashboard_cards_count_every_service_with_a_breakdown():
     )
     assert cards["接続中ユーザー"]["value"] == 3
     assert cards["接続中ユーザー"]["description"] == (
-        "現在 alive な参加ユーザー（dアニメストア 1 · DMM TV 2）"
+        "続いているルームの在室者（dアニメストア 1 · DMM TV 2）"
     )
     assert cards["本日作成ルーム"]["value"] == 3
     assert cards["本日作成ルーム"]["description"] == (

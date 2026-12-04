@@ -10,9 +10,9 @@ Django へ振り分ける。
 | 言語 / 依存管理 | Python 3.15 / uv（`pyproject.toml` · `uv.lock`） |
 | フレームワーク | Django 6 · Channels 4 · DRF（スキーマは drf-spectacular）· djangochannelsrestframework |
 | ASGI | 本番 gunicorn + uvicorn-worker / dev（`DEBUG=1`）runserver |
-| DB / レイヤ | PostgreSQL 19 / Redis 8（`channels-redis`） |
+| DB / レイヤ | PostgreSQL 19 / Redis 8（Channels レイヤ `channels-redis` · キャッシュ · 在室情報） |
 | Lint・型 | ruff（format · lint · import 順序 · SAST · 複雑度）/ mypy（django-stubs · drf-stubs） |
-| テスト | pytest（pytest-django · pytest-asyncio · factory-boy · pytest-cov） |
+| テスト | pytest（pytest-django · pytest-asyncio · factory-boy · pytest-cov · fakeredis） |
 
 ```
 d_party/        settings.py · asgi.py（ProtocolTypeRouter / OriginValidator）· urls.py
@@ -22,20 +22,22 @@ streamer/       同時視聴のコア
   consumers.py    BasePartyConsumer（create / join / leave / video_operation / reaction …）と、
                   モデル一式（Service）だけを差し替える AnimePartyConsumer / DmmPartyConsumer
   format.py       pydantic のメッセージ定義（公開プロトコル。受信の検証と送信の形）
-  repository.py   consumer が await で呼ぶ永続化（ルーム・参加者・設定）
+  repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
+  presence.py     在室情報（参加者 · ホスト · 再生中の話）。Redis（DB 2）にだけ持つ
   reactions.py    リアクションの集計（ルーム終了時の ReactionStat への畳み込み · 全サービス合算の種別ごとの累計）
-  models.py       抽象基底（BaseRoom ほか）と具象（dアニメストア: AnimeRoom / AnimeUser / AnimeReaction /
-                  AnimeRoomHistory / Setting / ReactionStat、DMM TV: Dmm*）· サービスの組（ANIME_STORE / DMM_TV）
+  entries.py      入室数の集計（入室のたびに EntryStat へ加算 · 全サービス合算の読み出し）
+  models.py       抽象基底（BaseRoom ほか）と具象（dアニメストア: AnimeRoom / AnimeReaction /
+                  AnimeRoomHistory / Setting / ReactionStat / EntryStat、DMM TV: Dmm*）· サービスの組（ANIME_STORE / DMM_TV）
   mixins.py       LogicalDeletionMixin（論理削除）
-  fields.py       EncryptedCharField（Fernet）
+  fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
   signals.py      管理画面のアカウントまわりの監査ログ（パスキーの登録・削除）
   management/commands/close_active_sessions.py   起動時の ghost 回収
-  management/commands/close_expired_rooms.py     48 時間を超えたルームの強制クローズ（cron）
+  management/commands/close_expired_rooms.py     48 時間を超えたルームと、在室情報が消えたルームの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
 api/            DRF（統計 · shields バッジ · バージョン確認 · ロビー解決 · 配信中のアナウンス）
 templates/admin/ 管理画面トップ（Unfold ダッシュボード）· ログイン画面とパスキー一覧への差し込み
 entrypoint.sh   close_active_sessions → runserver / gunicorn
-conftest.py     テストでは InMemoryChannelLayer を使う
+conftest.py     テストでは InMemoryChannelLayer と、在室情報用の偽の Redis（fakeredis）を使う
 manage.py       /env_files/*.env があれば読む
 ```
 
@@ -62,7 +64,7 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   （`consumers.py`）。`room_created` · `user_joined` · `join_failed` · `spectator_joined` ·
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`）· `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
-  `host_delete` / `owner_left` / `empty`。管理コマンドが閉じたものは `stale` / `expired`）·
+  `host_delete` / `owner_left` / `empty` / `presence_lost`。管理コマンドが閉じたものは `stale` / `expired` / `presence_lost`）·
   `room_close_failed`（ERROR）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
   件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
@@ -77,7 +79,7 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   弾かずに切り詰める（保存する値の上限は `models.py`、配信するだけの値の上限は `format.py` の
   定数）。配信するだけの値にも上限を付ける（ルームの全接続へ渡るので）。検証エラーや想定外の
   例外では、`handle_exception` が退室の後始末をしてから接続を閉じる。例外を素通しすると
-  `disconnect` が呼ばれず、在室者の行が alive のまま残る。
+  `disconnect` が呼ばれず、在室者が Redis に残る。
   - 受け付けなかったメッセージは `event` 付きで記録する。壊れたフレーム `malformed_frame`
     （`kind` · `length`）· 検証エラー `invalid_message` · 想定外の例外 `action_failed`（ERROR）·
     未知の action や action の無いメッセージ `action_rejected`（`status_code`。エラーを返すだけで
@@ -86,10 +88,27 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
     `handle_action` より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
+- **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均 · shields の累計と 1 日あたり）は、
+  参加ユーザーの行数ではなく入室数の集計（`EntryStat` / `DmmEntryStat`。`entries.py`）から数える。
+  入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
+  新しい Pod が動き出した後に走る）。「接続中」の人数だけは、alive なルームの在室者を Redis から数える。
+  リアクション数は畳み込み済み（`ReactionStat`）だけで、続いているルームの分はルームが終わってから入る。
+- **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホスト · 再生中の話は Redis にだけ持ち、
+  PostgreSQL には書かない（残るのはルームの行 · ルーム設定 · 統計の集計）。以前の参加ユーザーの
+  テーブル（`streamer_animeuser` / `streamer_dmmuser`）は migration 0009 で消した。
+  - キーはルームごとに `dparty:room:<room_id>:meta` / `:members` / `:order`。入室順は時計ではなく
+    ルームごとの連番で決める（ホスト委譲は最も早く入った在室者へ）。どのキーにも 72 時間の期限を付ける
+    （ルームの寿命 48 時間より長く）。
+  - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
+    目印（`meta` の `alive`）が無いルームは、気付いた接続（`RoomLostError`）· 入室しようとした接続 ·
+    `close_expired_rooms` のどれかが通常どおり閉じ（リアクションの畳み込み · 論理削除）、`room_deleted` を
+    配信する。`room_closed` の `reason` は `presence_lost`（WARNING）。作り直しはしない。
+  - Redis は `maxmemory` を設定しない（noeviction）。eviction を有効にすると在室中のルームが消える。
+  - Lua スクリプトは使わない（テストの fakeredis で動かすため。原子的に要る箇所は WATCH / MULTI）。
+  - 同期クライアントなので、consumer からは `repository.py`（`database_sync_to_async`）越しに呼ぶ。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。
-- **暗号化**: `AnimeUser.user_name` の鍵は `SECRET_KEY` から作る。`SECRET_KEY` を変えると既存行は復号できない。
 - **REST API**: `api/urls.py` のパスとレスポンスの形は外部から参照される（shields は `{"schemaVersion": 1, ...}`）。
   レスポンスの形は `api/serializers.py` に宣言し、`@extend_schema` の `operation_id` が
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
@@ -128,9 +147,9 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
     順（`2.10.0` > `2.9.0`）になる。Python 側では `x.y.z` の文字列で扱い、比較の lookup に
     文字列を渡せる。受け付けるのは数字 3 つで、各部は 0〜65535（Chrome の manifest と同じ）。
     下限 ≤ 上限は `clean()` と DB の制約の両方で守る。
-- **観覧専用（`spectate`）**: `AnimeUser` を作らずにグループへ読み取り参加する（人数・一覧・
+- **観覧専用（`spectate`）**: 在室者にならずにグループへ読み取り参加する（人数・一覧・
   ホスト委譲・自動削除に影響しない）。フロントのタイマー画面が使う。`host_send` / `user_send` は
-  `anime_user is None` を必ずガードする。フロントのオリジンから張るので `asgi.py` で `MY_DOMAIN` を許可している。
+  接続の参加者が `None`（観覧）の場合を必ずガードする。フロントのオリジンから張るので `asgi.py` で `MY_DOMAIN` を許可している。
 - **ルーム設定（`Setting`）**: create 時にすべて `False` で作る。変更はオーナー限定の
   `update_setting` で、`room_setting` をサーバから push する（クライアントからの read は無い）。
   - `one_way`：非オーナーの `video_operation` と `operation_notification` を捨てる
@@ -138,14 +157,16 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
   - `disable_reaction`：配信も保存もしない
 - **再生状態の問い合わせ**: `sync_request` はホストへだけ届き、`sync_response` はホストからしか
   受け付けない（設定に関係なく）。ゲストから通すと、宛先を選んで他人の再生を動かせる。
-  ホストかどうかは接続が持つ値ではなく、`repository.refresh` した DB の値で判定する。
-- **ghost の回収**: graceful でない停止で alive のまま残った行は、起動時の
-  `close_active_sessions` が全サービス（`SERVICES`）について `updated_at` が 1 日以上前のものだけ論理削除する（別 Pod の稼働中セッションを巻き込まない）。
+  ホストかどうかは接続が持つ値ではなく、`repository.refresh` で読み直した値（Redis）で判定する。
+- **ghost の回収**: graceful でない停止で alive のまま残ったルームは、起動時の
+  `close_active_sessions` が全サービス（`SERVICES`）について `updated_at` が 1 日以上前のものだけ閉じる（別 Pod の稼働中セッションを巻き込まない）。
+  退室できなかった在室者は Redis に残り、ルームが閉じるとき（遅くとも 48 時間）に消える。
   閉じたルームは 1 件ずつ `room_closed`（`reason` は `stale`）、最後に件数を `stale_sessions_closed`
   で記録する。結果は stdout のテキストではなくログで出す（本番のログを全行 JSON に保つため）。
 - **ルームの寿命**: 作成（`created_at`）から 48 時間を超えたルームは、在室中でも
   `close_expired_rooms` が全サービス（`SERVICES`）について強制クローズする（統計に alive のまま残さない）。ホストの `delete_room` と同じく
-  リアクションを畳み込み、ユーザーとルームを論理削除し、`room_deleted` を配信する。起動時ではなく
+  リアクションを畳み込み、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
+  在室情報が消えたルーム（作成から 5 分以内は除く）も同じ run で閉じる（`reason` は `presence_lost`）。起動時ではなく
   cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
   `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。
 - **管理画面のパスキー**: django-otp-webauthn。パスワードのログインも残している。
@@ -177,7 +198,7 @@ env を読むのは `settings.py` だけにし、ほかは `django.conf.settings
 uv sync
 uv run ruff format --check . && uv run ruff check .
 uv run mypy .        # settings が env を要求するので CI と同じダミー env を渡す
-uv run pytest        # Redis は不要。PostgreSQL は要る（`test_<POSTGRES_DB>` を作って使う）
+uv run pytest        # Redis は不要（在室情報は fakeredis）。PostgreSQL は要る（`test_<POSTGRES_DB>` を作って使う）
 uv run pip-licenses
 docker compose exec django python manage.py close_active_sessions
 docker compose exec django python manage.py close_expired_rooms   # --hours で閾値を変えられる

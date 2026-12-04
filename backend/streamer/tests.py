@@ -5,9 +5,10 @@ from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
 from django.test import TransactionTestCase
 
+from . import presence
 from .consumers import AnimePartyConsumer
-from .factories import AnimeRoomFactory, AnimeUserFactory
-from .models import AnimeReaction, AnimeRoom, AnimeUser, ReactionStat, Setting
+from .factories import AnimeRoomFactory, enter, is_in_room
+from .models import AnimeReaction, AnimeRoom, EntryStat, ReactionStat, Setting
 
 
 @pytest.mark.django_db(transaction=True)
@@ -16,8 +17,8 @@ class TestAnimePartyConsumer(TransactionTestCase):
     def setUp(self):
         self.anime_room1 = AnimeRoomFactory()
         self.anime_room2 = AnimeRoomFactory()
-        self.anime_user1 = AnimeUserFactory(room_id=self.anime_room1, is_host=True)
-        self.anime_user2 = AnimeUserFactory(room_id=self.anime_room1, is_host=False)
+        self.anime_user1 = enter(self.anime_room1, is_host=True)
+        self.anime_user2 = enter(self.anime_room1)
 
     @pytest.mark.django_db(transaction=True)
     @pytest.mark.asyncio
@@ -44,7 +45,9 @@ class TestAnimePartyConsumer(TransactionTestCase):
         assert response["action"] == "create"
         assert response["user"]["user_name"] == user_name1
         assert response["user"]["user_icon"] == user_icon1
-        assert await self.anime_user_exist(response["user"]["user_id"])
+        assert await self.anime_user_exist(
+            response["room_id"], response["user"]["user_id"]
+        )
         assert await self.anime_room_exist(response["room_id"])
         room = await self.get_anime_room(response["room_id"])
         assert room.title == title1
@@ -71,7 +74,9 @@ class TestAnimePartyConsumer(TransactionTestCase):
         )
         response = await communicator.receive_json_from()
         assert response["action"] == "join"
-        assert await self.anime_user_exist(response["user"]["user_id"])
+        assert await self.anime_user_exist(
+            response["room_id"], response["user"]["user_id"]
+        )
         # user_icon を省くと既定のアイコンになる。
         assert response["user"]["user_icon"] == "FaRegUser"
         await communicator.disconnect()
@@ -427,7 +432,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
     async def test_spectate_survives_host_targeted_messages(self):
         """sync_request（HostSend）等が飛んでも観覧者はクラッシュしないテスト。
 
-        観覧者は AnimeUser を持たないため、host_send ハンドラがガードされていないと
+        観覧者は参加者として入室しないため、host_send ハンドラがガードされていないと
         renew_state で AttributeError → 1011 close となる。後続の video_operation を
         受信できることで接続の生存（＝クラッシュしていないこと）を確認する。"""
         host = WebsocketCommunicator(
@@ -694,8 +699,8 @@ class TestAnimePartyConsumer(TransactionTestCase):
     async def test_room_people_counts_follow_join_and_leave(self):
         """在室人数・累計参加人数が join / leave に追随するテスト。
 
-        人数は AnimeRoom のカラムではなく AnimeUser から導出するため、退室しても
-        累計（sum_people）は減らず、在室（num_people）だけが減る。
+        在室人数は在室情報（Redis）、累計は入室の集計（EntryStat）から引くので、退室しても
+        累計は減らず、在室だけが減る。
         """
         host = WebsocketCommunicator(
             AnimePartyConsumer.as_asgi(), "/anime-store/party/"
@@ -879,8 +884,9 @@ class TestAnimePartyConsumer(TransactionTestCase):
     @database_sync_to_async
     def host_names(self, room_id):
         return [
-            user.user_name
-            for user in AnimeUser.objects.alive().filter(room_id=room_id, is_host=True)
+            user["user_name"]
+            for user in presence.list_members(room_id)
+            if user["is_host"]
         ]
 
     @database_sync_to_async
@@ -912,21 +918,17 @@ class TestAnimePartyConsumer(TransactionTestCase):
 
     @database_sync_to_async
     def alive_user_count(self, room_id):
-        return AnimeUser.objects.alive().filter(room_id=room_id).count()
+        return presence.count_members(room_id)
 
     @database_sync_to_async
     def room_people_counts(self, room_id):
-        """``(在室人数, 累計参加人数)`` を AnimeUser から導出して返す。"""
-        room = AnimeRoom.objects.with_people_counts().get(room_id=room_id)
-        return (room.num_people, room.sum_people)
+        """``(在室人数, 累計の入室数)``。在室は Redis、累計は入室の集計から引く。"""
+        entries = sum(EntryStat.objects.values_list("count", flat=True))
+        return (presence.count_members(room_id), entries)
 
     @database_sync_to_async
-    def anime_user_exist(self, user_id):
-        return AnimeUser.objects.filter(user_id=user_id).exists()
-
-    @database_sync_to_async
-    def get_anime_user(self, user_id):
-        return AnimeUser.objects.get(user_id=user_id)
+    def anime_user_exist(self, room_id, user_id):
+        return is_in_room(room_id, user_id)
 
     @database_sync_to_async
     def anime_room_exist(self, room_id):
