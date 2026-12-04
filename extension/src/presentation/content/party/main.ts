@@ -3,7 +3,7 @@ import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
 import { DEFAULT_SETTINGS, type Settings } from "@/domain/settings";
 import type { ReactionType } from "@/domain/reactions";
-import { ReactNotifier } from "@/infrastructure/notifier/ReactNotifier";
+import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 import { WEBSOCKET_ENDPOINT, lobbyUrl } from "@/infrastructure/env";

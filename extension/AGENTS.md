@@ -16,12 +16,12 @@ src/
     RoomSession.ts   再生同期のオーケストレーション
     ports.ts         PartySocket / PlayerController / SidebarView / Notifier などの境界
     ActionGuard.ts   受信した操作を送り返さないためのフラグ
-  infrastructure/  ws/ · storage/（chrome.storage.sync / local）· notifier/ · api/ · env.ts
+  infrastructure/  ws/ · storage/（chrome.storage.sync / local）· api/ · messages.ts · env.ts
   styles/          theme.css（popup・options と Shadow DOM が共有するテーマトークン）· theme.ts（テーマの決定）· sidebar.css
   presentation/    注入先ごとのエントリ
     background/      service worker
     content/store/   作品ページ
-    content/party/   プレイヤーページ（サイドバー・プレイヤー・リアクション）
+    content/party/   プレイヤーページ（サイドバー・プレイヤー・リアクション・トースト（`react/ReactNotifier.tsx`））
     content/dmm/     DMM TV の入口（index.ts。パスで切り替え）· 作品詳細（detail/）· 再生ページ（player/。サイドバー・通知・リアクションは party/ を再利用。
                      unmuteOverlay.ts はミュート解除のオーバーレイの組み立て）
     content/version/ ロビーでのバージョン確認
@@ -54,6 +54,10 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   ボタンを差し込むだけのページ（dアニメストアの一覧・DMM TV の作品ページ）は設定に追従し、オフの間は
   `<html class="dparty-off">` で差し込んだ要素を隠す（`public/css/style.css`）。ロビーでは `content-version` が
   `"disabled"` を書き、frontend が「設定で無効になっています」を出してプレイヤーへは移らない。
+- レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `presentation/` で、内側は外側を
+  import しない（`components/` · `manual/` も外側として扱う）。`eslint.config.mjs` の `layerBoundaries` が
+  `no-restricted-imports` で落とす。React で描くもの（トーストの `ReactNotifier` など）は、`ports.ts` の
+  境界を実装していても `presentation/` に置く。
 - `application/` は `infrastructure/` を import しない。WebSocket は `ports.ts` の `PartySocket`、
   共有リンクの URL は `RoomSessionDeps.shareLinkFor` で受け取る。
 - `domain/protocol.ts` は backend の `streamer/format.py` と一致させる。アクション名・
