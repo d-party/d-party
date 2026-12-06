@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
+import { createStorageStore } from "@/components/storageStore";
 import { DEFAULT_SETTINGS, type Settings } from "@/domain/settings";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 
 const repo = new ChromeStorageSettingsRepository();
+
+/** `chrome.storage.sync`（正）の写し。ほかのコンテキストでの変更にも追従する。 */
+const settingsStore = createStorageStore(() => DEFAULT_SETTINGS, repo);
 
 export type UpdateSetting = <K extends keyof Settings>(
   key: K,
@@ -17,32 +21,21 @@ export interface UseSettings {
   update: UpdateSetting;
 }
 
+const update: UpdateSetting = async (key, value) => {
+  settingsStore.set({ ...settingsStore.getSnapshot(), [key]: value });
+  try {
+    await repo.set(key, value);
+  } catch {
+    // The write was refused (e.g. the sync quota): show what is really stored.
+    await settingsStore.reload();
+  }
+};
+
 /** Mirrors `chrome.storage.sync` (the source of truth), including changes from other contexts. */
 export function useSettings(): UseSettings {
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-
-  useEffect(() => {
-    let active = true;
-    const apply = (value: Settings): void => {
-      if (active) setSettings(value);
-    };
-    const unsubscribe = repo.onChange(apply);
-    repo.getAll().then(apply, () => undefined);
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
-
-  const update = useCallback<UpdateSetting>(async (key, value) => {
-    setSettings((prev) => ({ ...prev, [key]: value }));
-    try {
-      await repo.set(key, value);
-    } catch {
-      // The write was refused (e.g. the sync quota): show what is really stored.
-      await repo.getAll().then(setSettings, () => undefined);
-    }
-  }, []);
-
+  const settings = useSyncExternalStore(
+    settingsStore.subscribe,
+    settingsStore.getSnapshot,
+  );
   return { settings, update };
 }

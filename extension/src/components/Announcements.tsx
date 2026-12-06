@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { TriangleExclamationPoint, X } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, Suspense } from "react";
 
 import type { Announcement } from "@/domain/announcement";
 import { parseAnnouncementText } from "@/domain/announcementText";
@@ -22,7 +22,16 @@ export interface AnnouncementsProps {
  * （ポップアップはタブの上、設定タブとサイドバーはヘッダーの下）。× で閉じると、畳み終えてから次に
  * 新しいものが出る。何も無いとき・取得に失敗したときは何も描かない。
  */
-export function Announcements({
+export function Announcements(props: AnnouncementsProps): React.JSX.Element {
+  // 取得を待つ間は何も出さない（周りの UI は待たせない）。
+  return (
+    <Suspense fallback={null}>
+      <LoadedAnnouncements {...props} />
+    </Suspense>
+  );
+}
+
+function LoadedAnnouncements({
   load,
   itemClassName,
 }: AnnouncementsProps): React.JSX.Element {

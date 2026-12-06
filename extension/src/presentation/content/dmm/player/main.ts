@@ -1,11 +1,9 @@
 import { ActionGuard } from "@/application/ActionGuard";
 import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
-import { DEFAULT_SETTINGS, type Settings } from "@/domain/settings";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
-import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 import { DMM_WEBSOCKET_ENDPOINT, dmmLobbyUrl } from "@/infrastructure/env";
 import type {
   SpaNavigateRequest,
@@ -14,6 +12,7 @@ import type {
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
 import { getParam } from "../../dom/utils";
+import { contentSettings } from "../../party/contentSettings";
 import { mountDmmPartyButton } from "../../dom/dmmPartyButton";
 import { mountSidebar } from "../../party/react/mountSidebar";
 import { mountPlayerControls } from "../../party/react/PlayerControls";
@@ -61,16 +60,7 @@ const SWITCH_STATE_DELAY_MS = 1500;
 // 話を変えた直後の、履歴の位置への自動の seek は「スキップ」として通知しない。
 const SWITCH_NOTICE_SUPPRESS_MS = 4000;
 
-const settingsRepo = new ChromeStorageSettingsRepository();
-let currentSettings: Settings = DEFAULT_SETTINGS;
-const settings: SettingsProvider = { current: () => currentSettings };
-
-/** 今の値をすぐ渡し、以後は変更を渡す。拡張機能を再読み込みした後は読めないので手元の値のまま。 */
-const subscribeSettings = (cb: (s: Settings) => void): (() => void) => {
-  settingsRepo.getAll().then(cb, () => undefined);
-  return settingsRepo.onChange(cb);
-};
-subscribeSettings((s) => (currentSettings = s));
+const settings: SettingsProvider = { current: contentSettings.getSnapshot };
 
 const statsRepo = new ChromePersonalStatsRepository();
 const stats: StatsRecorder = {
@@ -421,7 +411,7 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
     if (player.recentlyApplied(REMOTE_ECHO_MS)) return;
     if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) return;
     session.sendActionNotification(operation);
-    if (!currentSettings.selfNotification)
+    if (!settings.current().selfNotification)
       session.notifySentOperation(operation);
   };
   let lastSkipNoticeAt = 0;
@@ -497,8 +487,7 @@ function mountControls(): void {
   const cell = anchor.closest("div.group") ?? anchor;
   mountPlayerControls({
     anchor: cell,
-    initialSettings: currentSettings,
-    subscribe: subscribeSettings,
+    settings: contentSettings,
     handlers: {
       onSync: () => {
         if (guard.available && session.inRoom) session.requestSync();
@@ -506,8 +495,8 @@ function mountControls(): void {
       onReaction: (type) => {
         if (!session.inRoom) return;
         reactions.play(type, {
-          userName: currentSettings.userName,
-          mode: currentSettings.reactionDisplay,
+          userName: settings.current().userName,
+          mode: settings.current().reactionDisplay,
         });
         session.sendReaction(type);
       },
