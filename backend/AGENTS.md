@@ -9,7 +9,7 @@ Django へ振り分ける。
 | --- | --- |
 | 言語 / 依存管理 | Python 3.15 / uv（`pyproject.toml` · `uv.lock`） |
 | フレームワーク | Django 6 · Channels 4（WebSocket は `AsyncJsonWebsocketConsumer` に自前の action の振り分け）· DRF（REST API だけ。スキーマは drf-spectacular） |
-| ASGI | 本番 gunicorn + uvicorn-worker / dev（`DEBUG=1`）runserver |
+| ASGI | 本番 gunicorn + uvicorn-worker / dev（`DEBUG=1`）uvicorn の reload（`d_party/devserver.py`） |
 | DB / レイヤ | PostgreSQL 19 / Redis 8（Channels レイヤ `channels-redis` · キャッシュ · 在室情報） |
 | Lint・型 | ruff（format · lint · import 順序 · SAST · 複雑度）/ mypy（django-stubs · drf-stubs） |
 | テスト | pytest（pytest-django · pytest-asyncio · factory-boy · pytest-cov · fakeredis） |
@@ -18,6 +18,7 @@ Django へ振り分ける。
 d_party/        settings.py · asgi.py（ProtocolTypeRouter / OriginValidator）· urls.py
                 · workers.py（gunicorn の worker。WebSocket の 1 メッセージの上限）
                 · logs.py（ログの形。settings.LOGGING と gunicorn の logconfig_dict の元）
+                · devserver.py（dev のサーバー。本番と同じ uvicorn・lifespan・WS の上限で、保存したら読み直す）
 streamer/       同時視聴のコア
   consumers.py    BasePartyConsumer（create / join / leave / video_operation / reaction …）と、
                   モデル一式（Service）だけを差し替える AnimePartyConsumer / DmmPartyConsumer
@@ -36,7 +37,7 @@ streamer/       同時視聴のコア
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
 api/            DRF（統計 · バージョン確認 · ロビー解決 · 配信中のアナウンス）
 templates/admin/ 管理画面トップ（Unfold ダッシュボード）· ログイン画面とパスキー一覧への差し込み
-entrypoint.sh   close_active_sessions → runserver / gunicorn
+entrypoint.sh   close_active_sessions → devserver（DEBUG=1）/ gunicorn
 conftest.py     テストでは InMemoryChannelLayer と、在室情報用の偽の Redis（fakeredis）を使う
 manage.py       /env_files/*.env があれば読む
 ```
@@ -59,8 +60,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   （`time`（UTC）· `level` · `logger` · `message` · `pid`。例外は `exception`）、dev は
   テキスト。`kubectl logs` / `docker compose logs django` でそのまま読む。
 - root に 1 本のハンドラを付けて全部そこへ流す。Django の既定（本番で `ADMINS` へメール）は
-  使わない。`django.server`（runserver のアクセスログ）だけは Django の既定のまま。
-  HTTP のアクセスログは nginx が持つので、gunicorn / uvicorn のアクセスログは出さない。
+  使わない。HTTP のアクセスログは nginx が持つので、gunicorn / uvicorn のアクセスログは出さない
+  （dev の `devserver.py` も）。
 - 構造化したい値は `extra={"room_id": ...}` で渡す（JSON のトップレベルのキーになる）。
   メッセージに f-string で埋め込まない。`print` は使わない（ruff の `T20`）。
 - ユーザーの入力（ユーザー名 · フレームの中身）や IP はログに書かない。
@@ -174,8 +175,9 @@ Helm が Service 名 `<release>-django` を渡す）。
     `owner_leave_delete` · 空ならルームを閉じる）をする。どのワーカーが拾ってもよく、
     `presence.expire_away` が WATCH / MULTI で 1 回だけ成立させる。
   - 掃除のタスクはワーカーの起動時に始める（`d_party/asgi.py` の `lifespan`。uvicorn が呼ぶ）。入れ替え後に
-    接続が 1 つも来なくても、前の Pod が残した離席者を片付けるため。lifespan を持たない runserver の
-    ために、接続のたび（`connect`）にも `ensure_sweeper()` を呼ぶ。`ProtocolTypeRouter` から
+    接続が 1 つも来なくても、前の Pod が残した離席者を片付けるため。dev の `devserver.py` も
+    lifespan を呼ぶ。lifespan を呼ばないサーバーでも止まらないよう、接続のたび（`connect`）にも
+    `ensure_sweeper()` を呼ぶ。`ProtocolTypeRouter` から
     `lifespan` を外さない。
   - 掃除は 1 人ずつ try で包み、失敗しうる DB の読み（ルーム · 設定）を退室させる前に済ませる
     （退室だけして後始末が抜けると、ホスト不在や空のルームが残る）。失敗は `away_sweep_failed` で
