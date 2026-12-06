@@ -27,7 +27,7 @@
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/admin.py                                       |       67 |        0 |        0 |        0 |    100% |           |
 | streamer/apps.py                                        |        5 |        0 |        0 |        0 |    100% |           |
-| streamer/consumers.py                                   |      445 |        0 |      120 |        0 |    100% |           |
+| streamer/consumers.py                                   |      457 |        0 |      124 |        0 |    100% |           |
 | streamer/entries.py                                     |       39 |        0 |       12 |        0 |    100% |           |
 | streamer/fields.py                                      |       23 |        0 |        4 |        0 |    100% |           |
 | streamer/format.py                                      |      100 |        0 |        2 |        0 |    100% |           |
@@ -42,8 +42,9 @@
 | streamer/repository.py                                  |      124 |        0 |       16 |        0 |    100% |           |
 | streamer/routing.py                                     |        3 |        0 |        0 |        0 |    100% |           |
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
+| streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **1958** |    **0** |  **352** |    **1** | **99%** |           |
+| **TOTAL**                                               | **1996** |    **0** |  **358** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
