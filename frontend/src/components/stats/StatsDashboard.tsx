@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, use, useMemo } from "react";
 import {
   BarElement,
   CategoryScale,
@@ -18,33 +18,10 @@ import {
   FaSmileBeam,
   FaThumbsUp,
 } from "react-icons/fa";
-import { useAsync } from "react-use";
 
-import {
-  statsActiveRoomPerDay,
-  statsActiveUserPerDay,
-  statsHourlyAverageUser,
-  statsReactionAllCount,
-  statsReactionCount,
-  statsRoomAliveCount,
-  statsRoomAllCount,
-  statsUserAliveCount,
-  statsUserAllCount,
-} from "@/infrastructure/api/generated/d-party";
-import type {
-  HourlyAverage,
-  PerDayCount,
-  ReactionTypeCount,
-} from "@/infrastructure/api/generated/model";
+import type { HourlyAverage } from "@/infrastructure/api/generated/model";
+import type { Bar, StatsData } from "@/lib/stats";
 import { Skeleton } from "@d-party/ui";
-
-type Totals = {
-  userAll: number;
-  roomAll: number;
-  reactionAll: number;
-  userAlive: number;
-  roomAlive: number;
-};
 
 /** Keyed by the backend's `reaction_type`. Same icons as the player's buttons. */
 const REACTION_META: Record<string, { Icon: IconType; label: string }> = {
@@ -54,8 +31,6 @@ const REACTION_META: Record<string, { Icon: IconType; label: string }> = {
   cry: { Icon: FaSadCry, label: "涙" },
   middle_finger: { Icon: FaHandMiddleFinger, label: "ブーイング" },
 };
-
-type Bar = { label: string; value: number };
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
@@ -304,9 +279,6 @@ function StatCard({
   );
 }
 
-const toBars = (rows: PerDayCount[]): Bar[] =>
-  rows.map((r) => ({ label: String(r.day), value: r.count }));
-
 /** The backend pads a full year of mostly zeros; trim both ends so bars are visible. */
 function trimZeroEdges(bars: Bar[]): Bar[] {
   const first = bars.findIndex((b) => b.value > 0);
@@ -316,70 +288,45 @@ function trimZeroEdges(bars: Bar[]): Bar[] {
   return bars.slice(first, last + 1);
 }
 
-type StatsData = {
-  totals: Totals;
-  userSeries: Bar[];
-  roomSeries: Bar[];
-  reactions: ReactionTypeCount[];
-  hourly: HourlyAverage[];
-};
-
-/** 200 の本体を取り出す。400 や nginx の 502 は例外にしてエラー表示へ倒す。 */
-function okData<R extends { status: number; data: unknown }>(
-  res: R,
-): Extract<R, { status: 200 }>["data"] {
-  if (res.status !== 200) {
-    throw new Error(`stats API responded with ${res.status}`);
-  }
-  return res.data;
+/**
+ * 統計のダッシュボード。`stats` はページ（サーバー）が取り始めた Promise で、届くまでは
+ * 同じ形のスケルトンを出す（`<Suspense>`）。
+ */
+export function StatsDashboard({
+  stats,
+}: {
+  stats: Promise<StatsData | null>;
+}): React.JSX.Element {
+  return (
+    <Suspense fallback={<StatsView value={undefined} />}>
+      <LoadedStats stats={stats} />
+    </Suspense>
+  );
 }
 
-export function StatsDashboard({ days }: { days: number }): React.JSX.Element {
-  const { loading, error, value } = useAsync(async (): Promise<StatsData> => {
-    // alive は現在値なので days を渡さない。
-    const [
-      userAll,
-      roomAll,
-      reactionAll,
-      userAlive,
-      roomAlive,
-      userPerDay,
-      roomPerDay,
-      reactionByType,
-      hourly,
-    ] = await Promise.all([
-      statsUserAllCount({ days }),
-      statsRoomAllCount({ days }),
-      statsReactionAllCount({ days }),
-      statsUserAliveCount(),
-      statsRoomAliveCount(),
-      statsActiveUserPerDay({ days }),
-      statsActiveRoomPerDay({ days }),
-      statsReactionCount({ days }),
-      statsHourlyAverageUser({ days }),
-    ]);
-    return {
-      totals: {
-        userAll: okData(userAll).data.count,
-        roomAll: okData(roomAll).data.count,
-        reactionAll: okData(reactionAll).data.count,
-        userAlive: okData(userAlive).data.count,
-        roomAlive: okData(roomAlive).data.count,
-      },
-      userSeries: toBars(okData(userPerDay).data),
-      roomSeries: toBars(okData(roomPerDay).data),
-      reactions: okData(reactionByType).data,
-      hourly: okData(hourly).data,
-    };
-  }, [days]);
-
-  if (error) {
+function LoadedStats({
+  stats,
+}: {
+  stats: Promise<StatsData | null>;
+}): React.JSX.Element {
+  const value = use(stats);
+  if (value === null) {
     return (
       <p className="rounded-xl border border-border bg-card p-6 text-center text-muted-foreground">
         統計情報を取得できませんでした。時間をおいて再度お試しください。
       </p>
     );
   }
+  return <StatsView value={value} />;
+}
+
+/** `value` が無い間（読み込み中）はスケルトンを出す。 */
+function StatsView({
+  value,
+}: {
+  value: StatsData | undefined;
+}): React.JSX.Element {
+  const loading = value === undefined;
 
   const totals = value?.totals;
   const userSeries = trimZeroEdges(value?.userSeries ?? []);

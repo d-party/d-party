@@ -24,6 +24,7 @@ src/
   infrastructure/               env.ts · api/（orval）· ws/timerClient.ts
   lib/metadata.ts               pageMetadata() · サイト名などの共通値
   lib/links.ts                  外部リンク · ロビー / タイマーのパス
+  lib/stats.ts                  統計の取得（ページがサーバーで呼び、Promise のまま StatsDashboard へ渡す）
   lib/og/                       カードのサイズ · フォント
 ```
 
@@ -33,6 +34,15 @@ pnpm build            # standalone
 pnpm api:generate && pnpm typecheck && pnpm lint
 pnpm storybook
 ```
+
+## React の書き方
+
+- React 19 の hook の使い方に合わせる。データの取得を `useEffect` + `useState` で書かない。
+  サーバーコンポーネントで取得を始め、await せずに Promise のまま client コンポーネントへ渡し、
+  `use()` で読んで `<Suspense>` の fallback にスケルトンを出す（`/stats` の `loadStats` → `StatsDashboard`）。
+  拒否された Promise はエラー境界まで飛ぶので、失敗は値（`null` など）で返して画面で分岐する。
+  サーバーでの取得には `AbortSignal.timeout` を付ける（backend が応答しないと、その部分がいつまでも届かない）。
+- 汎用の hook 集（`react-use` など）は入れない。開閉のような状態は `useState` の関数形の更新で書く。
 
 `next.config.ts` の `agentRules: false` を外さない。外すと `next dev` がこのファイルへ英語のブロックを
 書き足し続ける。
