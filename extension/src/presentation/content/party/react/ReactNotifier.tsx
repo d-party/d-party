@@ -26,6 +26,11 @@ interface ToastItemData {
 
 const DEFAULT_DURATION_MS = 3000;
 const EXIT_ANIMATION_MS = 180;
+/**
+ * 同時に出すトーストの上限。超えたら古いものから消す。ほかの参加者の操作の通知が
+ * 続けて届いても、画面がトーストで埋まらないようにする。
+ */
+const MAX_TOASTS = 5;
 
 class ToastStore {
   private toasts: readonly ToastItemData[] = [];
@@ -42,7 +47,9 @@ class ToastStore {
   getSnapshot = (): readonly ToastItemData[] => this.toasts;
 
   push(variant: ToastVariant, message: string): void {
-    this.toasts = [...this.toasts, { id: ++this.seq, variant, message }];
+    this.toasts = [...this.toasts, { id: ++this.seq, variant, message }].slice(
+      -MAX_TOASTS,
+    );
     this.emit();
   }
 

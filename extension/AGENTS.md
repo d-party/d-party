@@ -88,6 +88,10 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     再接続中の操作は送らず、「送信した操作」の通知 · 履歴にも出さない。
   - トークンはメモリにだけ持つ（`chrome.storage` に書かない）。ページを読み込み直したら通常の入室になる。
   - テスト基盤が無いので、変えたら切断 → 復帰 · 打ち切り · `failed_join` を手で（または偽のソケットで）確かめる。
+- ほかの参加者から届くものは、件数に上限を付けて表示する。同時に再生するリアクションは
+  `MAX_ACTIVE_REACTIONS`（40。達している間は新しいものを捨てる）、トーストは `MAX_TOASTS`（5。超えたら
+  古いものから消す）。backend も接続ごとに送信の回数を抑えている（`backend/streamer/throttle.py`）が、
+  受け手の側でもタブが固まらないようにする。
 - React の hook は React 19 の使い方に合わせる。
   - `chrome.storage` のような外のストアは `useEffect` + `useState` で購読せず、
     `components/storageStore.ts` の `createStorageStore` を `useSyncExternalStore` で読む

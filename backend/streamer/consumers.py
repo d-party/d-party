@@ -44,6 +44,7 @@ from .format import (
 )
 from .models import ANIME_STORE, DMM_TV, BaseRoom, ReactionType, Service
 from .presence import Member, RoomLostError
+from .throttle import ActionThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -349,15 +350,21 @@ def _member_action(request_model: type[BaseModel] | None = None):
     """入室済みの参加者だけが呼べる action。未入室や spectate の接続からは無視する。
 
     ハンドラは ``(self, room, user)``、``request_model`` があれば検証済みの入力を加えた
-    ``(self, room, user, request)`` で呼ばれる。
+    ``(self, room, user, request)`` で呼ばれる。流量の上限（``throttle.ACTION_RATES``）を
+    超えた分は、検証もせずに捨てる。
     """
 
     def decorator(handler):
+        name = handler.__name__
+
         @action()
         @functools.wraps(handler)
         async def wrapper(self: BasePartyConsumer, **payload) -> None:
             room, user = self._room, self._user
             if room is None or user is None:
+                return
+            if not self._throttle.allow(name):
+                self._log_throttled(name)
                 return
             # 基底クラスが足す ``action`` を、同名のフィールドを持つモデルへ流し込まない。
             payload.pop("action", None)
@@ -405,6 +412,9 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         self._setting = RoomSetting()
         # 閉じた後も、同じ読み込みで届いていたフレームは処理されうる。二重に閉じない。
         self._closing = False
+        # action ごとの流量の上限。超えたことは action ごとに 1 回だけ記録する。
+        self._throttle = ActionThrottle()
+        self._throttled_actions: set[str] = set()
 
     async def connect(self):
         ensure_sweeper()
@@ -865,6 +875,19 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def _enter(self, room: BaseRoom, user: Member | None) -> None:
         self._room, self._user = room, user
         await self.channel_layer.group_add(_group_of(room), self.channel_name)
+
+    def _log_throttled(self, action_name: str) -> None:
+        """流量の上限で捨てたことを、接続と action の組ごとに 1 回だけ記録する。"""
+        if action_name in self._throttled_actions:
+            return
+        self._throttled_actions.add(action_name)
+        logger.warning(
+            "throttled %s messages",
+            action_name,
+            extra=self._log_fields(
+                self._user, event="action_throttled", action=action_name
+            ),
+        )
 
     def _log_fields(
         self, user: Member | None = None, *, room: BaseRoom | None = None, **fields
