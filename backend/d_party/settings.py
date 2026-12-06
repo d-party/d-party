@@ -61,7 +61,6 @@ if not DEBUG:
 
 
 INSTALLED_APPS = [
-    "daphne",
     # django.contrib.admin より前に置く。
     "unfold",
     "unfold.contrib.filters",
@@ -82,9 +81,6 @@ INSTALLED_APPS = [
     "announcements",
     "api",
 ]
-if DEBUG:
-    # shell_plus などの開発用コマンド。本番では読み込まない。
-    INSTALLED_APPS += ["django_extensions"]
 
 # OpenAPI スキーマは `manage.py spectacular` でファイル（backend/openapi.json）に書き出す。
 # スキーマを配信する URL は持たない。
@@ -406,7 +402,7 @@ OTP_WEBAUTHN_ALLOWED_ORIGINS = [
     "https://www." + os.environ["MY_DOMAIN"],
 ]
 if DEBUG:
-    # nginx 経由と runserver 直の両方から管理画面に入る。
+    # nginx 経由と開発用サーバー直（:8000）の両方から管理画面に入る。
     OTP_WEBAUTHN_ALLOWED_ORIGINS += ["http://localhost", "http://localhost:8000"]
 # パスキーでログインした後の行き先（?next= が無いとき）。
 LOGIN_REDIRECT_URL = "admin:index"

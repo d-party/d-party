@@ -60,9 +60,9 @@ CLOSE_SUPERSEDED = 4001
 # （サーバーの再起動 1012 · 回線の断 1006 など）は、戻ってくるかもしれないので離席にする。
 DEPARTING_CLOSE_CODES = frozenset({1000, 1001, 1005})
 
-# 1 フレームの文字数の上限。本番は uvicorn の ws_max_size（d_party/workers.py の
-# WS_MAX_SIZE。こちらはバイト数）が先に切るが、dev の runserver や設定漏れでも
-# json.loads に巨大な入力を渡さない。
+# 1 フレームの文字数の上限。uvicorn の ws_max_size（d_party/workers.py の
+# WS_MAX_SIZE。こちらはバイト数）が先に切るが、設定漏れでも json.loads に巨大な入力を
+# 渡さない。
 MAX_FRAME_LENGTH = 64 * 1024
 
 # ログに載せる action 名の長さの上限（値はクライアントが決める）。
@@ -289,7 +289,7 @@ def ensure_sweeper() -> None:
     """このワーカーで離席者の掃除を回す。
 
     ワーカーの起動時（``asgi.py`` の lifespan）に始める。接続が 1 つも来なくても、入れ替え前の
-    Pod が残した離席者を片付けるため。lifespan を持たないサーバー（runserver）のために、
+    Pod が残した離席者を片付けるため。lifespan を呼ばないサーバーでも止まらないよう、
     接続のたびにも呼ぶ。
     """
     global _sweeper  # noqa: PLW0603 - ワーカー（イベントループ）ごとに 1 つ

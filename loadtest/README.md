@@ -86,7 +86,7 @@ LOADTEST_SCENARIO=ws_timer.js LOADTEST_ROOM_SIZE=4 \
   ワーカー（Helm 既定 3）で動く。再参加が別ワーカーに着地すると猶予削除を cancel できないが、
   削除の直前に生存ユーザーを DB で確かめるので誤削除にはならない。プロセスが落ちると予約は消え、
   そのルームは alive のまま残る。
-  なお compose の dev スタック（`DEBUG=1`）は runserver の 1 プロセスなので、本番の複数ワーカー構成とは異なる。
+  なお compose の dev スタック（`DEBUG=1`）は uvicorn の 1 プロセス（`d_party/devserver.py`）なので、本番の複数ワーカー構成とは異なる。
 - 既定 `TARGET` は nginx 経由のため、`docker compose up -d` で nginx が healthy になっている必要がある
   （nginx は frontend の healthy を待つ。frontend を避けたい場合は `TARGET` を django 直叩きにする）。
 - `OriginValidator` は dev（`DEBUG=1`）では全 Origin 許可。本番相当の検証時は `D_ANIME_STORE_DOMAIN` の

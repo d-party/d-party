@@ -18,10 +18,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /usr/src/app
 
 COPY pyproject.toml uv.lock ./
-# autobahn は NVX 拡張のビルドに失敗すると pure-Python へ戻らないので、明示的に切る
-# （NVX は UTF-8 検証の高速化だけ）。
 RUN --mount=type=cache,target=/root/.cache/uv \
-    AUTOBAHN_USE_NVX=0 uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --no-install-project
 
 # The base image's pip / setuptools are unused (uv installs everything); drop them so
 # their CVEs are not shipped. /opt/venv/bin is first on PATH, hence the absolute path.

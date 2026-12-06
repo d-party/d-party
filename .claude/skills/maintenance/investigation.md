@@ -14,7 +14,7 @@ Dependabot の PR でも、自分で作るセキュリティ更新でも、**マ
 
 | 対象 | 読む深さ |
 | --- | --- |
-| 本番で動く直接依存（Django · Channels · daphne · DRF · Next.js · React · 拡張機能に同梱されるもの） | §1〜§7 のすべて。差分は使っている API の実装まで読む |
+| 本番で動く直接依存（Django · Channels · DRF · Next.js · React · 拡張機能に同梱されるもの） | §1〜§7 のすべて。差分は使っている API の実装まで読む |
 | ビルド・検査の道具（rspack · turbo · eslint · ruff · mypy · orval · storybook） | §1〜§5。差分は設定の読み方と出力に関わる所を読む。ゲートの結果を重く見る |
 | 推移的依存 | §1 · §2（誰が引き込み、本番に届くか）· §3 の配布物の差 · §4 |
 | 脆弱性の修正版 | 上に加えて、修正の commit を特定し、それ以外に何が入ったかを見る |
@@ -95,7 +95,7 @@ grep -rn "<import 名>" backend/d_party/settings.py backend/pyproject.toml backe
 次に関わる依存は、片側だけ変わると壊れる。該当したら両側を確かめる。
 
 - WebSocket プロトコル（`backend/streamer/format.py` ⇔ `extension/src/domain/protocol.ts`）—
-  Channels · channels-redis · daphne · シリアライズ周り
+  Channels · channels-redis · シリアライズ周り
 - REST API と生成コード（`backend/api/` → `backend/openapi.json` → orval の出力）—
   DRF · drf-spectacular · orval
 - ロビーの DOM 契約（`.chrome_extension_field`）— Next.js · React
@@ -205,7 +205,7 @@ ecosystem ごとの注意:
 
 - **backend**: `gates.sh` の pytest のログにカバレッジの表がある。§2 で洗い出したファイルが
   実行されているかを見る。テストは Redis を使わず、ASGI サーバも起動しない。
-  Channels · channels-redis · daphne · redis · gunicorn · uvicorn を上げたときは、
+  Channels · channels-redis · redis · gunicorn · uvicorn を上げたときは、
   スタックを起動して WebSocket を実際に流す:
 
   ```bash
