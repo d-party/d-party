@@ -1,4 +1,19 @@
 # envsubst で ${MY_DOMAIN} ${DJANGO_UPSTREAM} ${FRONTEND_UPSTREAM} を埋める（.env.global / .env.dev）。
+# 訪問者ごとの上限（WebSocket の同時接続数と張り直しの頻度、REST API の頻度）。キーは Cloudflare が
+# 付ける CF-Connecting-IP（nginx へは cloudflared とクラスタ内からしか届かない前提。backend の
+# d_party/client_ip.py と同じ）。ヘッダーが無いリクエスト（クラスタ内 · dev）はキーが空になり、
+# nginx は数えない。経路の設定ミスで全員が 1 つの接続元に見えても、全員を止めないため。
+# 値は 1 世帯 · 1 台が普通に使う量より十分に大きくしてある（拡張機能の再接続は 1 → 2 → 4 … 秒の間隔）。
+map $http_cf_connecting_ip $client_key {
+    default $http_cf_connecting_ip;
+    ""      "";
+}
+limit_conn_zone $client_key zone=party_conn:10m;
+limit_req_zone  $client_key zone=party_open:10m rate=2r/s;
+limit_req_zone  $client_key zone=api_req:10m rate=20r/s;
+limit_conn_status 429;
+limit_req_status 429;
+
 upstream app_server {
     server ${DJANGO_UPSTREAM} fail_timeout=0;
 }
@@ -30,14 +45,15 @@ server {
 
     # ── Django (ASGI): REST API・管理画面・WebSocket ──
     location /api/ {
+        limit_req zone=api_req burst=50 nodelay;
         # 公開 API だけなので、pnpm dev（:3000）や拡張機能から叩けるよう CORS を許す。
         add_header Access-Control-Allow-Origin "*" always;
-        add_header Access-Control-Allow-Methods "GET, POST, OPTIONS" always;
+        add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
         add_header Access-Control-Allow-Headers "Content-Type, Accept" always;
         # if の中へは外側の add_header が継承されないので、同じものを書く。
         if ($request_method = OPTIONS) {
             add_header Access-Control-Allow-Origin "*" always;
-            add_header Access-Control-Allow-Methods "GET, POST, OPTIONS" always;
+            add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
             add_header Access-Control-Allow-Headers "Content-Type, Accept" always;
             add_header Access-Control-Max-Age 86400 always;
             return 204;
@@ -55,10 +71,14 @@ server {
     }
     # WebSocket（同時視聴の同期）。/anime-store/lobby/ はフロント、party/ は Django。
     location /anime-store/party/ {
+        limit_conn party_conn 30;
+        limit_req zone=party_open burst=30 nodelay;
         try_files $uri @proxy_to_app;
     }
     # DMM TV の同時視聴 WebSocket。/dmm-tv/lobby/ はフロント、party/ は Django。
     location /dmm-tv/party/ {
+        limit_conn party_conn 30;
+        limit_req zone=party_open burst=30 nodelay;
         try_files $uri @proxy_to_app;
     }
 
