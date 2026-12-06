@@ -94,7 +94,7 @@ MALFORMED_TEXT = {
     "huge_integer": "1" * 5000,
     "unterminated_nesting": "[" * 50_000,
     "oversized": '{"action": "user_list", "pad": "' + "a" * MAX_FRAME_LENGTH + '"}',
-    # DCRF が handle_action(**content) に展開すると、引数の束縛で TypeError になる。
+    # ハンドラへ **content で展開すると、引数の束縛で TypeError になる。
     "self_key": '{"action": "user_list", "self": 1}',
     # available_actions の検索で TypeError（unhashable）になる。
     "non_string_action": '{"action": {"a": 1}}',
@@ -196,7 +196,7 @@ async def test_valid_frames_within_the_limit_are_handled(text):
 
 
 async def test_missing_action_keeps_the_connection():
-    """action の無いメッセージは DCRF のエラー応答を返すだけで、切らない。"""
+    """action の無いメッセージはエラー応答を返すだけで、切らない。"""
     host, _, guest, guest_user = await _room_with_guest()
 
     await guest.send_json_to({"request_id": 2})
