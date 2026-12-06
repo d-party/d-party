@@ -7,7 +7,8 @@ python manage.py close_active_sessions || true
 
 # exec しないと sh が PID 1 に残って SIGTERM が届かず、graceful 停止しない。
 if [ "$DEBUG" = "1" ]; then
-    exec python manage.py runserver 0.0.0.0:8000
+    # 本番と同じ uvicorn で、保存したら読み直す（d_party/devserver.py）。
+    exec python -m d_party.devserver
 else
     exec gunicorn
 fi

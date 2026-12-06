@@ -60,8 +60,7 @@ def build_logging_config(*, debug: bool, level: str) -> dict[str, Any]:
     """``logging.config.dictConfig`` に渡す設定。
 
     root に 1 本のハンドラを付けて全部をそこへ流す。Django の既定（``django`` ロガーは
-    DEBUG のときだけ console、本番は ADMINS へメール）は使わない。``django.server``
-    （runserver の 1 行アクセスログ）は Django の既定のまま。
+    DEBUG のときだけ console、本番は ADMINS へメール）は使わない。
     """
     level = level.upper()
     if level not in logging.getLevelNamesMapping():

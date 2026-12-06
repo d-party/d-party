@@ -17,7 +17,7 @@ dアニメストア・DMM TV での「同時視聴」サービスの monorepo。
 拡張機能 (dアニメストア / DMM TV のページに content script を注入)
         │  WebSocket (wss://d-party.net)
         ▼
-Nginx ──▶ Django (gunicorn + uvicorn-worker / dev は runserver)
+Nginx ──▶ Django (gunicorn + uvicorn-worker / dev は uvicorn --reload)
         ├─ REST API (DRF)      : /api/*
         ├─ WebSocket (Channels): /anime-store/party/ · /dmm-tv/party/
         └─ 管理画面 (Unfold)   : /admin/*
