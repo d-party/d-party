@@ -24,6 +24,7 @@ streamer/       同時視聴のコア
   format.py       pydantic のメッセージ定義（公開プロトコル。受信の検証と送信の形）
   repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
   presence.py     在室情報（参加者 · ホスト · 再生中の話）と、ルームごとのリアクション数。Redis（DB 2）にだけ持つ
+  throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
   reactions.py    リアクションの集計（ルーム終了時に ReactionStat へ加算 · 全サービス合算の種別ごとの累計）
   entries.py      入室数の集計（入室のたびに EntryStat へ加算 · 全サービス合算の読み出し）
   models.py       抽象基底（BaseRoom ほか）と具象（dアニメストア: AnimeRoom /
@@ -70,7 +71,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   `reason` が `away_expired`）· `user_away`（`close_code`）· `user_resumed` · `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
   `host_delete` / `owner_left` / `empty` / `presence_lost`。管理コマンドが閉じたものは `stale` / `expired` / `presence_lost`）·
-  `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）。載せるのは
+  `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
+  流量の上限で捨てた接続と action の組ごとに 1 回だけ）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
   件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
   1 ルーム N 人で増幅するので記録しない。
@@ -93,6 +95,12 @@ Helm が Service 名 `<release>-django` を渡す）。
     `handle_action` より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
+- **流量の上限**: ルームへ配る action（`video_operation` · `operation_notification` · `reaction` ·
+  `sync_request` · `sync_response` · `user_list` · `update_setting`）は、接続ごとのトークンバケット
+  （`streamer/throttle.py` の `ACTION_RATES`）で回数を抑える。1 人の送信が在室者の数だけ配られる
+  （`host_send` は受け手ごとに Redis を読む）ため。超えた分は検証もせずに黙って捨て、接続は切らない
+  （1008 で切ると拡張機能は再接続しないので、一瞬超えただけの正規の利用者が退室になる）。上限は拡張機能が普通に送る量
+  （ハートビートは 5 秒に 1 回）より十分に大きくする。拡張機能の送り方を変えたらここも見直す。
 - **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均）は、
   参加ユーザーの行数ではなく入室数の集計（`EntryStat` / `DmmEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は

@@ -20,6 +20,12 @@ export interface ReactionEntry extends ReactionPush {
   phase: number;
 }
 
+/**
+ * 同時に再生するリアクションの上限。ほかの参加者から大量に届いても、Lottie の
+ * インスタンスが際限なく増えてタブが固まらないよう、上限に達している間は新しいものを捨てる。
+ */
+export const MAX_ACTIVE_REACTIONS = 40;
+
 function rand(min: number, max: number): number {
   return Math.random() * (max - min) + min;
 }
@@ -47,6 +53,7 @@ export class ReactionStore {
   getSnapshot = (): readonly ReactionEntry[] => this.entries;
 
   push(reaction: ReactionPush): void {
+    if (this.entries.length >= MAX_ACTIVE_REACTIONS) return;
     const start = 120 + randInt(-30, 30);
     this.entries = [
       ...this.entries,
