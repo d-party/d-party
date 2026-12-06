@@ -8,7 +8,7 @@ Django へ振り分ける。
 | 項目 | 採用 |
 | --- | --- |
 | 言語 / 依存管理 | Python 3.15 / uv（`pyproject.toml` · `uv.lock`） |
-| フレームワーク | Django 6 · Channels 4 · DRF（スキーマは drf-spectacular）· djangochannelsrestframework |
+| フレームワーク | Django 6 · Channels 4（WebSocket は `AsyncJsonWebsocketConsumer` に自前の action の振り分け）· DRF（REST API だけ。スキーマは drf-spectacular） |
 | ASGI | 本番 gunicorn + uvicorn-worker / dev（`DEBUG=1`）runserver |
 | DB / レイヤ | PostgreSQL 19 / Redis 8（Channels レイヤ `channels-redis` · キャッシュ · 在室情報） |
 | Lint・型 | ruff（format · lint · import 順序 · SAST · 複雑度）/ mypy（django-stubs · drf-stubs） |
@@ -89,8 +89,11 @@ Helm が Service 名 `<release>-django` を渡す）。
     （`kind` · `length`）· 検証エラー `invalid_message` · 想定外の例外 `action_failed`（ERROR）·
     未知の action や action の無いメッセージ `action_rejected`（`status_code`。エラーを返すだけで
     切らない）。どれも `service` と `action`（64 文字まで）を載せ、入力そのものは載せない。
-  - JSON として読めない・オブジェクトでない・バイナリ・大きすぎるフレームは、DCRF の
-    `handle_action` より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
+  - JSON として読めない・オブジェクトでない・バイナリ・大きすぎるフレームは、振り分け
+    （`receive_json`）より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
+  - action の振り分けは `consumers.py` の `@action()` と `receive_json`（メッセージの `action` の値が
+    メソッド名）。未知の action と action の無いメッセージには `{"errors", "data", "action",
+    "response_status": 405, "request_id"}` を返す（以前の djangochannelsrestframework と同じ形）。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
 - **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均）は、

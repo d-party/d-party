@@ -11,7 +11,6 @@ dependencies = [
     "redis>=5,<9",
     "daphne>=4.1",
     "djangorestframework>=3.15",
-    "djangochannelsrestframework>=1.2",
     "django-unfold>=0.100",
     "django-axes>=7.0",
     "django-extensions>=3.2.3",
