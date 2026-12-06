@@ -1,6 +1,6 @@
 ---
 name: develop
-description: Bring up the whole d-party dev environment from the current checkout (a git worktree works too) - pnpm install, the docker compose stack (nginx · django runserver · next dev · postgres · redis) with a freshly built backend image, migrate and collectstatic, and the Chrome extension's rspack watch build - then check that every piece answers (pages, health API, admin static files, the lobby DOM contract, the WebSocket upgrade, the extension's dist). Asks before taking the stack over from another checkout. Use when asked to start, boot or bring up the dev environment or the app ("develop", 開発環境を起動), or when a change has to be seen on the running stack.
+description: Bring up the whole d-party dev environment from the current checkout (a git worktree works too) - pnpm install, the docker compose stack (nginx · django uvicorn --reload · next dev · postgres · redis) with a freshly built backend image, migrate and collectstatic, and the Chrome extension's rspack watch build - then check that every piece answers (pages, health API, admin static files, the lobby DOM contract, the WebSocket upgrade, the extension's dist). Asks before taking the stack over from another checkout. Use when asked to start, boot or bring up the dev environment or the app ("develop", 開発環境を起動), or when a change has to be seen on the running stack.
 ---
 
 # Develop (d-party)
@@ -10,7 +10,7 @@ description: Bring up the whole d-party dev environment from the current checkou
 
 | 部品 | どこで動くか | 変更の反映 |
 | --- | --- | --- |
-| django（runserver）· frontend（next dev） | compose。ソースはこのチェックアウトを bind mount | 保存すれば自動で読み直す |
+| django（uvicorn の reload）· frontend（next dev） | compose。ソースはこのチェックアウトを bind mount | 保存すれば自動で読み直す |
 | nginx · postgres · redis | compose | — |
 | 拡張機能 | ホストの `rspack --watch` → `extension/dist/` | 保存で再ビルド。`chrome://extensions` で再読み込みする |
 

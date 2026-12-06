@@ -9,12 +9,9 @@ dependencies = [
     "channels>=4.2",
     "channels-redis>=4.2,<4.4",
     "redis>=5,<9",
-    "daphne>=4.1",
     "djangorestframework>=3.15",
-    "djangochannelsrestframework>=1.2",
     "django-unfold>=0.100",
     "django-axes>=7.0",
-    "django-extensions>=3.2.3",
     "pydantic>=2.9",
     "psycopg[binary]>=3.2",
     "gunicorn>=23.0",
@@ -28,6 +25,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    # channels.testing（WebsocketCommunicator）が import する。本番のサーバーは gunicorn + uvicorn。
+    "daphne>=4.1",
     "pytest>=8.3",
     "pytest-django>=4.9",
     "pytest-asyncio>=0.24",

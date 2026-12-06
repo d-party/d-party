@@ -72,7 +72,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # DEBUG=0 で本番と同じ gunicorn を通す（DEBUG=1 だと runserver になる）。
+      # DEBUG=0 で本番と同じ gunicorn を通す（DEBUG=1 だと開発用の d_party/devserver.py になる）。
       - name: Write the runtime env
         run: |
           cat > ci.env <<'EOF'

@@ -7,12 +7,9 @@ import logging
 import uuid
 from typing import ClassVar
 
+from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
-from django.http import Http404
-from djangochannelsrestframework.consumers import AsyncAPIConsumer
-from djangochannelsrestframework.decorators import action
 from pydantic import BaseModel, ValidationError
-from rest_framework.exceptions import APIException
 
 from . import repository
 from .format import (
@@ -61,13 +58,37 @@ CLOSE_SUPERSEDED = 4001
 # （サーバーの再起動 1012 · 回線の断 1006 など）は、戻ってくるかもしれないので離席にする。
 DEPARTING_CLOSE_CODES = frozenset({1000, 1001, 1005})
 
-# 1 フレームの文字数の上限。本番は uvicorn の ws_max_size（d_party/workers.py の
-# WS_MAX_SIZE。こちらはバイト数）が先に切るが、dev の runserver や設定漏れでも
-# json.loads に巨大な入力を渡さない。
+# 1 フレームの文字数の上限。uvicorn の ws_max_size（d_party/workers.py の
+# WS_MAX_SIZE。こちらはバイト数）が先に切るが、設定漏れでも json.loads に巨大な入力を
+# 渡さない。
 MAX_FRAME_LENGTH = 64 * 1024
 
 # ログに載せる action 名の長さの上限（値はクライアントが決める）。
 MAX_LOGGED_ACTION_LENGTH = 64
+
+
+def action():
+    """クライアントから呼べるハンドラの印。メッセージの ``action`` の値がメソッド名になる。"""
+
+    def decorator(func):
+        func.is_party_action = True
+        return func
+
+    return decorator
+
+
+class ActionRejectedError(Exception):
+    """受け付けない action（未知の action · action の無いメッセージ）。
+
+    エラーを返すだけで接続は切らない。応答の形（``errors`` · ``response_status`` など）は
+    以前使っていた djangochannelsrestframework のものを引き継いでいる。
+    """
+
+    status_code = 405
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
 
 
 def _loggable_action(action: object) -> str | None:
@@ -77,9 +98,8 @@ def _loggable_action(action: object) -> str | None:
 def _frame_content(text_data: str | None) -> dict | None:
     """フレームを action のメッセージとして読む。読めなければ ``None``。
 
-    ``self`` キーは DCRF が ``handle_action(**content)`` に展開したときに引数の束縛で
-    TypeError になり、``action`` が文字列でないと ``available_actions`` の検索で落ちる。
-    どちらも ``handle_action`` の try より前なので、ここで弾く。
+    ``self`` キーはハンドラへ ``**content`` で展開したときに引数の束縛で TypeError になり、
+    ``action`` が文字列でないと ``available_actions`` の検索で落ちる。ここで弾く。
     """
     if not text_data or len(text_data) > MAX_FRAME_LENGTH:
         return None
@@ -290,7 +310,7 @@ def ensure_sweeper() -> None:
     """このワーカーで離席者の掃除を回す。
 
     ワーカーの起動時（``asgi.py`` の lifespan）に始める。接続が 1 つも来なくても、入れ替え前の
-    Pod が残した離席者を片付けるため。lifespan を持たないサーバー（runserver）のために、
+    Pod が残した離席者を片付けるため。lifespan を呼ばないサーバーでも止まらないよう、
     接続のたびにも呼ぶ。
     """
     global _sweeper  # noqa: PLW0603 - ワーカー（イベントループ）ごとに 1 つ
@@ -363,7 +383,7 @@ def _member_action(request_model: type[BaseModel] | None = None):
     return decorator
 
 
-class BasePartyConsumer(AsyncAPIConsumer):
+class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     """同時視聴の consumer の共通実装。
 
     dアニメストア（``AnimePartyConsumer``）と DMM TV（``DmmPartyConsumer``）は、扱うモデル
@@ -371,8 +391,17 @@ class BasePartyConsumer(AsyncAPIConsumer):
     不透明な文字列として中継するだけで、サービス固有のプレイヤーの知識は持たない。
     """
 
-    permission_classes = ()
     service: ClassVar[Service]
+    # ``@action()`` を付けたメソッドの名前（サブクラスを作るときに集める）。
+    available_actions: ClassVar[frozenset[str]] = frozenset()
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls.available_actions = frozenset(
+            name
+            for name in dir(cls)
+            if getattr(getattr(cls, name, None), "is_party_action", False)
+        )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -401,8 +430,8 @@ class BasePartyConsumer(AsyncAPIConsumer):
         """壊れたフレームでも、後始末をしてから接続を閉じる。
 
         基底クラスは、JSON として読めない・オブジェクトでない・バイナリのフレームで
-        ``handle_action`` より前に例外を投げる。それだと ``handle_exception`` を通らず、
-        ``disconnect`` も呼ばれないので、在室者が在室のまま残る。
+        例外を投げる。それだと ``handle_exception`` を通らず、``disconnect`` も呼ばれないので、
+        在室者が在室のまま残る。
         """
         if self._closing:
             return
@@ -434,17 +463,40 @@ class BasePartyConsumer(AsyncAPIConsumer):
                 raise
             await self.handle_exception(exc, action=None, request_id=None)
 
+    async def receive_json(self, content, **kwargs):
+        """``action`` の名前のハンドラへ振り分ける。``request_id`` は応答に添えるだけ。"""
+        request_id = content.pop("request_id", None)
+        if "action" not in content:
+            await self.handle_exception(
+                ActionRejectedError("Unable to find action in message body."),
+                action=None,
+                request_id=request_id,
+            )
+            return
+        name = content.pop("action")
+        if name not in self.available_actions:
+            await self.handle_exception(
+                ActionRejectedError(f'Method "{name}" not allowed.'),
+                action=name,
+                request_id=request_id,
+            )
+            return
+        try:
+            await getattr(self, name)(request_id=request_id, action=name, **content)
+        except Exception as exc:
+            await self.handle_exception(exc, action=name, request_id=request_id)
+
     async def handle_exception(self, exc, action, request_id):
         """想定外の例外では、後始末をしてから接続を閉じる。
 
-        基底クラスは再送出するが、それだと ``disconnect`` が呼ばれず、在室者が在室のまま
-        残る（一覧に幽霊が出て、ホストなら委譲もされない）。
+        素通しすると ``disconnect`` が呼ばれず、在室者が在室のまま残る（一覧に幽霊が出て、
+        ホストなら委譲もされない）。
         """
         fields = {"service": self.service.key, "action": _loggable_action(action)}
-        if isinstance(exc, APIException | Http404):
+        if isinstance(exc, ActionRejectedError):
             # 未知の action や action の無いメッセージ。エラーを返すだけで切らないが、
             # 拡張機能と backend のプロトコルがずれている印なので残す。
-            status_code = getattr(exc, "status_code", 404)
+            status_code = exc.status_code
             logger.warning(
                 "rejected %s message (%d)",
                 fields["action"],
@@ -455,7 +507,15 @@ class BasePartyConsumer(AsyncAPIConsumer):
                     **fields,
                 },
             )
-            await super().handle_exception(exc, action=action, request_id=request_id)
+            await self.send_json(
+                {
+                    "errors": [exc.detail],
+                    "data": None,
+                    "action": action,
+                    "response_status": status_code,
+                    "request_id": request_id,
+                }
+            )
             return
         if isinstance(exc, ValidationError):
             # 入力そのもの（ユーザー名など）はログへ出さない。

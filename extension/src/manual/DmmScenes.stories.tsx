@@ -14,6 +14,7 @@ import {
   MdVolumeUp,
 } from "react-icons/md";
 
+import { constantStore } from "@/components/storageStore";
 import { DEFAULT_SETTINGS } from "@/domain/settings";
 import { mountDmmPartyButton } from "@/presentation/content/dom/dmmPartyButton";
 import { createUnmuteOverlay } from "@/presentation/content/dmm/player/unmuteOverlay";
@@ -129,11 +130,10 @@ function BottomController(): React.JSX.Element {
     if (!row || !cell) return;
     mountPlayerControls({
       anchor: cell,
-      initialSettings: {
+      settings: constantStore({
         ...DEFAULT_SETTINGS,
         extraReactions: ["2604", "1f44f"],
-      },
-      subscribe: () => () => undefined,
+      }),
       handlers: {
         onSync: () => setLast("シンク"),
         onReaction: (id) => setLast(`リアクション: ${id}`),

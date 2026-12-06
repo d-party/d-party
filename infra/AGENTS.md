@@ -40,6 +40,20 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
     マイグレーションに依存すると、その間の再接続が失敗する。入室の経路は旧スキーマでも動くように書く。
   - 自動再接続しない旧拡張機能の利用者は、これまでどおり切断になる（招待リンクから入り直す）。
 
+## 訪問者ごとの上限（nginx）
+
+- 本番（`templates/nginx-configmap.yaml`）と dev（`nginx/templates/http.conf.template`）は同じ上限を持つ。
+  片方だけ変えない。
+  - WebSocket（`/anime-store/party/` · `/dmm-tv/party/`）: 同時接続 30 本（`limit_conn`）、張り直しは
+    1 秒に 2 本 · burst 30（`limit_req`）。
+  - REST API（`/api/`）: 1 秒に 20 回 · burst 50。
+  - 超えたら 429。管理画面は django-axes が見るので nginx では絞らない。
+- キーは `CF-Connecting-IP`（Cloudflare が上書きするので訪問者は偽れない）。ヘッダーが無いリクエストは
+  キーが空になり数えない（クラスタ内の Pod · dev）。経路の設定ミスで全員が cloudflared の IP に
+  見えても、全員を一緒に止めないため。代わりに、Cloudflare を通らずに nginx へ届く経路を作ると上限が
+  効かない（`backend/AGENTS.md` の django-axes と同じ前提）。
+- frontend の SSR は `BACKEND_INTERNAL_ORIGIN` で django を直に呼ぶので、この上限を通らない。
+
 ## メンテナンスページ
 
 - ページは `helm/d-party/files/maintenance.html` の 1 本だけ。chart の nginx（ConfigMap に

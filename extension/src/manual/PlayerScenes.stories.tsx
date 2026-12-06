@@ -17,6 +17,7 @@ import {
 } from "react-icons/md";
 
 import type { Announcement } from "@/domain/announcement";
+import { constantStore } from "@/components/storageStore";
 import { DEFAULT_SETTINGS, type ReactionDisplayMode } from "@/domain/settings";
 import { mountPipButton } from "@/presentation/content/party/react/PipButton";
 import { mountPlayerControls } from "@/presentation/content/party/react/PlayerControls";
@@ -83,16 +84,14 @@ function PlayerScene({
   );
 
   useEffect(() => {
-    const settings = { ...DEFAULT_SETTINGS, extraReactions: EXTRA };
-    const subscribe = (cb: (v: typeof settings) => void) => {
-      cb(settings);
-      return () => undefined;
-    };
+    const settings = constantStore({
+      ...DEFAULT_SETTINGS,
+      extraReactions: EXTRA,
+    });
     if (extControls && spaceRef.current) {
       mountPlayerControls({
         anchor: spaceRef.current,
-        initialSettings: settings,
-        subscribe,
+        settings,
         handlers: {
           onSync: () => undefined,
           onReaction: (id) =>
@@ -103,8 +102,7 @@ function PlayerScene({
     if (fsRef.current) {
       mountPipButton({
         fullscreenButton: fsRef.current,
-        initialSettings: settings,
-        subscribe,
+        settings,
         onToggle: () => undefined,
       });
     }

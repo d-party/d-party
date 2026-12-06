@@ -1,12 +1,12 @@
+import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { FaSyncAlt } from "react-icons/fa";
 
 import { ReactionIcon } from "@/components/reactionIcons";
+import type { ReadableStore } from "@/components/storageStore";
 import { findExtraReaction } from "@/domain/extraReactions";
 import { DEFAULT_REACTIONS, type ReactionType } from "@/domain/reactions";
 import type { Settings } from "@/domain/settings";
-
-import { type SettingsSubscribe, useLiveSettings } from "./useLiveSettings";
 
 const HOST_ID = "d-party-player-controls";
 
@@ -16,8 +16,8 @@ export interface PlayerControlsHandlers {
 }
 
 interface PlayerControlsProps {
-  initialSettings: Settings;
-  subscribe: SettingsSubscribe;
+  /** 設定（リアクションのボタンの表示・エクストラリアクション）の変更に追従する。 */
+  settings: ReadableStore<Settings>;
   handlers: PlayerControlsHandlers;
 }
 
@@ -47,13 +47,12 @@ export function mountPlayerControls({
 
 /** Sync, the default reactions and the user's extra reactions. */
 function PlayerControls({
-  initialSettings,
-  subscribe,
+  settings,
   handlers,
 }: PlayerControlsProps) {
-  const { hideReactionIcon, extraReactions } = useLiveSettings(
-    initialSettings,
-    subscribe,
+  const { hideReactionIcon, extraReactions } = useSyncExternalStore(
+    settings.subscribe,
+    settings.getSnapshot,
   );
 
   const reactions = [

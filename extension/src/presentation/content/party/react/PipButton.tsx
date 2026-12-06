@@ -2,15 +2,14 @@ import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { MdPictureInPicture, MdPictureInPictureAlt } from "react-icons/md";
 
+import type { ReadableStore } from "@/components/storageStore";
 import type { Settings } from "@/domain/settings";
-
-import { type SettingsSubscribe, useLiveSettings } from "./useLiveSettings";
 
 const HOST_ID = "d-party-pip-button";
 
 interface PipButtonProps {
-  initialSettings: Settings;
-  subscribe: SettingsSubscribe;
+  /** 設定の変更に追従して出し入れする。 */
+  settings: ReadableStore<Settings>;
   onToggle: () => void;
 }
 
@@ -29,8 +28,11 @@ export function mountPipButton({
   createRoot(host).render(<PipButton {...props} />);
 }
 
-function PipButton({ initialSettings, subscribe, onToggle }: PipButtonProps) {
-  const { enablePictureInPicture } = useLiveSettings(initialSettings, subscribe);
+function PipButton({ settings, onToggle }: PipButtonProps) {
+  const { enablePictureInPicture } = useSyncExternalStore(
+    settings.subscribe,
+    settings.getSnapshot,
+  );
   const inPip = useSyncExternalStore(subscribePip, isInPip);
 
   if (!enablePictureInPicture) return null;

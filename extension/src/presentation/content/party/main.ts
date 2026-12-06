@@ -1,15 +1,14 @@
 import { ActionGuard } from "@/application/ActionGuard";
 import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
-import { DEFAULT_SETTINGS, type Settings } from "@/domain/settings";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
-import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 import { WEBSOCKET_ENDPOINT, lobbyUrl } from "@/infrastructure/env";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
 import { getParam, toHttpUrl } from "../dom/utils";
+import { contentSettings } from "./contentSettings";
 import { PlayerControllerDom, episodeTitle } from "./PlayerControllerDom";
 import { mountSidebar } from "./react/mountSidebar";
 import { mountPipButton } from "./react/PipButton";
@@ -25,19 +24,7 @@ const HAVE_CURRENT_DATA = 2;
 const byClass = (cls: string) =>
   document.getElementsByClassName(cls)[0] as HTMLElement | undefined;
 
-const settingsRepo = new ChromeStorageSettingsRepository();
-let currentSettings: Settings = DEFAULT_SETTINGS;
-const settings: SettingsProvider = { current: () => currentSettings };
-
-/**
- * Delivers the current value right away (the initial load may still be pending), then changes.
- * 拡張機能を再読み込みした後のページでは読み出しが失敗する。そのときは手元の値のまま続ける。
- */
-const subscribeSettings = (cb: (s: Settings) => void): (() => void) => {
-  settingsRepo.getAll().then(cb, () => undefined);
-  return settingsRepo.onChange(cb);
-};
-subscribeSettings((s) => (currentSettings = s));
+const settings: SettingsProvider = { current: contentSettings.getSnapshot };
 
 const statsRepo = new ChromePersonalStatsRepository();
 const stats: StatsRecorder = {
@@ -180,7 +167,7 @@ function bindPlayerEvents(): void {
   const active = () => guard.available && session.inRoom;
   const announce = (operation: string) => {
     session.sendActionNotification(operation);
-    if (!currentSettings.selfNotification)
+    if (!settings.current().selfNotification)
       session.notifySentOperation(operation);
   };
 
@@ -319,8 +306,7 @@ function addControlButtons(): void {
   if (!space) return;
   mountPlayerControls({
     anchor: space,
-    initialSettings: currentSettings,
-    subscribe: subscribeSettings,
+    settings: contentSettings,
     handlers: {
       onSync: () => {
         if (guard.available && session.inRoom) session.requestSync();
@@ -328,8 +314,8 @@ function addControlButtons(): void {
       onReaction: (type) => {
         if (!session.inRoom) return;
         reactions.play(type, {
-          userName: currentSettings.userName,
-          mode: currentSettings.reactionDisplay,
+          userName: settings.current().userName,
+          mode: settings.current().reactionDisplay,
         });
         session.sendReaction(type);
       },
@@ -365,8 +351,7 @@ function mountPipControl(): void {
   const mount = (fullscreenButton: Element): void => {
     mountPipButton({
       fullscreenButton,
-      initialSettings: currentSettings,
-      subscribe: subscribeSettings,
+      settings: contentSettings,
       onToggle: () => void togglePictureInPicture(),
     });
   };
@@ -406,7 +391,7 @@ function nextPageAnotherTab(): void {
     });
   };
   const target = document.querySelector("#swiper-wrapper");
-  if (currentSettings.autoAnotherTab && target) {
+  if (settings.current().autoAnotherTab && target) {
     new MutationObserver(callback).observe(target, {
       childList: true,
       subtree: true,
