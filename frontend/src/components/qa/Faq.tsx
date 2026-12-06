@@ -1,7 +1,7 @@
 "use client";
 
+import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useSet } from "react-use";
 import { ChevronDown } from "lucide-react";
 
 export type FaqEntry = {
@@ -56,7 +56,16 @@ function FaqItem({
 }
 
 export function Faq({ entries }: { entries: FaqEntry[] }): React.JSX.Element {
-  const [openIndexes, { toggle }] = useSet<number>(new Set([0]));
+  const [openIndexes, setOpenIndexes] = useState<ReadonlySet<number>>(
+    () => new Set([0]),
+  );
+  const toggle = (i: number): void => {
+    setOpenIndexes((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(i)) next.add(i);
+      return next;
+    });
+  };
 
   return (
     <ul className="space-y-3">

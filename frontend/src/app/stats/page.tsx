@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { StatsDashboard } from "@/components/stats/StatsDashboard";
 import { pageMetadata } from "@/lib/metadata";
+import { loadStats } from "@/lib/stats";
 
 export const metadata: Metadata = pageMetadata({
   path: "/stats",
@@ -35,7 +36,8 @@ export default async function StatsPage({
         <p className="mt-2 text-sm text-muted-foreground">直近 1 年間</p>
       </header>
 
-      <StatsDashboard days={period} />
+      {/* await しない。ページの枠を先に返し、統計は届いたところで流し込む。 */}
+      <StatsDashboard stats={loadStats(period)} />
     </section>
   );
 }
