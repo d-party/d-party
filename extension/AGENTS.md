@@ -88,6 +88,14 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     再接続中の操作は送らず、「送信した操作」の通知 · 履歴にも出さない。
   - トークンはメモリにだけ持つ（`chrome.storage` に書かない）。ページを読み込み直したら通常の入室になる。
   - テスト基盤が無いので、変えたら切断 → 復帰 · 打ち切り · `failed_join` を手で（または偽のソケットで）確かめる。
+- React の hook は React 19 の使い方に合わせる。
+  - `chrome.storage` のような外のストアは `useEffect` + `useState` で購読せず、
+    `components/storageStore.ts` の `createStorageStore` を `useSyncExternalStore` で読む
+    （設定 `useSettings` · 個人統計 `usePersonalStats` · 閉じたお知らせ · content script の
+    `contentSettings`）。最初の購読で読み出しと監視を始め、購読が無くなったら初期値へ戻す。
+    書き込みは手元の値を先に変え（`set`）、拒まれたら `reload` で保存されている値へ戻す。
+  - 取得は `use()` で待ち、呼ぶ側を `<Suspense>` で包む（アナウンス）。Promise は描画のたびに
+    作らない（`load` ごとに 1 度だけ取る）。Context は `use(Context)` で読み、`<Context value>` で渡す。
 - 共有パネルの「タイマーのみの URL」はロビー URL に `?timer=true` を付けたもの。タイマー画面は
   dアニメストアのロビーにしか無いので、DMM TV では `mountSidebar` に `showTimerUrl: false` を渡して出さない。
 - 設定 UI はポップアップ（`popup.html`）と設定タブ（`options.html`、manifest の `options_ui`）の 2 つ。
