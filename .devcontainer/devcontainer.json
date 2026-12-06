@@ -82,7 +82,10 @@
           }
         ],
         "sqltools.autoOpenSession": false,
-        "sqltools.useNodeRuntime": true,
+        // true だと起動のたびに端末を開いて node のパスを探し、15 秒を超えると警告のモーダルを出す
+        // （コンテナの起動直後はシェルの初期化が遅く、よく超える）。パスを直に渡して検出を飛ばす。
+        // current は node feature の nvm が張るリンクで、Node の版を上げても追従する。
+        "sqltools.useNodeRuntime": "/usr/local/share/nvm/current/bin/node",
         // 任意のコードを実行できるインタプリタ（python / pip）と、-exec / -delete を持つ find は
         // 自動承認しない。下の rm 等の拒否指定を `python -c` などで迂回できてしまうため。
         "chat.tools.terminal.autoApprove": {
