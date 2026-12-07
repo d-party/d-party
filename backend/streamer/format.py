@@ -94,6 +94,7 @@ OPERATION_MAX_LENGTH = 32
 # 再接続用の値（``repository._enter`` が作る。UUID + 乱数で 69 文字）。
 RESUME_TOKEN_MAX_LENGTH = 128
 REACTION_TYPE_MAX_LENGTH = 32
+EFFECT_TYPE_MAX_LENGTH = 32
 
 
 def _clipped(max_length: int, default: str = ""):
@@ -174,6 +175,19 @@ class ReactionRequest(BaseModel):
         )
 
 
+class EffectRequest(BaseModel):
+    # 文字列でない・長すぎるものは配信しない（consumer が捨てる）。種類の一覧は拡張機能が持ち
+    # （``extension/src/domain/effects.ts``）、知らない種類は受け手が捨てる。
+    effect_type: Any = None
+
+    @property
+    def is_valid(self) -> bool:
+        return (
+            isinstance(self.effect_type, str)
+            and len(self.effect_type) <= EFFECT_TYPE_MAX_LENGTH
+        )
+
+
 # --- サーバ → クライアント -------------------------------------------------------
 
 
@@ -224,6 +238,15 @@ class Reaction(ResponseBaseFormat):
     action: str = "reaction"
     reaction_type: str
     # 拡張機能が「ユーザー名 : リアクション」を表示するために使う。
+    user: User
+
+
+class Effect(ResponseBaseFormat):
+    """画面全体に出す演出（花火など）。配信するだけで、保存も集計もしない。"""
+
+    action: str = "effect"
+    effect_type: str
+    # 拡張機能が「ユーザー名 が 〜 を送りました」を表示するために使う。
     user: User
 
 

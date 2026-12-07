@@ -14,6 +14,7 @@ import { mountSidebar } from "./react/mountSidebar";
 import { mountPipButton } from "./react/PipButton";
 import { mountPlayerControls } from "./react/PlayerControls";
 import type { SidebarTab } from "./react/sidebarStore";
+import { EffectViewCanvas } from "./effects/EffectViewCanvas";
 import { ReactionViewReact } from "./ReactionViewReact";
 
 /** Player page (sc_d_pc): wires the player and the sidebar to a {@link RoomSession}. */
@@ -37,6 +38,7 @@ const stats: StatsRecorder = {
 
 const guard = new ActionGuard();
 const reactions = new ReactionViewReact();
+const effects = new EffectViewCanvas();
 const player = new PlayerControllerDom(guard);
 const client = new PartyWebSocketClient(WEBSOCKET_ENDPOINT);
 
@@ -104,6 +106,7 @@ const session = new RoomSession({
   player,
   sidebar: sidebarController,
   reactions,
+  effects,
   notifier,
   settings,
   guard,
@@ -318,6 +321,12 @@ function addControlButtons(): void {
           mode: settings.current().reactionDisplay,
         });
         session.sendReaction(type);
+      },
+      onEffect: (effect) => {
+        if (!session.inRoom) return false;
+        effects.play(effect, { userName: settings.current().userName });
+        session.sendEffect(effect);
+        return true;
       },
     },
   });

@@ -38,6 +38,10 @@ export class ChromeStorageSettingsRepository {
         stored[STORAGE_KEYS.hideReaction],
         DEFAULT_SETTINGS.hideReaction,
       ),
+      hideEffect: bool(
+        stored[STORAGE_KEYS.hideEffect],
+        DEFAULT_SETTINGS.hideEffect,
+      ),
       hideReactionIcon: bool(
         stored[STORAGE_KEYS.hideReactionIcon],
         DEFAULT_SETTINGS.hideReactionIcon,

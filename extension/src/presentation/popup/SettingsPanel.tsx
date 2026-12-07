@@ -10,6 +10,7 @@ import {
   Power,
   SlidersHorizontal,
   Smile,
+  Sparkles,
   Tv,
 } from "lucide-react";
 import { useState } from "react";
@@ -56,6 +57,13 @@ const SYNC_TOGGLES: Toggle[] = [
     label: "リアクションを表示",
     description: "他の人のリアクション演出を表示する",
     icon: Eye,
+    invert: true,
+  },
+  {
+    key: "hideEffect",
+    label: "エフェクトを表示",
+    description: "他の人のエフェクト演出（花火など）を表示する",
+    icon: Sparkles,
     invert: true,
   },
   {

@@ -136,8 +136,14 @@ export default function SettingsPage(): React.JSX.Element {
               description: "ほかの人から届いたリアクションを表示します。既定はオン。",
             },
             {
+              term: "エフェクトを表示",
+              description:
+                "ほかの人から届いたエフェクト（花火など、画面全体の演出）を表示します。既定はオン。",
+            },
+            {
               term: "リアクションボタンを表示",
-              description: "コントロールバーにリアクションのボタンを出します。既定はオン。",
+              description:
+                "コントロールバーにリアクションとエフェクトのボタンを出します。既定はオン。",
             },
             {
               term: "自分の操作を通知",

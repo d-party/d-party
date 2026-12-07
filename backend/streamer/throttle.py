@@ -27,6 +27,9 @@ ACTION_RATES: dict[str, Rate] = {
     "operation_notification": Rate(burst=20, per_second=5),
     # ボタンを連打しても、他の人の画面に流れる量はこれで頭打ちにする。
     "reaction": Rate(burst=10, per_second=5),
+    # 全員の画面を数秒おおうので、リアクションよりずっと絞る。拡張機能は送った後 5 秒は
+    # 押せなくしている（``EFFECT_COOLDOWN_MS``）ので、普通に使えば超えない。
+    "effect": Rate(burst=2, per_second=0.2),
     # 入室・手動の同期・タブを戻したときに送る。ホストの接続が受けるたびに Redis を読む。
     "sync_request": Rate(burst=5, per_second=0.5),
     # ホストが各ゲストの sync_request に 1 回ずつ答える（ゲスト側の上限で抑えられる）。

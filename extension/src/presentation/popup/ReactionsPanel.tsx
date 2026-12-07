@@ -1,8 +1,9 @@
-import { Lock, Plus, X } from "lucide-react";
+import { Lock, Plus, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 
 import { ReactionIcon } from "@/components/reactionIcons";
 import { Button } from "@/components/ui/button";
+import { EFFECTS } from "@/domain/effects";
 import { findExtraReaction } from "@/domain/extraReactions";
 import { DEFAULT_REACTIONS } from "@/domain/reactions";
 
@@ -101,6 +102,28 @@ export function ReactionsPanel({
           <ReactionPicker selected={value} onToggle={toggle} />
         </>
       )}
+
+      <div className="mt-4 border-t pt-3">
+        <div className="mb-1 flex items-center gap-1.5">
+          <Sparkles className="size-3.5 text-muted-foreground" aria-hidden />
+          <h2 className="text-sm font-semibold">エフェクト</h2>
+          <span className="text-xs text-muted-foreground">（変更不可）</span>
+        </div>
+        <ul className="flex flex-wrap gap-1.5">
+          {EFFECTS.map((effect) => (
+            <li
+              key={effect.id}
+              className="flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1 text-xs text-foreground"
+            >
+              {/* 色はダーク前提の固定色（プレイヤーの一覧と同じ）。 */}
+              <span style={{ color: effect.color }}>
+                <ReactionIcon iconKey={effect.reactIcon} className="size-4" />
+              </span>
+              {effect.label}
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

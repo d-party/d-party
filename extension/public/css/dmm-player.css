@@ -66,6 +66,136 @@
         transform: rotate(360deg);
     }
 }
+/*
+ * エフェクトのボタンと、押すと開く一覧（PlayerControls.tsx の EffectMenu）。一覧は popover（top layer）で、
+ * 位置は JS が決める。ページの button の見た目を引き継がないよう、要る値はすべて書く。
+ * player.css と dmm-player.css に同じものを置く（片方だけ変えない）。違うのはアクセントの色
+ * （ボタンのホバー・待ち時間の輪・フォーカスの枠）だけで、サービスのテーマカラーに合わせる。ここは
+ * DMM TV の黄色（#fff037。`@d-party/ui/service-colors.css` と同じ値）。
+ */
+#d-party-player-controls .dparty-effect-anchor {
+  position: relative;
+  display: flex;
+}
+#d-party-player-controls .effect_button:hover .buttonArea_icon,
+#d-party-player-controls .effect_button[aria-expanded="true"] .buttonArea_icon {
+  color: #fff037;
+}
+#d-party-player-controls .dparty-effect-menu {
+  /* popover の既定（inset: 0 · margin: auto など）を消す。right / bottom は JS が付ける。 */
+  position: fixed;
+  top: auto;
+  left: auto;
+  margin: 0;
+  height: auto;
+  overflow: visible;
+  color: #fafafa;
+  width: 316px;
+  box-sizing: border-box;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: #1a1b20;
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  text-align: left;
+  cursor: default;
+}
+#d-party-player-controls .dparty-effect-menu-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 17px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #b4b4b4;
+}
+#d-party-player-controls .dparty-effect-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  pointer-events: none;
+}
+#d-party-player-controls .dparty-effect-ring-small {
+  width: 16px;
+  height: 16px;
+}
+#d-party-player-controls .dparty-effect-ring-track,
+#d-party-player-controls .dparty-effect-ring-fill {
+  fill: none;
+  stroke-width: 2.5;
+}
+#d-party-player-controls .dparty-effect-ring-track {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+/* 12 時の位置から時計回りに減っていく。長さは pathLength="100" に対する値。 */
+#d-party-player-controls .dparty-effect-ring-fill {
+  stroke: #fff037;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  animation: dparty-effect-cooldown linear both;
+}
+@keyframes dparty-effect-cooldown {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+#d-party-player-controls .dparty-effect-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+#d-party-player-controls .dparty-effect-item {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  width: auto;
+  height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: #26272e;
+  color: #fafafa;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+}
+/* 色はエフェクトごとに JS が付ける（domain/effects.ts の color）。 */
+#d-party-player-controls .dparty-effect-item-icon {
+  display: flex;
+}
+#d-party-player-controls .dparty-effect-item svg {
+  width: 22px;
+  height: 22px;
+}
+#d-party-player-controls .dparty-effect-item:hover {
+  background: #34363f;
+}
+#d-party-player-controls .dparty-effect-item:focus-visible {
+  outline: 2px solid #fff037;
+  outline-offset: 2px;
+}
+#d-party-player-controls .dparty-effect-item:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* ミュート解除のオーバーレイ（content/dmm/player/unmuteOverlay.ts）。トーストと同じダーク前提の固定色。 */
 .dparty-unmute-overlay {
   position: fixed;

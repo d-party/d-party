@@ -1,3 +1,4 @@
+import { type EffectType, isEffect } from "@/domain/effects";
 import { describeOperation } from "@/domain/history";
 import type { IncomingMessage, OutgoingMessage, User } from "@/domain/protocol";
 import { isDefaultReaction } from "@/domain/reactions";
@@ -11,6 +12,7 @@ import {
 
 import type { ActionGuard } from "./ActionGuard";
 import type {
+  EffectView,
   Notifier,
   PartySocket,
   PlayerController,
@@ -27,6 +29,7 @@ export interface RoomSessionDeps {
   player: PlayerController;
   sidebar: SidebarView;
   reactions: ReactionView;
+  effects: EffectView;
   notifier: Notifier;
   settings: SettingsProvider;
   guard: ActionGuard;
@@ -472,6 +475,15 @@ export class RoomSession {
     }
   }
 
+  /** リアクションの一種として扱う。リアクション禁止のルームでは送らない（自分の画面にだけ出る）。 */
+  sendEffect(effect: EffectType): void {
+    // 自分の画面には呼び出し側が表示済み。
+    if (this.roomSettings.disableReaction) {
+      return;
+    }
+    this.send({ action: "effect", effect_type: effect, request_id: now() });
+  }
+
   /** 退室する。サイドバーを隠す・作成画面へ戻すのは呼び出し側。 */
   leave(): void {
     this.send({ action: "leave", request_id: now() });
@@ -532,7 +544,8 @@ export class RoomSession {
   }
 
   private dispatch(message: IncomingMessage): void {
-    const { player, sidebar, reactions, notifier, settings } = this.deps;
+    const { player, sidebar, reactions, effects, notifier, settings } =
+      this.deps;
     switch (message.action) {
       case "video_operation":
         this.deps.guard.suppress();
@@ -663,6 +676,16 @@ export class RoomSession {
           reactions.play(message.reaction_type, {
             userName: message.user.user_name,
             mode: settings.current().reactionDisplay,
+          });
+        }
+        break;
+      case "effect":
+        if (
+          !settings.current().hideEffect &&
+          isEffect(message.effect_type)
+        ) {
+          effects.play(message.effect_type, {
+            userName: message.user.user_name,
           });
         }
         break;
