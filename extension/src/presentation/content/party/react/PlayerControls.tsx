@@ -21,6 +21,43 @@ function showAsPopover(element: HTMLElement | null): void {
   if (element && !element.matches(":popover-open")) element.showPopover();
 }
 
+/** 一覧を開いている間、操作 UI が消えていないかを確かめる間隔。 */
+const CONTROLS_WATCH_MS = 200;
+
+/**
+ * 利用者に見えているか。サイトによって消し方が違う（`display: none` · `visibility: hidden` ·
+ * `opacity: 0` · 画面の外へずらす）ので、どれでも見えていない扱いにする。
+ */
+function isShown(element: HTMLElement): boolean {
+  if (
+    !element.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+    })
+  ) {
+    return false;
+  }
+  const rect = element.getBoundingClientRect();
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.bottom > 0 &&
+    rect.right > 0 &&
+    rect.top < window.innerHeight &&
+    rect.left < window.innerWidth
+  );
+}
+
+/** 要素の中心に当たるのが、その要素（か中身）か。切り取られたり覆われたりしていると当たらない。 */
+function isOnTop(element: HTMLElement): boolean {
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(
+    rect.left + rect.width / 2,
+    rect.top + rect.height / 2,
+  );
+  return hit !== null && element.contains(hit);
+}
+
 /** 待ち時間の経過を測る時計。クリックの処理の中でだけ読む。 */
 const clock = (): number => performance.now();
 
@@ -118,6 +155,8 @@ function PlayerControls({
  * 一覧は Popover API で最前面のレイヤー（top layer）に出し、画面を基準に置く。コントロールバーの
  * `overflow` で切られず、祖先の `transform` などで基準がずれることもない（ただの `position: fixed` だと、
  * DMM TV では祖先が基準になって左へずれる）。位置は開くときにボタンの位置から決める。
+ * 最前面にあるので、操作 UI が消えても一緒には消えない。開いている間はボタンが見えているかを
+ * 確かめ、見えなくなったら閉じる。
  */
 function EffectMenu({
   onEffect,
@@ -152,7 +191,18 @@ function EffectMenu({
     document.addEventListener("keydown", onKeyDown, true);
     // ボタンが動くと一覧の位置がずれるので閉じる。
     window.addEventListener("resize", close);
+    // プレイヤーの操作 UI は、操作しないでいると消える。一覧は最前面のレイヤーにあって一緒には
+    // 消えないので、ボタンが見えなくなったら閉じる。
+    // 開いた時点でボタンの位置に当たるのがボタン自身だったか。そうなら、当たらなくなったとき
+    // （親の高さを 0 にして切り取る · 上に何かをかぶせる消し方）も、消えたものとして扱う。
+    const wasOnTop = rootRef.current ? isOnTop(rootRef.current) : false;
+    const watch = window.setInterval(() => {
+      const root = rootRef.current;
+      if (!root) return;
+      if (!isShown(root) || (wasOnTop && !isOnTop(root))) close();
+    }, CONTROLS_WATCH_MS);
     return () => {
+      window.clearInterval(watch);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("resize", close);
