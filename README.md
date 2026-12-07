@@ -12,9 +12,9 @@
 | announcements/versions.py                               |       50 |        0 |       14 |        0 |    100% |           |
 | api/\_\_init\_\_.py                                     |        0 |        0 |        0 |        0 |    100% |           |
 | api/apps.py                                             |        3 |        0 |        0 |        0 |    100% |           |
-| api/serializers.py                                      |       38 |        0 |        0 |        0 |    100% |           |
+| api/serializers.py                                      |       43 |        0 |        0 |        0 |    100% |           |
 | api/urls.py                                             |        3 |        0 |        0 |        0 |    100% |           |
-| api/views.py                                            |      230 |        0 |       34 |        1 |     99% | 141-\>143 |
+| api/views.py                                            |      251 |        0 |       40 |        1 |     99% | 142-\>144 |
 | d\_party/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | d\_party/asgi.py                                        |       34 |        0 |        8 |        0 |    100% |           |
 | d\_party/client\_ip.py                                  |       24 |        0 |        8 |        0 |    100% |           |
@@ -44,7 +44,7 @@
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **2009** |    **0** |  **360** |    **1** | **99%** |           |
+| **TOTAL**                                               | **2035** |    **0** |  **366** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
