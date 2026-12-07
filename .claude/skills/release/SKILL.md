@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a unified d-party release by dispatching the root release.yml workflow with a patch / minor / major version bump. Confirms the bump type with the user through explicit options before dispatching (the scheduled GitHub Actions run and the maintenance skill decide it by their own rules instead), then watches the run through the version bump, the amd64 / arm64 GHCR image builds and the Chrome Web Store upload. Use when asked to release, cut a version, publish, or tag d-party.
+description: Cut a unified d-party release by dispatching the root release.yml workflow with a patch / minor / major version bump. Confirms the bump type with the user through explicit options before dispatching (the scheduled GitHub Actions run and the maintenance skill decide it by their own rules instead), then watches the run through the version bump, the amd64 / arm64 GHCR image builds and the Chrome Web Store upload, and finally prepends a "追加機能" section to the release notes GitHub generated. Use when asked to release, cut a version, publish, or tag d-party.
 ---
 
 # Release (d-party)
@@ -21,15 +21,19 @@ d-party はモノレポで、リリースは **`release` ワークフロー 1 �
    （Raspberry Pi の k3s で argocd-image-updater がこの semver タグを拾う）
 4. 拡張機能をビルドして zip を Release に添付し、Chrome Web Store へ upload する
 
+リリースノートは GitHub の自動生成に任せ、ワークフローが終わってから、その先頭に「追加機能」の節を
+足す（§5）。
+
 ## 1. バンプ種別を必ずユーザーに確認する
 
-勝手に patch を選ばない。`AskUserQuestion` で次の 3 つを選択肢として聞く。
+勝手に patch を選ばない。`AskUserQuestion` で次の 2 つを選択肢として聞く。
 
 | 入力 | 選択肢 |
 | --- | --- |
 | `bump_type` | **patch**（バグ修正・依存更新のみ。ユーザー向けの機能変更なし）· **minor**（後方互換のある機能追加）· **major**（破壊的変更。拡張機能とバックエンドの互換が切れる場合を含む） |
 | `publish` | 拡張機能を Chrome Web Store で公開するか。`false`（既定）ならアップロードだけ |
-| `release_note` | 任意。空なら GitHub が自動生成する |
+
+`release_note` は聞かず、渡さない。空なら GitHub が本文を自動生成するので、それに §5 で追記する。
 
 聞かずに決めるのは次の 2 つだけ。
 
@@ -70,7 +74,6 @@ gh run list -R d-party/d-party --branch main --limit 10
 ```bash
 gh workflow run release.yml -R d-party/d-party --ref main \
   -f bump_type=<patch|minor|major> \
-  -f release_note="<任意>" \
   -f publish=<true|false>
 ```
 
@@ -107,7 +110,50 @@ for i in backend frontend; do
 done
 ```
 
-## 5. 失敗したとき
+## 5. リリースノートに追記する
+
+本文は GitHub の自動生成（`## What's Changed` の PR 一覧と `**Full Changelog**`）をそのまま残し、
+その**先頭に「追加機能」の節を足す**。自動生成の本文は書き換えない・削らない。過去の Release が
+手本（例: `gh release view v2.15.0 -R d-party/d-party`）。
+
+```markdown
+## 追加機能
+- 作成から 48 時間を過ぎたルームは、参加者がいても自動で閉じるようにしました
+- 運営向けの管理画面に、パスキーでログインできるようになりました
+
+---
+
+<自動生成の本文をそのまま>
+```
+
+書き方:
+
+- 前回タグからの `feat` の PR（自動生成の一覧）とその差分から、**利用者か運営から見える具体的な
+  機能**を 1 行ずつ書く。「〜しました」「〜できるようになりました」の文で、PR のタイトルや
+  コードの名前（API のパス・コンポーネント名）ではなく、何ができるようになったかを書く
+- 同じ機能の PR が複数ある（本体 → 追補 → 修正）なら 1 行にまとめる
+- 開発者向け（CI · skill · Dev Container · Storybook）と、見た目の変わらない強化（CSP · 入力検証）は
+  書かない。`fix` と依存更新も書かない
+- 利用者の操作が要る変更（例: 更新時に Chrome で新しい権限の承認が必要）は、`feat` でなくても書く
+- 機能の追加が無いときは 1 行だけ: `- 新機能の追加はありません（<何をした版かの要約>）`
+  （例: `（PostgreSQL 18 への更新と依存関係の更新）`）
+
+```bash
+TAG=<タグ>
+W=$(mktemp -d)
+gh release view "$TAG" -R d-party/d-party --json body -q .body > "$W/release-body.md"
+# 追記済みなら（再実行など）二重に足さない。0 のときだけ続ける
+grep -c '^## 追加機能' "$W/release-body.md"
+# $W/release-note.md に「## 追加機能 … ---」を書き、自動生成の本文を後ろに付ける
+{ cat "$W/release-note.md"; echo; cat "$W/release-body.md"; } > "$W/release-final.md"
+gh release edit "$TAG" -R d-party/d-party --notes-file "$W/release-final.md"
+gh release view "$TAG" -R d-party/d-party --json body -q .body | grep -c -e '^## 追加機能' -e "^## What's Changed"   # 2
+```
+
+編集で `--latest` やタグには触れない（`gh release edit` に `--notes-file` 以外を渡さない）。
+追記は version ジョブが Release を作った後ならいつでもできる（images / extension の完了を待つ間でもよい）。
+
+## 6. 失敗したとき
 
 - **`images` ジョブが `denied: permission_denied` で落ちる**
   → GHCR パッケージの書き込み許可が足りない。`ghcr.io/d-party/backend` と
@@ -164,7 +210,8 @@ major は自動で選ばない。拡張機能とバックエンドの互換が�
 ### そのほかの入力
 
 - `publish` は **`false`**（Chrome Web Store にはアップロードのみ。公開は人が行う）
-- `release_note` は**空**（GitHub の自動生成に任せる）
+- `release_note` は**空**（GitHub の自動生成に任せる）。§5 の追記はしない（スクリプトは文章を
+  書かない）。追記が要るなら、後から対話セッションで §5 を行う
 
 ### 事前チェックの読み替え
 

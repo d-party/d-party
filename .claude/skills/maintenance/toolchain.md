@@ -66,7 +66,7 @@ Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`�
   無ければ本番イメージのビルドが落ちうる。その旨を報告に書く。
 - **`release.yml` · `maintenance.yml` · `storybook-deploy.yml` は PR の CI では走らない。**
   これらが使う action を上げたら、差分を読んで確かめるしかない。最初の実行はリリース
-  （SKILL.md §6）になる。落ちたら skill `release` の §5。
+  （SKILL.md §6）になる。落ちたら skill `release` の §6。
 - devcontainer の変更は、コンテナを作り直すまで効かない。報告でユーザーに伝える。
 - 非推奨の警告は実行結果に出る。`gh run view <id> -R d-party/d-party` の ANNOTATIONS を、
   main の直近の run で見る。
