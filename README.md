@@ -27,10 +27,10 @@
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/admin.py                                       |       67 |        0 |        0 |        0 |    100% |           |
 | streamer/apps.py                                        |        5 |        0 |        0 |        0 |    100% |           |
-| streamer/consumers.py                                   |      457 |        0 |      124 |        0 |    100% |           |
+| streamer/consumers.py                                   |      462 |        0 |      126 |        0 |    100% |           |
 | streamer/entries.py                                     |       39 |        0 |       12 |        0 |    100% |           |
 | streamer/fields.py                                      |       23 |        0 |        4 |        0 |    100% |           |
-| streamer/format.py                                      |      100 |        0 |        2 |        0 |    100% |           |
+| streamer/format.py                                      |      108 |        0 |        2 |        0 |    100% |           |
 | streamer/management/\_\_init\_\_.py                     |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/management/commands/\_\_init\_\_.py            |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/management/commands/close\_active\_sessions.py |       21 |        0 |        6 |        0 |    100% |           |
@@ -44,7 +44,7 @@
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **1996** |    **0** |  **358** |    **1** | **99%** |           |
+| **TOTAL**                                               | **2009** |    **0** |  **360** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
