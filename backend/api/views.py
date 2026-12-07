@@ -41,6 +41,7 @@ from .serializers import (
     PerDayResultSerializer,
     ReactionTypeCountResultSerializer,
     VersionCheckResultSerializer,
+    WeekdayAverageResultSerializer,
 )
 
 logger = logging.getLogger(__name__)
@@ -203,6 +204,30 @@ def _hourly_average_entries(since: datetime.date) -> list[dict]:
     return [{"hour": hour, "average": average(hour)} for hour in range(24)]
 
 
+def _weekday_average_entries(since: datetime.date) -> list[dict]:
+    """``[{"weekday": 0..6, "average": x}, ...]``。曜日ごとの 1 日あたり平均入室数。
+
+    ``weekday`` は ``date.weekday()`` と同じで 0 が月曜、6 が日曜。入室の集計
+    （``streamer.entries``。全サービスの合算）から数える。分母は期間内にその曜日が来た回数で、
+    期間は ``since`` と最初の入室日の遅い方から今日まで（途中の今日も 1 回に数える）。
+    """
+    rows = entries_per_day(since)
+    counts: Counter[int] = Counter()
+    for row in rows:
+        counts[row["day"].weekday()] += row["count"]
+    occurrences: Counter[int] = Counter()
+    if rows:
+        first, today = rows[0]["day"], timezone.localdate()
+        for n in range((today - first).days + 1):
+            occurrences[(first + datetime.timedelta(days=n)).weekday()] += 1
+
+    def average(weekday: int) -> float:
+        times = occurrences[weekday]
+        return round(counts[weekday] / times, 2) if times else 0.0
+
+    return [{"weekday": weekday, "average": average(weekday)} for weekday in range(7)]
+
+
 def _database_ok() -> bool:
     """Whether PostgreSQL answers a trivial query."""
     try:
@@ -361,6 +386,19 @@ class AnimeHourlyAverageUserAPI(_StatsView):
         return _hourly_average_entries(since)
 
     @_stats_schema("statsHourlyAverageUser", HourlyAverageResultSerializer)
+    def get(self, request, format=None) -> Response:
+        return self.respond(request)
+
+
+class AnimeWeekdayAverageUserAPI(_StatsView):
+    """Average users entering a room on each day of the week (by entry date)."""
+
+    cache_key = "weekday-average-user"
+
+    def produce(self, since):
+        return _weekday_average_entries(since)
+
+    @_stats_schema("statsWeekdayAverageUser", WeekdayAverageResultSerializer)
     def get(self, request, format=None) -> Response:
         return self.respond(request)
 

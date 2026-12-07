@@ -20,8 +20,10 @@ import type {
   StatsReactionCountParams,
   StatsRoomAllCountParams,
   StatsUserAllCountParams,
+  StatsWeekdayAverageUserParams,
   VersionCheckParams,
-  VersionCheckResult
+  VersionCheckResult,
+  WeekdayAverageResult
 } from './model';
 
 import { customFetch } from '../fetcher';
@@ -685,6 +687,56 @@ export const getStatsHourlyAverageUserUrl = (params?: StatsHourlyAverageUserPara
 export const statsHourlyAverageUser = async (params?: StatsHourlyAverageUserParams, options?: Parameters<typeof customFetch>[1]): Promise<statsHourlyAverageUserResponse> => {
 
   return customFetch<statsHourlyAverageUserResponse>(getStatsHourlyAverageUserUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type statsWeekdayAverageUserResponse200 = {
+  data: WeekdayAverageResult
+  status: 200
+}
+
+export type statsWeekdayAverageUserResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type statsWeekdayAverageUserResponseSuccess = (statsWeekdayAverageUserResponse200) & {
+  headers: Headers;
+};
+export type statsWeekdayAverageUserResponseError = (statsWeekdayAverageUserResponse400) & {
+  headers: Headers;
+};
+
+export type statsWeekdayAverageUserResponse = (statsWeekdayAverageUserResponseSuccess | statsWeekdayAverageUserResponseError)
+
+export const getStatsWeekdayAverageUserUrl = (params?: StatsWeekdayAverageUserParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/weekday-average-user?${stringifiedParams}` : `/api/v1/statistics/anime-store/weekday-average-user`
+}
+
+/**
+ * Average users entering a room on each day of the week (by entry date).
+ */
+export const statsWeekdayAverageUser = async (params?: StatsWeekdayAverageUserParams, options?: Parameters<typeof customFetch>[1]): Promise<statsWeekdayAverageUserResponse> => {
+
+  return customFetch<statsWeekdayAverageUserResponse>(getStatsWeekdayAverageUserUrl(params),
   {
     ...options,
     method: 'GET'

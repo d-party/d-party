@@ -592,6 +592,53 @@
                     }
                 }
             }
+        },
+        "/api/v1/statistics/anime-store/weekday-average-user": {
+            "get": {
+                "operationId": "statsWeekdayAverageUser",
+                "description": "Average users entering a room on each day of the week (by entry date).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "days",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365,
+                            "default": 365
+                        },
+                        "description": "集計する日数。"
+                    }
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WeekdayAverageResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -826,6 +873,40 @@
                 },
                 "required": [
                     "is_possible"
+                ]
+            },
+            "WeekdayAverage": {
+                "type": "object",
+                "properties": {
+                    "weekday": {
+                        "type": "integer",
+                        "maximum": 6,
+                        "minimum": 0,
+                        "description": "曜日（0 が月曜、6 が日曜。サーバのタイムゾーン）。"
+                    },
+                    "average": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "その曜日に入室したユーザー数の 1 日あたりの平均。"
+                    }
+                },
+                "required": [
+                    "average",
+                    "weekday"
+                ]
+            },
+            "WeekdayAverageResult": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WeekdayAverage"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
                 ]
             }
         }
