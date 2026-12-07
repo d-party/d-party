@@ -2,10 +2,11 @@
 # 開発環境を、いまのチェックアウト（git worktree でもよい）のコードで起動する。
 #
 #   dev.sh [up]          pnpm install → compose（django のイメージを build し、healthy まで待つ）→
-#                        migrate · collectstatic → 拡張機能の watch ビルド → 疎通確認
+#                        migrate · collectstatic → 拡張機能の watch ビルド → Storybook → 疎通確認
 #   dev.sh up --switch   別のチェックアウトのスタックが動いていれば、それを down してから起動する
 #   dev.sh status        疎通確認だけをする（何も起動しない）
-#   dev.sh down          拡張機能の watch を止め、compose のコンテナを消す（DB と node_modules のボリュームは残る）
+#   dev.sh down          拡張機能の watch と Storybook を止め、compose のコンテナを消す
+#                        （DB と node_modules のボリュームは残る）
 #
 # compose.yml の container_name が固定なので、スタックを動かせるのは同時に 1 つのチェックアウトだけ。
 # 別のチェックアウトのスタックが動いていたら、up は何も変えずに終了コード 3 で止まる。
@@ -22,8 +23,11 @@ LOG_DIR="$(git rev-parse --absolute-git-dir)/d-party-dev"
 mkdir -p "$LOG_DIR"
 URL=${DEV_URL:-http://localhost}
 WATCH_LOG="$LOG_DIR/extension-watch.log"
-# rspack のコマンドラインにはチェックアウトの絶対パスが入る。それで自分の watch を見分ける。
-WATCH_PATTERN="$(printf '%s' "$ROOT" | sed 's/[][\.*^$+?(){}|]/\\&/g')/extension/node_modules/.*rspack.* build --watch"
+# rspack · storybook のコマンドラインにはチェックアウトの絶対パスが入る。それで自分のプロセスを見分ける。
+ROOT_RE=$(printf '%s' "$ROOT" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+WATCH_PATTERN="$ROOT_RE/extension/node_modules/.*rspack.* build --watch"
+# Storybook は「ディレクトリ:ポート」。package.json の script はどちらも 6006 番なので、番号を分けて両方を動かす。
+STORYBOOKS=(extension:6006 frontend:6007)
 # compose が bind mount の中に作るもの（ボリュームのマウント先 · collectstatic の出力先 · next dev の生成物）。
 # 無い所へ docker が作ると root の所有になり、django の collectstatic やホストの next build · turbo が
 # 書き込めない。起動の前に作っておき、root のものが残っていれば直す。
@@ -113,6 +117,50 @@ start_watch() {
   return 1
 }
 
+storybook_log() { printf '%s/storybook-%s.log' "$LOG_DIR" "$1"; }
+storybook_pattern() { printf '%s/%s/node_modules/.*storybook.* dev -p %s' "$ROOT_RE" "$1" "$2"; }
+storybook_running() { pgrep -f -- "$(storybook_pattern "$1" "$2")" >/dev/null; }
+# プロセスが居るだけでなく、story の一覧を返すところまで見る。
+storybook_ready() {
+  storybook_running "$1" "$2" &&
+    [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://localhost:$2/index.json")" = 200 ]
+}
+
+# 2 つを先に起動してから、まとめて待つ（並べて立ち上げる）。
+start_storybooks() {
+  local sb dir port log i
+  local -A started=()
+  for sb in "${STORYBOOKS[@]}"; do
+    dir=${sb%%:*} port=${sb##*:}
+    storybook_running "$dir" "$port" && continue
+    printf '▶ storybook: start %s\n' "$dir"
+    log=$(storybook_log "$dir")
+    # --ci はブラウザを開かず、対話もしない。--exact-port は番号が塞がっていたら別の番号へ逃げずに落ちる
+    # （案内する URL と食い違わせない）。切り離し方は start_watch と同じ。
+    (cd "$dir" && exec setsid nohup pnpm exec storybook dev -p "$port" --ci --exact-port) </dev/null >"$log" 2>&1 &
+    started[$dir]=1
+  done
+  for sb in "${STORYBOOKS[@]}"; do
+    dir=${sb%%:*} port=${sb##*:}
+    if [ -z "${started[$dir]:-}" ]; then
+      record "storybook: start $dir" OK "動いているものを使う"
+      continue
+    fi
+    log=$(storybook_log "$dir")
+    for i in $(seq 1 180); do
+      if storybook_ready "$dir" "$port"; then
+        record "storybook: start $dir" OK
+        continue 2
+      fi
+      storybook_running "$dir" "$port" || [ "$i" -lt 10 ] || break
+      sleep 1
+    done
+    record "storybook: start $dir" FAIL "$log"
+    printf '\n── storybook: start %s（末尾 30 行）\n' "$dir"
+    tail -n 30 "$log"
+  done
+}
+
 # HOST_OWNED_* のうち、いまのユーザーの所有でないもの
 not_mine() {
   local p
@@ -146,7 +194,7 @@ check_http() {
 }
 
 checks() {
-  local svc state health got
+  local svc state health got sb dir port
 
   local -A states=()
   while IFS=$'\t' read -r svc state health; do
@@ -197,10 +245,19 @@ checks() {
   else
     record "extension: dist" FAIL "localhost 向けでない（build:prod の出力？）"
   fi
+
+  for sb in "${STORYBOOKS[@]}"; do
+    dir=${sb%%:*} port=${sb##*:}
+    if storybook_ready "$dir" "$port"; then
+      record "storybook: $dir" OK "http://localhost:$port"
+    else
+      record "storybook: $dir" FAIL "動いていない · 応答しない（$(storybook_log "$dir")）"
+    fi
+  done
 }
 
 summary() {
-  local kind="" admins
+  local kind="" admins sb
   [ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ] && kind="（worktree）"
   admins=$(docker compose exec -T django python manage.py shell -c \
     'from django.contrib.auth import get_user_model as m; print(m().objects.filter(is_superuser=True).count())' 2>/dev/null | tail -n 1)
@@ -211,8 +268,11 @@ summary() {
   管理画面  $URL/admin/
   拡張機能  chrome://extensions →「パッケージ化されていない拡張機能を読み込む」で $ROOT/extension/dist
             （同じパスを読み込み済みなら再読み込みだけ。保存するたびに再ビルドされる）
-  ログ      docker compose logs -f django frontend · $WATCH_LOG
 EOF
+  for sb in "${STORYBOOKS[@]}"; do
+    printf '  Storybook http://localhost:%s（%s）\n' "${sb##*:}" "${sb%%:*}"
+  done
+  echo "  ログ      docker compose logs -f django frontend · $WATCH_LOG · $LOG_DIR/storybook-*.log"
   [ "$admins" = 0 ] && echo "  管理画面のユーザーがいない: docker compose exec django python manage.py createsuperuser"
   return 0
 }
@@ -251,6 +311,7 @@ cmd_up() {
   run "migrate" docker compose exec -T django python manage.py migrate --noinput || return 1
   run "collectstatic" docker compose exec -T django python manage.py collectstatic --noinput || return 1
   start_watch
+  start_storybooks
   checks
 }
 
@@ -268,6 +329,13 @@ cmd_down() {
   if watch_running; then
     run "extension: stop watch" pkill -f -- "$WATCH_PATTERN"
   fi
+  local sb dir port
+  for sb in "${STORYBOOKS[@]}"; do
+    dir=${sb%%:*} port=${sb##*:}
+    if storybook_running "$dir" "$port"; then
+      run "storybook: stop $dir" pkill -f -- "$(storybook_pattern "$dir" "$port")"
+    fi
+  done
   run "compose down" docker compose down
 }
 

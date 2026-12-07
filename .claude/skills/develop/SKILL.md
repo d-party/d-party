@@ -1,6 +1,6 @@
 ---
 name: develop
-description: Bring up the whole d-party dev environment from the current checkout (a git worktree works too) - pnpm install, the docker compose stack (nginx · django uvicorn --reload · next dev · postgres · redis) with a freshly built backend image, migrate and collectstatic, and the Chrome extension's rspack watch build - then check that every piece answers (pages, health API, admin static files, the lobby DOM contract, the WebSocket upgrade, the extension's dist). Asks before taking the stack over from another checkout. Use when asked to start, boot or bring up the dev environment or the app ("develop", 開発環境を起動), or when a change has to be seen on the running stack.
+description: Bring up the whole d-party dev environment from the current checkout (a git worktree works too) - pnpm install, the docker compose stack (nginx · django uvicorn --reload · next dev · postgres · redis) with a freshly built backend image, migrate and collectstatic, the Chrome extension's rspack watch build, and both Storybooks (extension :6006 · frontend :6007) - then check that every piece answers (pages, health API, admin static files, the lobby DOM contract, the WebSocket upgrade, the extension's dist, the Storybooks). Asks before taking the stack over from another checkout. Use when asked to start, boot or bring up the dev environment or the app ("develop", 開発環境を起動), or when a change has to be seen on the running stack.
 ---
 
 # Develop (d-party)
@@ -13,6 +13,7 @@ description: Bring up the whole d-party dev environment from the current checkou
 | django（uvicorn の reload）· frontend（next dev） | compose。ソースはこのチェックアウトを bind mount | 保存すれば自動で読み直す |
 | nginx · postgres · redis | compose | — |
 | 拡張機能 | ホストの `rspack --watch` → `extension/dist/` | 保存で再ビルド。`chrome://extensions` で再読み込みする |
+| Storybook | ホストの `storybook dev`。拡張機能は `:6006`、frontend は `:6007` | 保存すれば自動で読み直す |
 
 ## 1. 起動する
 
@@ -41,7 +42,7 @@ description: Bring up the whole d-party dev environment from the current checkou
 
 ## 2. 報告する
 
-`dev.sh` の表と、最後に出る案内（URL · 拡張機能を読み込むパス · ログの在りか）を伝える。
+`dev.sh` の表と、最後に出る案内（URL · 拡張機能を読み込むパス · Storybook · ログの在りか）を伝える。
 
 - 拡張機能は `chrome://extensions` →「デベロッパーモード」→「パッケージ化されていない拡張機能を
   読み込む」で `<チェックアウト>/extension/dist` を選ぶ。worktree ごとにパスが違うので、
@@ -63,8 +64,9 @@ description: Bring up the whole d-party dev environment from the current checkou
 - compose はボリュームのマウント先や生成物（`backend/static` · `frontend/.next` · `.turbo` ·
   `frontend/next-env.d.ts`）を、無ければ root の所有で作る。`up` は先に作っておき、root のものが
   残っていれば持ち主に戻す（`status` の `host paths owner` で分かる）。
-- 確認だけ: `dev.sh status`。止める: `dev.sh down`（watch を止めてコンテナを消す。データは残る）。
-- ログ: `docker compose logs -f django frontend`。`dev.sh` の各段階と拡張機能の watch のログは
+- 確認だけ: `dev.sh status`。止める: `dev.sh down`（watch と Storybook を止めてコンテナを消す。
+  データは残る）。
+- ログ: `docker compose logs -f django frontend`。`dev.sh` の各段階 · 拡張機能の watch · Storybook のログは
   `<git dir>/d-party-dev/` にある（失敗した段階は表にパスが出る）。
 - よくある失敗:
   - `compose up` が frontend の healthcheck で時間切れ → 初回の install が遅いだけのことが多い。
@@ -72,6 +74,9 @@ description: Bring up the whole d-party dev environment from the current checkou
   - 80 · 8000 · 5432 · 6379 番が使われている → compose の外でそのポートを使うプロセスを止める
   - `extension: watch` が FAIL → コンパイルエラー。watch は残しているので、直して保存すれば
     再ビルドされる
-- Storybook は起動しない。要るときは `pnpm --filter <パッケージ名> run storybook`（:6006）。
+  - `storybook: start` が FAIL → 6006 · 6007 番が使われている（別のチェックアウトの Storybook や
+    `http.server` など）か、設定 · story のエラー。表に出たログを読む。compose のスタックは動いている
+- Storybook の番号はチェックアウト間で共通。別のチェックアウトのものが残っていたら、向こうで
+  `dev.sh down` して止める。
 - dアニメストア上の動作は有料の実ページでしか確かめられない。この skill が確かめるのは、
   拡張機能のつなぐ先（WebSocket · REST · ロビー）が応答するところまで。
