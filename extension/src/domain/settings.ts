@@ -26,6 +26,8 @@ export interface Settings {
   autoUserNameDecision: boolean;
   enablePictureInPicture: boolean;
   hideReaction: boolean;
+  /** 他の人から届いたエフェクト（画面全体の演出）を出さない。 */
+  hideEffect: boolean;
   hideReactionIcon: boolean;
   selfNotification: boolean;
   reactionDisplay: ReactionDisplayMode;
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoUserNameDecision: false,
   enablePictureInPicture: true,
   hideReaction: false,
+  hideEffect: false,
   hideReactionIcon: false,
   selfNotification: false,
   reactionDisplay: "normal",
@@ -58,6 +61,7 @@ export const STORAGE_KEYS = {
   autoUserNameDecision: "auto_user_name_decision",
   enablePictureInPicture: "enable_picture_in_picture",
   hideReaction: "hide_reaction",
+  hideEffect: "hide_effect",
   hideReactionIcon: "hide_reaction_icon",
   selfNotification: "self_notification",
   reactionDisplay: "reaction_display",

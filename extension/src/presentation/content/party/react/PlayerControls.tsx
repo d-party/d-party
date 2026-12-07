@@ -1,18 +1,34 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { FaSyncAlt } from "react-icons/fa";
 
 import { ReactionIcon } from "@/components/reactionIcons";
 import type { ReadableStore } from "@/components/storageStore";
+import {
+  EFFECTS,
+  EFFECT_COOLDOWN_MS,
+  EFFECT_MENU_ICON,
+  type EffectType,
+} from "@/domain/effects";
 import { findExtraReaction } from "@/domain/extraReactions";
 import { DEFAULT_REACTIONS, type ReactionType } from "@/domain/reactions";
 import type { Settings } from "@/domain/settings";
 
 const HOST_ID = "d-party-player-controls";
 
+/** マウントされたら最前面のレイヤーへ出す。描画のたびに呼ばれるので、出ていれば何もしない。 */
+function showAsPopover(element: HTMLElement | null): void {
+  if (element && !element.matches(":popover-open")) element.showPopover();
+}
+
+/** 待ち時間の経過を測る時計。クリックの処理の中でだけ読む。 */
+const clock = (): number => performance.now();
+
 export interface PlayerControlsHandlers {
   onSync: () => void;
   onReaction: (id: string) => void;
+  /** 送らなかった（入室していない）ときは `false`。次を送れるまでの待ち時間を始めない。 */
+  onEffect: (effect: EffectType) => boolean;
 }
 
 interface PlayerControlsProps {
@@ -45,7 +61,7 @@ export function mountPlayerControls({
   createRoot(host).render(<PlayerControls {...props} />);
 }
 
-/** Sync, the default reactions and the user's extra reactions. */
+/** Sync, the default reactions, the user's extra reactions and the effect menu. */
 function PlayerControls({
   settings,
   handlers,
@@ -90,6 +106,175 @@ function PlayerControls({
           />
         </div>
       ))}
+      {!hideReactionIcon && <EffectMenu onEffect={handlers.onEffect} />}
     </>
+  );
+}
+
+/**
+ * エフェクトのボタン。押すと一覧が開き、選ぶと送る。送った後 `EFFECT_COOLDOWN_MS` は選べず、
+ * その間はボタンのまわり（と一覧の見出し）に、減っていく輪を出す。
+ *
+ * 一覧は Popover API で最前面のレイヤー（top layer）に出し、画面を基準に置く。コントロールバーの
+ * `overflow` で切られず、祖先の `transform` などで基準がずれることもない（ただの `position: fixed` だと、
+ * DMM TV では祖先が基準になって左へずれる）。位置は開くときにボタンの位置から決める。
+ */
+function EffectMenu({
+  onEffect,
+}: {
+  onEffect: PlayerControlsHandlers["onEffect"];
+}) {
+  const [menuPosition, setMenuPosition] = useState<{
+    right: number;
+    bottom: number;
+    /** 開いた時点で、待ち時間がどこまで進んでいたか。一覧の輪をボタンの輪と揃える。 */
+    cooldownElapsedMs: number;
+  } | null>(null);
+  const [cooling, setCooling] = useState(false);
+  /** 待ち時間が始まった時刻（`performance.now()`）。 */
+  const coolingSince = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const cooldownTimer = useRef<number | undefined>(undefined);
+  const open = menuPosition !== null;
+
+  useEffect(() => () => window.clearTimeout(cooldownTimer.current), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (): void => setMenuPosition(null);
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!rootRef.current?.contains(event.target as Node)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    // ボタンが動くと一覧の位置がずれるので閉じる。
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+
+  const toggle = (): void => {
+    const rect = rootRef.current?.getBoundingClientRect();
+    if (open || !rect) {
+      setMenuPosition(null);
+      return;
+    }
+    setMenuPosition({
+      // ボタンの右端より少し右まで広げる。画面の外には出さない。
+      right: Math.max(8, window.innerWidth - rect.right - 44),
+      bottom: window.innerHeight - rect.top + 8,
+      cooldownElapsedMs: cooling ? clock() - coolingSince.current : 0,
+    });
+  };
+
+  const send = (effect: EffectType): void => {
+    if (cooling || !onEffect(effect)) return;
+    setMenuPosition(null);
+    coolingSince.current = clock();
+    setCooling(true);
+    window.clearTimeout(cooldownTimer.current);
+    cooldownTimer.current = window.setTimeout(
+      () => setCooling(false),
+      EFFECT_COOLDOWN_MS,
+    );
+  };
+
+  return (
+    <div ref={rootRef} className="dparty-effect-anchor">
+      <div
+        className="effect_button controll_button"
+        title="エフェクト"
+        role="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <ReactionIcon
+          iconKey={EFFECT_MENU_ICON}
+          className="buttonArea_icon reaction_icon"
+        />
+        {cooling && <CooldownRing className="dparty-effect-ring" elapsedMs={0} />}
+      </div>
+      {menuPosition && (
+        <div
+          className="dparty-effect-menu"
+          popover="manual"
+          ref={showAsPopover}
+          role="menu"
+          aria-label="エフェクト"
+          style={{ right: menuPosition.right, bottom: menuPosition.bottom }}
+        >
+          <div className="dparty-effect-menu-head">
+            <span>エフェクト</span>
+            {cooling && (
+              <CooldownRing
+                className="dparty-effect-ring-small"
+                elapsedMs={menuPosition.cooldownElapsedMs}
+              />
+            )}
+          </div>
+          <div className="dparty-effect-grid">
+            {EFFECTS.map((effect) => (
+              <button
+                key={effect.id}
+                type="button"
+                role="menuitem"
+                className="dparty-effect-item"
+                disabled={cooling}
+                onClick={() => send(effect.id)}
+              >
+                <span
+                  className="dparty-effect-item-icon"
+                  style={{ color: effect.color }}
+                >
+                  <ReactionIcon iconKey={effect.reactIcon} />
+                </span>
+                <span>{effect.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 次を送れるようになるまでの残りを、減っていく輪で示す（文字では出さない）。
+ * `elapsedMs` だけ進んだところから始める。
+ */
+function CooldownRing({
+  className,
+  elapsedMs,
+}: {
+  className: string;
+  elapsedMs: number;
+}) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 36 36"
+      role="img"
+      aria-label="次のエフェクトを送れるまで待っています"
+    >
+      <circle className="dparty-effect-ring-track" cx="18" cy="18" r="16" />
+      <circle
+        className="dparty-effect-ring-fill"
+        cx="18"
+        cy="18"
+        r="16"
+        pathLength={100}
+        style={{
+          animationDuration: `${EFFECT_COOLDOWN_MS}ms`,
+          animationDelay: `${-elapsedMs}ms`,
+        }}
+      />
+    </svg>
   );
 }

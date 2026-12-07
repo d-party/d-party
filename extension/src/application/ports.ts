@@ -9,6 +9,7 @@ import type {
 } from "@/domain/protocol";
 import type { ConnectionStatus } from "@/domain/connectionStatus";
 import type { HistoryEntryInput } from "@/domain/history";
+import type { EffectType } from "@/domain/effects";
 import type { ReactionType } from "@/domain/reactions";
 import type { RoomSettings } from "@/domain/roomSettings";
 import type { ReactionDisplayMode, Settings } from "@/domain/settings";
@@ -67,6 +68,11 @@ export interface ReactionPlayOptions {
 export interface ReactionView {
   /** 既定の名前（`fav` など）か、エクストラの Noto コードポイント。 */
   play(id: string, opts?: ReactionPlayOptions): void;
+}
+
+/** Plays the full-screen effects (fireworks etc.) over the player. */
+export interface EffectView {
+  play(effect: EffectType, opts?: { userName?: string }): void;
 }
 
 export interface SettingsProvider {

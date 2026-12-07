@@ -16,6 +16,8 @@ from .format import (
     BaseGroupSend,
     Create,
     CreateRequest,
+    Effect,
+    EffectRequest,
     GroupSend,
     HostSend,
     Join,
@@ -767,6 +769,20 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         )
         if request.reaction_type in ReactionType.__members__:
             await repository.count_reaction(room, ReactionType[request.reaction_type])
+
+    @_member_action(EffectRequest)
+    async def effect(self, room, user, request: EffectRequest):
+        """画面全体の演出を配信する（保存も集計もしない）。
+
+        リアクションの一種として扱い、リアクション禁止のルームでは配らない。
+        """
+        # 送信者自身の画面には拡張機能が表示するので、ここでは捨てるだけでよい。
+        if self._setting.disable_reaction or not request.is_valid:
+            return
+        await self._broadcast(
+            room,
+            Effect(effect_type=request.effect_type, user=_wire_user(user)),
+        )
 
     @_member_action()
     async def user_list(self, room, user):

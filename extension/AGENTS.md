@@ -92,6 +92,24 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   `MAX_ACTIVE_REACTIONS`（40。達している間は新しいものを捨てる）、トーストは `MAX_TOASTS`（5。超えたら
   古いものから消す）。backend も接続ごとに送信の回数を抑えている（`backend/streamer/throttle.py`）が、
   受け手の側でもタブが固まらないようにする。
+- **エフェクト**（花火など、画面全体に出す演出）はリアクションの一種として扱う。専用の設定は、受け取った
+  エフェクトを出すかどうかの「エフェクトを表示」（`hideEffect`）だけ。
+  種類の一覧は `domain/effects.ts` だけが持つ（backend は文字列として配るだけ）。WebSocket の action は
+  `effect`。
+  - 送るのはコントロールバーの杖のボタン（`PlayerControls.tsx` の `EffectMenu`）から。「リアクションの
+    ボタンを表示」をオフにすると一緒に消える。送った後 `EFFECT_COOLDOWN_MS`（5 秒）は選べず
+    （backend の上限 `throttle.py` の `effect` と揃える）、その間は文字ではなく、ボタンのまわりと一覧の
+    見出しの減っていく輪で示す。
+  - リアクション禁止のルームでは送信せず自分にだけ表示する。受け取った側は「エフェクトを表示」が
+    オフなら出さず（自分が送ったものは出る。「リアクションを表示」とは別）、知らない種類は捨てる。同時に再生するのは `MAX_ACTIVE_EFFECTS`（3）までで、
+    タブが裏にある間に届いたものは捨てる（溜めると、戻った瞬間にまとめて再生される）。
+  - 描画は 1 枚の canvas（`content/party/effects/`。`EffectEngine` が粒子、`EffectViewCanvas` が
+    大拍手で湧き上がる拍手（リアクションの「拍手」と同じ Lottie を、リアクションの層へ 24 個流す）と、
+    プレイヤーへの重ね方（`z-index` はリアクションの層と同じ 5。無いと dアニメストアの再生中に動画の下へ隠れる）と「〜 が 〜 を送りました」）。`prefers-reduced-motion` では画面の揺れを止め、
+    全面の光を弱める。
+  - 一覧の CSS は `public/css/player.css` と `dmm-player.css` に同じものを置く。違うのはアクセントの色
+    （ボタンのホバー・待ち時間の輪）だけで、サービスのテーマカラー（dアニメストアはオレンジ、DMM TV は黄色）にする。
+  - ポップアップと設定タブの「リアクション」には、種類の一覧だけを出す（押せない）。
 - React の hook は React 19 の使い方に合わせる。
   - `chrome.storage` のような外のストアは `useEffect` + `useState` で購読せず、
     `components/storageStore.ts` の `createStorageStore` を `useSyncExternalStore` で読む

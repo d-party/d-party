@@ -41,7 +41,7 @@ export const DOC_CHAPTERS = [
     slug: "reactions",
     title: "リアクション",
     description:
-      "動画の上にリアクションを飛ばす方法、エクストラリアクションの追加、3 種類の表示方法。",
+      "動画の上にリアクションを飛ばす方法、エクストラリアクションの追加、3 種類の表示方法、画面全体に出るエフェクト。",
   },
   {
     slug: "settings",

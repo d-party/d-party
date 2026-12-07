@@ -18,7 +18,9 @@ import {
 
 import type { Announcement } from "@/domain/announcement";
 import { constantStore } from "@/components/storageStore";
+import type { EffectType } from "@/domain/effects";
 import { DEFAULT_SETTINGS, type ReactionDisplayMode } from "@/domain/settings";
+import { EffectViewCanvas } from "@/presentation/content/party/effects/EffectViewCanvas";
 import { mountPipButton } from "@/presentation/content/party/react/PipButton";
 import { mountPlayerControls } from "@/presentation/content/party/react/PlayerControls";
 import { ReactionLayer } from "@/presentation/content/party/react/reactions/ReactionLayer";
@@ -59,6 +61,7 @@ function PlayerScene({
   playing = false,
   toasts = [],
   reactions = [],
+  effect,
   extControls = true,
   announcements,
 }: {
@@ -67,6 +70,8 @@ function PlayerScene({
   playing?: boolean;
   toasts?: ToastSpec[];
   reactions?: ReactionSpec[];
+  /** 表示した直後に再生するエフェクト。 */
+  effect?: EffectType;
   extControls?: boolean;
   /** サイドバーのヘッダーの下に出す運営からのアナウンス。 */
   announcements?: Announcement[];
@@ -78,6 +83,13 @@ function PlayerScene({
   const spaceRef = useRef<HTMLDivElement>(null);
   const fsRef = useRef<HTMLDivElement>(null);
   const [reactionStore] = useState(() => new ReactionStore());
+  // 既定の重ね先（`.videoWrapper`）はこの場面にもある。大拍手の拍手はこの場面のリアクションの層へ流す。
+  const [effectView] = useState(
+    () =>
+      new EffectViewCanvas({
+        play: (id) => reactionStore.push({ id, mode: "normal" }),
+      }),
+  );
   // 描画のたびに作り直すと、アナウンスを取り直してしまう。
   const [loadAnnouncements] = useState(() =>
     announcements ? () => Promise.resolve(announcements) : undefined,
@@ -96,6 +108,11 @@ function PlayerScene({
           onSync: () => undefined,
           onReaction: (id) =>
             reactionStore.push({ id, userName: "さくら", mode: "normal" }),
+          onEffect: (id) => {
+            // eslint-disable-next-line storybook/context-in-play-function -- Storybook の play 関数ではなく EffectView.play
+            effectView.play(id, { userName: "さくら" });
+            return true;
+          },
         },
       });
     }
@@ -109,6 +126,8 @@ function PlayerScene({
     const timers = reactions.map((r) =>
       window.setTimeout(() => reactionStore.push(r), r.delay),
     );
+    // eslint-disable-next-line storybook/context-in-play-function -- Storybook の play 関数ではなく EffectView.play
+    if (effect) effectView.play(effect, { userName: "たけし" });
     return () => timers.forEach((t) => window.clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -470,6 +489,24 @@ export const Reactions: Story = {
     );
   },
 };
+
+/** エフェクト（画面全体の演出）。右下の杖のボタンから、ほかの種類も送れる。 */
+function effectStory(effect: EffectType): Story {
+  return {
+    render: () => {
+      const store = hostRoom();
+      addHostHistory(store);
+      store.setActiveTab("users");
+      return <PlayerScene store={store} time="08:42" playing effect={effect} />;
+    },
+  };
+}
+
+export const EffectFireworks = effectStory("fireworks");
+export const EffectClap = effectStory("clap");
+export const EffectParty = effectStory("party");
+export const EffectCracker = effectStory("cracker");
+export const EffectMissile = effectStory("missile");
 
 export const ReactionsBadge: Story = {
   render: () => {

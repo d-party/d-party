@@ -105,6 +105,13 @@ export interface ReactionMessage {
   request_id: number;
 }
 
+export interface EffectMessage {
+  action: "effect";
+  /** `domain/effects.ts` の `EffectType`。 */
+  effect_type: string;
+  request_id: number;
+}
+
 /** ホスト以外が送っても無視される。 */
 export interface UpdateSettingMessage {
   action: "update_setting";
@@ -125,6 +132,7 @@ export type OutgoingMessage =
   | UserListRequestMessage
   | DeleteRoomMessage
   | ReactionMessage
+  | EffectMessage
   | UpdateSettingMessage;
 
 // Incoming (server -> client).
@@ -199,6 +207,14 @@ export interface ReactionEvent {
   user: User;
 }
 
+export interface EffectEvent {
+  action: "effect";
+  /** `domain/effects.ts` の `EffectType`。知らない値（新しい版が送った種類）は捨てる。 */
+  effect_type: string;
+  /** 「ユーザー名 が 〜 を送りました」の表示に使う。 */
+  user: User;
+}
+
 /** create / join のときと、ホストが変えたときに届く。 */
 export interface RoomSettingEvent {
   action: "room_setting";
@@ -219,4 +235,5 @@ export type IncomingMessage =
   | SyncResponseEvent
   | OperationNotificationEvent
   | ReactionEvent
+  | EffectEvent
   | RoomSettingEvent;

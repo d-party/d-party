@@ -87,6 +87,21 @@ async def test_reactions_over_the_limit_are_not_broadcast(tight_reactions, caplo
     await guest.disconnect()
 
 
+async def test_effects_are_limited_far_below_reactions():
+    """画面全体をおおうので、連打しても配るのは既定の burst（2 回）まで。"""
+    host, _, [(guest, _)] = await _room_with_guests("guest")
+
+    for _ in range(10):
+        await host.send_json_to(
+            {"action": "effect", "effect_type": "fireworks", "request_id": 1}
+        )
+
+    received = [m for m in await _drain(guest) if m["action"] == "effect"]
+    assert len(received) == throttle.ACTION_RATES["effect"].burst == 2
+    await host.disconnect()
+    await guest.disconnect()
+
+
 async def test_limits_are_per_connection(tight_reactions):
     host, _, [(guest, _)] = await _room_with_guests("guest")
 

@@ -728,3 +728,53 @@ async def test_spectator_neither_keeps_the_room_open_nor_becomes_host():
     assert room_id in consumers._pending_room_deletes
     assert await repository.close_room_if_empty(ANIME_STORE, room_id)
     await spectator.disconnect()
+
+
+async def test_effect_is_broadcast_without_being_counted():
+    """エフェクトは配るだけ。リアクションの統計には足さない。"""
+    host, created, [(guest, guest_user)] = await _room_with_guests("guest")
+
+    await guest.send_json_to(
+        {"action": "effect", "effect_type": "fireworks", "request_id": 2}
+    )
+
+    assert await host.receive_json_from() == {
+        "action": "effect",
+        "effect_type": "fireworks",
+        "user": guest_user,
+    }
+    # 送信者の画面には拡張機能が自分で表示するので、送り返さない。
+    assert await guest.receive_nothing()
+    assert presence.reaction_counts(created["room_id"]) == {}
+    for communicator in (host, guest):
+        await communicator.disconnect()
+
+
+@pytest.mark.parametrize("effect_type", ["x" * 1000, None, 1, ["fireworks"]])
+async def test_invalid_effect_type_is_dropped(effect_type):
+    host, _, [(guest, _)] = await _room_with_guests("guest")
+
+    await guest.send_json_to(
+        {"action": "effect", "effect_type": effect_type, "request_id": 2}
+    )
+
+    assert await host.receive_nothing()
+    for communicator in (host, guest):
+        await communicator.disconnect()
+
+
+async def test_effect_is_dropped_while_reactions_are_disabled():
+    host, _, [(guest, _)] = await _room_with_guests("guest")
+    await host.send_json_to(
+        {"action": "update_setting", "disable_reaction": True, "request_id": 2}
+    )
+    for communicator in (host, guest):
+        await _recv_until(communicator, "room_setting")
+
+    await guest.send_json_to(
+        {"action": "effect", "effect_type": "fireworks", "request_id": 3}
+    )
+
+    assert await host.receive_nothing()
+    for communicator in (host, guest):
+        await communicator.disconnect()

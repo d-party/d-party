@@ -137,6 +137,10 @@ function BottomController(): React.JSX.Element {
       handlers: {
         onSync: () => setLast("シンク"),
         onReaction: (id) => setLast(`リアクション: ${id}`),
+        onEffect: (effect) => {
+          setLast(`エフェクト: ${effect}`);
+          return true;
+        },
       },
     });
     // content script と同じく、セルの前にマウントしたものを並びの末尾へ移す。

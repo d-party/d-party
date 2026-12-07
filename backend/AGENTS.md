@@ -100,11 +100,14 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
 - **流量の上限**: ルームへ配る action（`video_operation` · `operation_notification` · `reaction` ·
-  `sync_request` · `sync_response` · `user_list` · `update_setting`）は、接続ごとのトークンバケット
+  `effect` · `sync_request` · `sync_response` · `user_list` · `update_setting`）は、接続ごとのトークンバケット
   （`streamer/throttle.py` の `ACTION_RATES`）で回数を抑える。1 人の送信が在室者の数だけ配られる
   （`host_send` は受け手ごとに Redis を読む）ため。超えた分は検証もせずに黙って捨て、接続は切らない
   （1008 で切ると拡張機能は再接続しないので、一瞬超えただけの正規の利用者が退室になる）。上限は拡張機能が普通に送る量
   （ハートビートは 5 秒に 1 回）より十分に大きくする。拡張機能の送り方を変えたらここも見直す。
+  エフェクト（`effect`。花火など、全員の画面を数秒おおう演出）だけは意図して絞っている（続けて 2 回、
+  その後は 5 秒に 1 回）。配信するだけで保存も集計もせず、種類の一覧は拡張機能だけが持つ
+  （`extension/src/domain/effects.ts`）。
 - **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均）は、
   参加ユーザーの行数ではなく入室数の集計（`EntryStat` / `DmmEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
@@ -215,7 +218,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   `update_setting` で、`room_setting` をサーバから push する（クライアントからの read は無い）。
   - `one_way`：非オーナーの `video_operation` と `operation_notification` を捨てる
   - `owner_leave_delete`：オーナー退室でルームを消す
-  - `disable_reaction`：配信も保存もしない
+  - `disable_reaction`：リアクションは配信も保存もしない。エフェクト（`effect`）も配信しない
 - **再生状態の問い合わせ**: `sync_request` はホストへだけ届き、`sync_response` はホストからしか
   受け付けない（設定に関係なく）。ゲストから通すと、宛先を選んで他人の再生を動かせる。
   ホストかどうかは接続が持つ値ではなく、`repository.refresh` で読み直した値（Redis）で判定する。

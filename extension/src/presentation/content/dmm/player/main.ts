@@ -17,6 +17,7 @@ import { mountDmmPartyButton } from "../../dom/dmmPartyButton";
 import { mountSidebar } from "../../party/react/mountSidebar";
 import { mountPlayerControls } from "../../party/react/PlayerControls";
 import { sidebarWidth, type SidebarTab } from "../../party/react/sidebarStore";
+import { EffectViewCanvas } from "../../party/effects/EffectViewCanvas";
 import { ReactionViewReact } from "../../party/ReactionViewReact";
 import { isPlaybackPath } from "../paths";
 import {
@@ -78,6 +79,7 @@ const getPlayerContainer = (): HTMLElement | null =>
 
 const guard = new ActionGuard();
 const reactions = new ReactionViewReact(getPlayerContainer);
+const effects = new EffectViewCanvas(reactions, getPlayerContainer);
 // `session` は player を受け取って作るので、型の循環を切るために両方に注釈を付ける。
 const player: PlayerControllerDmm = new PlayerControllerDmm({
   guard,
@@ -156,6 +158,7 @@ const session: RoomSession = new RoomSession({
   player,
   sidebar: sidebarController,
   reactions,
+  effects,
   notifier,
   settings,
   guard,
@@ -499,6 +502,12 @@ function mountControls(): void {
           mode: settings.current().reactionDisplay,
         });
         session.sendReaction(type);
+      },
+      onEffect: (effect) => {
+        if (!session.inRoom) return false;
+        effects.play(effect, { userName: settings.current().userName });
+        session.sendEffect(effect);
+        return true;
       },
     },
   });

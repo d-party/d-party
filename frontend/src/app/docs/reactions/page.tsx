@@ -118,9 +118,30 @@ export default function ReactionsPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
+      <DocSection id="effects" title="エフェクトを送る">
+        <p>
+          エフェクトは、リアクションより大きい、画面全体に出る演出です。コントロールバーのリアクションの右にある杖のボタンを押すと一覧が開き、選ぶと自分とルームの全員の画面に表示されます。画面の上には、誰が送ったかも出ます。
+        </p>
+        <DefinitionList
+          items={[
+            { term: "花火", description: "連発のあと、中央の大玉と周りの小さな花火で締めます。" },
+            { term: "大拍手", description: "中央に大きな拍手が出て、下から拍手が湧き上がります。" },
+            { term: "パーティー", description: "ミラーボールとライトで、画面をパーティールームにします。" },
+            { term: "クラッカー", description: "左右の下からクラッカーが弾け、紙吹雪と紙テープが飛び出します。" },
+            { term: "ミサイル", description: "ミサイルが飛んできて、中央で爆発します。" },
+          ]}
+        />
+        <Callout variant="note" title="続けては送れません">
+          <p>
+            エフェクトを送ると、杖のボタンのまわりに輪が出ます。輪が消えるまでの 5 秒ほどは、次のエフェクトを送れません。<Ui>リアクションを禁止する</Ui>{" "}
+            がオンのルームでは、エフェクトもほかの人に送られず、自分の画面にだけ表示されます。
+          </p>
+        </Callout>
+      </DocSection>
+
       <DocSection id="hide" title="リアクションを表示しない">
         <p>
-          ポップアップの <Ui>同時視聴設定</Ui> で、次の 2 つを切り替えられます（
+          ポップアップの <Ui>同時視聴設定</Ui> で、次の 3 つを切り替えられます（
           <DocLink href={`${docPath("settings")}#sync-settings`}>同時視聴設定</DocLink>）。
         </p>
         <DefinitionList
@@ -131,9 +152,14 @@ export default function ReactionsPage(): React.JSX.Element {
                 "オフにすると、ほかの人から届いたリアクションを表示しません。動画に集中したいときに。",
             },
             {
+              term: "エフェクトを表示",
+              description:
+                "オフにすると、ほかの人から届いたエフェクトを表示しません。自分が送ったものは表示されます。",
+            },
+            {
               term: "リアクションボタンを表示",
               description:
-                "オフにすると、コントロールバーのリアクションボタンを隠します。シンクボタンは残ります。",
+                "オフにすると、コントロールバーのリアクションボタンとエフェクトのボタンを隠します。シンクボタンは残ります。",
             },
           ]}
         />
