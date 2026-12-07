@@ -26,5 +26,8 @@ export * from './statsReactionAllCountParams';
 export * from './statsReactionCountParams';
 export * from './statsRoomAllCountParams';
 export * from './statsUserAllCountParams';
+export * from './statsWeekdayAverageUserParams';
 export * from './versionCheckParams';
 export * from './versionCheckResult';
+export * from './weekdayAverage';
+export * from './weekdayAverageResult';

@@ -19,7 +19,10 @@ import {
   FaThumbsUp,
 } from "react-icons/fa";
 
-import type { HourlyAverage } from "@/infrastructure/api/generated/model";
+import type {
+  HourlyAverage,
+  WeekdayAverage,
+} from "@/infrastructure/api/generated/model";
 import type { Bar, StatsData } from "@/lib/stats";
 import { Skeleton } from "@d-party/ui";
 
@@ -148,18 +151,30 @@ function BarChart({
 const formatAverage = (value: number): string =>
   value.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
 
-/** 0〜23 時の 24 本。ピークの時間帯だけ濃く塗り、x 軸に 3 時間おきの時刻を出す。 */
-function HourlyAverageChart({
-  data,
+/** 平均のグラフの 1 本。`label` は x 軸、`title` はツールチップとピークの表示に出す。 */
+type AverageBar = { label: string; title: string; average: number };
+
+/**
+ * 1 日あたりの平均を並べる棒グラフ（時間帯別 · 曜日別）。いちばん多い 1 本だけ濃く塗り、
+ * 見出しの横にその名前と値を出す。
+ */
+function AverageChart({
+  heading,
+  note,
+  bars,
   loading,
 }: {
-  data: HourlyAverage[];
+  heading: string;
+  note: string;
+  bars: AverageBar[];
   loading: boolean;
 }): React.JSX.Element {
-  const peak = data.reduce<HourlyAverage | undefined>(
-    (best, row) => (row.average > (best?.average ?? 0) ? row : best),
-    undefined,
+  const peakIndex = bars.reduce(
+    (best, bar, index) =>
+      bar.average > (bars[best]?.average ?? 0) ? index : best,
+    -1,
   );
+  const peak: AverageBar | undefined = bars[peakIndex];
 
   const chart = useMemo(() => {
     const primary = cssColor("--primary", "oklch(0.637 0.237 25.331)");
@@ -169,12 +184,12 @@ function HourlyAverageChart({
     const barColor = `color-mix(in oklch, ${primary} 55%, transparent)`;
 
     const chartData = {
-      labels: data.map((d) => `${d.hour}`),
+      labels: bars.map((bar) => bar.label),
       datasets: [
         {
-          data: data.map((d) => d.average),
-          backgroundColor: data.map((d) =>
-            d.hour === peak?.hour ? primary : barColor,
+          data: bars.map((bar) => bar.average),
+          backgroundColor: bars.map((_, index) =>
+            index === peakIndex ? primary : barColor,
           ),
           hoverBackgroundColor: primary,
           borderRadius: 4,
@@ -193,12 +208,7 @@ function HourlyAverageChart({
         x: {
           grid: { display: false },
           border: { display: false },
-          ticks: {
-            color: muted,
-            autoSkip: false,
-            maxRotation: 0,
-            callback: (_value, index) => (index % 3 === 0 ? `${index}時` : ""),
-          },
+          ticks: { color: muted, autoSkip: false, maxRotation: 0 },
         },
         y: { display: false, beginAtZero: true },
       },
@@ -213,7 +223,7 @@ function HourlyAverageChart({
           padding: 8,
           displayColors: false,
           callbacks: {
-            title: (items) => `${items[0].label}時台`,
+            title: (items) => bars[items[0].dataIndex]?.title ?? "",
             label: (item) => `平均 ${formatAverage(item.parsed.y ?? 0)} 人`,
           },
         },
@@ -221,18 +231,18 @@ function HourlyAverageChart({
     };
 
     return { chartData, options };
-  }, [data, peak?.hour]);
+  }, [bars, peakIndex]);
 
   return (
     <section className="rounded-2xl border border-border bg-card p-6">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-semibold">1時間ごとの平均利用者数</h2>
+        <h2 className="font-semibold">{heading}</h2>
         {loading ? (
           <Skeleton className="h-4 w-40" />
         ) : peak ? (
           <p className="text-sm text-muted-foreground">
             ピーク{" "}
-            <span className="font-semibold text-foreground">{peak.hour}時台</span>
+            <span className="font-semibold text-foreground">{peak.title}</span>
             {" · "}平均{" "}
             <span className="font-semibold text-foreground tabular-nums">
               {formatAverage(peak.average)}
@@ -250,12 +260,28 @@ function HourlyAverageChart({
           <BarChartJS data={chart.chartData} options={chart.options} />
         </div>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">
-        入室した時刻をもとに、各時間帯に入室したユーザー数の 1 日あたりの平均を表示しています。
-      </p>
+      <p className="mt-3 text-xs text-muted-foreground">{note}</p>
     </section>
   );
 }
+
+/** 0〜23 時の 24 本。x 軸の時刻は 3 時間おきに出す。 */
+const toHourlyBars = (rows: HourlyAverage[]): AverageBar[] =>
+  rows.map((row) => ({
+    label: row.hour % 3 === 0 ? `${row.hour}時` : "",
+    title: `${row.hour}時台`,
+    average: row.average,
+  }));
+
+/** backend の `weekday`（0 が月曜、6 が日曜）の順。 */
+const WEEKDAY_NAMES = ["月", "火", "水", "木", "金", "土", "日"];
+
+/** 月〜日の 7 本。 */
+const toWeekdayBars = (rows: WeekdayAverage[]): AverageBar[] =>
+  rows.map((row) => {
+    const name = WEEKDAY_NAMES[row.weekday] ?? `${row.weekday}`;
+    return { label: name, title: `${name}曜日`, average: row.average };
+  });
 
 function StatCard({
   label,
@@ -332,6 +358,11 @@ function StatsView({
   const userSeries = trimZeroEdges(value?.userSeries ?? []);
   const roomSeries = trimZeroEdges(value?.roomSeries ?? []);
   const reactions = value?.reactions ?? [];
+  const hourlyBars = useMemo(() => toHourlyBars(value?.hourly ?? []), [value]);
+  const weekdayBars = useMemo(
+    () => toWeekdayBars(value?.weekday ?? []),
+    [value],
+  );
   const maxReaction = Math.max(1, ...reactions.map((r) => r.count));
 
   return (
@@ -355,7 +386,19 @@ function StatsView({
         </section>
       </div>
 
-      <HourlyAverageChart data={value?.hourly ?? []} loading={loading} />
+      <AverageChart
+        heading="1時間ごとの平均利用者数"
+        note="入室した時刻をもとに、各時間帯に入室したユーザー数の 1 日あたりの平均を表示しています。"
+        bars={hourlyBars}
+        loading={loading}
+      />
+
+      <AverageChart
+        heading="曜日ごとの平均利用者数"
+        note="入室した日をもとに、各曜日に入室したユーザー数の 1 日あたりの平均を表示しています。"
+        bars={weekdayBars}
+        loading={loading}
+      />
 
       <section className="rounded-2xl border border-border bg-card p-6">
         <h2 className="mb-4 font-semibold">リアクション種別ごとの累計</h2>

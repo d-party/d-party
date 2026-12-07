@@ -32,6 +32,10 @@ urlpatterns = [
         views.AnimeHourlyAverageUserAPI.as_view(),
     ),
     path(
+        "v1/statistics/anime-store/weekday-average-user",
+        views.AnimeWeekdayAverageUserAPI.as_view(),
+    ),
+    path(
         "v1/statistics/anime-store/active-room-per-day",
         views.AnimeActiveRoomPerDayAPI.as_view(),
     ),

@@ -18,6 +18,7 @@ DAYS_ENDPOINTS = [
     "active-user-per-day",
     "active-room-per-day",
     "hourly-average-user",
+    "weekday-average-user",
     "anime-reaction-count",
     "anime-reaction-all-count",
     "anime-room-all-count",
@@ -145,6 +146,55 @@ class TestHourlyAverageUser:
         data = client.get(STATS + "hourly-average-user").json()["data"]
 
         assert data == [{"hour": hour, "average": 0.0} for hour in range(24)]
+
+
+class TestWeekdayAverageUser:
+    """入室した日の曜日ごとに、1 日あたりの平均を出す。"""
+
+    @pytest.fixture
+    def now(self, monkeypatch):
+        # 「今」を TIME_ZONE の 2026-11-27（金曜）14:30 に固定する。
+        fixed = datetime.datetime(
+            2026, 11, 27, 14, 30, tzinfo=timezone.get_current_timezone()
+        )
+        monkeypatch.setattr(timezone, "now", lambda: fixed)
+        return fixed
+
+    @staticmethod
+    def _enter(now, days_ago: int, times: int = 1) -> None:
+        for _ in range(times):
+            record_entry(ANIME_STORE, now - datetime.timedelta(days=days_ago))
+
+    def test_averages_entries_over_the_times_each_weekday_occurred(self, client, now):
+        self._enter(now, 9, times=3)  # 11/18（水）
+        self._enter(now, 7, times=2)  # 11/20（金）
+        self._enter(now, 2)  # 11/25（水）
+        self._enter(now, 0)  # 11/27（金。今日）
+
+        data = client.get(STATS + "weekday-average-user", {"days": 30}).json()["data"]
+        averages = {row["weekday"]: row["average"] for row in data}
+
+        # 期間は最初の入室の 11/18（水）から今日まで。水 · 木 · 金は 2 回、ほかは 1 回来ている。
+        assert [row["weekday"] for row in data] == list(range(7))
+        assert averages[2] == 2.0
+        assert averages[4] == 1.5
+        assert averages[3] == 0.0
+        assert averages[0] == 0.0
+
+    def test_days_limits_the_window_and_its_length(self, client, now):
+        self._enter(now, 9, times=3)  # 11/18（水）
+        self._enter(now, 2)  # 11/25（水）
+
+        week = client.get(STATS + "weekday-average-user", {"days": 7}).json()["data"]
+        month = client.get(STATS + "weekday-average-user", {"days": 30}).json()["data"]
+
+        assert week[2]["average"] == 1.0
+        assert month[2]["average"] == 2.0
+
+    def test_empty_database_returns_zero_for_every_weekday(self, client, now):
+        data = client.get(STATS + "weekday-average-user").json()["data"]
+
+        assert data == [{"weekday": weekday, "average": 0.0} for weekday in range(7)]
 
 
 @pytest.mark.parametrize(

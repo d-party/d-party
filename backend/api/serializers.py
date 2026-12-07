@@ -66,6 +66,21 @@ class HourlyAverageResultSerializer(serializers.Serializer):
     data = HourlyAverageSerializer(many=True)  # type: ignore[assignment]
 
 
+class WeekdayAverageSerializer(serializers.Serializer):
+    weekday = serializers.IntegerField(
+        min_value=0,
+        max_value=6,
+        help_text="曜日（0 が月曜、6 が日曜。サーバのタイムゾーン）。",
+    )
+    average = serializers.FloatField(
+        help_text="その曜日に入室したユーザー数の 1 日あたりの平均。"
+    )
+
+
+class WeekdayAverageResultSerializer(serializers.Serializer):
+    data = WeekdayAverageSerializer(many=True)  # type: ignore[assignment]
+
+
 class ReactionTypeCountSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     reaction_type = serializers.CharField()
