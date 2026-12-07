@@ -76,7 +76,7 @@ postgres/              dev の PostgreSQL のデータ置き場（data19/。git 
 - backend の `manage.py` は `/env_files/*.env` を既存の環境変数を上書きせずに読む。
 
 開発環境は skill `develop`（`.claude/skills/develop/scripts/dev.sh up`）で起動する。pnpm install ·
-compose の起動 · migrate · collectstatic · 拡張機能の watch ビルドまでを行い、各部が応答することを
+compose の起動 · migrate · collectstatic · 拡張機能の watch ビルド · Storybook の起動までを行い、各部が応答することを
 確かめる。worktree からも起動できるが、`container_name` が固定なのでスタックは同時に 1 つだけ。
 DB（`postgres/data19`）はチェックアウトごとに分かれる。
 
@@ -159,10 +159,11 @@ pnpm exec playwright screenshot --viewport-size=1280,720 http://localhost/ out.p
 # スマホ表示は端末を指定して撮る。iPhone は WebKit（Safari と同じエンジン）、Android は Chromium で
 pnpm exec playwright screenshot -b webkit --device "iPhone 15" --color-scheme dark http://localhost/ out.png
 pnpm exec playwright screenshot --device "Pixel 7" --color-scheme dark http://localhost/ out.png
-# 拡張機能のサイドバーなどは Storybook を静的ビルドして撮る
+# 拡張機能のサイドバーなどは Storybook から撮る。dev.sh up が拡張機能を :6006、frontend を :6007 で動かす
+pnpm exec playwright screenshot 'http://localhost:6006/iframe.html?id=<story-id>&viewMode=story' out.png
+# 開発環境を起動していないときは、静的ビルドを配信して撮る
 pnpm --filter d-party-chrome-extension run build-storybook
 python3 -m http.server 6006 -d extension/storybook-static
-pnpm exec playwright screenshot 'http://localhost:6006/iframe.html?id=<story-id>&viewMode=story' out.png
 ```
 
 hover やクリックが要るときは `import { chromium } from "playwright"`（WebKit なら `webkit`）の
