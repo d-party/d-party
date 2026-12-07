@@ -38,7 +38,7 @@ const stats: StatsRecorder = {
 
 const guard = new ActionGuard();
 const reactions = new ReactionViewReact();
-const effects = new EffectViewCanvas();
+const effects = new EffectViewCanvas(reactions);
 const player = new PlayerControllerDom(guard);
 const client = new PartyWebSocketClient(WEBSOCKET_ENDPOINT);
 

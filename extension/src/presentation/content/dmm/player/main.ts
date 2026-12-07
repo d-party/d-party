@@ -79,7 +79,7 @@ const getPlayerContainer = (): HTMLElement | null =>
 
 const guard = new ActionGuard();
 const reactions = new ReactionViewReact(getPlayerContainer);
-const effects = new EffectViewCanvas(getPlayerContainer);
+const effects = new EffectViewCanvas(reactions, getPlayerContainer);
 // `session` は player を受け取って作るので、型の循環を切るために両方に注釈を付ける。
 const player: PlayerControllerDmm = new PlayerControllerDmm({
   guard,

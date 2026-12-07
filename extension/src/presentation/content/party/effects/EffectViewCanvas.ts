@@ -1,7 +1,16 @@
-import type { EffectView } from "@/application/ports";
+import type { EffectView, ReactionView } from "@/application/ports";
 import { type EffectType, effectLabel } from "@/domain/effects";
 
 import { EffectEngine } from "./effectEngine";
+
+/**
+ * 大拍手で下から湧き上がる拍手。リアクションの「拍手」（エクストラの `1f44f`）と同じアニメーションを、
+ * リアクションの層へ流して出す。数は `MAX_ACTIVE_REACTIONS`（40）より少なくし、普通のリアクションの
+ * 分を残す。
+ */
+const CLAP_REACTION_ID = "1f44f";
+const CLAP_REACTION_COUNT = 24;
+const CLAP_REACTION_SPREAD_MS = 2000;
 
 /** 「〜 が 〜 を送りました」を出しておく時間。 */
 const NOTICE_MS = 3200;
@@ -17,8 +26,12 @@ export class EffectViewCanvas implements EffectView {
   private observer: ResizeObserver | null = null;
   private noticeTimer: number | undefined;
 
-  /** `resolveContainer` はエフェクトを重ねるプレイヤー要素（DMM TV は `#vodWrapper`）。 */
+  /**
+   * `reactions` は大拍手の拍手を流す先。`resolveContainer` はエフェクトを重ねるプレイヤー要素
+   * （DMM TV は `#vodWrapper`）。
+   */
   constructor(
+    private readonly reactions: ReactionView,
     private readonly resolveContainer: () => HTMLElement | null = () =>
       document.querySelector<HTMLElement>(".videoWrapper"),
   ) {}
@@ -28,7 +41,17 @@ export class EffectViewCanvas implements EffectView {
     if (!this.host || !this.engine) return;
     this.engine.resize(this.host.clientWidth, this.host.clientHeight);
     if (!this.engine.play(effect)) return;
+    if (effect === "clap") this.raiseClaps();
     if (opts?.userName) this.showNotice(opts.userName, effect);
+  }
+
+  private raiseClaps(): void {
+    for (let i = 0; i < CLAP_REACTION_COUNT; i++) {
+      window.setTimeout(
+        () => this.reactions.play(CLAP_REACTION_ID, { mode: "normal" }),
+        100 + Math.random() * CLAP_REACTION_SPREAD_MS,
+      );
+    }
   }
 
   private showNotice(userName: string, effect: EffectType): void {

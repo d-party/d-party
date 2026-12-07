@@ -83,8 +83,13 @@ function PlayerScene({
   const spaceRef = useRef<HTMLDivElement>(null);
   const fsRef = useRef<HTMLDivElement>(null);
   const [reactionStore] = useState(() => new ReactionStore());
-  // 既定の重ね先（`.videoWrapper`）はこの場面にもある。
-  const [effectView] = useState(() => new EffectViewCanvas());
+  // 既定の重ね先（`.videoWrapper`）はこの場面にもある。大拍手の拍手はこの場面のリアクションの層へ流す。
+  const [effectView] = useState(
+    () =>
+      new EffectViewCanvas({
+        play: (id) => reactionStore.push({ id, mode: "normal" }),
+      }),
+  );
   // 描画のたびに作り直すと、アナウンスを取り直してしまう。
   const [loadAnnouncements] = useState(() =>
     announcements ? () => Promise.resolve(announcements) : undefined,

@@ -43,7 +43,6 @@ const LIGHT_COLORS = [
   "#b388ff",
   "#ff7a45",
 ];
-const CLAP_COLORS = ["#ffd23f", "#ffe9a8", "#ffb347", "#ffffff"];
 
 interface Base {
   life: number;
@@ -101,16 +100,6 @@ interface Popper extends Base {
   k: "popper";
   left: boolean;
   pops: number[];
-}
-interface ClapIcon extends Base {
-  k: "icon";
-  x: number;
-  y: number;
-  vy: number;
-  sz: number;
-  ph: number;
-  vph: number;
-  c: string;
 }
 interface BigClap extends Base {
   k: "big";
@@ -175,7 +164,6 @@ type Part =
   | Paper
   | Ribbon
   | Popper
-  | ClapIcon
   | BigClap
   | Flash
   | Party
@@ -332,25 +320,11 @@ export class EffectEngine {
         break;
       }
       case "clap": {
+        // 中央の大きな拍手と光だけを描く。下から湧き上がる拍手はリアクションのアニメーションで、
+        // `EffectViewCanvas` がリアクションの層へ流す。
         P.push({ k: "big", life: 0, max: 2.3 });
         for (let i = 0; i < 4; i++) {
           this.at(i * 0.25, () => this.flash(0.09, 0.22, "#ffd23f"));
-        }
-        for (let i = 0; i < 52; i++) {
-          this.at(rand(0.1, 2), () =>
-            P.push({
-              k: "icon",
-              x: rand(40, W - 40),
-              y: H + 50,
-              vy: rand(-430, -250),
-              sz: rand(34, 84),
-              ph: rand(0, TAU),
-              vph: rand(5, 9),
-              life: 0,
-              max: rand(1.6, 2.6),
-              c: pick(CLAP_COLORS),
-            }),
-          );
         }
         break;
       }
@@ -655,10 +629,6 @@ export class EffectEngine {
           if (p.pts.length > 34) p.pts.shift();
           break;
         }
-        case "icon":
-          p.y += p.vy * dt;
-          p.ph += p.vph * dt;
-          break;
         case "missile": {
           const e = Math.pow(Math.min(1, p.life / p.max), 1.8);
           p.x = p.x0 + (p.tx - p.x0) * e;
@@ -763,19 +733,6 @@ export class EffectEngine {
         }
         case "popper":
           this.drawPopper(c, p, H);
-          break;
-        case "icon":
-          c.globalCompositeOperation = "source-over";
-          c.globalAlpha =
-            Math.min(1, u / 0.1) * (u > 0.7 ? Math.max(0, (1 - u) / 0.3) : 1);
-          c.fillStyle = p.c;
-          c.save();
-          c.translate(p.x + Math.sin(p.ph) * 14, p.y);
-          c.rotate(Math.sin(p.ph) * 0.22);
-          c.scale(p.sz / 512, p.sz / 512);
-          c.translate(-256, -256);
-          c.fill(this.clap);
-          c.restore();
           break;
         case "big": {
           const t = Math.min(1, p.life / 0.35);
