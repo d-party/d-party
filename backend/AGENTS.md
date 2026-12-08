@@ -30,6 +30,8 @@ streamer/       同時視聴のコア
   entries.py      入室数の集計（入室のたびに EntryStat へ加算 · 全サービス合算の読み出し）
   models.py       抽象基底（BaseRoom ほか）と具象（dアニメストア: AnimeRoom /
                   AnimeRoomHistory / Setting / ReactionStat / EntryStat、DMM TV: Dmm*）· サービスの組（ANIME_STORE / DMM_TV）
+                  · 移行先の全サービス共通のテーブル（Room / DailyReactionStat / HourlyEntryStat。まだ読み書きに使わない）
+  codes.py        ルームのコード（共有 URL に載せる base62 の 11 文字。`secrets` で作る）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
   signals.py      管理画面のアカウントまわりの監査ログ（パスキーの登録・削除）
@@ -133,6 +135,17 @@ Helm が Service 名 `<release>-django` を渡す）。
   - Lua スクリプトは使わない（テストの fakeredis で動かすため。原子的に要る箇所は WATCH / MULTI）。
   - 同期クライアントなので、consumer からは `repository.py` 越しに呼ぶ。Redis にしか触らない関数は
     `_redis_only`（スレッドプール）で包み、DB 用の 1 本のスレッド（`database_sync_to_async`）に並べない。
+- **テーブルの統合（移行中）**: サービスごとに分かれたテーブル（`streamer_animeroom` · `streamer_dmmroom` ·
+  設定 · 集計）を、全サービス共通の `Room`（`service` · `code` · `meta`（JSON）· ルーム設定の 3 列）·
+  `DailyReactionStat` · `HourlyEntryStat` にまとめている途中。migration 0011 がこれまでの行を写し、
+  以後の元のテーブルへの書き込みも DB のトリガー（`streamer_mirror`）が写し続ける。アプリはまだ元の
+  テーブルだけを読み書きする。
+  - 2 回のリリースに分ける。本番の migrate は新しい Pod の起動より後に走るので、読み書きを切り替える
+    リリースのコードは、migrate の前から新しいテーブルを読めないといけない。**切り替えは、0011 が
+    本番に入ったリリースの次のリリースで行う**（同じリリースに入れると、migrate が終わるまで入室と
+    再接続が失敗する）。
+  - 元のテーブルの列を変えるなら、トリガーの関数（0011 の `FUNCTIONS`）も合わせる。
+  - トリガーが作るコードは SQL の関数 `streamer_new_room_code()` で、`codes.py` と同じ形にしている。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。

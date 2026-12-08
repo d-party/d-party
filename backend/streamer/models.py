@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from django.db import models
 
+from .codes import ROOM_CODE_LENGTH, new_room_code
 from .mixins import LogicalDeletionMixin
 
 # 列の長さ。WebSocket の入力検証（``format.py``）も同じ値を使う。
@@ -198,6 +199,82 @@ class DmmEntryStat(BaseEntryStat):
                 fields=["date", "hour"], name="uniq_dmm_entrystat_date_hour"
             )
         ]
+
+
+# --- 全サービス共通のテーブル（移行先） --------------------------------------------
+# サービスごとに分けていたテーブルを 1 つにまとめる。今はまだ読み書きに使っていない。
+# 上のテーブルへの書き込みを DB のトリガー（migration 0011）がここへ写しているので、
+# 次のリリースで読み書きをこちらへ切り替えられる（切り替えたら上のテーブルは消す）。
+
+
+class ServiceKey(models.TextChoices):
+    """動画配信サービス。値は ``Service.key`` と同じ。"""
+
+    anime_store = "anime_store", "dアニメストア"
+    dmm_tv = "dmm_tv", "DMM TV"
+
+
+class Room(LogicalDeletionMixin):
+    """ルーム。主キーは UUID で、共有 URL には ``code`` を載せる。"""
+
+    room_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    service = models.CharField(max_length=16, choices=ServiceKey.choices)
+    # 共有 URL に載せる短い文字列（``codes.py``）。
+    code = models.CharField(
+        max_length=ROOM_CODE_LENGTH, unique=True, default=new_room_code, editable=False
+    )
+    # 再生している話。形はサービスごとに違う（dアニメストアは ``{"part_id": ...}``、
+    # DMM TV は ``{"season": ..., "content": ...}``）。
+    meta = models.JSONField(default=dict)
+    # 作成時に拡張機能が送る作品名（以後は更新しない）。OGP などに使う。
+    title = models.CharField(max_length=TITLE_MAX_LENGTH, blank=True, default="")
+    # ルーム設定。作成時はすべて ``False`` で、ホストだけが ``update_setting`` で変えられる。
+    # ホスト以外の再生操作を捨てる（リアクションは通す）。
+    one_way = models.BooleanField(default=False)
+    # ホストが抜けたらルームを消す。
+    owner_leave_delete = models.BooleanField(default=False)
+    # リアクションを配信も保存もしない。
+    disable_reaction = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class DailyReactionStat(models.Model):
+    """サービス × 日 × 種別のリアクションの集計。``(service, date, reaction_type)`` で一意。"""
+
+    service = models.CharField(max_length=16, choices=ServiceKey.choices)
+    date = models.DateField()
+    reaction_type = models.CharField(max_length=3, choices=ReactionType.choices)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["service", "date", "reaction_type"],
+                name="uniq_dailyreactionstat_slot",
+            )
+        ]
+        indexes = [models.Index(fields=["date"])]
+
+
+class HourlyEntryStat(models.Model):
+    """サービス × 日 × 時間帯の入室数。``(service, date, hour)`` で一意。
+
+    日付と時間帯は settings の TIME_ZONE で切る。
+    """
+
+    service = models.CharField(max_length=16, choices=ServiceKey.choices)
+    date = models.DateField()
+    hour = models.PositiveSmallIntegerField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["service", "date", "hour"], name="uniq_hourlyentrystat_slot"
+            )
+        ]
+        indexes = [models.Index(fields=["date"])]
 
 
 # --- サービスごとのモデル一式 ------------------------------------------------------
