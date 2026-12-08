@@ -10,9 +10,10 @@ import type {
   ApiMessage,
   CountResult,
   HourlyAverageResult,
-  LobbyRedirect,
   PerDayResult,
   ReactionTypeCountResult,
+  Room,
+  RoomByCodeParams,
   StatsActiveRoomPerDayParams,
   StatsActiveUserPerDayParams,
   StatsHourlyAverageUserParams,
@@ -27,51 +28,6 @@ import type {
 } from './model';
 
 import { customFetch } from '../fetcher';
-export type lobbyResolveResponse200 = {
-  data: LobbyRedirect
-  status: 200
-}
-
-export type lobbyResolveResponse404 = {
-  data: ApiMessage
-  status: 404
-}
-
-export type lobbyResolveResponseSuccess = (lobbyResolveResponse200) & {
-  headers: Headers;
-};
-export type lobbyResolveResponseError = (lobbyResolveResponse404) & {
-  headers: Headers;
-};
-
-export type lobbyResolveResponse = (lobbyResolveResponseSuccess | lobbyResolveResponseError)
-
-export const getLobbyResolveUrl = (roomId: string,) => {
-
-
-
-
-  return `/api/v1/anime-store/lobby/${roomId}`
-}
-
-/**
- * Resolve a room id to the dアニメストア redirect URL.
- *
- * Called by the frontend's lobby page (``/anime-store/lobby/<room_id>``).
- */
-export const lobbyResolve = async (roomId: string, options?: Parameters<typeof customFetch>[1]): Promise<lobbyResolveResponse> => {
-
-  return customFetch<lobbyResolveResponse>(getLobbyResolveUrl(roomId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
 export type announcementsActiveResponse200 = {
   data: AnnouncementListResult
   status: 200
@@ -181,51 +137,6 @@ export const versionCheck = async (params: VersionCheckParams, options?: Paramet
 
 
 
-export type dmmLobbyResolveResponse200 = {
-  data: LobbyRedirect
-  status: 200
-}
-
-export type dmmLobbyResolveResponse404 = {
-  data: ApiMessage
-  status: 404
-}
-
-export type dmmLobbyResolveResponseSuccess = (dmmLobbyResolveResponse200) & {
-  headers: Headers;
-};
-export type dmmLobbyResolveResponseError = (dmmLobbyResolveResponse404) & {
-  headers: Headers;
-};
-
-export type dmmLobbyResolveResponse = (dmmLobbyResolveResponseSuccess | dmmLobbyResolveResponseError)
-
-export const getDmmLobbyResolveUrl = (roomId: string,) => {
-
-
-
-
-  return `/api/v1/dmm-tv/lobby/${roomId}`
-}
-
-/**
- * Resolve a room id to the DMM TV redirect URL.
- *
- * Called by the frontend's lobby page (``/dmm-tv/lobby/<room_id>``).
- */
-export const dmmLobbyResolve = async (roomId: string, options?: Parameters<typeof customFetch>[1]): Promise<dmmLobbyResolveResponse> => {
-
-  return customFetch<dmmLobbyResolveResponse>(getDmmLobbyResolveUrl(roomId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
 export type healthResponse200 = {
   data: void
   status: 200
@@ -275,6 +186,109 @@ export const health = async ( options?: Parameters<typeof customFetch>[1]): Prom
 
 
 
+export type roomByCodeResponse200 = {
+  data: Room
+  status: 200
+}
+
+export type roomByCodeResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type roomByCodeResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type roomByCodeResponseSuccess = (roomByCodeResponse200) & {
+  headers: Headers;
+};
+export type roomByCodeResponseError = (roomByCodeResponse400 | roomByCodeResponse404) & {
+  headers: Headers;
+};
+
+export type roomByCodeResponse = (roomByCodeResponseSuccess | roomByCodeResponseError)
+
+export const getRoomByCodeUrl = (params: RoomByCodeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/rooms?${stringifiedParams}` : `/api/v1/rooms`
+}
+
+/**
+ * Look a room up by the code in its share URL (`/room?code=...`).
+ *
+ * Called by the frontend's lobby page and by the extension on that page.
+ */
+export const roomByCode = async (params: RoomByCodeParams, options?: Parameters<typeof customFetch>[1]): Promise<roomByCodeResponse> => {
+
+  return customFetch<roomByCodeResponse>(getRoomByCodeUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type roomByIdResponse200 = {
+  data: Room
+  status: 200
+}
+
+export type roomByIdResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type roomByIdResponseSuccess = (roomByIdResponse200) & {
+  headers: Headers;
+};
+export type roomByIdResponseError = (roomByIdResponse404) & {
+  headers: Headers;
+};
+
+export type roomByIdResponse = (roomByIdResponseSuccess | roomByIdResponseError)
+
+export const getRoomByIdUrl = (roomId: string,) => {
+
+
+
+
+  return `/api/v1/rooms/${roomId}`
+}
+
+/**
+ * Look a room up by its id.
+ *
+ * Called by the frontend's lobby pages that carry the id
+ * (`/anime-store/lobby/<room_id>` and `/dmm-tv/lobby/<room_id>`).
+ */
+export const roomById = async (roomId: string, options?: Parameters<typeof customFetch>[1]): Promise<roomByIdResponse> => {
+
+  return customFetch<roomByIdResponse>(getRoomByIdUrl(roomId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export type statsActiveRoomPerDayResponse200 = {
   data: PerDayResult
   status: 200
@@ -306,7 +320,7 @@ export const getStatsActiveRoomPerDayUrl = (params?: StatsActiveRoomPerDayParams
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/active-room-per-day?${stringifiedParams}` : `/api/v1/statistics/anime-store/active-room-per-day`
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/active-room-per-day?${stringifiedParams}` : `/api/v1/statistics/active-room-per-day`
 }
 
 /**
@@ -356,7 +370,7 @@ export const getStatsActiveUserPerDayUrl = (params?: StatsActiveUserPerDayParams
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/active-user-per-day?${stringifiedParams}` : `/api/v1/statistics/anime-store/active-user-per-day`
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/active-user-per-day?${stringifiedParams}` : `/api/v1/statistics/active-user-per-day`
 }
 
 /**
@@ -365,6 +379,56 @@ export const getStatsActiveUserPerDayUrl = (params?: StatsActiveUserPerDayParams
 export const statsActiveUserPerDay = async (params?: StatsActiveUserPerDayParams, options?: Parameters<typeof customFetch>[1]): Promise<statsActiveUserPerDayResponse> => {
 
   return customFetch<statsActiveUserPerDayResponse>(getStatsActiveUserPerDayUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type statsHourlyAverageUserResponse200 = {
+  data: HourlyAverageResult
+  status: 200
+}
+
+export type statsHourlyAverageUserResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type statsHourlyAverageUserResponseSuccess = (statsHourlyAverageUserResponse200) & {
+  headers: Headers;
+};
+export type statsHourlyAverageUserResponseError = (statsHourlyAverageUserResponse400) & {
+  headers: Headers;
+};
+
+export type statsHourlyAverageUserResponse = (statsHourlyAverageUserResponseSuccess | statsHourlyAverageUserResponseError)
+
+export const getStatsHourlyAverageUserUrl = (params?: StatsHourlyAverageUserParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/hourly-average-user?${stringifiedParams}` : `/api/v1/statistics/hourly-average-user`
+}
+
+/**
+ * Average users entering a room in each hour of the day (by entry time).
+ */
+export const statsHourlyAverageUser = async (params?: StatsHourlyAverageUserParams, options?: Parameters<typeof customFetch>[1]): Promise<statsHourlyAverageUserResponse> => {
+
+  return customFetch<statsHourlyAverageUserResponse>(getStatsHourlyAverageUserUrl(params),
   {
     ...options,
     method: 'GET'
@@ -406,7 +470,7 @@ export const getStatsReactionAllCountUrl = (params?: StatsReactionAllCountParams
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/anime-reaction-all-count?${stringifiedParams}` : `/api/v1/statistics/anime-store/anime-reaction-all-count`
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/reaction-all-count?${stringifiedParams}` : `/api/v1/statistics/reaction-all-count`
 }
 
 /**
@@ -456,7 +520,7 @@ export const getStatsReactionCountUrl = (params?: StatsReactionCountParams,) => 
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/anime-reaction-count?${stringifiedParams}` : `/api/v1/statistics/anime-store/anime-reaction-count`
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/reaction-count?${stringifiedParams}` : `/api/v1/statistics/reaction-count`
 }
 
 /**
@@ -492,7 +556,7 @@ export const getStatsRoomAliveCountUrl = () => {
 
 
 
-  return `/api/v1/statistics/anime-store/anime-room-alive-count`
+  return `/api/v1/statistics/room-alive-count`
 }
 
 /**
@@ -542,7 +606,7 @@ export const getStatsRoomAllCountUrl = (params?: StatsRoomAllCountParams,) => {
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/anime-room-all-count?${stringifiedParams}` : `/api/v1/statistics/anime-store/anime-room-all-count`
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/room-all-count?${stringifiedParams}` : `/api/v1/statistics/room-all-count`
 }
 
 /**
@@ -578,7 +642,7 @@ export const getStatsUserAliveCountUrl = () => {
 
 
 
-  return `/api/v1/statistics/anime-store/anime-user-alive-count`
+  return `/api/v1/statistics/user-alive-count`
 }
 
 /**
@@ -628,7 +692,7 @@ export const getStatsUserAllCountUrl = (params?: StatsUserAllCountParams,) => {
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/anime-user-all-count?${stringifiedParams}` : `/api/v1/statistics/anime-store/anime-user-all-count`
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/user-all-count?${stringifiedParams}` : `/api/v1/statistics/user-all-count`
 }
 
 /**
@@ -637,56 +701,6 @@ export const getStatsUserAllCountUrl = (params?: StatsUserAllCountParams,) => {
 export const statsUserAllCount = async (params?: StatsUserAllCountParams, options?: Parameters<typeof customFetch>[1]): Promise<statsUserAllCountResponse> => {
 
   return customFetch<statsUserAllCountResponse>(getStatsUserAllCountUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-export type statsHourlyAverageUserResponse200 = {
-  data: HourlyAverageResult
-  status: 200
-}
-
-export type statsHourlyAverageUserResponse400 = {
-  data: ApiMessage
-  status: 400
-}
-
-export type statsHourlyAverageUserResponseSuccess = (statsHourlyAverageUserResponse200) & {
-  headers: Headers;
-};
-export type statsHourlyAverageUserResponseError = (statsHourlyAverageUserResponse400) & {
-  headers: Headers;
-};
-
-export type statsHourlyAverageUserResponse = (statsHourlyAverageUserResponseSuccess | statsHourlyAverageUserResponseError)
-
-export const getStatsHourlyAverageUserUrl = (params?: StatsHourlyAverageUserParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/hourly-average-user?${stringifiedParams}` : `/api/v1/statistics/anime-store/hourly-average-user`
-}
-
-/**
- * Average users entering a room in each hour of the day (by entry time).
- */
-export const statsHourlyAverageUser = async (params?: StatsHourlyAverageUserParams, options?: Parameters<typeof customFetch>[1]): Promise<statsHourlyAverageUserResponse> => {
-
-  return customFetch<statsHourlyAverageUserResponse>(getStatsHourlyAverageUserUrl(params),
   {
     ...options,
     method: 'GET'
@@ -728,7 +742,7 @@ export const getStatsWeekdayAverageUserUrl = (params?: StatsWeekdayAverageUserPa
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/statistics/anime-store/weekday-average-user?${stringifiedParams}` : `/api/v1/statistics/anime-store/weekday-average-user`
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/weekday-average-user?${stringifiedParams}` : `/api/v1/statistics/weekday-average-user`
 }
 
 /**

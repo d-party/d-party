@@ -13,9 +13,9 @@ from django.test import RequestFactory
 from django.urls import reverse
 
 from .factories import AnimeRoomFactory
-from .models import AnimeRoom, DmmRoom
+from .models import Room
 
-MODELS = [AnimeRoom, DmmRoom]
+MODELS = [Room, Room]
 LOGICAL_ACTIONS = {"logically_delete", "revive"}
 
 
@@ -100,14 +100,14 @@ def test_logical_deletion_actions_are_logged_with_who_and_what(
     AnimeRoomFactory()  # 選んでいない行は載らない。
 
     response = client.post(
-        reverse("admin:streamer_animeroom_changelist"),
+        reverse("admin:streamer_room_changelist"),
         {"action": action, "_selected_action": [str(r.pk) for r in rooms]},
     )
 
     assert response.status_code == 302
     (record,) = _audit_events(caplog, event)
     assert record.levelno == logging.INFO
-    assert record.model == "streamer.AnimeRoom"
+    assert record.model == "streamer.Room"
     assert record.count == 2
     assert sorted(record.pks) == sorted(str(r.pk) for r in rooms)
     assert record.admin_user_id == root.pk
@@ -124,8 +124,8 @@ def test_the_logged_pks_are_capped(monkeypatch, caplog):
     request = RequestFactory().post("/")
     request.user = User.objects.create_superuser(username="root")
 
-    streamer_admin.logically_delete(None, request, AnimeRoom.objects.all())
+    streamer_admin.logically_delete(None, request, Room.objects.all())
 
     (record,) = _audit_events(caplog, "admin_logically_deleted")
     assert (record.count, len(record.pks)) == (3, 2)
-    assert AnimeRoom.objects.alive().count() == 0
+    assert Room.objects.alive().count() == 0

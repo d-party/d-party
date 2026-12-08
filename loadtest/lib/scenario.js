@@ -11,7 +11,7 @@ export const ROOM_LOAD_MS = Number(__ENV.ROOM_LOAD_MS || 8000); // 1 ルーム�
 // DEBUG=0 では拡張機能と同じ Origin が要る。
 const ORIGIN = __ENV.ORIGIN || '';
 export const HEADERS = ORIGIN ? { Origin: ORIGIN } : null;
-// AnimeRoom.part_id は varchar(16)。
+// dアニメストアの part_id は 16 文字まで（backend の PART_ID_MAX_LENGTH）。
 export const PART_ID = __ENV.PART_ID || 'loadtest-0001';
 
 // 1 ルームあたりの接続数（host 含む）。compose 経由では常に LOADTEST_ROOM_SIZE（既定 3）が

@@ -9,7 +9,7 @@ from channels.testing import WebsocketCommunicator
 
 from . import consumers, repository
 from .consumers import CLOSE_NORMAL, AnimePartyConsumer, DmmPartyConsumer
-from .models import ANIME_STORE
+from .factories import stored_room
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -205,7 +205,7 @@ async def test_a_grace_delete_that_finds_someone_back_logs_nothing(caplog):
     caplog.clear()
 
     # 別ワーカーの予約が残っていた場合。削除前の生存確認で何もしない。
-    consumers._schedule_room_delete(ANIME_STORE, created["room_id"], delay=0)
+    consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
     await consumers._pending_room_deletes[created["room_id"]]
 
     assert _events(caplog, "room_closed") == []
@@ -219,7 +219,7 @@ async def test_the_grace_delete_logs_the_close_as_empty(caplog):
     await host.disconnect()
     assert created["room_id"] in consumers._pending_room_deletes
 
-    consumers._schedule_room_delete(ANIME_STORE, created["room_id"], delay=0)
+    consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
     await consumers._pending_room_deletes[created["room_id"]]
 
     (closed,) = _events(caplog, "room_closed")
@@ -235,11 +235,11 @@ async def test_a_failing_grace_delete_is_logged_instead_of_lost(monkeypatch, cap
     created = await _create(host)
     await host.disconnect()
 
-    async def boom(service, room_id):
+    async def boom(room_id):
         raise RuntimeError("database is gone")
 
     monkeypatch.setattr(repository, "close_room_if_empty", boom)
-    consumers._schedule_room_delete(ANIME_STORE, created["room_id"], delay=0)
+    consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
     task = consumers._pending_room_deletes[created["room_id"]]
     await task  # タスク自身は落ちない（例外は記録して飲む）。
     assert task.exception() is None

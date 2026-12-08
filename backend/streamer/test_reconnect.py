@@ -16,7 +16,8 @@ from channels.testing import WebsocketCommunicator
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer, sweep_away
 from .entries import entries_total
-from .models import AnimeRoom
+from .factories import stored_room
+from .models import Room
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -91,7 +92,7 @@ def _events(caplog, event: str) -> list[logging.LogRecord]:
 
 @database_sync_to_async
 def _is_alive(room_id: str) -> bool:
-    return AnimeRoom.objects.alive().filter(room_id=room_id).exists()
+    return Room.objects.alive().filter(room_id=room_id).exists()
 
 
 def _names(room_id: str) -> list[str]:
@@ -272,7 +273,7 @@ async def test_a_room_everyone_dropped_from_is_closed_after_both_graces(monkeypa
     assert _names(room_id) == []
     assert await _is_alive(room_id) is True
     assert room_id in consumers._pending_room_deletes
-    consumers._schedule_room_delete(AnimePartyConsumer.service, room_id, delay=0)
+    consumers._schedule_room_delete(await stored_room(room_id), delay=0)
     await consumers._pending_room_deletes[room_id]
     assert await _is_alive(room_id) is False
 
@@ -412,7 +413,7 @@ async def test_the_sweep_skips_users_whose_room_is_gone(monkeypatch):
     room_id = created["room_id"]
     monkeypatch.setattr(consumers, "AWAY_GRACE_SECONDS", -1.0)
     await guest.disconnect(code=SERVER_RESTART)
-    await database_sync_to_async(AnimeRoom.objects.filter(room_id=room_id).delete)()
+    await database_sync_to_async(Room.objects.filter(room_id=room_id).delete)()
 
     await sweep_away()
 

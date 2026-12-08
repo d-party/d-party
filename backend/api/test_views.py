@@ -9,20 +9,20 @@ from django.utils import timezone
 from api.views import _resample_per_day
 from streamer.entries import record_entry
 from streamer.factories import AnimeRoomFactory, enter
-from streamer.models import ANIME_STORE, AnimeRoom
+from streamer.models import ANIME_STORE, Room
 
 pytestmark = pytest.mark.django_db
 
-STATS = "/api/v1/statistics/anime-store/"
+STATS = "/api/v1/statistics/"
 DAYS_ENDPOINTS = [
     "active-user-per-day",
     "active-room-per-day",
     "hourly-average-user",
     "weekday-average-user",
-    "anime-reaction-count",
-    "anime-reaction-all-count",
-    "anime-room-all-count",
-    "anime-user-all-count",
+    "reaction-count",
+    "reaction-all-count",
+    "room-all-count",
+    "user-all-count",
 ]
 
 
@@ -44,9 +44,7 @@ def test_every_stats_endpoint_rejects_bad_days(client, endpoint, days):
     }
 
 
-@pytest.mark.parametrize(
-    "endpoint", ["anime-room-alive-count", "anime-user-alive-count"]
-)
+@pytest.mark.parametrize("endpoint", ["room-alive-count", "user-alive-count"])
 def test_alive_counts_ignore_closed_rows(client, endpoint):
     room = AnimeRoomFactory()
     enter(room)
@@ -62,12 +60,12 @@ def test_alive_counts_ignore_closed_rows(client, endpoint):
 
 def test_room_all_count_respects_days(client):
     AnimeRoomFactory()
-    _backdate(AnimeRoom, AnimeRoomFactory(), days=10)
+    _backdate(Room, AnimeRoomFactory(), days=10)
 
-    assert client.get(STATS + "anime-room-all-count", {"days": 7}).json() == {
+    assert client.get(STATS + "room-all-count", {"days": 7}).json() == {
         "data": {"count": 1}
     }
-    assert client.get(STATS + "anime-room-all-count", {"days": 30}).json() == {
+    assert client.get(STATS + "room-all-count", {"days": 30}).json() == {
         "data": {"count": 2}
     }
 
@@ -76,7 +74,7 @@ def test_per_day_series_covers_every_day_of_the_window(client):
     today = timezone.localdate()
     AnimeRoomFactory()
     AnimeRoomFactory()
-    _backdate(AnimeRoom, AnimeRoomFactory(), days=2)
+    _backdate(Room, AnimeRoomFactory(), days=2)
 
     data = client.get(STATS + "active-room-per-day", {"days": 4}).json()["data"]
 
@@ -250,18 +248,21 @@ def test_version_check_does_not_blame_the_server_for_a_bad_client_version(
     )
 
 
-def test_lobby_resolve_closed_room_404(client):
-    room = AnimeRoomFactory()
-    room.delete()
-
-    response = client.get(f"/api/v1/anime-store/lobby/{room.room_id}")
-
-    assert response.status_code == 404
-    assert response.json() == {"message": "ルームは終了しています"}
+def test_room_rejects_malformed_room_id(client):
+    assert client.get("/api/v1/rooms/not-a-uuid").status_code == 404
 
 
-def test_lobby_resolve_rejects_malformed_room_id(client):
-    assert client.get("/api/v1/anime-store/lobby/not-a-uuid").status_code == 404
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/anime-store/lobby/00000000-0000-0000-0000-000000000000",
+        "/api/v1/dmm-tv/lobby/00000000-0000-0000-0000-000000000000",
+        "/api/v1/statistics/anime-store/active-user-per-day",
+    ],
+)
+def test_paths_per_service_are_gone(client, path):
+    """サービス名の入ったパスは無くした（呼ぶのは一緒にデプロイする frontend だけ）。"""
+    assert client.get(path).status_code == 404
 
 
 class TestResamplePerDay:
@@ -277,7 +278,7 @@ class TestResamplePerDay:
 def test_browser_request_gets_json_not_the_browsable_api(client):
     # ブラウザの Accept（text/html 優先）でも、DRF の Browsable API は返さない。
     response = client.get(
-        STATS + "anime-room-alive-count",
+        STATS + "room-alive-count",
         HTTP_ACCEPT="text/html,application/xhtml+xml,*/*;q=0.8",
     )
 
@@ -286,4 +287,4 @@ def test_browser_request_gets_json_not_the_browsable_api(client):
 
 
 def test_format_suffix_cannot_select_the_browsable_api(client):
-    assert client.get(STATS + "anime-room-alive-count?format=api").status_code == 404
+    assert client.get(STATS + "room-alive-count?format=api").status_code == 404

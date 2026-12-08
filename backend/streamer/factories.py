@@ -1,38 +1,37 @@
 import uuid
 
 import factory
+from channels.db import database_sync_to_async
 from django.utils import timezone
 
 from . import presence
-from .models import (
-    DEFAULT_USER_ICON,
-    AnimeRoom,
-    BaseRoom,
-    DmmRoom,
-    DmmSetting,
-    Setting,
-)
+from .models import ANIME_STORE, DEFAULT_USER_ICON, DMM_TV, Room
 from .presence import Member
 
 
 class _RoomFactory(factory.django.DjangoModelFactory):
     """ルームの行と一緒に、在室情報（Redis）にもルームを開く。
 
-    ``open=False`` を渡すと行だけを作る（Redis から在室情報が消えたルーム）。
+    再生している話は ``part_id``（拡張機能が送る文字列）で渡す。``open=False`` を渡すと
+    行だけを作る（Redis から在室情報が消えたルーム）。
     """
 
     class Meta:
         abstract = True
+        model = Room
         skip_postgeneration_save = True
+        exclude = ("part_id",)
+
+    title = factory.Faker("sentence", nb_words=3)
 
     @factory.post_generation
-    def open(obj: BaseRoom, create, extracted, **kwargs):  # noqa: A003, N805 - factory_boy の流儀
+    def open(obj: Room, create, extracted, **kwargs):  # noqa: A003, N805 - factory_boy の流儀
         if create and extracted is not False:
             presence.open_room(obj.room_id, obj.part_id)
 
 
 def enter(
-    room: BaseRoom,
+    room: Room,
     *,
     user_name: str = "user",
     user_icon: str = DEFAULT_USER_ICON,
@@ -50,6 +49,12 @@ def enter(
     return member
 
 
+@database_sync_to_async
+def stored_room(room_id: object) -> Room:
+    """DB にある ``room_id`` のルーム（WebSocket で作ったルームを、async のテストから引く）。"""
+    return Room.objects.get(room_id=room_id)
+
+
 def is_in_room(room_id: object, user_id: object) -> bool:
     """``user_id`` が ``room_id`` に在室しているか。"""
     return any(
@@ -58,39 +63,19 @@ def is_in_room(room_id: object, user_id: object) -> bool:
 
 
 class AnimeRoomFactory(_RoomFactory):
-    class Meta:
-        model = AnimeRoom
+    """dアニメストアのルーム。"""
 
+    service = ANIME_STORE.key
     part_id = "123456"
-    title = factory.Faker("sentence", nb_words=3)
-
-
-class SettingFactory(factory.django.DjangoModelFactory):
-    class Meta:
-        model = Setting
-
-    room = factory.SubFactory(AnimeRoomFactory)
-    one_way = False
-    owner_leave_delete = False
-    disable_reaction = False
+    meta = factory.LazyAttribute(lambda room: ANIME_STORE.to_meta(room.part_id))
 
 
 class DmmRoomFactory(_RoomFactory):
-    class Meta:
-        model = DmmRoom
+    """DMM TV のルーム。"""
 
+    service = DMM_TV.key
     part_id = "c7tzzizzvhuj53zhmpf9aa2c0"
-    title = factory.Faker("sentence", nb_words=3)
-
-
-class DmmSettingFactory(factory.django.DjangoModelFactory):
-    class Meta:
-        model = DmmSetting
-
-    room = factory.SubFactory(DmmRoomFactory)
-    one_way = False
-    owner_leave_delete = False
-    disable_reaction = False
+    meta = factory.LazyAttribute(lambda room: DMM_TV.to_meta(room.part_id))
 
 
 def is_in_any_room(user_id: object) -> bool:
@@ -107,7 +92,7 @@ def anyone_in_any_room() -> bool:
     return any(True for _ in presence._client().scan_iter("dparty:room:*:members"))
 
 
-def react(room: BaseRoom, reaction_type: str = "S", day=None) -> None:
+def react(room: Room, reaction_type: str = "S", day=None) -> None:
     """``room`` で ``reaction_type``（保存値）が押されたことにする（まだ統計には入らない）。"""
     presence.count_reaction(room.room_id, day or timezone.localdate(), reaction_type)
 

@@ -1,56 +1,63 @@
 import {
-  dmmLobbyResolve,
-  lobbyResolve,
+  roomByCode,
+  roomById,
 } from "@/infrastructure/api/generated/d-party";
-import type { LobbyService } from "@/lib/links";
+import type { Room } from "@/infrastructure/api/generated/model";
+import type { RoomLink } from "@/lib/links";
+
+export type { Room };
 
 /** Same shape Django's `<uuid:room_id>` converter accepts. */
 const ROOM_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export type LobbyResolveResponse = Awaited<ReturnType<typeof lobbyResolve>>;
-type LobbyResolveOptions = Parameters<typeof lobbyResolve>[1];
+/** ルームのコードの形（backend の `streamer/codes.py`。base62 の 11 文字）。 */
+const ROOM_CODE_PATTERN = /^[0-9A-Za-z]{11}$/;
 
-/** `room_id` → 視聴ページの URL とタイトル。どのサービスも応答の形は同じ。 */
-const RESOLVERS: Record<
-  LobbyService,
-  (
-    roomId: string,
-    options?: LobbyResolveOptions,
-  ) => Promise<LobbyResolveResponse>
-> = {
-  "anime-store": lobbyResolve,
-  "dmm-tv": dmmLobbyResolve,
-};
+export function isRoomId(value: string): boolean {
+  return ROOM_ID_PATTERN.test(value);
+}
 
-/** The service's `GET /api/v1/<service>/lobby/{room_id}`. */
-export function resolveLobby(
-  service: LobbyService,
-  roomId: string,
-  options?: LobbyResolveOptions,
-): Promise<LobbyResolveResponse> {
-  return RESOLVERS[service](roomId, options);
+type RequestOptions = Parameters<typeof roomById>[1];
+
+/**
+ * `link` のルーム（視聴ページの URL · タイトル · サービス）。無いルーム · 終了したルーム ·
+ * 応答が無いときは `null`（例外は投げない）。
+ *
+ * - コードで開くロビー: `GET /api/v1/rooms?code=<code>`
+ * - id で開くロビー: `GET /api/v1/rooms/{room_id}`。別のサービスのルームは無いものとして扱う
+ *   （そのパスで動く拡張機能は、パスのサービスの再生ページでしか入室できない）。
+ */
+export async function resolveRoom(
+  link: RoomLink,
+  options?: RequestOptions,
+): Promise<Room | null> {
+  try {
+    if ("code" in link) {
+      if (!ROOM_CODE_PATTERN.test(link.code)) return null;
+      const res = await roomByCode({ code: link.code }, options);
+      return res.status === 200 ? res.data : null;
+    }
+    // The id is interpolated into a server-side request path as is, so `../` in
+    // it would reach other paths on the internal backend origin.
+    if (!isRoomId(link.roomId)) return null;
+    const res = await roomById(link.roomId, options);
+    return res.status === 200 && res.data.service === link.service
+      ? res.data
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * The room's title for the lobby's metadata and OG image. Never throws; an
- * unknown room or a failing backend gives an empty title.
+ * The room for the lobby's metadata and OG image, fetched on the server. An
+ * unknown room or a failing backend gives `null`.
  */
-export async function resolveRoomTitle(
-  roomId: string,
-  service: LobbyService = "anime-store",
-): Promise<string> {
-  // The id is interpolated into a server-side request path as is, so `../` in
-  // it would reach other paths on the internal backend origin.
-  if (!ROOM_ID_PATTERN.test(roomId)) return "";
-  try {
-    const res = await resolveLobby(service, roomId, {
-      next: { revalidate: 600 },
-      // generateMetadata awaits this, so a hanging backend would block the page.
-      signal: AbortSignal.timeout(1500),
-    });
-    return res.status === 200 ? res.data.title.trim() : "";
-  } catch {
-    return "";
-  }
+export function resolveRoomForMetadata(link: RoomLink): Promise<Room | null> {
+  return resolveRoom(link, {
+    next: { revalidate: 600 },
+    // generateMetadata awaits this, so a hanging backend would block the page.
+    signal: AbortSignal.timeout(1500),
+  });
 }

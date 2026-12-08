@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Download } from "lucide-react";
 
-import { resolveLobby } from "@/infrastructure/lobby";
+import { isRoomId, resolveRoom } from "@/infrastructure/lobby";
 import {
   CHROME_WEBSTORE_URL,
   LOBBY_SERVICE_NAME,
@@ -18,10 +18,6 @@ import { LobbyNotice, LobbySpinner, PRIMARY_ACTION } from "./LobbyNotice";
 const POLL_INTERVAL_MS = 1000;
 // ロビーで数秒待ってから来るので、合わせて約 30 秒で「見つからない」にする。
 const MAX_POLLS = 26;
-
-/** Same shape Django's `<uuid:room_id>` converter accepts. */
-const ROOM_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 type Verdict = "checking" | "legacy" | "missing" | "invalid";
 
@@ -44,7 +40,7 @@ export function LegacyProbeView(): React.JSX.Element {
   const searchParams = useSearchParams();
   const service = probedService(searchParams.get("service"));
   const roomParam = searchParams.get("room") ?? "";
-  const roomId = ROOM_ID_PATTERN.test(roomParam) ? roomParam : null;
+  const roomId = isRoomId(roomParam) ? roomParam : null;
   const [verdict, setVerdict] = useState<Verdict>(
     service && roomId ? "checking" : "invalid",
   );
@@ -53,14 +49,11 @@ export function LegacyProbeView(): React.JSX.Element {
     if (!service || !roomId) return;
     let cancelled = false;
     // 終了したルームなら、拡張機能の案内より先に「見つかりません」を出す。
-    resolveLobby(service, roomId).then(
-      (res) => {
-        if (cancelled || res.status === 200) return;
-        window.clearInterval(interval);
-        setVerdict("invalid");
-      },
-      () => undefined,
-    );
+    void resolveRoom({ roomId, service }).then((room) => {
+      if (cancelled || room) return;
+      window.clearInterval(interval);
+      setVerdict("invalid");
+    });
     let polls = 0;
     const interval = window.setInterval(() => {
       polls += 1;

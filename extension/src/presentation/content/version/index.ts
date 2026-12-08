@@ -1,32 +1,50 @@
 import type { StreamingService } from "@/domain/settings";
-import { versionCheck } from "@/infrastructure/api/generated/d-party";
+import {
+  roomByCode,
+  versionCheck,
+} from "@/infrastructure/api/generated/d-party";
 
 import { loadServiceEnabled } from "../dom/serviceEnabled";
 
 /**
- * Lobby pages (`/{anime-store,dmm-tv}/lobby/*`): tell the page about this extension through
- * `.chrome_extension_field`.
+ * Lobby pages (`/room?code=…` and `/{anime-store,dmm-tv}/lobby/*`): tell the page about this
+ * extension through `.chrome_extension_field`.
  *
  * - `data-extension-version` is written first, right away. Versions before 3.0.0 never write it,
  *   so the DMM TV lobby can tell "a pre-DMM version is installed" from "a current one is still
- *   checking" (frontend `components/lobby/extension.tsx`).
+ *   checking" (frontend `components/lobby/extension.tsx`). Versions that do not run on
+ *   `/room` never write it there either, which sends that lobby to the one opened by id.
  * - The text is the verdict: `"true"` / `"false"` from the backend's version check, or
  *   `"disabled"` when the settings turn d-party off for this lobby's service.
  */
-
-const service: StreamingService = window.location.pathname.startsWith(
-  "/dmm-tv/",
-)
-  ? "dmm-tv"
-  : "anime-store";
 
 withField((field) => {
   field.dataset.extensionVersion = chrome.runtime.getManifest().version;
 });
 void run();
 
+/**
+ * このロビーのルームのサービス。id で開くロビーはパスの先頭、コードで開くロビー（`/room`）は
+ * backend に聞く。分からなければ（ルームが無い · 応答が無い）`null`。
+ */
+async function lobbyService(): Promise<StreamingService | null> {
+  const { pathname, search } = window.location;
+  if (pathname.startsWith("/dmm-tv/")) return "dmm-tv";
+  if (pathname.startsWith("/anime-store/")) return "anime-store";
+  const code = new URLSearchParams(search).get("code");
+  if (!code) return null;
+  try {
+    const response = await roomByCode({ code });
+    return response.status === 200 ? response.data.service : null;
+  } catch {
+    return null;
+  }
+}
+
 async function run(): Promise<void> {
-  if (!(await loadServiceEnabled(service))) {
+  const service = await lobbyService();
+  // サービスが分からないときは無効かどうかを確かめない（ルームが無ければ、ページは移動しない）。
+  if (service && !(await loadServiceEnabled(service))) {
     withField((field) => (field.innerText = "disabled"));
     return;
   }

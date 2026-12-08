@@ -28,9 +28,9 @@ Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ · 在�
 同期コア（WebSocket プロトコル・consumer の同期処理・stats・grace 削除、拡張側の
 `RoomSession` / `PartyWebSocketClient` / `protocol`）はサービス非依存で共有する。サービス固有
 なのはプレイヤー駆動 DOM（`PlayerController`）・一覧/詳細ページへのアイコン注入・lobby URL の
-解決だけ。backend は dアニメ（`anime_*` テーブル・`anime-store/party/`）と DMM（`dmm_*`
-テーブル・`dmm-tv/party/`）でデータを分け、抽象基底モデルとパラメータ化した consumer でロジックを
-共有する。
+解決だけ。backend のルームと集計は全サービス共通のテーブル（`service` 列で分ける。作品の指定は
+`meta` の JSON）に持ち、WebSocket のエンドポイント（`anime-store/party/` · `dmm-tv/party/`）だけを
+サービスで分けて、パラメータ化した consumer でロジックを共有する。
 
 負荷の本質は**ブロードキャスト増幅**。1 ルーム N 人で 1 人の操作が N-1 接続へ配信される。
 計測基盤（Prometheus など）は持っていない。
@@ -43,8 +43,10 @@ Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ · 在�
 - REST API: `backend/api/` → `backend/openapi.json`（drf-spectacular が出力）→
   `{extension,frontend}/src/infrastructure/api/generated/`（orval が生成）。手で書かない。
 - ロビーの DOM 契約: `frontend` の `.chrome_extension_field` ⇔ `extension` の `content-version`
-  （`/anime-store/lobby/*` と `/dmm-tv/lobby/*` の両方。判定は `"true"` / `"false"` / `"disabled"`、
-  v3.0.0 からの目印 `data-extension-version`。確認ページ `/anime-store/lobby/probe` も含む）
+  （コードで開く `/room?code=<code>` と、id で開く `/anime-store/lobby/*` · `/dmm-tv/lobby/*`。判定は
+  `"true"` / `"false"` / `"disabled"`、v3.0.0 からの目印 `data-extension-version`。確認ページ
+  `/anime-store/lobby/probe` も含む。id で開くロビーは、共有済みの URL と `/room` で動かない版の
+  拡張機能のために残す。パスも OGP も変えない）
 
 ### REST API の型連携
 

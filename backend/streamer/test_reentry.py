@@ -7,7 +7,7 @@ from channels.testing import WebsocketCommunicator
 from . import presence
 from .consumers import AnimePartyConsumer
 from .factories import AnimeRoomFactory
-from .models import AnimeRoom
+from .models import Room
 
 
 async def _connect() -> WebsocketCommunicator:
@@ -21,7 +21,7 @@ async def _connect() -> WebsocketCommunicator:
 
 @database_sync_to_async
 def _counts() -> tuple[int, int]:
-    room_ids = list(AnimeRoom.objects.values_list("room_id", flat=True))
+    room_ids = list(Room.objects.values_list("room_id", flat=True))
     return len(room_ids), sum(presence.count_members_of(room_ids))
 
 

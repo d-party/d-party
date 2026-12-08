@@ -8,7 +8,7 @@ from django.test import TransactionTestCase
 from . import presence
 from .consumers import AnimePartyConsumer
 from .factories import AnimeRoomFactory, enter, is_in_room, pending_reactions
-from .models import AnimeRoom, EntryStat, ReactionStat, Setting
+from .models import ANIME_STORE, Room
 
 
 @pytest.mark.django_db(transaction=True)
@@ -512,7 +512,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
     @pytest.mark.django_db(transaction=True)
     @pytest.mark.asyncio
     async def test_create_auto_creates_and_pushes_default_setting(self):
-        """create で Setting を既定値で作り、作成者へ room_setting を送る。"""
+        """create でルーム設定を既定値にし、作成者へ room_setting を送る。"""
         host = WebsocketCommunicator(
             AnimePartyConsumer.as_asgi(), "/anime-store/party/"
         )
@@ -522,7 +522,12 @@ class TestAnimePartyConsumer(TransactionTestCase):
         assert setting_msg["one_way"] is False
         assert setting_msg["owner_leave_delete"] is False
         assert setting_msg["disable_reaction"] is False
-        assert await self.setting_exists(room_id) is True
+        setting = await self.get_setting(room_id)
+        assert (
+            setting.one_way,
+            setting.owner_leave_delete,
+            setting.disable_reaction,
+        ) == (False, False, False)
         await host.disconnect()
 
     @pytest.mark.django_db(transaction=True)
@@ -890,12 +895,9 @@ class TestAnimePartyConsumer(TransactionTestCase):
         ]
 
     @database_sync_to_async
-    def setting_exists(self, room_id):
-        return Setting.objects.filter(room_id=room_id).exists()
-
-    @database_sync_to_async
     def get_setting(self, room_id):
-        return Setting.objects.get(room_id=room_id)
+        """ルーム設定（ルームの行の列）。"""
+        return Room.objects.get(room_id=room_id)
 
     @database_sync_to_async
     def reaction_rows(self, room_id):
@@ -906,15 +908,15 @@ class TestAnimePartyConsumer(TransactionTestCase):
         from django.db.models import Sum
 
         return (
-            ReactionStat.objects.filter(reaction_type="S").aggregate(t=Sum("count"))[
-                "t"
-            ]
+            ANIME_STORE.reaction_stats.filter(reaction_type="S").aggregate(
+                t=Sum("count")
+            )["t"]
             or 0
         )
 
     @database_sync_to_async
     def room_alive(self, room_id):
-        return AnimeRoom.objects.alive().filter(room_id=room_id).exists()
+        return Room.objects.alive().filter(room_id=room_id).exists()
 
     @database_sync_to_async
     def alive_user_count(self, room_id):
@@ -923,7 +925,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
     @database_sync_to_async
     def room_people_counts(self, room_id):
         """``(在室人数, 累計の入室数)``。在室は Redis、累計は入室の集計から引く。"""
-        entries = sum(EntryStat.objects.values_list("count", flat=True))
+        entries = sum(ANIME_STORE.entry_stats.values_list("count", flat=True))
         return (presence.count_members(room_id), entries)
 
     @database_sync_to_async
@@ -932,8 +934,8 @@ class TestAnimePartyConsumer(TransactionTestCase):
 
     @database_sync_to_async
     def anime_room_exist(self, room_id):
-        return AnimeRoom.objects.filter(room_id=room_id).exists()
+        return Room.objects.filter(room_id=room_id).exists()
 
     @database_sync_to_async
     def get_anime_room(self, room_id):
-        return AnimeRoom.objects.get(room_id=room_id)
+        return Room.objects.get(room_id=room_id)

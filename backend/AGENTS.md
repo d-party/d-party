@@ -1,7 +1,7 @@
 # AGENTS.md — backend
 
 Django バックエンド。中心は WebSocket（Channels）によるルーム内の再生同期で、ほかに
-REST API（統計・拡張機能のバージョン確認・ロビー解決）と管理画面を持つ。
+REST API（統計・拡張機能のバージョン確認・ルームの取得）と管理画面を持つ。
 公開ページは `../frontend` が持ち、nginx が `/api`・`/admin`・`/anime-store/party/`・`/dmm-tv/party/` だけを
 Django へ振り分ける。
 
@@ -28,9 +28,8 @@ streamer/       同時視聴のコア
   throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
   reactions.py    リアクションの集計（ルーム終了時に ReactionStat へ加算 · 全サービス合算の種別ごとの累計）
   entries.py      入室数の集計（入室のたびに EntryStat へ加算 · 全サービス合算の読み出し）
-  models.py       抽象基底（BaseRoom ほか）と具象（dアニメストア: AnimeRoom /
-                  AnimeRoomHistory / Setting / ReactionStat / EntryStat、DMM TV: Dmm*）· サービスの組（ANIME_STORE / DMM_TV）
-                  · 移行先の全サービス共通のテーブル（Room / DailyReactionStat / HourlyEntryStat。まだ読み書きに使わない）
+  models.py       全サービス共通のテーブル（Room / DailyReactionStat / HourlyEntryStat。`service` 列で分ける）
+                  · サービスの組（ANIME_STORE / DMM_TV。`part_id` と `Room.meta` の変換を持つ）
   codes.py        ルームのコード（共有 URL に載せる base62 の 11 文字。`secrets` で作る）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
@@ -38,7 +37,7 @@ streamer/       同時視聴のコア
   management/commands/close_active_sessions.py   起動時の ghost 回収
   management/commands/close_expired_rooms.py     48 時間を超えたルームと、在室情報が消えたルームの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
-api/            DRF（統計 · バージョン確認 · ロビー解決 · 配信中のアナウンス）
+api/            DRF（統計 · バージョン確認 · ルームの取得 · 配信中のアナウンス）
 templates/admin/ 管理画面トップ（Unfold ダッシュボード）· ログイン画面とパスキー一覧への差し込み
 entrypoint.sh   close_active_sessions → devserver（DEBUG=1）/ gunicorn
 conftest.py     テストでは InMemoryChannelLayer と、在室情報用の偽の Redis（fakeredis）を使う
@@ -49,7 +48,7 @@ compose・nginx・env はルートが持ち、`backend/` は build context と�
 ホストの解決先は env（`DATABASE_HOST` · `REDIS_HOST` など）で差し替える。
 env を読むのは `settings.py` だけにし、ほかは `django.conf.settings` から参照する。
 任意の env は `STATS_CACHE_SECONDS`（統計 API のキャッシュ秒数。既定 300）と
-`DMM_TV_DOMAIN`（DMM TV のロビー解決が返す再生ページのドメインで、WebSocket の Origin の許可にも使う。既定 `tv.dmm.com`）と
+`DMM_TV_DOMAIN`（ルームの取得が返す DMM TV の再生ページのドメインで、WebSocket の Origin の許可にも使う。既定 `tv.dmm.com`）と
 `LOG_LEVEL`（ログの閾値。`logging` のレベル名。既定 `INFO`）と
 `DJANGO_INTERNAL_HOST`（クラスタ内から Django を直接呼ぶときのホスト名で、`ALLOWED_HOSTS` に入る。
 frontend の SSR が `BACKEND_INTERNAL_ORIGIN` で使う。既定は compose のサービス名 `django`、k3s では
@@ -135,17 +134,19 @@ Helm が Service 名 `<release>-django` を渡す）。
   - Lua スクリプトは使わない（テストの fakeredis で動かすため。原子的に要る箇所は WATCH / MULTI）。
   - 同期クライアントなので、consumer からは `repository.py` 越しに呼ぶ。Redis にしか触らない関数は
     `_redis_only`（スレッドプール）で包み、DB 用の 1 本のスレッド（`database_sync_to_async`）に並べない。
-- **テーブルの統合（移行中）**: サービスごとに分かれたテーブル（`streamer_animeroom` · `streamer_dmmroom` ·
-  設定 · 集計）を、全サービス共通の `Room`（`service` · `code` · `meta`（JSON）· ルーム設定の 3 列）·
-  `DailyReactionStat` · `HourlyEntryStat` にまとめている途中。migration 0011 がこれまでの行を写し、
-  以後の元のテーブルへの書き込みも DB のトリガー（`streamer_mirror`）が写し続ける。アプリはまだ元の
-  テーブルだけを読み書きする。
-  - 2 回のリリースに分ける。本番の migrate は新しい Pod の起動より後に走るので、読み書きを切り替える
-    リリースのコードは、migrate の前から新しいテーブルを読めないといけない。**切り替えは、0011 が
-    本番に入ったリリースの次のリリースで行う**（同じリリースに入れると、migrate が終わるまで入室と
-    再接続が失敗する）。
-  - 元のテーブルの列を変えるなら、トリガーの関数（0011 の `FUNCTIONS`）も合わせる。
-  - トリガーが作るコードは SQL の関数 `streamer_new_room_code()` で、`codes.py` と同じ形にしている。
+- **ルームのテーブル**: 全サービス共通の `Room`（`service` · `code` · `meta`（JSON）· ルーム設定の 3 列）·
+  `DailyReactionStat` · `HourlyEntryStat`。サービスは `service` 列（`Service.key`）で分ける。
+  - 作品の指定は `meta` に持つ（dアニメストアは `{"part_id": ..}`、DMM TV は `{"season": .., "content": ..}`）。
+    WebSocket に載る `part_id`（文字列）との変換は `Service.to_meta` / `to_part_id` だけが行う。サービスを
+    足すときは `ServiceKey` と `Service` を足し、列は増やさない。
+  - 主キーは UUID（`room_id`）のまま。WebSocket · 在室情報 · ログはこれで引く。`code` は共有 URL
+    （`/room?code=`）に載せるためだけの値で、`secrets` で作る base62 の 11 文字（約 65 bit）。UNIQUE 制約で
+    重複を弾き、当たったら引き直す（`repository._insert_room`）。URL を知っていることが入室の条件なので、
+    **コードはログに出さない**。短くしない（推測で当たるようになる）。
+    拡張機能へは `create` / `join` の応答の `room_code` で渡す（共有 URL を組み立てるため）。
+  - 移行の経緯: サービスごとのテーブル（`streamer_animeroom` ほか）からは、migration 0011 が行を写して
+    トリガーで同期し、0012 が元のテーブルとトリガーを消した。0012 は 0011 が本番に入ったリリースの
+    次のリリースで入れる（本番の migrate は新しい Pod の起動より後に走る）。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。
@@ -154,6 +155,11 @@ Helm が Service 名 `<release>-django` を渡す）。
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
   バージョン確認は `CHROME_EXTENSION_REQUIRED_VERSION` が `x.y.z` でないと全員に 406 を返すので、
   そのときは `required_version_misconfigured`（ERROR）を記録する。
+  - ルームは 1 つのリソース。`GET /api/v1/rooms?code=<code>`（共有 URL のコードで引く。`code` が無ければ
+    400、形が違えば DB を引かずに 404）と `GET /api/v1/rooms/{room_id}`（id で引く。id で開くロビー用）が
+    同じ形（`room_id` · `code` · `service`（`Service.slug`）· `title` · `meta` · `redirect_url`）を返す。
+    生きているルームだけを返し、無ければ 404。サービスはパスに入れない（応答の `service` で分かる）。
+  - 統計は `GET /api/v1/statistics/<名前>`。全サービスの合算。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、
@@ -227,7 +233,7 @@ Helm が Service 名 `<release>-django` を渡す）。
 - **観覧専用（`spectate`）**: 在室者にならずにグループへ読み取り参加する（人数・一覧・
   ホスト委譲・自動削除に影響しない）。フロントのタイマー画面が使う。`host_send` / `user_send` は
   接続の参加者が `None`（観覧）の場合を必ずガードする。フロントのオリジンから張るので `asgi.py` で `MY_DOMAIN` を許可している。
-- **ルーム設定（`Setting`）**: create 時にすべて `False` で作る。変更はオーナー限定の
+- **ルーム設定（`Room` の 3 列）**: create 時にすべて `False` で作る。変更はオーナー限定の
   `update_setting` で、`room_setting` をサーバから push する（クライアントからの read は無い）。
   - `one_way`：非オーナーの `video_operation` と `operation_notification` を捨てる
   - `owner_leave_delete`：オーナー退室でルームを消す

@@ -18,7 +18,7 @@ from .format import (
 from .models import (
     USER_ICON_MAX_LENGTH,
     USER_NAME_MAX_LENGTH,
-    AnimeRoom,
+    Room,
 )
 
 
@@ -32,8 +32,8 @@ async def _connect() -> WebsocketCommunicator:
 
 
 @database_sync_to_async
-def _room(room_id: str) -> AnimeRoom:
-    return AnimeRoom.objects.get(room_id=room_id)
+def _room(room_id: str) -> Room:
+    return Room.objects.get(room_id=room_id)
 
 
 def _user(room_id: str, user_id: str) -> dict:

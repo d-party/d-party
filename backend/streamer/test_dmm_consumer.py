@@ -2,7 +2,7 @@
 
 同時視聴の同期本体は ``BasePartyConsumer`` で dアニメと共有しており、その網羅的な
 テストは ``tests.py``（``AnimePartyConsumer``）にある。ここでは DMM 用のサブクラスが
-**正しく DMM 専用モデル（``DmmRoom`` / ``DmmReaction`` /
+**正しく DMM 専用モデル（``Room`` / ``DmmReaction`` /
 ``DmmReactionStat``）を対象に動く**ことだけを確認する（サービス分離の回帰防止）。
 """
 
@@ -16,10 +16,8 @@ from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .factories import is_in_any_room, pending_reactions
 from .models import (
     DMM_PART_ID_MAX_LENGTH,
-    DmmReactionStat,
-    DmmRoom,
-    DmmSetting,
-    Setting,
+    DMM_TV,
+    Room,
 )
 
 
@@ -39,7 +37,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
     @pytest.mark.django_db(transaction=True)
     @pytest.mark.asyncio
     async def test_dmm_create_persists_dmm_models(self):
-        """create が DmmRoom を作って入室させ、長い DMM content id が切り詰められないこと。"""
+        """create が Room を作って入室させ、長い DMM content id が切り詰められないこと。"""
         communicator = WebsocketCommunicator(
             DmmPartyConsumer.as_asgi(), "/dmm-tv/party/"
         )
@@ -115,11 +113,11 @@ class TestDmmPartyConsumer(TransactionTestCase):
 
     @database_sync_to_async
     def dmm_room_exist(self, room_id):
-        return DmmRoom.objects.filter(room_id=room_id).exists()
+        return Room.objects.filter(room_id=room_id).exists()
 
     @database_sync_to_async
     def get_dmm_room(self, room_id):
-        return DmmRoom.objects.get(room_id=room_id)
+        return Room.objects.get(room_id=room_id)
 
     @database_sync_to_async
     def dmm_reaction_count(self, room_id):
@@ -127,7 +125,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
 
     @database_sync_to_async
     def dmm_stat_total(self):
-        return DmmReactionStat.objects.aggregate(total=Sum("count"))["total"] or 0
+        return DMM_TV.reaction_stats.aggregate(total=Sum("count"))["total"] or 0
 
 
 async def _receive_action(communicator: WebsocketCommunicator, action: str) -> dict:
@@ -139,7 +137,7 @@ async def _receive_action(communicator: WebsocketCommunicator, action: str) -> d
 
 @database_sync_to_async
 def _dmm_part_id(room_id: str) -> str:
-    return DmmRoom.objects.get(room_id=room_id).part_id
+    return Room.objects.get(room_id=room_id).part_id
 
 
 @pytest.mark.django_db(transaction=True)
@@ -239,22 +237,16 @@ async def test_dmm_create_truncates_part_id_to_the_dmm_column():
 
 
 @database_sync_to_async
-def _dmm_setting(room_id: str) -> DmmSetting:
-    return DmmSetting.objects.get(room_id=room_id)
-
-
-@database_sync_to_async
-def _anime_setting_count() -> int:
-    return Setting.objects.count()
+def _stored_room(room_id: str) -> Room:
+    return Room.objects.get(room_id=room_id)
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_dmm_update_setting_is_stored_in_the_dmm_setting_table():
-    """ホストの update_setting は DmmSetting に保存され、room_setting として配られる。"""
+async def test_dmm_update_setting_is_stored_in_the_room():
+    """ホストの update_setting はルームの行に保存され、room_setting として配られる。"""
     host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
     room_id = await _create_room(host)
     await _drain(host)
-    anime_settings_before = await _anime_setting_count()
 
     await host.send_json_to(
         {
@@ -269,13 +261,12 @@ async def test_dmm_update_setting_is_stored_in_the_dmm_setting_table():
 
     assert pushed["one_way"] is True
     assert pushed["disable_reaction"] is True
-    setting = await _dmm_setting(room_id)
-    assert (setting.one_way, setting.owner_leave_delete, setting.disable_reaction) == (
+    room = await _stored_room(room_id)
+    assert (room.one_way, room.owner_leave_delete, room.disable_reaction) == (
         True,
         False,
         True,
     )
-    assert await _anime_setting_count() == anime_settings_before
     await host.disconnect()
 
 

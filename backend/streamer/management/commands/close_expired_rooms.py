@@ -4,7 +4,7 @@ A room normally ends when its host deletes it or when it stays empty past the
 grace period. Rooms that miss both paths stay ``alive`` and keep counting as
 active in the statistics, so this command closes every room created more than
 ``--hours`` ago (48 by default), whether or not anyone is still connected,
-for every streaming service in ``SERVICES`` (dアニメストア and DMM TV).
+for every streaming service (dアニメストア and DMM TV).
 
 It also closes the rooms whose presence (participants, host: Redis, see
 ``streamer/presence.py``) is gone, e.g. after Redis restarted: nobody can sync
@@ -30,7 +30,7 @@ from django.utils.timezone import now
 
 from streamer import presence
 from streamer.format import RoomSend, ServerMessage
-from streamer.models import SERVICES, Service
+from streamer.models import Room
 from streamer.repository import close_room_now
 
 logger = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ DEFAULT_MAX_AGE_HOURS = 48
 PRESENCE_GRACE = datetime.timedelta(minutes=5)
 
 
-def notify_room_deleted(room_id, *, service: Service) -> None:
+def notify_room_deleted(room_id, *, service: str) -> None:
     """Tell the connections still in the room that it is gone (best effort).
 
     The database is already consistent at this point, so a channel layer
@@ -61,7 +61,7 @@ def notify_room_deleted(room_id, *, service: Service) -> None:
             room_id,
             extra={
                 "event": "room_notify_failed",
-                "service": service.key,
+                "service": service,
                 "room_id": str(room_id),
             },
         )
@@ -69,7 +69,7 @@ def notify_room_deleted(room_id, *, service: Service) -> None:
 
 class Command(BaseCommand):
     help = (
-        "Force-close (logically delete) the rooms of every service still alive "
+        "Force-close (logically delete) the rooms still alive "
         "after the maximum room lifetime, and the rooms whose presence is gone."
     )
 
@@ -88,23 +88,19 @@ class Command(BaseCommand):
             raise CommandError("--hours must be 1 or greater")
         cutoff = now() - datetime.timedelta(hours=hours)
         settled = now() - PRESENCE_GRACE
-        closed = lost = 0
-        for service in SERVICES:
-            rooms = service.room.objects.alive()
-            expired = list(
-                rooms.filter(created_at__lt=cutoff).values_list("room_id", flat=True)
-            )
-            closed += sum(
-                _close_and_notify(room_id, service=service, reason="expired")
-                for room_id in expired
-            )
-            # 在室情報が Redis から消えたルーム（Redis の再起動など）。もう誰も同期できない。
-            candidates = rooms.filter(created_at__gte=cutoff, created_at__lt=settled)
-            lost += sum(
-                _close_and_notify(room_id, service=service, reason="presence_lost")
-                for room_id in candidates.values_list("room_id", flat=True)
-                if not presence.room_exists(room_id)
-            )
+        rooms = Room.objects.alive()
+        expired = rooms.filter(created_at__lt=cutoff)
+        closed = sum(
+            _close_and_notify(room_id, service=service, reason="expired")
+            for room_id, service in list(expired.values_list("room_id", "service"))
+        )
+        # 在室情報が Redis から消えたルーム（Redis の再起動など）。もう誰も同期できない。
+        candidates = rooms.filter(created_at__gte=cutoff, created_at__lt=settled)
+        lost = sum(
+            _close_and_notify(room_id, service=service, reason="presence_lost")
+            for room_id, service in list(candidates.values_list("room_id", "service"))
+            if not presence.room_exists(room_id)
+        )
         # stdout へ素のテキストを書かない（本番のログは 1 行 1 JSON）。
         logger.info(
             "closed %d room(s) older than %d hour(s) and %d room(s) without presence",
@@ -120,16 +116,16 @@ class Command(BaseCommand):
         )
 
 
-def _close_and_notify(room_id, *, service: Service, reason: str) -> bool:
+def _close_and_notify(room_id, *, service: str, reason: str) -> bool:
     """Close the room like a host delete does. ``False`` if someone else closed it first
     (a host delete or another run of this command racing this one)."""
-    if not close_room_now(service, room_id):
+    if not close_room_now(room_id):
         return False
     logger.info(
         "room closed",
         extra={
             "event": "room_closed",
-            "service": service.key,
+            "service": service,
             "room_id": str(room_id),
             "reason": reason,
         },

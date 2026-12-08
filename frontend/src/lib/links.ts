@@ -21,7 +21,10 @@ export const GITHUB_SPONSORS_URL = "https://github.com/sponsors/d-party";
 
 export const FEEDBACK_FORM_URL = "https://forms.gle/kKPbAPGY96rbaKgK8";
 
-/** ロビーを持つ動画配信サービス。ロビーのパスの先頭（`/<service>/lobby/<roomId>`）でもある。 */
+/**
+ * ロビーを持つ動画配信サービス。backend の `Room.service`（REST API の値）と同じで、id で開く
+ * ロビーのパスの先頭（`/<service>/lobby/<roomId>`）でもある。
+ */
 export type LobbyService = "anime-store" | "dmm-tv";
 
 /** 利用者に見せるサービス名。 */
@@ -30,11 +33,48 @@ export const LOBBY_SERVICE_NAME: Record<LobbyService, string> = {
   "dmm-tv": "DMM TV",
 };
 
+/** タイマー画面（`?timer=true`）を持つサービス。DMM TV のタイマー画面はまだ無い。 */
+export const LOBBY_HAS_TIMER: Record<LobbyService, boolean> = {
+  "anime-store": true,
+  "dmm-tv": false,
+};
+
+/**
+ * ロビーの開き方。URL はどちらも同じルームへ着く。
+ *
+ * - `code`: `/room?code=<code>`。共有 URL に載せる短いコードで開く。
+ * - `roomId` と `service`: `/<service>/lobby/<roomId>`。ルームの id（UUID）で開く。`/room` に
+ *   対応する前の拡張機能はこのパスでしか動かない（manifest の対象）ので、残している。
+ */
+export type RoomLink =
+  | { code: string }
+  | { roomId: string; service: LobbyService };
+
+/** ルームのコードで開くロビー。 */
+export const ROOM_PATH = "/room";
+
+/** コードで開くロビーの OGP 画像（`app/room/og-image/route.tsx`）。 */
+export function roomOgImagePath(code: string): string {
+  return `${ROOM_PATH}/og-image?${new URLSearchParams({ code }).toString()}`;
+}
+
 export function lobbyPath(
   roomId: string,
   service: LobbyService = "anime-store",
 ): string {
   return `/${service}/lobby/${roomId}`;
+}
+
+/** `link` のロビーのパス。`params` はクエリに足す。 */
+export function roomLinkPath(
+  link: RoomLink,
+  params: Record<string, string> = {},
+): string {
+  const query = new URLSearchParams(
+    "code" in link ? { code: link.code, ...params } : params,
+  ).toString();
+  const path = "code" in link ? ROOM_PATH : lobbyPath(link.roomId, link.service);
+  return query ? `${path}?${query}` : path;
 }
 
 /**
@@ -48,7 +88,7 @@ export function legacyProbePath(roomId: string, service: LobbyService): string {
   return `${LEGACY_PROBE_PATH}?${query.toString()}`;
 }
 
-/** タイマー画面は dアニメストアのロビーだけ。`popup` は `openTimerPopup` が開く小窓用。 */
-export function timerPath(roomId: string, { popup = false } = {}): string {
-  return `${lobbyPath(roomId)}?timer=true${popup ? "&popup=1" : ""}`;
+/** タイマー画面。`popup` は `openTimerPopup` が開く小窓用。 */
+export function timerPath(link: RoomLink, { popup = false } = {}): string {
+  return roomLinkPath(link, { timer: "true", ...(popup ? { popup: "1" } : {}) });
 }

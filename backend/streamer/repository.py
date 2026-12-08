@@ -1,13 +1,13 @@
 """ルーム・参加者・設定の保存。consumer（イベントループ）から ``await`` で呼ぶ。
 
-ルームの行・ルーム設定・統計は PostgreSQL、在室情報（参加者・ホスト・再生中の話）は
+ルームの行（ルーム設定もこの行の列）・統計は PostgreSQL、在室情報（参加者・ホスト・再生中の話）は
 Redis（``presence.py``）に持つ。再生操作のたびに読むのは Redis だけにする。
 
 PostgreSQL に触る関数は ``database_sync_to_async``（DB 用の 1 本のスレッド）、Redis にしか
 触らない関数は ``_redis_only``（スレッドプール）で包む。再生操作が DB のスレッドに並ばない。
 
-サービス（dアニメストア / DMM TV）ごとにテーブルが分かれている。ルームを受け取る関数は
-そのルームのサービスで、受け取らない関数は ``service`` 引数のサービスで動く。
+テーブルは全サービス（dアニメストア / DMM TV）で共通。``service`` を受け取る関数は、
+そのサービスのルームだけを扱う。
 """
 
 import logging
@@ -17,13 +17,14 @@ import uuid
 
 from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.utils import timezone
 
 from . import presence
+from .codes import new_room_code
 from .entries import record_entry
 from .format import RoomSetting, User
-from .models import SERVICES, BaseRoom, ReactionType, Service
+from .models import ReactionType, Room, Service, service_of
 from .presence import Member
 from .reactions import add_reaction_counts
 from .util import is_valid_uuid
@@ -31,13 +32,11 @@ from .util import is_valid_uuid
 logger = logging.getLogger(__name__)
 
 _SETTING_FIELDS = ("one_way", "owner_leave_delete", "disable_reaction")
+# ルームの行を作るのを試す回数。コードが既存のルームと重なったら引き直す（重なる確率は ``codes.py``）。
+_CODE_ATTEMPTS = 3
 
 # Redis のクライアントはスレッドをまたいで使える。DB の接続の後始末も要らない。
 _redis_only = sync_to_async(thread_sensitive=False)
-
-
-def _service_of(room: BaseRoom) -> Service:
-    return next(service for service in SERVICES if isinstance(room, service.room))
 
 
 def _count_entry(service: Service) -> None:
@@ -57,23 +56,43 @@ def _count_entry(service: Service) -> None:
         )
 
 
+def _insert_room(service: Service, part_id: str, title: str) -> Room:
+    """ルームの行を作る。コードが既存のルームと重なったら引き直す。"""
+
+    def insert() -> Room:
+        return Room.objects.create(
+            service=service.key,
+            code=new_room_code(),
+            meta=service.to_meta(part_id),
+            title=title,
+        )
+
+    for _ in range(_CODE_ATTEMPTS - 1):
+        try:
+            # 失敗しても、外側のトランザクション（テストなど）を壊さない。
+            with transaction.atomic():
+                return insert()
+        except IntegrityError:
+            continue
+    # 最後の 1 回は、失敗をそのまま上げる。
+    return insert()
+
+
 @database_sync_to_async
-def create_room(service: Service, *, part_id: str, title: str) -> BaseRoom:
-    """ルームと既定値の設定を作る。作った人は、続けて ``add_user(is_host=True)`` で入れる。"""
-    with transaction.atomic():
-        room = service.room.objects.create(part_id=part_id, title=title)
-        service.setting.objects.create(room=room)  # type: ignore[misc]
+def create_room(service: Service, *, part_id: str, title: str) -> Room:
+    """ルームを作る（設定は既定値）。作った人は、続けて ``add_user(is_host=True)`` で入れる。"""
+    room = _insert_room(service, part_id, title)
     # ここで落ちると在室情報の無いルームが残るが、close_expired_rooms が閉じる。
     presence.open_room(room.room_id, part_id)
     return room
 
 
 @database_sync_to_async
-def get_alive_room(service: Service, room_id: object) -> BaseRoom | None:
+def get_alive_room(service: Service, room_id: object) -> Room | None:
     """入室・観覧できるルーム。在室情報が消えていたら ``presence.RoomLostError``。"""
     if not is_valid_uuid(room_id):
         return None
-    room = service.room.objects.alive().filter(room_id=room_id).first()
+    room = service.rooms.alive().filter(room_id=room_id).first()
     if room is not None and not presence.room_exists(room.room_id):
         raise presence.RoomLostError(room)
     return room
@@ -81,7 +100,7 @@ def get_alive_room(service: Service, room_id: object) -> BaseRoom | None:
 
 @database_sync_to_async
 def add_user(
-    room: BaseRoom, *, user_name: str, user_icon: str, conn: str, is_host: bool = False
+    room: Room, *, user_name: str, user_icon: str, conn: str, is_host: bool = False
 ) -> Member:
     """接続 ``conn`` を入室させ、入室数に数える。"""
     user_id = uuid.uuid4()
@@ -95,12 +114,12 @@ def add_user(
         token=f"{user_id}.{secrets.token_urlsafe(24)}",
     )
     presence.add_member(member, conn)
-    _count_entry(_service_of(room))
+    _count_entry(service_of(room))
     return member
 
 
 @_redis_only
-def resume_user(room: BaseRoom, token: str, conn: str) -> tuple[Member, str] | None:
+def resume_user(room: Room, token: str, conn: str) -> tuple[Member, str] | None:
     """再接続してきた ``token`` の持ち主を在室に戻す。``(戻した人, それまでの接続)``。
 
     戻せなければ ``None``（呼び出し側は新しい参加者として入室させる）。入室数には数えない。
@@ -109,7 +128,7 @@ def resume_user(room: BaseRoom, token: str, conn: str) -> tuple[Member, str] | N
 
 
 @_redis_only
-def mark_away(room: BaseRoom, user: Member, conn: str, grace_seconds: float) -> bool:
+def mark_away(room: Room, user: Member, conn: str, grace_seconds: float) -> bool:
     """切断された在室者を、``grace_seconds`` の間は戻りを待つ離席にする。
 
     その接続が再接続に取って代わられていたら ``False``。
@@ -132,37 +151,32 @@ def expire_away(room_id: str, user_id: str) -> Member | None:
 
 
 @database_sync_to_async
-def find_alive_room(room_id: str) -> tuple[Service, BaseRoom] | None:
-    """``room_id`` の続いているルームと、そのサービス（どのサービスのルームか分からないとき用）。"""
-    for service in SERVICES:
-        room = service.room.objects.alive().filter(room_id=room_id).first()
-        if room is not None:
-            return service, room
-    return None
+def find_alive_room(room_id: str) -> Room | None:
+    """``room_id`` の続いているルーム（どのサービスのルームか分からないとき用）。"""
+    return Room.objects.alive().filter(room_id=room_id).first()
 
 
 @_redis_only
-def refresh(user: Member, room: BaseRoom | None = None) -> None:
-    """他の接続が変えうる値（ホスト委譲・再生中の話）を読み直す。
+def refresh(user: Member) -> str:
+    """他の接続が変えうる値を読み直す。ホストかどうかを ``user`` へ入れ、再生中の話を返す。
 
     在室情報が消えていたら ``presence.RoomLostError``。
     """
     user.is_host, part_id = presence.state(user.room_id, user.user_id)
-    if room is not None:
-        room.part_id = part_id
+    return part_id
 
 
 @database_sync_to_async
-def update_part_id(room: BaseRoom, part_id: str) -> None:
+def update_part_id(room: Room, part_id: str) -> None:
     """ホストが次の話へ進んだら更新する。新しく入る人はこの話へ飛ぶ。"""
-    room.part_id = part_id
+    room.meta = service_of(room).to_meta(part_id)
     # 接続ごとに持つ古い行で他のカラムを上書きしない。
-    room.save(update_fields=["part_id", "updated_at"])
+    room.save(update_fields=["meta", "updated_at"])
     presence.set_part_id(room.room_id, part_id)
 
 
 @_redis_only
-def list_users(room: BaseRoom) -> list[User]:
+def list_users(room: Room) -> list[User]:
     """在室者を入室順に返す。"""
     return [
         User.model_validate(member) for member in presence.list_members(room.room_id)
@@ -170,35 +184,39 @@ def list_users(room: BaseRoom) -> list[User]:
 
 
 @_redis_only
-def remove_user(room: BaseRoom, user: Member, conn: str) -> int | None:
+def remove_user(room: Room, user: Member, conn: str) -> int | None:
     """退室させ、残った在室人数を返す。接続が再接続に取って代わられていたら ``None``。"""
     return presence.remove_member(room.room_id, user.user_id, conn)
 
 
 @_redis_only
-def count_users(room: BaseRoom) -> int:
+def count_users(room: Room) -> int:
     return presence.count_members(room.room_id)
 
 
 @_redis_only
-def ensure_host(room: BaseRoom) -> uuid.UUID | None:
+def ensure_host(room: Room) -> uuid.UUID | None:
     """ホストが在室していなければ決めて、その ``user_id`` を返す。いれば ``None``。"""
     return presence.ensure_host(room.room_id)
 
 
 @_redis_only
-def promote_next_host(room: BaseRoom) -> bool:
+def promote_next_host(room: Room) -> bool:
     """最も早く入室した（離席していない）在室者をホストにする。誰もいなければ ``False``。"""
     return presence.promote_next_host(room.room_id) is not None
 
 
-def count_alive_users(service: Service) -> int:
-    """``service`` の、続いているルームにいる参加者の数（spectate は含まない）。"""
-    room_ids = list(service.room.objects.alive().values_list("room_id", flat=True))
+def count_alive_users(service: Service | None = None) -> int:
+    """続いているルームにいる参加者の数（spectate は含まない）。
+
+    ``service`` のルームだけを数える。省略すると全サービスの合算。
+    """
+    rooms = Room.objects if service is None else service.rooms
+    room_ids = list(rooms.alive().values_list("room_id", flat=True))
     return sum(presence.count_members_of(room_ids))
 
 
-def close_room_now(service: Service, room_id: object) -> bool:
+def close_room_now(room_id: object) -> bool:
     """ルームのリアクションを統計へ足し、ルームを論理削除して、在室情報を消す。
 
     もう閉じられていたら ``False``（ホストの削除と猶予後の削除が重なったときなど）。
@@ -208,49 +226,46 @@ def close_room_now(service: Service, room_id: object) -> bool:
     途中で落ちたら統計への加算ごと巻き戻り、Redis の数は残る（次に閉じるときに足す）。
     """
     with transaction.atomic():
-        rooms = service.room.objects.alive().filter(room_id=room_id)
-        closed = bool(list(rooms.select_for_update()))
-        if closed:
-            add_reaction_counts(service, presence.reaction_counts(room_id))
+        rooms = Room.objects.alive().filter(room_id=room_id)
+        locked = rooms.select_for_update().first()
+        if locked is not None:
+            add_reaction_counts(service_of(locked), presence.reaction_counts(room_id))
             rooms.delete()
     presence.close_room(room_id)
-    return closed
+    return locked is not None
 
 
 @database_sync_to_async
-def close_room(room: BaseRoom) -> bool:
+def close_room(room: Room) -> bool:
     """ルームを閉じる。もう閉じられていたら ``False``。"""
-    return close_room_now(_service_of(room), room.room_id)
+    return close_room_now(room.room_id)
 
 
 @database_sync_to_async
-def close_room_if_empty(service: Service, room_id: str) -> bool:
+def close_room_if_empty(room_id: str) -> bool:
     """誰もいないままのルームだけを閉じる。閉じたら ``True``。"""
     if presence.count_members(room_id):
         return False
-    return close_room_now(service, room_id)
+    return close_room_now(room_id)
 
 
 @_redis_only
-def count_reaction(room: BaseRoom, reaction_type: ReactionType) -> None:
+def count_reaction(room: Room, reaction_type: ReactionType) -> None:
     """押されたリアクションを数える。統計へ入るのはルームが終わったとき。"""
     # 日付は統計 API の期間の切り方と同じ settings の TIME_ZONE で切る。
     presence.count_reaction(room.room_id, timezone.localdate(), reaction_type.value)
 
 
 @database_sync_to_async
-def load_setting(room: BaseRoom) -> RoomSetting:
-    """設定の行が無いルーム（古いデータ）では既定値を返す。"""
-    # ``room`` は具象の Setting / DmmSetting が宣言するので、抽象 BaseSetting 越しでは
-    # django-stubs が解決できない。
-    setting = _service_of(room).setting.objects.filter(room=room).first()  # type: ignore[misc]
-    if setting is None:
-        return RoomSetting()
-    return RoomSetting.model_validate(setting, from_attributes=True)
+def load_setting(room: Room) -> RoomSetting:
+    """ルーム設定を読み直す（接続ごとに持つ行は古いことがある）。行が消えていたら既定値。"""
+    fields = Room.objects.filter(pk=room.pk).values(*_SETTING_FIELDS).first()
+    return RoomSetting(**(fields or {}))
 
 
 @database_sync_to_async
-def save_setting(room: BaseRoom, setting: RoomSetting) -> None:
-    _service_of(room).setting.objects.update_or_create(  # type: ignore[misc]
-        room=room, defaults=setting.model_dump(include=set(_SETTING_FIELDS))
+def save_setting(room: Room, setting: RoomSetting) -> None:
+    # 接続ごとに持つ古い行で他のカラムを上書きしないよう、設定の列だけを更新する。
+    Room.objects.filter(pk=room.pk).update(
+        **setting.model_dump(include=set(_SETTING_FIELDS))
     )

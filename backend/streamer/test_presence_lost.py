@@ -14,8 +14,9 @@ from channels.testing import WebsocketCommunicator
 
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer
+from .factories import stored_room
 from .format import HostSend, ServerMessage
-from .models import ANIME_STORE, AnimeRoom, ReactionStat
+from .models import ANIME_STORE, Room
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -69,7 +70,7 @@ async def _room_with_guest():
 
 @database_sync_to_async
 def _is_alive(room_id: str) -> bool:
-    return AnimeRoom.objects.alive().filter(room_id=room_id).exists()
+    return Room.objects.alive().filter(room_id=room_id).exists()
 
 
 def _closed(caplog) -> list[tuple[str, str]]:
@@ -105,7 +106,7 @@ async def test_an_action_in_a_lost_room_ends_it_for_everyone(caplog):
     assert await _is_alive(room_id) is False
     # ルームの終わり方は通常と同じで、リアクションは集計へ畳み込まれる。
     count = await database_sync_to_async(
-        lambda: ReactionStat.objects.get(reaction_type="S").count
+        lambda: ANIME_STORE.reaction_stats.get(reaction_type="S").count
     )()
     assert count == 1
     assert _closed(caplog) == [(room_id, "presence_lost")]
@@ -206,7 +207,7 @@ async def test_a_superseded_delete_does_not_drop_the_newer_one():
         {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
     )
     room_id = (await _recv_until(host, "create"))["room_id"]
-    consumers._schedule_room_delete(ANIME_STORE, room_id, delay=0)
+    consumers._schedule_room_delete(await stored_room(room_id), delay=0)
     old = consumers._pending_room_deletes[room_id]
     newer = asyncio.get_running_loop().create_future()
     consumers._pending_room_deletes[room_id] = newer
@@ -246,6 +247,6 @@ async def test_closing_a_room_twice_reports_the_second_as_not_closed():
     room_id = (await _recv_until(host, "create"))["room_id"]
     close = database_sync_to_async(repository.close_room_now)
 
-    assert await close(ANIME_STORE, room_id) is True
-    assert await close(ANIME_STORE, room_id) is False
+    assert await close(room_id) is True
+    assert await close(room_id) is False
     await host.disconnect()

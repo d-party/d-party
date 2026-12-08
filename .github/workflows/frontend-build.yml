@@ -151,11 +151,11 @@ jobs:
           echo "/__does_not_exist__ -> $code"
           [ "$code" = "404" ] || exit 1
 
-      # 拡張機能との DOM 契約（両サービスのロビーと、古い版を見分ける probe）。古い版の拡張機能は
+      # 拡張機能との DOM 契約（コードで開くロビー · 両サービスの id で開くロビー · 古い版を見分ける probe）。古い版の拡張機能は
       # 一度しか探さないので、サーバーが描いた HTML にあること。末尾に / を付けると 308 で本文が空になる。
       - name: Check the lobby DOM contract
         run: |
-          for path in /anime-store/lobby/ci-room /dmm-tv/lobby/ci-room /anime-store/lobby/probe; do
+          for path in '/room?code=ciRoom12345' /anime-store/lobby/ci-room /dmm-tv/lobby/ci-room /anime-store/lobby/probe; do
             body=$(curl -s "http://localhost:3000$path")
             if grep -q chrome_extension_field <<<"$body"; then
               echo "$path: .chrome_extension_field あり"

@@ -21,14 +21,14 @@ from .factories import (
     is_in_any_room,
     pending_reactions,
     react,
+    stored_room,
 )
 from .format import OPERATION_MAX_LENGTH
 from .models import (
     ANIME_STORE,
     PART_ID_MAX_LENGTH,
-    AnimeRoom,
-    ReactionStat,
     ReactionType,
+    Room,
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -132,7 +132,7 @@ async def test_actions_before_entering_a_room_are_ignored(message):
     await communicator.send_json_to({**message, "request_id": 1})
 
     assert await communicator.receive_nothing()
-    assert not await database_sync_to_async(AnimeRoom.objects.exists)()
+    assert not await database_sync_to_async(Room.objects.exists)()
     assert presence._client().keys("dparty:*") == []
     await communicator.disconnect()
 
@@ -187,7 +187,7 @@ async def test_leave_closes_the_connection_and_removes_the_user():
     user_list = await _recv_until(host, "user_list")
     assert [user["user_name"] for user in user_list["user_list"]] == ["host"]
     assert not is_in_any_room(guest_user["user_id"])
-    assert await _is_alive(AnimeRoom, created["room_id"])
+    assert await _is_alive(Room, created["room_id"])
     await host.disconnect()
 
 
@@ -446,7 +446,7 @@ async def test_spectator_disconnect_leaves_the_room_untouched():
 
     # 観覧は参加者として入室しないので、退室の通知も人数の変化も無い。
     assert await host.receive_nothing()
-    assert await _is_alive(AnimeRoom, created["room_id"])
+    assert await _is_alive(Room, created["room_id"])
     assert created["room_id"] not in consumers._pending_room_deletes
     await host.disconnect()
 
@@ -458,60 +458,60 @@ class TestRoomGracePeriod:
         room = await database_sync_to_async(AnimeRoomFactory)()
         react(room, "S")
 
-        assert await repository.close_room_if_empty(ANIME_STORE, str(room.room_id))
+        assert await repository.close_room_if_empty(str(room.room_id))
 
-        assert not await _is_alive(AnimeRoom, room.pk)
+        assert not await _is_alive(Room, room.pk)
         assert pending_reactions(room) == 0
-        stat = await database_sync_to_async(ReactionStat.objects.get)()
+        stat = await database_sync_to_async(ANIME_STORE.reaction_stats.get)()
         assert (stat.reaction_type, stat.count) == ("S", 1)
 
     async def test_room_someone_came_back_to_is_kept(self):
         room = await database_sync_to_async(AnimeRoomFactory)()
         enter(room)
 
-        assert not await repository.close_room_if_empty(ANIME_STORE, str(room.room_id))
+        assert not await repository.close_room_if_empty(str(room.room_id))
 
-        assert await _is_alive(AnimeRoom, room.pk)
+        assert await _is_alive(Room, room.pk)
 
     async def test_room_already_closed_is_left_alone(self):
         room = await database_sync_to_async(AnimeRoomFactory)()
         await database_sync_to_async(room.delete)()
         closed_at = room.deleted_at
 
-        assert not await repository.close_room_if_empty(ANIME_STORE, str(room.room_id))
+        assert not await repository.close_room_if_empty(str(room.room_id))
 
-        stored = await database_sync_to_async(AnimeRoom.objects.get)(pk=room.pk)
+        stored = await database_sync_to_async(Room.objects.get)(pk=room.pk)
         assert stored.deleted_at == closed_at
 
     async def test_scheduled_delete_runs_after_the_delay(self):
         room = await database_sync_to_async(AnimeRoomFactory)()
         room_id = str(room.room_id)
 
-        consumers._schedule_room_delete(ANIME_STORE, room_id, delay=0)
+        consumers._schedule_room_delete(await stored_room(room_id), delay=0)
         await consumers._pending_room_deletes[room_id]
 
-        assert not await _is_alive(AnimeRoom, room.pk)
+        assert not await _is_alive(Room, room.pk)
         assert room_id not in consumers._pending_room_deletes
 
     async def test_cancelled_delete_keeps_the_room(self):
         room = await database_sync_to_async(AnimeRoomFactory)()
         room_id = str(room.room_id)
-        consumers._schedule_room_delete(ANIME_STORE, room_id, delay=0)
+        consumers._schedule_room_delete(await stored_room(room_id), delay=0)
         task = consumers._pending_room_deletes[room_id]
 
         consumers._cancel_pending_room_delete(room_id)
         await asyncio.wait([task])
 
         assert room_id not in consumers._pending_room_deletes
-        assert await _is_alive(AnimeRoom, room.pk)
+        assert await _is_alive(Room, room.pk)
 
     async def test_rescheduling_replaces_the_previous_task(self):
         room = await database_sync_to_async(AnimeRoomFactory)()
         room_id = str(room.room_id)
-        consumers._schedule_room_delete(ANIME_STORE, room_id)
+        consumers._schedule_room_delete(await stored_room(room_id))
         first = consumers._pending_room_deletes[room_id]
 
-        consumers._schedule_room_delete(ANIME_STORE, room_id)
+        consumers._schedule_room_delete(await stored_room(room_id))
         await asyncio.wait([first])
 
         assert first.cancelled() or first.done()
@@ -529,7 +529,7 @@ class TestRoomGracePeriod:
         guest = await _connect()
         await _join(guest, room_id, "guest")
         assert room_id not in consumers._pending_room_deletes
-        assert await _is_alive(AnimeRoom, room_id)
+        assert await _is_alive(Room, room_id)
 
         await guest.disconnect()
         consumers._cancel_pending_room_delete(room_id)
@@ -591,7 +591,7 @@ class TestVideoOperation:
     @staticmethod
     @database_sync_to_async
     def _stored_part_id(room_id: str) -> str:
-        return AnimeRoom.objects.get(room_id=room_id).part_id
+        return Room.objects.get(room_id=room_id).part_id
 
     async def test_host_moving_to_another_episode_moves_the_room(self):
         """あとから入る人（ロビーの転送先）は、ホストが今観ている話へ飛ぶ。"""
@@ -726,7 +726,7 @@ async def test_spectator_neither_keeps_the_room_open_nor_becomes_host():
     assert messages[1]["user_list"] == []
     # 観覧だけが残ったルームは無人として扱い、猶予のあとで閉じる。
     assert room_id in consumers._pending_room_deletes
-    assert await repository.close_room_if_empty(ANIME_STORE, room_id)
+    assert await repository.close_room_if_empty(room_id)
     await spectator.disconnect()
 
 

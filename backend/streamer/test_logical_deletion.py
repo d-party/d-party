@@ -7,7 +7,7 @@ consumer・統計・管理画面が前提にしているので、ここで固定
 import pytest
 
 from .factories import AnimeRoomFactory
-from .models import AnimeRoom, Setting
+from .models import Room
 
 pytestmark = pytest.mark.django_db
 
@@ -17,24 +17,21 @@ def test_instance_delete_is_logical():
     assert room.is_alive()
     assert not room.is_dead()
 
-    assert room.delete() == (1, {"streamer.AnimeRoom": 1})
+    assert room.delete() == (1, {"streamer.Room": 1})
 
     assert room.is_dead()
     assert not room.is_alive()
     # 行は残り、deleted_at だけが DB に書かれる。
-    stored = AnimeRoom.objects.get(pk=room.pk)
+    stored = Room.objects.get(pk=room.pk)
     assert stored.deleted_at == room.deleted_at
 
 
 def test_instance_delete_hard_removes_the_row():
     room = AnimeRoomFactory()
-    setting = Setting.objects.create(room=room)
 
     room.delete(hard=True)
 
-    assert not AnimeRoom.objects.filter(pk=room.pk).exists()
-    # ForeignKey の CASCADE も物理削除として効く。
-    assert not Setting.objects.filter(pk=setting.pk).exists()
+    assert not Room.objects.filter(pk=room.pk).exists()
 
 
 def test_instance_revive():
@@ -44,7 +41,7 @@ def test_instance_revive():
     room.revive()
 
     assert room.is_alive()
-    assert AnimeRoom.objects.alive().filter(pk=room.pk).exists()
+    assert Room.objects.alive().filter(pk=room.pk).exists()
 
 
 def test_alive_and_dead_split_the_rows():
@@ -52,38 +49,38 @@ def test_alive_and_dead_split_the_rows():
     dead = AnimeRoomFactory()
     dead.delete()
 
-    assert list(AnimeRoom.objects.alive()) == [alive]
-    assert list(AnimeRoom.objects.dead()) == [dead]
+    assert list(Room.objects.alive()) == [alive]
+    assert list(Room.objects.dead()) == [dead]
     # 既定のマネージャは絞り込まない（管理画面と累計の統計が全行を見る）。
-    assert AnimeRoom.objects.count() == 2
+    assert Room.objects.count() == 2
 
 
 def test_queryset_delete_is_logical_and_reports_the_row_count():
     rooms = [AnimeRoomFactory(), AnimeRoomFactory()]
     untouched = AnimeRoomFactory()
 
-    deleted = AnimeRoom.objects.filter(pk__in=[r.pk for r in rooms]).delete()
+    deleted = Room.objects.filter(pk__in=[r.pk for r in rooms]).delete()
 
     assert deleted == 2
-    assert AnimeRoom.objects.count() == 3
-    assert list(AnimeRoom.objects.alive()) == [untouched]
+    assert Room.objects.count() == 3
+    assert list(Room.objects.alive()) == [untouched]
 
 
 def test_queryset_delete_hard_removes_the_rows():
     room = AnimeRoomFactory()
     untouched = AnimeRoomFactory()
 
-    AnimeRoom.objects.filter(pk=room.pk).delete(hard=True)
+    Room.objects.filter(pk=room.pk).delete(hard=True)
 
-    assert list(AnimeRoom.objects.all()) == [untouched]
+    assert list(Room.objects.all()) == [untouched]
 
 
 def test_queryset_revive():
     room = AnimeRoomFactory()
     still_dead = AnimeRoomFactory()
-    AnimeRoom.objects.all().delete()
+    Room.objects.all().delete()
 
-    assert AnimeRoom.objects.filter(pk=room.pk).revive() == 1
+    assert Room.objects.filter(pk=room.pk).revive() == 1
 
-    assert list(AnimeRoom.objects.alive()) == [room]
-    assert list(AnimeRoom.objects.dead()) == [still_dead]
+    assert list(Room.objects.alive()) == [room]
+    assert list(Room.objects.dead()) == [still_dead]

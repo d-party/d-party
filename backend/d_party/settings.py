@@ -283,36 +283,15 @@ UNFOLD = {
                 ],
             },
             {
-                "title": _("同時視聴（dアニメストア）"),
+                "title": _("同時視聴"),
                 "separator": True,
                 "collapsible": True,
                 "items": [
                     {
+                        # 全サービスのルーム。一覧のフィルタでサービスを絞れる。
                         "title": _("ルーム"),
                         "icon": "meeting_room",
-                        "link": reverse_lazy("admin:streamer_animeroom_changelist"),
-                    },
-                    {
-                        "title": _("ルーム詳細設定"),
-                        "icon": "tune",
-                        "link": reverse_lazy("admin:streamer_setting_changelist"),
-                    },
-                ],
-            },
-            {
-                "title": _("同時視聴（DMM TV）"),
-                "separator": True,
-                "collapsible": True,
-                "items": [
-                    {
-                        "title": _("ルーム"),
-                        "icon": "meeting_room",
-                        "link": reverse_lazy("admin:streamer_dmmroom_changelist"),
-                    },
-                    {
-                        "title": _("ルーム詳細設定"),
-                        "icon": "tune",
-                        "link": reverse_lazy("admin:streamer_dmmsetting_changelist"),
+                        "link": reverse_lazy("admin:streamer_room_changelist"),
                     },
                 ],
             },

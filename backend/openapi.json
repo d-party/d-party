@@ -5,51 +5,6 @@
         "version": "1.0.0"
     },
     "paths": {
-        "/api/v1/anime-store/lobby/{room_id}": {
-            "get": {
-                "operationId": "lobbyResolve",
-                "description": "Resolve a room id to the dアニメストア redirect URL.\n\nCalled by the frontend's lobby page (``/anime-store/lobby/<room_id>``).",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "room_id",
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "anime-store"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/LobbyRedirect"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiMessage"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
         "/api/v1/announcements": {
             "get": {
                 "operationId": "announcementsActive",
@@ -151,51 +106,6 @@
                 }
             }
         },
-        "/api/v1/dmm-tv/lobby/{room_id}": {
-            "get": {
-                "operationId": "dmmLobbyResolve",
-                "description": "Resolve a room id to the DMM TV redirect URL.\n\nCalled by the frontend's lobby page (``/dmm-tv/lobby/<room_id>``).",
-                "parameters": [
-                    {
-                        "in": "path",
-                        "name": "room_id",
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        },
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "dmm-tv"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/LobbyRedirect"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiMessage"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
         "/api/v1/health": {
             "get": {
                 "operationId": "health",
@@ -216,7 +126,107 @@
                 }
             }
         },
-        "/api/v1/statistics/anime-store/active-room-per-day": {
+        "/api/v1/rooms": {
+            "get": {
+                "operationId": "roomByCode",
+                "description": "Look a room up by the code in its share URL (`/room?code=...`).\n\nCalled by the frontend's lobby page and by the extension on that page.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "ルームのコード（共有 URL の `code`）。",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Room"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/rooms/{room_id}": {
+            "get": {
+                "operationId": "roomById",
+                "description": "Look a room up by its id.\n\nCalled by the frontend's lobby pages that carry the id\n(`/anime-store/lobby/<room_id>` and `/dmm-tv/lobby/<room_id>`).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "room_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Room"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/statistics/active-room-per-day": {
             "get": {
                 "operationId": "statsActiveRoomPerDay",
                 "description": "Daily count of rooms created by users.",
@@ -263,7 +273,7 @@
                 }
             }
         },
-        "/api/v1/statistics/anime-store/active-user-per-day": {
+        "/api/v1/statistics/active-user-per-day": {
             "get": {
                 "operationId": "statsActiveUserPerDay",
                 "description": "Daily count of users that have ever been in a room.",
@@ -310,243 +320,7 @@
                 }
             }
         },
-        "/api/v1/statistics/anime-store/anime-reaction-all-count": {
-            "get": {
-                "operationId": "statsReactionAllCount",
-                "description": "Total reaction count.",
-                "parameters": [
-                    {
-                        "in": "query",
-                        "name": "days",
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 365,
-                            "default": 365
-                        },
-                        "description": "集計する日数。"
-                    }
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/CountResult"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiMessage"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/v1/statistics/anime-store/anime-reaction-count": {
-            "get": {
-                "operationId": "statsReactionCount",
-                "description": "Per-type reaction counts.",
-                "parameters": [
-                    {
-                        "in": "query",
-                        "name": "days",
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 365,
-                            "default": 365
-                        },
-                        "description": "集計する日数。"
-                    }
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ReactionTypeCountResult"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiMessage"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/v1/statistics/anime-store/anime-room-alive-count": {
-            "get": {
-                "operationId": "statsRoomAliveCount",
-                "description": "Currently active room count.",
-                "tags": [
-                    "statistics"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/CountResult"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/v1/statistics/anime-store/anime-room-all-count": {
-            "get": {
-                "operationId": "statsRoomAllCount",
-                "description": "Room count within the requested period (by creation date).",
-                "parameters": [
-                    {
-                        "in": "query",
-                        "name": "days",
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 365,
-                            "default": 365
-                        },
-                        "description": "集計する日数。"
-                    }
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/CountResult"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiMessage"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/v1/statistics/anime-store/anime-user-alive-count": {
-            "get": {
-                "operationId": "statsUserAliveCount",
-                "description": "Currently connected user count.",
-                "tags": [
-                    "statistics"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/CountResult"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/v1/statistics/anime-store/anime-user-all-count": {
-            "get": {
-                "operationId": "statsUserAllCount",
-                "description": "User count within the requested period (by creation date).",
-                "parameters": [
-                    {
-                        "in": "query",
-                        "name": "days",
-                        "schema": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 365,
-                            "default": 365
-                        },
-                        "description": "集計する日数。"
-                    }
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/CountResult"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiMessage"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/v1/statistics/anime-store/hourly-average-user": {
+        "/api/v1/statistics/hourly-average-user": {
             "get": {
                 "operationId": "statsHourlyAverageUser",
                 "description": "Average users entering a room in each hour of the day (by entry time).",
@@ -593,7 +367,243 @@
                 }
             }
         },
-        "/api/v1/statistics/anime-store/weekday-average-user": {
+        "/api/v1/statistics/reaction-all-count": {
+            "get": {
+                "operationId": "statsReactionAllCount",
+                "description": "Total reaction count.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "days",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365,
+                            "default": 365
+                        },
+                        "description": "集計する日数。"
+                    }
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CountResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/statistics/reaction-count": {
+            "get": {
+                "operationId": "statsReactionCount",
+                "description": "Per-type reaction counts.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "days",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365,
+                            "default": 365
+                        },
+                        "description": "集計する日数。"
+                    }
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReactionTypeCountResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/statistics/room-alive-count": {
+            "get": {
+                "operationId": "statsRoomAliveCount",
+                "description": "Currently active room count.",
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CountResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/statistics/room-all-count": {
+            "get": {
+                "operationId": "statsRoomAllCount",
+                "description": "Room count within the requested period (by creation date).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "days",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365,
+                            "default": 365
+                        },
+                        "description": "集計する日数。"
+                    }
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CountResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/statistics/user-alive-count": {
+            "get": {
+                "operationId": "statsUserAliveCount",
+                "description": "Currently connected user count.",
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CountResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/statistics/user-all-count": {
+            "get": {
+                "operationId": "statsUserAllCount",
+                "description": "User count within the requested period (by creation date).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "days",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365,
+                            "default": 365
+                        },
+                        "description": "集計する日数。"
+                    }
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CountResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/statistics/weekday-average-user": {
             "get": {
                 "operationId": "statsWeekdayAverageUser",
                 "description": "Average users entering a room on each day of the week (by entry date).",
@@ -777,33 +787,6 @@
                     "data"
                 ]
             },
-            "LobbyRedirect": {
-                "type": "object",
-                "properties": {
-                    "redirect_url": {
-                        "type": "string",
-                        "format": "uri",
-                        "description": "配信サービス（dアニメストア / DMM TV）の再生ページの URL。"
-                    },
-                    "part_id": {
-                        "type": "string"
-                    },
-                    "room_id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "作品名。古い拡張機能が作ったルームでは空文字。"
-                    }
-                },
-                "required": [
-                    "part_id",
-                    "redirect_url",
-                    "room_id",
-                    "title"
-                ]
-            },
             "PerDayCount": {
                 "type": "object",
                 "properties": {
@@ -862,6 +845,58 @@
                 "required": [
                     "data"
                 ]
+            },
+            "Room": {
+                "type": "object",
+                "properties": {
+                    "room_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "ルームの id。WebSocket の入室に使う。"
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "共有 URL（`/room?code=...`）に載せるコード。"
+                    },
+                    "service": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ServiceEnum"
+                            }
+                        ],
+                        "description": "ルームの動画配信サービス。\n\n* `anime-store` - anime-store\n* `dmm-tv` - dmm-tv"
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "作品名。古い拡張機能が作ったルームでは空文字。"
+                    },
+                    "meta": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "description": "再生している話。形はサービスごとに違う（dアニメストアは `part_id`、DMM TV は `season` と `content`）。"
+                    },
+                    "redirect_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "配信サービス（dアニメストア / DMM TV）の再生ページの URL。"
+                    }
+                },
+                "required": [
+                    "code",
+                    "meta",
+                    "redirect_url",
+                    "room_id",
+                    "service",
+                    "title"
+                ]
+            },
+            "ServiceEnum": {
+                "enum": [
+                    "anime-store",
+                    "dmm-tv"
+                ],
+                "type": "string",
+                "description": "* `anime-store` - anime-store\n* `dmm-tv` - dmm-tv"
             },
             "VersionCheckResult": {
                 "type": "object",

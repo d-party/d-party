@@ -213,8 +213,8 @@ checks() {
   check_http "http: admin" /admin/login/ 200
   check_http "http: static (collectstatic)" /static/admin/css/base.css 200
 
-  # 拡張機能との DOM 契約（両サービスのロビーと probe）。末尾に / を付けると 308 になり本文が空になる。
-  for path in /anime-store/lobby/dev-check /dmm-tv/lobby/dev-check /anime-store/lobby/probe; do
+  # 拡張機能との DOM 契約（コードで開くロビー · 両サービスの id で開くロビー · probe）。末尾に / を付けると 308 になり本文が空になる。
+  for path in '/room?code=devCheck123' /anime-store/lobby/dev-check /dmm-tv/lobby/dev-check /anime-store/lobby/probe; do
     if grep -q chrome_extension_field <<<"$(curl -s -m 60 "$URL$path")"; then
       record "lobby: DOM contract $path" OK ".chrome_extension_field あり"
     else

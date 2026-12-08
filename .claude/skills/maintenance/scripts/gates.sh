@@ -193,8 +193,8 @@ smoke_frontend() {
     return 1
   fi
 
-  for path in / /docs /qa /privacy /stats /anime-store/lobby/test-room-123 \
-    /dmm-tv/lobby/test-room-123 /anime-store/lobby/probe; do
+  for path in / /docs /qa /privacy /stats '/room?code=testRoom123' \
+    /anime-store/lobby/test-room-123 /dmm-tv/lobby/test-room-123 /anime-store/lobby/probe; do
     expect_status "$path" 200 || rc=1
   done
   # 【暫定】旧「使い方」は /docs へ 307 で転送する（古い版の拡張機能が開く）。
@@ -202,10 +202,11 @@ smoke_frontend() {
   expect_status /usage 307 || rc=1
   expect_status /nope 404 || rc=1
 
-  # 拡張機能との DOM 契約（両サービスのロビーと、古い版を見分ける probe）。壊れるとロビーから
+  # 拡張機能との DOM 契約（コードで開くロビー · 両サービスの id で開くロビー · 古い版を見分ける probe）。壊れるとロビーから
   # ルームへ遷移できなくなる。古い版は一度しか探さないので、サーバーが描いた HTML にあること。
   # 末尾に / を付けると 308 が返り、本文が空になる。
-  for path in /anime-store/lobby/test-room-123 /dmm-tv/lobby/test-room-123 /anime-store/lobby/probe; do
+  for path in '/room?code=testRoom123' /anime-store/lobby/test-room-123 /dmm-tv/lobby/test-room-123 \
+    /anime-store/lobby/probe; do
     if grep -q chrome_extension_field <<<"$(curl -s "http://127.0.0.1:${SMOKE_PORT}$path")"; then
       echo "chrome_extension_field: あり $path"
     else
@@ -215,7 +216,8 @@ smoke_frontend() {
   done
 
   # OG 画像（Satori + 日本語フォント）が実際に PNG を返すか。
-  for path in /anime-store/lobby/test/opengraph-image /dmm-tv/lobby/test/opengraph-image; do
+  for path in '/room/og-image?code=testRoom123' /anime-store/lobby/test/opengraph-image \
+    /dmm-tv/lobby/test/opengraph-image; do
     ctype=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "http://127.0.0.1:${SMOKE_PORT}$path")
     echo "opengraph-image: $ctype $path"
     [ "$ctype" = "200 image/png" ] || rc=1

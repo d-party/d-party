@@ -200,6 +200,8 @@ class ResponseBaseFormat(BaseModel):
 class Join(ResponseBaseFormat):
     action: str = "join"
     room_id: UUID
+    # 共有 URL（``/room?code=...``）に載せるコード。
+    room_code: str
     user: User
     # 本人にだけ返す。切断から戻るときの join に付けると、同じ参加者として戻れる。
     resume_token: str = ""
@@ -213,6 +215,7 @@ class Leave(ResponseBaseFormat):
 class Create(ResponseBaseFormat):
     action: str = "create"
     room_id: UUID
+    room_code: str
     user: User
     resume_token: str = ""
 
