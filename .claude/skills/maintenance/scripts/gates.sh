@@ -74,7 +74,7 @@ port_open() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
 backend_license() {
   local allow
   allow=$(grep -v '^[[:space:]]*#' license-whitelist-python.txt | grep -v '^[[:space:]]*$' | paste -sd ';')
-  uv run pip-licenses --with-system --partial-match --allow-only="$allow"
+  uv run pip-licenses --include-system --partial-match --allow-only="$allow"
 }
 
 gate_backend() {

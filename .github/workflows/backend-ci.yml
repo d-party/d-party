@@ -245,6 +245,6 @@ jobs:
         # --partial-match: SPDX expressions like "Apache-2.0 OR BSD-3-Clause" fail exact matching.
         run: >
           uv run pip-licenses
-          --with-system
+          --include-system
           --partial-match
           --allow-only="$(grep -v '^[[:space:]]*#' license-whitelist-python.txt | grep -v '^[[:space:]]*$' | paste -sd ';')"
