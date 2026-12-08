@@ -19,15 +19,14 @@ export const DOCS_URL = `${SITE_URL}docs`;
 
 export const WEBSOCKET_ENDPOINT = `${IS_PRODUCTION ? "wss" : "ws"}://${HOST}/anime-store/party/`;
 
-/** 共有リンク（ロビー）。拡張機能の有無を確かめてから dアニメストアへ送る。 */
-export const lobbyUrl = (roomId: string): string =>
-  `${SITE_URL}anime-store/lobby/${roomId}`;
+/**
+ * 共有リンク（ロビー）。拡張機能の有無を確かめてから、ルームのサービスの再生ページへ送る。
+ * `code` は create / join の応答の `room_code`。サービスはルームから分かるので URL には持たない。
+ */
+export const roomUrl = (code: string): string =>
+  `${SITE_URL}room?code=${encodeURIComponent(code)}`;
 
 // DMM TV 用（backend の dmm-tv/* ルート）。同期プロトコルは dアニメと共通で、接続先だけが違う。
 export const DMM_WEBSOCKET_ENDPOINT = `${IS_PRODUCTION ? "wss" : "ws"}://${HOST}/dmm-tv/party/`;
-
-/** DMM TV の共有リンク（ロビー）。 */
-export const dmmLobbyUrl = (roomId: string): string =>
-  `${SITE_URL}dmm-tv/lobby/${roomId}`;
 
 export const FACEBOOK_APP_ID = "256850306460920";

@@ -4,7 +4,7 @@ import { RoomSession } from "@/application/RoomSession";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
-import { DMM_WEBSOCKET_ENDPOINT, dmmLobbyUrl } from "@/infrastructure/env";
+import { DMM_WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
 import type {
   SpaNavigateRequest,
   SpaNavigateResponse,
@@ -147,8 +147,7 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
   onTabChange: (tab: SidebarTab) => {
     if (tab === "users") session.requestUserList();
   },
-  // DMM のロビーにはタイマー画面が無い。
-  showTimerUrl: false,
+  service: "dmm-tv",
 });
 
 const notifier = new ReactNotifier(sidebarStore);
@@ -163,7 +162,7 @@ const session: RoomSession = new RoomSession({
   settings,
   guard,
   stats,
-  shareLinkFor: dmmLobbyUrl,
+  shareLinkFor: roomUrl,
 });
 
 sidebarStore.setMode(mode);
@@ -180,17 +179,9 @@ mountDmmPartyButton({
   },
 });
 
-/** 今いるルームの id。ゲストは URL、ホストは共有リンクから取る。入室前は null。 */
+/** 今いるルームの id。ゲストは URL、ホストは入室したルームから取る。入室前は null。 */
 function currentRoomId(): string | null {
-  const fromUrl = getParam("room_id");
-  if (fromUrl) return fromUrl;
-  const shareUrl = sidebarStore.getSnapshot().shareUrl;
-  if (!shareUrl) return null;
-  try {
-    return new URL(shareUrl).pathname.split("/").filter(Boolean).pop() ?? null;
-  } catch {
-    return null;
-  }
+  return getParam("room_id") ?? session.roomId;
 }
 
 // --- サイドバーの配置 ----------------------------------------------------------

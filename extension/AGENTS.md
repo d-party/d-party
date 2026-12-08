@@ -59,7 +59,8 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   `no-restricted-imports` で落とす。React で描くもの（トーストの `ReactNotifier` など）は、`ports.ts` の
   境界を実装していても `presentation/` に置く。
 - `application/` は `infrastructure/` を import しない。WebSocket は `ports.ts` の `PartySocket`、
-  共有リンクの URL は `RoomSessionDeps.shareLinkFor` で受け取る。
+  共有リンクの URL は `RoomSessionDeps.shareLinkFor` で受け取る（`env.ts` の `roomUrl`。create / join の応答の
+  `room_code` から `/room?code=<code>` を作る。サービスは URL に載らない）。
 - `domain/protocol.ts` は backend の `streamer/format.py` と一致させる。アクション名・
   メッセージの形・`option.paused` / `rate` の文字列表現を変えない。
 - `video_operation` には任意の `title` を付ける（通常の操作と 5 秒ごとのハートビートの両方）。
@@ -122,8 +123,9 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     書き込みは手元の値を先に変え（`set`）、拒まれたら `reload` で保存されている値へ戻す。
   - 取得は `use()` で待ち、呼ぶ側を `<Suspense>` で包む（アナウンス）。Promise は描画のたびに
     作らない（`load` ごとに 1 度だけ取る）。Context は `use(Context)` で読み、`<Context value>` で渡す。
-- 共有パネルの「タイマーのみの URL」はロビー URL に `?timer=true` を付けたもの。タイマー画面は
-  dアニメストアのロビーにしか無いので、DMM TV では `mountSidebar` に `showTimerUrl: false` を渡して出さない。
+- 共有パネルの「タイマーのみの URL」は共有リンクに `timer=true` を足したもの（`/room?code=<code>&timer=true`）。
+  タイマー画面は dアニメストアのルームにしか無い。共有リンクからはサービスが分からないので、DMM TV では
+  `mountSidebar` に `service: "dmm-tv"` を渡し、共有の文言もそこから決める（`SharePanel` の `SHARE_SERVICES`）。
 - 設定 UI はポップアップ（`popup.html`）と設定タブ（`options.html`、manifest の `options_ui`）の 2 つ。
   設定タブはポップアップのヘッダー右上の歯車のボタン（`chrome.runtime.openOptionsPage()`。開いていれば
   そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 4 つの

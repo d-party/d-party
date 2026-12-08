@@ -4,6 +4,7 @@ import { SiLine } from "react-icons/si";
 
 import { Button } from "@/components/ui/button";
 import { useTransientFlag } from "@/components/useTransientFlag";
+import type { StreamingService } from "@/domain/settings";
 import { FACEBOOK_APP_ID } from "@/infrastructure/env";
 import {
   Accordion,
@@ -19,9 +20,12 @@ import type { SidebarState } from "../sidebarStore";
 
 const COPIED_FEEDBACK_MS = 1200;
 
+/** ロビーのタイマー画面。共有リンク（`/room?code=…`）に `timer=true` を足す。 */
 function timerUrl(shareUrl: string): string {
   if (!shareUrl) return "";
-  return shareUrl.includes("?") ? `${shareUrl}&timer=true` : `${shareUrl}?timer=true`;
+  const url = new URL(shareUrl);
+  url.searchParams.set("timer", "true");
+  return url.toString();
 }
 
 /** `copied` stays false when the clipboard write is refused (e.g. the page lost focus). */
@@ -65,24 +69,33 @@ function CopyField({
   );
 }
 
-/** 共有リンク（ロビー）のパスから、共有の文言に出すサービス（「〜で」）とハッシュタグを決める。 */
-function serviceOf(url: string): { on: string; hashtag: string } {
-  return url.includes("/dmm-tv/lobby/")
-    ? { on: "DMM TV で", hashtag: "DMMTV" }
-    : { on: "dアニメストアで", hashtag: "dアニメストア" };
-}
+/**
+ * サービスごとの、共有の文言に出す名前（「〜で」）· ハッシュタグ · タイマー画面（ロビーの
+ * `?timer=true`）の有無。タイマー画面は dアニメストアだけ。
+ */
+const SHARE_SERVICES: Record<
+  StreamingService,
+  { on: string; hashtag: string; timer: boolean }
+> = {
+  "anime-store": {
+    on: "dアニメストアで",
+    hashtag: "dアニメストア",
+    timer: true,
+  },
+  "dmm-tv": { on: "DMM TV で", hashtag: "DMMTV", timer: false },
+};
 
 export function SharePanel({
   state,
-  showTimerUrl = true,
+  service: serviceKey,
 }: {
   state: SidebarState;
-  /** 「タイマーのみの URL」を出すか。タイマー画面（ロビーの `?timer=true`）は dアニメストアだけ。 */
-  showTimerUrl?: boolean;
+  /** どのサービスのルームか。共有リンクにはサービスが載らないので、プレイヤー側から受ける。 */
+  service: StreamingService;
 }): React.JSX.Element {
   const url = state.shareUrl;
   const { copied, copy } = useCopy(url);
-  const service = serviceOf(url);
+  const service = SHARE_SERVICES[serviceKey];
 
   const text = `${service.on}『${state.shareTitle}』を一緒に見ませんか？ 拡張機能『d-party』を使ってパーティーに参加してください`;
   const open = (shareUrl: string) => window.open(shareUrl, "", "width=700,height=400");
@@ -107,7 +120,7 @@ export function SharePanel({
         </TooltipContent>
       </Tooltip>
 
-      {showTimerUrl && <TimerUrlAccordion url={timerUrl(url)} />}
+      {service.timer && <TimerUrlAccordion url={timerUrl(url)} />}
 
       <div className="flex items-center justify-center gap-3">
         <ShareIcon

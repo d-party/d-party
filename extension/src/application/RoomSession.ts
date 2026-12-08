@@ -1,6 +1,12 @@
 import { type EffectType, isEffect } from "@/domain/effects";
 import { describeOperation } from "@/domain/history";
-import type { IncomingMessage, OutgoingMessage, User } from "@/domain/protocol";
+import type {
+  CreateEvent,
+  IncomingMessage,
+  JoinEvent,
+  OutgoingMessage,
+  User,
+} from "@/domain/protocol";
 import { isDefaultReaction } from "@/domain/reactions";
 import {
   type RoomSettings,
@@ -24,8 +30,8 @@ import type {
 
 export interface RoomSessionDeps {
   client: PartySocket;
-  /** 共有リンク（ロビー）の URL。 */
-  shareLinkFor: (roomId: string) => string;
+  /** 共有リンク（ロビー）の URL。`roomCode` は create / join の応答の `room_code`。 */
+  shareLinkFor: (roomCode: string) => string;
   player: PlayerController;
   sidebar: SidebarView;
   reactions: ReactionView;
@@ -109,7 +115,7 @@ export class RoomSession {
   private static readonly REMOTE_APPLY_ECHO_MS = 500;
 
   // 入室しているルームと、同じ参加者として戻るための値（対応していないサーバでは null）。
-  private roomId: string | null = null;
+  private _roomId: string | null = null;
   private resumeToken: string | null = null;
   // 入室後に接続が切れたら（サーバーの入れ替え · 回線の瞬断）、同じルームへ入り直す。
   private reconnect: Reconnect | null = null;
@@ -138,6 +144,11 @@ export class RoomSession {
   /** 自分がホストか（create した人、またはホストの退室で委譲された人）。 */
   get isHost(): boolean {
     return this._isHost;
+  }
+
+  /** 入室しているルームの id。入室前と退室後は null。 */
+  get roomId(): string | null {
+    return this._roomId;
   }
 
   /** `settings` は create の応答後に `update_setting` で送る（既定値なら送らない）。 */
@@ -213,9 +224,9 @@ export class RoomSession {
         if (
           !NO_RECONNECT_CLOSE_CODES.has(code ?? 0) &&
           (this.joined || this.reconnect) &&
-          this.roomId !== null
+          this._roomId !== null
         ) {
-          this.handleDrop(this.roomId);
+          this.handleDrop(this._roomId);
           return;
         }
         if (this.joined) {
@@ -335,7 +346,7 @@ export class RoomSession {
     this.stopHeartbeat();
     this.endConnectionTracking();
     this.cancelReconnect();
-    this.roomId = null;
+    this._roomId = null;
     this.resumeToken = null;
     this._isHost = false;
     this._inRoom = false;
@@ -553,7 +564,7 @@ export class RoomSession {
         player.onAction(message.operation, message.option);
         break;
       case "create":
-        this.enterRoom(message.room_id, message.user, message.resume_token);
+        this.enterRoom(message);
         this._isHost = true;
         this.deps.stats.roomCreated();
         this.startHeartbeat();
@@ -574,7 +585,7 @@ export class RoomSession {
         break;
       case "join": {
         const reconnect = this.reconnect;
-        this.enterRoom(message.room_id, message.user, message.resume_token);
+        this.enterRoom(message);
         // ホストとして戻った（切断の前からホスト）か、ホストのいないルームへ入った。
         this._isHost = message.user.is_host === true;
         if (reconnect) {
@@ -704,14 +715,19 @@ export class RoomSession {
   }
 
   /** create / join をサーバが受理した。 */
-  private enterRoom(roomId: string, self: User, resumeToken?: string): void {
+  private enterRoom({
+    room_id,
+    room_code,
+    user,
+    resume_token,
+  }: CreateEvent | JoinEvent): void {
     const { sidebar } = this.deps;
-    this.roomId = roomId;
-    this.resumeToken = resumeToken ?? null;
+    this._roomId = room_id;
+    this.resumeToken = resume_token ?? null;
     this.joined = true;
     this.startConnectionTracking();
-    sidebar.setSelfUserId(self.user_id);
-    sidebar.setShareLink(this.deps.shareLinkFor(roomId));
+    sidebar.setSelfUserId(user.user_id);
+    sidebar.setShareLink(this.deps.shareLinkFor(room_code));
     sidebar.setJoined(true);
     sidebar.setConnectionStatus("connected");
   }

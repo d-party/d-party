@@ -27,13 +27,9 @@ export default function InvitePage(): React.JSX.Element {
         <p>
           ルームを作ると、サイドバーの <Ui>シェア</Ui> タブに招待リンクが表示されます。リンクは{" "}
           <code className="rounded bg-muted px-1 py-0.5 text-xs">
-            https://d-party.net/anime-store/lobby/…
+            https://d-party.net/room?code=…
           </code>{" "}
-          （DMM TV のルームは{" "}
-          <code className="rounded bg-muted px-1 py-0.5 text-xs">
-            https://d-party.net/dmm-tv/lobby/…
-          </code>
-          ）の形で、ルームごとにランダムに作られます。
+          の形で、ルームごとにランダムに作られます。dアニメストアのルームも DMM TV のルームも同じ形です。
         </p>
         <DefinitionList
           items={[
@@ -157,7 +153,7 @@ export default function InvitePage(): React.JSX.Element {
       <DocSection id="timer" title="タイマー画面（拡張機能なしで再生位置を見る）">
         <p>
           タイマー画面は、拡張機能を入れられない人や、別の端末で dアニメストアを見ている人のための画面です。いまのところ dアニメストアのルームだけで使えます。ルームの今の作品名・再生位置・再生中かどうかを表示します。開くには、招待リンクの末尾に{" "}
-          <code className="rounded bg-muted px-1 py-0.5 text-xs">?timer=true</code>{" "}
+          <code className="rounded bg-muted px-1 py-0.5 text-xs">&amp;timer=true</code>{" "}
           が付いた「タイマーのみのURL」を使うか、上の画面で <Ui>タイマーを見る</Ui> を押します。
         </p>
         <DocFigure
