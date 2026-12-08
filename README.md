@@ -25,7 +25,7 @@
 | d\_party/urls.py                                        |        7 |        0 |        2 |        0 |     100% |           |
 | d\_party/workers.py                                     |        4 |        0 |        0 |        0 |     100% |           |
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |     100% |           |
-| streamer/admin.py                                       |       55 |        0 |        0 |        0 |     100% |           |
+| streamer/admin.py                                       |       64 |        0 |        2 |        0 |     100% |           |
 | streamer/apps.py                                        |        5 |        0 |        0 |        0 |     100% |           |
 | streamer/codes.py                                       |       10 |        0 |        0 |        0 |     100% |           |
 | streamer/consumers.py                                   |      462 |        0 |      126 |        0 |     100% |           |
@@ -45,7 +45,7 @@
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |     100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |     100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |     100% |           |
-| **TOTAL**                                               | **2001** |    **0** |  **342** |    **0** | **100%** |           |
+| **TOTAL**                                               | **2010** |    **0** |  **344** |    **0** | **100%** |           |
 
 
 ## Setup coverage badge
