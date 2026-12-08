@@ -187,6 +187,20 @@ def test_room_updates_are_mirrored():
 
 
 @pytest.mark.django_db
+def test_dmm_updates_and_revivals_are_mirrored():
+    room = DmmRoom.objects.create(part_id="season/content1")
+
+    DmmRoom.objects.filter(pk=room.pk).update(part_id="season/content2")
+    DmmRoom.objects.filter(pk=room.pk).delete()
+    assert Room.objects.get(pk=room.pk).is_dead()
+
+    DmmRoom.objects.filter(pk=room.pk).update(deleted_at=None)
+    mirrored = Room.objects.get(pk=room.pk)
+    assert mirrored.meta == {"season": "season", "content": "content2"}
+    assert not mirrored.is_dead()
+
+
+@pytest.mark.django_db
 def test_an_update_copies_only_the_columns_it_changed():
     """切り替えの途中で新しいテーブルへ直接書かれた値を、元のテーブルの更新で戻さない。"""
     room = AnimeRoom.objects.create(part_id="123")

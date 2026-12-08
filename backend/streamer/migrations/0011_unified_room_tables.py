@@ -177,6 +177,22 @@ TRIGGERS = "\n".join(
     ]
 )
 
+# トリガーを張る前に、張る順とは別に、集計 → ルーム → 設定の順でまとめてロックを取る。
+# ルームを閉じる処理（ルームの行をロック → 集計へ加算 → ルームを更新）と取り合う順が逆だと、
+# デッドロックでどちらかが中断される。集計の表を先に待てば、閉じる処理は先に終われる。
+LOCK_TABLES = (
+    "LOCK TABLE "
+    + ", ".join(
+        (
+            *(table for table, _ in REACTION_STAT_TABLES),
+            *(table for table, _ in ENTRY_STAT_TABLES),
+            *(table for table, _ in ROOM_TABLES),
+            *SETTING_TABLES,
+        )
+    )
+    + " IN SHARE ROW EXCLUSIVE MODE;"
+)
+
 DROP_TRIGGERS = "\n".join(
     f"DROP TRIGGER IF EXISTS streamer_mirror ON {table};"
     for table in (
@@ -387,6 +403,7 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.RunSQL(FUNCTIONS, DROP_FUNCTIONS),
+        migrations.RunSQL(LOCK_TABLES, migrations.RunSQL.noop),
         migrations.RunSQL(TRIGGERS, DROP_TRIGGERS),
         migrations.RunSQL(BACKFILL, migrations.RunSQL.noop),
     ]
