@@ -181,7 +181,8 @@ mountDmmPartyButton({
 
 /** 今いるルームの id。ゲストは URL、ホストは入室したルームから取る。入室前は null。 */
 function currentRoomId(): string | null {
-  return getParam("room_id") ?? session.roomId;
+  // `?room_id=`（値なし）は空文字で返るので、?? ではなく || で受ける。
+  return getParam("room_id") || session.roomId;
 }
 
 // --- サイドバーの配置 ----------------------------------------------------------

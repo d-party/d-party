@@ -185,7 +185,7 @@ export function SharePanel({
   );
 }
 
-/** タイマー画面の URL（ロビー URL + `?timer=true`）。拡張機能が無くても開ける。 */
+/** タイマー画面の URL（共有リンクに `timer=true` を足したもの）。拡張機能が無くても開ける。 */
 function TimerUrlAccordion({ url }: { url: string }): React.JSX.Element {
   const { copied, copy } = useCopy(url);
 
