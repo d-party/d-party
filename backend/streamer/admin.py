@@ -13,12 +13,7 @@ from unfold.admin import ModelAdmin
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
 from . import presence
-from .models import (
-    AnimeRoom,
-    DmmRoom,
-    DmmSetting,
-    Setting,
-)
+from .models import Room
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +64,7 @@ class LogicalDeletionModelAdmin(ModelAdmin):
     """Admin base for models using logical deletion (django-unfold themed)."""
 
     actions = [logically_delete, revive]
-    readonly_fields = ("deleted_at",)
+    readonly_fields: tuple[str, ...] = ("deleted_at",)
     ordering = ("-created_at",)
 
     def get_queryset(self, request):
@@ -77,63 +72,33 @@ class LogicalDeletionModelAdmin(ModelAdmin):
         return self.model.objects.get_queryset()
 
 
-class RoomModelAdmin(LogicalDeletionModelAdmin):
-    """ルーム一覧の共通 Admin。dアニメ（``AnimeRoom``）と DMM（``DmmRoom``）で共用する。
+@admin.register(Room)
+class RoomAdmin(LogicalDeletionModelAdmin):
+    """ルーム一覧（全サービス）。
 
     在室人数はルームのカラムではなく、在室情報（Redis。``presence.py``）から引く。
     """
 
     list_display = (
         "room_id",
+        "service",
         "title",
-        "part_id",
+        "meta",
         "num_people",
+        "one_way",
+        "owner_leave_delete",
+        "disable_reaction",
         "created_at",
         "deleted_at",
     )
+    list_filter = ("service",)
+    # コードは作ったときに決まり、共有 URL として配られている。
+    readonly_fields = (*LogicalDeletionModelAdmin.readonly_fields, "code")
 
     @admin.display(description=_("in room"))
     def num_people(self, obj):
         """現在の在室人数。終了したルームは 0。"""
         return presence.count_members(obj.room_id)
-
-
-@admin.register(AnimeRoom)
-class AnimeRoomAdmin(RoomModelAdmin):
-    pass
-
-
-class SettingModelAdmin(ModelAdmin):
-    """ルーム設定一覧の共通 Admin（``Setting`` / ``DmmSetting``）。"""
-
-    list_display = (
-        "room",
-        "one_way",
-        "owner_leave_delete",
-        "disable_reaction",
-        "updated_at",
-    )
-    ordering = ("-created_at",)
-
-
-@admin.register(Setting)
-class SettingAdmin(SettingModelAdmin):
-    pass
-
-
-# ---------------------------------------------------------------------------
-# DMM TV
-# ---------------------------------------------------------------------------
-
-
-@admin.register(DmmRoom)
-class DmmRoomAdmin(RoomModelAdmin):
-    pass
-
-
-@admin.register(DmmSetting)
-class DmmSettingAdmin(SettingModelAdmin):
-    pass
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

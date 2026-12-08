@@ -7,10 +7,11 @@ export const alt = ROOM_OG_ALT;
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
-export default function Image({
+export default async function Image({
   params,
 }: {
   params: Promise<{ roomId: string }>;
 }): Promise<ImageResponse> {
-  return roomImageResponse(params, "anime-store");
+  const { roomId } = await params;
+  return roomImageResponse({ roomId, service: "anime-store" });
 }

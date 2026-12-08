@@ -15,7 +15,7 @@ from d_party.dashboard import (
 )
 from streamer import presence
 from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter, react
-from streamer.models import AnimeRoom, ReactionStat
+from streamer.models import ANIME_STORE, DailyReactionStat, Room
 
 
 @pytest.mark.parametrize(
@@ -50,11 +50,18 @@ def test_reaction_breakdown_is_empty_without_reactions():
 @pytest.mark.django_db
 def test_reaction_breakdown_counts_folded_reactions_only():
     today = timezone.localdate()
-    ReactionStat.objects.create(date=today, reaction_type="S", count=5)
-    ReactionStat.objects.create(
-        date=today - datetime.timedelta(days=1), reaction_type="S", count=1
+    DailyReactionStat.objects.create(
+        service=ANIME_STORE.key, date=today, reaction_type="S", count=5
     )
-    ReactionStat.objects.create(date=today, reaction_type="C", count=1)
+    DailyReactionStat.objects.create(
+        service=ANIME_STORE.key,
+        date=today - datetime.timedelta(days=1),
+        reaction_type="S",
+        count=1,
+    )
+    DailyReactionStat.objects.create(
+        service=ANIME_STORE.key, date=today, reaction_type="C", count=1
+    )
     # 畳み込んでいない生データは、ルームが続いていても数えない（統計 API と同じ条件）。
     live_room = AnimeRoomFactory()
     react(live_room, "S")
@@ -83,11 +90,14 @@ def test_dashboard_cards_count_alive_rooms_and_users():
     presence.remove_member(room.room_id, left.user_id)
     AnimeRoomFactory().delete()
     yesterday = AnimeRoomFactory()
-    AnimeRoom.objects.filter(pk=yesterday.pk).update(
+    Room.objects.filter(pk=yesterday.pk).update(
         created_at=timezone.now() - datetime.timedelta(days=1)
     )
-    ReactionStat.objects.create(
-        date=timezone.localdate(), reaction_type="S", count=1234
+    DailyReactionStat.objects.create(
+        service=ANIME_STORE.key,
+        date=timezone.localdate(),
+        reaction_type="S",
+        count=1234,
     )
 
     context = dashboard_callback(None, {"existing": 1})

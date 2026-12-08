@@ -11,6 +11,7 @@ frontend と拡張機能の orval がそのスキーマから TypeScript の型�
 from rest_framework import serializers
 
 from announcements.models import Announcement
+from streamer.models import SERVICES
 
 
 class ApiMessageSerializer(serializers.Serializer):
@@ -23,14 +24,26 @@ class VersionCheckResultSerializer(serializers.Serializer):
     )
 
 
-class LobbyRedirectSerializer(serializers.Serializer):
-    redirect_url = serializers.URLField(
-        help_text="配信サービス（dアニメストア / DMM TV）の再生ページの URL。"
+class RoomSerializer(serializers.Serializer):
+    room_id = serializers.UUIDField(help_text="ルームの id。WebSocket の入室に使う。")
+    code = serializers.CharField(
+        help_text="共有 URL（`/room?code=...`）に載せるコード。"
     )
-    part_id = serializers.CharField()
-    room_id = serializers.UUIDField()
+    service = serializers.ChoiceField(
+        choices=[service.slug for service in SERVICES],
+        help_text="ルームの動画配信サービス。",
+    )
     title = serializers.CharField(
         allow_blank=True, help_text="作品名。古い拡張機能が作ったルームでは空文字。"
+    )
+    meta = serializers.DictField(
+        help_text=(
+            "再生している話。形はサービスごとに違う（dアニメストアは `part_id`、"
+            "DMM TV は `season` と `content`）。"
+        )
+    )
+    redirect_url = serializers.URLField(
+        help_text="配信サービス（dアニメストア / DMM TV）の再生ページの URL。"
     )
 
 

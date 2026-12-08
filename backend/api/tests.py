@@ -14,8 +14,9 @@ from streamer.entries import record_entry
 from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter, react
 from streamer.models import (
     ANIME_STORE,
-    DmmReactionStat,
-    ReactionStat,
+    DMM_TV,
+    DailyReactionStat,
+    Room,
 )
 
 
@@ -108,44 +109,35 @@ class TestVersionCheckAPI(APITestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
-class TestAnimeStoreLobbyResolveAPI(APITestCase):
+class TestRoomDetailAPI(APITestCase):
+    """``GET /api/v1/rooms/{room_id}``（id でルームを引く）。"""
+
     def setUp(self) -> None:
         self.client = APIClient()
 
     def endpoint(self, room_id) -> str:
-        return f"/api/v1/anime-store/lobby/{room_id}"
+        return f"/api/v1/rooms/{room_id}"
 
     @pytest.mark.django_db
-    def test_lobby_resolve_ok_200(self):
+    def test_anime_store_room(self):
         room = AnimeRoomFactory(part_id="654321", title="鬼滅の刃 - 第1話 - 残酷")
         response = self.client.get(self.endpoint(room.room_id))
         assert response.status_code == status.HTTP_200_OK
-        assert response.data["part_id"] == "654321"
-        assert response.data["room_id"] == str(room.room_id)
-        assert response.data["title"] == "鬼滅の刃 - 第1話 - 残酷"
         # 拡張機能は転送先の URL から ``party`` と ``room_id`` を読んで参加する。
-        assert response.data["redirect_url"] == (
-            f"https://{settings.D_ANIME_STORE_DOMAIN}/animestore/sc_d_pc"
-            f"?partId=654321&party=join&room_id={room.room_id}"
-        )
+        assert response.json() == {
+            "room_id": str(room.room_id),
+            "code": room.code,
+            "service": "anime-store",
+            "title": "鬼滅の刃 - 第1話 - 残酷",
+            "meta": {"part_id": "654321"},
+            "redirect_url": (
+                f"https://{settings.D_ANIME_STORE_DOMAIN}/animestore/sc_d_pc"
+                f"?partId=654321&party=join&room_id={room.room_id}"
+            ),
+        }
 
     @pytest.mark.django_db
-    def test_lobby_resolve_not_found_404(self):
-        import uuid
-
-        response = self.client.get(self.endpoint(uuid.uuid4()))
-        assert response.status_code == status.HTTP_404_NOT_FOUND
-
-
-class TestDmmTvLobbyResolveAPI(APITestCase):
-    def setUp(self) -> None:
-        self.client = APIClient()
-
-    def endpoint(self, room_id) -> str:
-        return f"/api/v1/dmm-tv/lobby/{room_id}"
-
-    @pytest.mark.django_db
-    def test_lobby_resolve_splits_season_and_content(self):
+    def test_dmm_tv_room_splits_season_and_content(self):
         """part_id="season/content" を再生ページ URL の season/content へ分解することを確認"""
         season_id = "4wkcznqei1bwdh0axu7zyojaa"
         content_id = "5kx6qgf15fhe80w4ndxppnyb7"
@@ -154,17 +146,18 @@ class TestDmmTvLobbyResolveAPI(APITestCase):
         )
         response = self.client.get(self.endpoint(room.room_id))
         assert response.status_code == status.HTTP_200_OK
-        assert response.data["part_id"] == f"{season_id}/{content_id}"
+        assert response.data["service"] == "dmm-tv"
+        assert response.data["meta"] == {"season": season_id, "content": content_id}
         assert response.data["room_id"] == str(room.room_id)
         assert response.data["title"] == "大賢者リドル - 第1話"
-        url = response.data["redirect_url"]
-        assert "tv.dmm.com/vod/playback/on-demand/" in url
-        assert f"content={content_id}" in url
-        assert f"season={season_id}" in url
-        assert "party=join" in url
+        assert response.data["redirect_url"] == (
+            f"https://{settings.DMM_TV_DOMAIN}/vod/playback/on-demand/"
+            f"?content={content_id}&party=join&room_id={room.room_id}"
+            f"&season={season_id}"
+        )
 
     @pytest.mark.django_db
-    def test_lobby_resolve_content_only_when_no_slash(self):
+    def test_dmm_tv_room_content_only_when_no_slash(self):
         """スラッシュを含まない part_id は content のみ（season なし）として扱う"""
         content_id = "c7tzzizzvhuj53zhmpf9aa2c0"
         room = DmmRoomFactory(part_id=content_id)
@@ -175,20 +168,90 @@ class TestDmmTvLobbyResolveAPI(APITestCase):
         assert "season=" not in url
 
     @pytest.mark.django_db
-    def test_lobby_resolve_not_found_404(self):
+    def test_not_found_404(self):
         """存在しないルーム ID では 404 が返ることを確認"""
         import uuid
 
         response = self.client.get(self.endpoint(uuid.uuid4()))
         assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json() == {"message": "ルームが見つかりません"}
 
     @pytest.mark.django_db
-    def test_lobby_resolve_ended_room_404(self):
+    def test_ended_room_404(self):
         """論理削除済み（終了した）ルームでは 404 が返ることを確認"""
         room = DmmRoomFactory()
         room.delete()
         response = self.client.get(self.endpoint(room.room_id))
         assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json() == {"message": "ルームは終了しています"}
+
+
+class TestRoomByCodeAPI(APITestCase):
+    """``GET /api/v1/rooms?code=...``（共有 URL のコードでルームを引く）。"""
+
+    endpoint = "/api/v1/rooms"
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+
+    @pytest.mark.django_db
+    def test_returns_the_same_room_as_its_id(self):
+        room = DmmRoomFactory(part_id="season/content", title="作品")
+        by_code = self.client.get(self.endpoint, {"code": room.code})
+        assert by_code.status_code == status.HTTP_200_OK
+        assert (
+            by_code.json() == self.client.get(f"{self.endpoint}/{room.room_id}").json()
+        )
+        assert by_code.json()["room_id"] == str(room.room_id)
+
+    @pytest.mark.django_db
+    def test_code_is_required(self):
+        AnimeRoomFactory()
+        response = self.client.get(self.endpoint)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json() == {"message": "code パラメータが存在しません"}
+
+    @pytest.mark.django_db
+    def test_unknown_code_404(self):
+        AnimeRoomFactory()
+        response = self.client.get(self.endpoint, {"code": "0" * 11})
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json() == {"message": "ルームが見つかりません"}
+
+    @pytest.mark.django_db
+    def test_a_value_that_is_not_a_code_never_reaches_the_database(self):
+        room = AnimeRoomFactory()
+        # 形が違う値（別の長さ · 記号 · ルームの id · NUL）では DB を引かない。
+        for value in [
+            "",
+            "short",
+            room.code + "0",
+            "!" * 11,
+            str(room.room_id),
+            "\x00" * 11,
+        ]:
+            with self.assertNumQueries(0):
+                response = self.client.get(self.endpoint, {"code": value})
+            assert response.status_code == status.HTTP_404_NOT_FOUND, value
+
+    @pytest.mark.django_db
+    def test_code_is_case_sensitive(self):
+        room = AnimeRoomFactory()
+        Room.objects.filter(pk=room.pk).update(code="AbCdEfGhIjK")
+        assert (
+            self.client.get(self.endpoint, {"code": "AbCdEfGhIjK"}).status_code == 200
+        )
+        assert (
+            self.client.get(self.endpoint, {"code": "abcdefghijk"}).status_code == 404
+        )
+
+    @pytest.mark.django_db
+    def test_ended_room_404(self):
+        room = AnimeRoomFactory()
+        room.delete()
+        response = self.client.get(self.endpoint, {"code": room.code})
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.json() == {"message": "ルームは終了しています"}
 
 
 class TestStatsDaysParam(APITestCase):
@@ -196,7 +259,7 @@ class TestStatsDaysParam(APITestCase):
 
     def setUp(self) -> None:
         self.client = APIClient()
-        self.endpoint = "/api/v1/statistics/anime-store/active-user-per-day"
+        self.endpoint = "/api/v1/statistics/active-user-per-day"
 
     @pytest.mark.django_db
     def test_missing_days_defaults_ok_200(self):
@@ -227,7 +290,7 @@ class TestStatsPeriodScope(APITestCase):
         """40 日前の入室は 30 日窓では数えず 365 日窓では数える。"""
         record_entry(ANIME_STORE)
         record_entry(ANIME_STORE, timezone.now() - datetime.timedelta(days=40))
-        endpoint = "/api/v1/statistics/anime-store/anime-user-all-count"
+        endpoint = "/api/v1/statistics/user-all-count"
 
         c30 = self.client.get(endpoint, {"days": "30"}).data["data"]["count"]
         c365 = self.client.get(endpoint, {"days": "365"}).data["data"]["count"]
@@ -236,45 +299,43 @@ class TestStatsPeriodScope(APITestCase):
 
     @pytest.mark.django_db
     def test_reaction_counts_come_from_reactionstat_only(self):
-        """リアクション集計は ReactionStat（畳み込み済み）だけ。続いているルームの分は数えない。"""
+        """リアクション集計は DailyReactionStat（畳み込み済み）だけ。続いているルームの分は数えない。"""
         today = timezone.localdate()
-        ReactionStat.objects.create(date=today, reaction_type="S", count=5)
+        DailyReactionStat.objects.create(
+            service=ANIME_STORE.key, date=today, reaction_type="S", count=5
+        )
         live_room = AnimeRoomFactory()  # alive
         react(live_room, "S")
 
-        by_type = self.client.get(
-            "/api/v1/statistics/anime-store/anime-reaction-count", {"days": "30"}
-        )
+        by_type = self.client.get("/api/v1/statistics/reaction-count", {"days": "30"})
         smile = next(r for r in by_type.data["data"] if r["reaction_type"] == "smile")
         assert smile["count"] == 5  # live の 1 件は、ルームが終わるまで入らない
 
-        total = self.client.get(
-            "/api/v1/statistics/anime-store/anime-reaction-all-count", {"days": "30"}
-        )
+        total = self.client.get("/api/v1/statistics/reaction-all-count", {"days": "30"})
         assert total.data["data"]["count"] == 5
 
     @pytest.mark.django_db
     def test_reaction_counts_include_dmm_sources(self):
-        """リアクション集計は DMM（DmmReactionStat）も合算する。続いているルームの分は数えない。"""
+        """リアクション集計は DMM TV の分も合算する。続いているルームの分は数えない。"""
         today = timezone.now().date()
         # dアニメ: 畳み込み 2（alive の 1 件は数えない）
-        ReactionStat.objects.create(date=today, reaction_type="S", count=2)
+        DailyReactionStat.objects.create(
+            service=ANIME_STORE.key, date=today, reaction_type="S", count=2
+        )
         anime_room = AnimeRoomFactory()
         react(anime_room, "S")
         # DMM: 畳み込み 3（alive の 1 件は数えない）
-        DmmReactionStat.objects.create(date=today, reaction_type="S", count=3)
+        DailyReactionStat.objects.create(
+            service=DMM_TV.key, date=today, reaction_type="S", count=3
+        )
         dmm_room = DmmRoomFactory()
         react(dmm_room, "S")
 
-        by_type = self.client.get(
-            "/api/v1/statistics/anime-store/anime-reaction-count", {"days": "30"}
-        )
+        by_type = self.client.get("/api/v1/statistics/reaction-count", {"days": "30"})
         smile = next(r for r in by_type.data["data"] if r["reaction_type"] == "smile")
         assert smile["count"] == 5  # 2 anime + 3 dmm
 
-        total = self.client.get(
-            "/api/v1/statistics/anime-store/anime-reaction-all-count", {"days": "30"}
-        )
+        total = self.client.get("/api/v1/statistics/reaction-all-count", {"days": "30"})
         assert total.data["data"]["count"] == 5
 
 
@@ -283,17 +344,21 @@ class TestStatsCache(APITestCase):
 
     def setUp(self) -> None:
         self.client = APIClient()
-        self.endpoint = "/api/v1/statistics/anime-store/anime-reaction-all-count"
+        self.endpoint = "/api/v1/statistics/reaction-all-count"
 
     @pytest.mark.django_db
     def test_response_is_cached(self):
         today = timezone.localdate()
-        ReactionStat.objects.create(date=today, reaction_type="S", count=3)
+        DailyReactionStat.objects.create(
+            service=ANIME_STORE.key, date=today, reaction_type="S", count=3
+        )
 
         first = self.client.get(self.endpoint, {"days": "30"})
         assert first.data["data"]["count"] == 3
 
-        ReactionStat.objects.filter(date=today, reaction_type="S").update(count=99)
+        ANIME_STORE.reaction_stats.filter(date=today, reaction_type="S").update(
+            count=99
+        )
         second = self.client.get(self.endpoint, {"days": "30"})
         assert second.data["data"]["count"] == 3  # キャッシュヒット
 
@@ -317,27 +382,25 @@ class TestResponsesMatchSchema(APITestCase):
     def test_responses_match_schema(self):
         room = AnimeRoomFactory(part_id="654321", title="title")
         enter(room)
-        stats = "/api/v1/statistics/anime-store"
+        stats = "/api/v1/statistics"
         cases = [
             (
                 "/api/v1/chrome-extension/version-check?extension-version=1.0.0",
                 serializers.VersionCheckResultSerializer,
             ),
-            (
-                f"/api/v1/anime-store/lobby/{room.room_id}",
-                serializers.LobbyRedirectSerializer,
-            ),
+            (f"/api/v1/rooms/{room.room_id}", serializers.RoomSerializer),
+            (f"/api/v1/rooms?code={room.code}", serializers.RoomSerializer),
             (f"{stats}/active-user-per-day", serializers.PerDayResultSerializer),
             (f"{stats}/active-room-per-day", serializers.PerDayResultSerializer),
             (
-                f"{stats}/anime-reaction-count",
+                f"{stats}/reaction-count",
                 serializers.ReactionTypeCountResultSerializer,
             ),
-            (f"{stats}/anime-reaction-all-count", serializers.CountResultSerializer),
-            (f"{stats}/anime-room-all-count", serializers.CountResultSerializer),
-            (f"{stats}/anime-user-all-count", serializers.CountResultSerializer),
-            (f"{stats}/anime-room-alive-count", serializers.CountResultSerializer),
-            (f"{stats}/anime-user-alive-count", serializers.CountResultSerializer),
+            (f"{stats}/reaction-all-count", serializers.CountResultSerializer),
+            (f"{stats}/room-all-count", serializers.CountResultSerializer),
+            (f"{stats}/user-all-count", serializers.CountResultSerializer),
+            (f"{stats}/room-alive-count", serializers.CountResultSerializer),
+            (f"{stats}/user-alive-count", serializers.CountResultSerializer),
         ]
         for url, serializer_class in cases:
             self.assert_matches(url, serializer_class)
@@ -346,8 +409,10 @@ class TestResponsesMatchSchema(APITestCase):
     def test_error_responses_match_schema(self):
         for url in [
             "/api/v1/chrome-extension/version-check",
-            "/api/v1/statistics/anime-store/anime-user-all-count?days=0",
-            "/api/v1/anime-store/lobby/00000000-0000-0000-0000-000000000000",
+            "/api/v1/statistics/user-all-count?days=0",
+            "/api/v1/rooms/00000000-0000-0000-0000-000000000000",
+            "/api/v1/rooms",
+            "/api/v1/rooms?code=00000000000",
         ]:
             body = self.client.get(url).json()
             assert serializers.ApiMessageSerializer(data=body).is_valid(), url

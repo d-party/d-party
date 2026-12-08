@@ -147,15 +147,26 @@ jobs:
             echo "$path -> $redirect"
             [ "$redirect" = "307 http://localhost:3000/docs${path#/usage}" ] || exit 1
           done
+          # 末尾に / の付いた共有 URL は、コードごと /room へ 308 で転送する。
+          redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' 'http://localhost:3000/room/?code=ciRoom12345')
+          echo "/room/?code=ciRoom12345 -> $redirect"
+          [ "$redirect" = "308 http://localhost:3000/room?code=ciRoom12345" ] || exit 1
+          # コードで開くロビーの OGP 画像（route handler）と、ページがそれを指していること · 検索に載せないこと。
+          ctype=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' 'http://localhost:3000/room/og-image?code=ciRoom12345')
+          echo "/room/og-image -> $ctype"
+          [ "$ctype" = "200 image/png" ] || exit 1
+          head=$(curl -s -A Twitterbot 'http://localhost:3000/room?code=ciRoom12345')
+          grep -q 'property="og:image" content="[^"]*/room/og-image?code=ciRoom12345"' <<<"$head" || { echo "og:image が /room/og-image を指していない"; exit 1; }
+          grep -q 'name="robots" content="noindex' <<<"$head" || { echo "noindex が無い"; exit 1; }
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/__does_not_exist__)
           echo "/__does_not_exist__ -> $code"
           [ "$code" = "404" ] || exit 1
 
-      # 拡張機能との DOM 契約（両サービスのロビーと、古い版を見分ける probe）。古い版の拡張機能は
+      # 拡張機能との DOM 契約（コードで開くロビー · 両サービスの id で開くロビー · 古い版を見分ける probe）。古い版の拡張機能は
       # 一度しか探さないので、サーバーが描いた HTML にあること。末尾に / を付けると 308 で本文が空になる。
       - name: Check the lobby DOM contract
         run: |
-          for path in /anime-store/lobby/ci-room /dmm-tv/lobby/ci-room /anime-store/lobby/probe; do
+          for path in '/room?code=ciRoom12345' /anime-store/lobby/ci-room /dmm-tv/lobby/ci-room /anime-store/lobby/probe; do
             body=$(curl -s "http://localhost:3000$path")
             if grep -q chrome_extension_field <<<"$body"; then
               echo "$path: .chrome_extension_field あり"

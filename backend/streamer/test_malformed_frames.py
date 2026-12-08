@@ -19,7 +19,7 @@ from .consumers import (
     AnimePartyConsumer,
 )
 from .factories import anyone_in_any_room, is_in_any_room
-from .models import AnimeRoom
+from .models import Room
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -114,7 +114,7 @@ async def test_malformed_text_frame_removes_the_sender_and_closes(text):
     user_list = await _recv_until(host, "user_list")
     assert [user["user_name"] for user in user_list["user_list"]] == ["host"]
     assert not is_in_any_room(guest_user["user_id"])
-    assert await _is_alive(AnimeRoom, created["room_id"])
+    assert await _is_alive(Room, created["room_id"])
     await host.disconnect()
 
 

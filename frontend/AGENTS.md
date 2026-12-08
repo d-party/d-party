@@ -12,12 +12,12 @@
 
 ```
 src/
-  app/                          ページ（/ · docs/* · stats · qa · privacy · anime-store/lobby/[roomId] · dmm-tv/lobby/[roomId] · not-found）
-                                + opengraph-image / twitter-image
+  app/                          ページ（/ · docs/* · stats · qa · privacy · room · anime-store/lobby/[roomId] · dmm-tv/lobby/[roomId] · not-found）
+                                + opengraph-image / twitter-image（`/room` の OGP 画像は route handler `room/og-image`）
   components/
     landing/ layout/ motion/ qa/ stats/
     docs/                       利用マニュアルの章立て（chapters.ts）· 本文の部品 · 画像の一覧（images.ts）
-    lobby/                      LobbyView（ロビーの client 部分）· lobbyPage（metadata と Suspense。サービスごとのページはこれを service 付きで呼ぶだけ）
+    lobby/                      LobbyView（ロビーの client 部分）· lobbyPage（metadata と Suspense。各ページはこれをルームの指し方（`RoomLink`）付きで呼ぶだけ）
                                 · extension（拡張機能との契約）· LegacyProbeView（確認ページ）· LobbyNotice（進めないときの画面）
     timer/                      TimerView · openTimerPopup
     og/                         OGP カード（OgCard · SiteOgImage · RoomOgImage）· roomImageResponse（ロビーの opengraph-image の本体）
@@ -57,9 +57,23 @@ pnpm storybook
 ページを iframe に入れる用途を作るなら、ここを先に変える。script を縛る CSP はまだ無い（nonce が要る）。
 Frontend / Build のイメージの smoke が、ヘッダが付いていることを確かめる。
 
-## ロビー `/anime-store/lobby/[roomId]` — 契約
+## ロビー `/room?code=<code>` · `/{anime-store,dmm-tv}/lobby/[roomId]` — 契約
 
 拡張機能と backend の両方と結合しているので変えないこと。
+
+ロビーは 2 通りの URL で開く。ルームの指し方は `lib/links.ts` の `RoomLink`（`{code}` か
+`{roomId, service}`）で、ページ · OGP · タイマーのリンクはすべてこれを受ける。
+
+- **コードで開く `/room?code=<code>`**: 共有 URL の形。サービスは URL に無く、backend の応答で決まる。
+  `/room/?code=` は Next が `/room?code=` へ 308 で転送する。クエリは `opengraph-image` の規約ファイルへ
+  届かないので、OGP 画像は route handler（`/room/og-image?code=`）が返し、`generateMetadata` がその URL を
+  `openGraph.images` · `twitter.images` に書く。
+- **id で開く `/anime-store/lobby/[roomId]` · `/dmm-tv/lobby/[roomId]`**: これまでの共有 URL。配られた
+  URL が残るので、パスも OGP も消さない。パスのサービスとルームのサービスが違えば「見つからない」にする。
+
+`/room` で動かない版の拡張機能（manifest の対象外）は目印を書かない。`/room` は 4 秒たっても
+`data-extension-version` が無ければ、id で開くロビーへ `location.replace` で移る。古い版と未インストールの
+見分けは、そちらのロビーがこれまでどおり行う（タイマー画面は拡張機能を待たないので、移らない）。
 
 1. 拡張機能の `content-version` が `.chrome_extension_field` の `innerText` に `"true"` / `"false"`
    （v3.0.0 からは設定でそのサービスをオフにしているときの `"disabled"` も）を書く。v3.0.0 からは
@@ -67,16 +81,16 @@ Frontend / Build のイメージの smoke が、ヘッダが付いているこ�
    （`components/lobby/extension.tsx`）。拡張機能が hydrate より先に書いても消えないよう、React には
    中身を触らせない（`dangerouslySetInnerHTML`）。古い版は script が動いた時点で一度だけ要素を探すので、
    要素はサーバーで描かれる所に置く。
-2. `room_id` から dアニメストアの URL への解決は backend の `GET /api/v1/anime-store/lobby/{room_id}`。
+2. ルームから再生ページの URL への解決は backend の `GET /api/v1/rooms?code=<code>`（コード）か
+   `GET /api/v1/rooms/{room_id}`（id）。どちらも同じ形を返し、`redirect_url` が移動先（`infrastructure/lobby.ts`）。
 3. `"true"` なら dアニメストアへ移動する。`"false"` か 30 秒無応答なら、「タイマーを見る」と
    「インストール / アップデート」の選択肢を出す。`"disabled"` なら移動せず、「d-party の設定で
    … での利用は無効になっています」と「もう一度開く」を出す（URL はそのままなので、有効にして開き直せる）。
 
-DMM TV も同じ DOM 契約で `/dmm-tv/lobby/[roomId]` を持ち、`GET /api/v1/dmm-tv/lobby/{room_id}` で
-再生ページ（`/vod/playback/on-demand/?season=..&content=..&party=join`）へ解決する。どちらのページも
-`LobbyView` に `service`（解決先）と `timer`（タイマー画面を持つか）を渡すだけで、metadata
-（`noindex`）とルーム別の OGP も同じ形で持つ。DMM のタイマー画面はまだ無いので `timer={false}` にし、
-`?timer=true` は無視して、拡張機能が無いときの選択肢もインストール / アップデートだけにする
+DMM TV のルームも同じ DOM 契約で、再生ページ（`/vod/playback/on-demand/?season=..&content=..&party=join`）へ
+解決する。どのページも `LobbyPage` に `link` を渡すだけで、metadata（`noindex`）とルーム別の OGP も
+同じ形で持つ。DMM のタイマー画面はまだ無い（`lib/links.ts` の `LOBBY_HAS_TIMER`）ので、DMM のルームでは
+`?timer=true` を無視して、拡張機能が無いときの選択肢もインストール / アップデートだけにする
 （拡張機能のサイドバーも DMM のルームでは「タイマーのみの URL」を出さない）。
 
 v3.0.0 より前の拡張機能は `/dmm-tv/lobby/*` では動かず（manifest の対象外）、未インストールと区別がつかない。
@@ -88,15 +102,16 @@ DMM TV のロビーは 4 秒たっても `data-extension-version` が無けれ�
 サービスごとの最初に対応した版は `components/lobby/extension.tsx` の `MIN_EXTENSION_VERSION`。
 probe のパスは古い版の manifest に合わせてあるので変えない。
 
-拡張機能との結合は `d-party.net` か、dev ビルドの拡張機能（`http://localhost/anime-store/lobby/*`）で確かめる。
+拡張機能との結合は `d-party.net` か、dev ビルドの拡張機能（`http://localhost/room?code=…` ·
+`http://localhost/anime-store/lobby/*`）で確かめる。
 
 ## タイマー画面（`?timer=true`）
 
 拡張機能を持たない人向け。backend の `spectate` で WS につなぎ、既存の `video_operation`
-ブロードキャストから再生位置を計算する（こちらからは送らない）。初期タイトルはロビー解決 API、
+ブロードキャストから再生位置を計算する（こちらからは送らない）。初期タイトルはルームの取得 API、
 以降は `video_operation.title`。`useSearchParams` を使うのでページを `Suspense` で包む。
 
-`?timer=true&popup=1` は `openTimerPopup(roomId)` が開く 380×280 の小窓。`TimerView` が
+`?timer=true&popup=1` は `openTimerPopup(link)` が開く 380×280 の小窓。`TimerView` が
 `fixed inset-0` で Header / Footer を覆う。ポップアップがブロックされたら同じタブで開く。
 
 ## 利用マニュアル `/docs`

@@ -5,6 +5,7 @@ import { Pause, PictureInPicture2, Play, Radio } from "lucide-react";
 
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { WEBSOCKET_ENDPOINT } from "@/infrastructure/env";
+import type { RoomLink } from "@/lib/links";
 import {
   TimerSpectatorClient,
   type TimerPlayback,
@@ -34,10 +35,14 @@ function formatTime(totalSeconds: number): string {
  */
 export function TimerView({
   roomId,
+  link,
   initialTitle,
   popup = false,
 }: {
+  /** spectate で観るルームの id。 */
   roomId: string;
+  /** このタイマーを開いているロビー。別窓も同じ開き方で開く。 */
+  link: RoomLink;
   /** ロビー解決 API の作品名。WS から届くまでの表示に使う。 */
   initialTitle: string;
   /** 別窓で開いたとき、全面を占める。 */
@@ -153,7 +158,7 @@ export function TimerView({
       {!popup && (
         <button
           type="button"
-          onClick={() => openTimerPopup(roomId)}
+          onClick={() => openTimerPopup(link)}
           className="mt-2 inline-flex items-center justify-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <PictureInPicture2 className="size-4" aria-hidden />

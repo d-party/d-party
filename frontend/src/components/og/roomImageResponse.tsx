@@ -1,22 +1,20 @@
 import { ImageResponse } from "next/og";
 
 import { RoomOgImage } from "@/components/og/RoomOgImage";
-import { resolveRoomTitle } from "@/infrastructure/lobby";
-import type { LobbyService } from "@/lib/links";
+import { resolveRoomForMetadata } from "@/infrastructure/lobby";
+import type { RoomLink } from "@/lib/links";
 import { OG_SIZE } from "@/lib/og/card";
 import { loadOgCardFonts } from "@/lib/og/fonts";
 
-/** ロビーの `opengraph-image.tsx` の本体。サービスごとの route はこれを `service` 付きで呼ぶ。 */
-export async function roomImageResponse(
-  params: Promise<{ roomId: string }>,
-  service: LobbyService,
-): Promise<ImageResponse> {
-  const { roomId } = await params;
+/**
+ * ロビーの OGP 画像の本体。id で開くロビーの `opengraph-image.tsx` と、コードで開くロビーの
+ * `/room/og-image` が `link` 付きで呼ぶ。
+ */
+export async function roomImageResponse(link: RoomLink): Promise<ImageResponse> {
+  const room = await resolveRoomForMetadata(link);
   // The title is set by whoever opened the room, so it is cut down to what the
   // fonts can draw before rendering.
-  const { fonts, title } = await loadOgCardFonts(
-    await resolveRoomTitle(roomId, service),
-  );
+  const { fonts, title } = await loadOgCardFonts(room?.title.trim() ?? "");
 
   return new ImageResponse(<RoomOgImage title={title} />, {
     ...OG_SIZE,

@@ -1,11 +1,11 @@
-import { timerPath } from "@/lib/links";
+import { type RoomLink, timerPath } from "@/lib/links";
 
 const POPUP_WIDTH = 380;
 const POPUP_HEIGHT = 280;
 
 /** タイマーを小窓で開く。ブロックされたら同じタブで開く。 */
-export function openTimerPopup(roomId: string): void {
-  const url = timerPath(roomId, { popup: true });
+export function openTimerPopup(link: RoomLink): void {
+  const url = timerPath(link, { popup: true });
   const left = Math.round(
     window.screenX + Math.max(0, (window.outerWidth - POPUP_WIDTH) / 2),
   );

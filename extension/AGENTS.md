@@ -168,10 +168,13 @@ pnpm storybook      # :6006
 - `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
 - `https://tv.dmm.com/*`（`content-dmm` が作品ページのアイコンを出し、再生ページでは本体 `content-dmm-player` を
   background に入れてもらう）
-- `https://d-party.net/{anime-store,dmm-tv}/lobby/*`（dev は `http://localhost/...`。移行先の
+- `https://d-party.net/room?*`（コードで開くロビー）と `https://d-party.net/{anime-store,dmm-tv}/lobby/*`
+  （id で開くロビー）（dev は `http://localhost/...`。移行先の
   `https://d-party.u-not.app/...` も、権限の承認を 1 回で済ませるため先に入れてある）。`content-version` は
   `.chrome_extension_field` に、まず `data-extension-version`（v3.0.0 から。DMM TV 対応版の目印）をすぐ書き、
   次に判定（`"true"` / `"false"` / 設定でそのサービスがオフなら `"disabled"`）を書く。
+  `/room` の URL にはサービスが無いので、`GET /api/v1/rooms?code=` でルームのサービスを引いてから
+  オフかどうかを見る（引けなければ確かめない。ルームが無ければページは移動しない）。
   `/anime-store/lobby/probe` は、DMM TV のロビーが目印を見られなかったときに最上位で移ってくる確認ページ。
   v3.0.0 より前の版は `/dmm-tv/lobby/*` で動かない（content script は最上位のフレームにしか入らないので
   iframe では確かめられない）が、このパスでは判定だけを書くので「入っているが古い」と分かる。
@@ -194,7 +197,7 @@ content script は役割の分かる属性だけを頼りにする。セレク�
 | 「パーティー作成」アイコンの行 | `button[aria-label="お気に入りボタン"]` / `[aria-label="シェアボタン"]` が並ぶ `div.grid` |
 | 再生ページ | `/vod/playback/on-demand/?season=…&content=…`。詳細は `/vod/detail/?season=…&content=…` |
 
-- エピソードは `season/content` を `part_id` に載せる（backend の `DmmTvLobbyResolveAPI` が分解する）。
+- エピソードは `season/content` を `part_id` に載せる（backend の `Service.to_meta` が分解して `Room.meta` に持つ）。
 - 話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、URL と video 要素が置き換わる。
   `syncWithDom` が video のイベント・操作ボタン・サイドバーの配置・話数名を付け直す。
   届いた操作の `part_id` が自分と違ったら、誰の操作でもその話へ移る（`PlayerControllerDmm.followEpisode`。

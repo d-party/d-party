@@ -15,10 +15,9 @@ from django.utils import timezone
 from . import presence
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter, pending_reactions, react
 from .models import (
-    AnimeRoom,
-    DmmReactionStat,
-    DmmRoom,
-    ReactionStat,
+    ANIME_STORE,
+    DMM_TV,
+    Room,
 )
 
 LOGGER = "streamer.management.commands.close_active_sessions"
@@ -52,10 +51,10 @@ def test_closes_only_stale_alive_rows():
     call_command("close_active_sessions")
 
     # 古い (>1日) ルームは論理削除されて在室情報も消え、新しいルームはそのまま残る。
-    assert AnimeRoom.objects.alive().filter(pk=stale_room.pk).exists() is False
+    assert Room.objects.alive().filter(pk=stale_room.pk).exists() is False
     assert not presence.room_exists(stale_room.room_id)
     assert presence.count_members(stale_room.room_id) == 0
-    assert AnimeRoom.objects.alive().filter(pk=fresh_room.pk).exists() is True
+    assert Room.objects.alive().filter(pk=fresh_room.pk).exists() is True
     assert presence.count_members(fresh_room.room_id) == 1
 
 
@@ -67,7 +66,7 @@ def test_idempotent_and_keeps_recent_room():
     call_command("close_active_sessions")
     call_command("close_active_sessions")
 
-    assert AnimeRoom.objects.alive().filter(pk=room.pk).exists() is True
+    assert Room.objects.alive().filter(pk=room.pk).exists() is True
 
 
 @pytest.mark.django_db
@@ -77,13 +76,13 @@ def test_folds_reactions_of_stale_rooms():
     react(room, "S")
     react(room, "S")
     _set_updated_at(room, stale)
-    before = sum(ReactionStat.objects.values_list("count", flat=True))
+    before = sum(ANIME_STORE.reaction_stats.values_list("count", flat=True))
 
     call_command("close_active_sessions")
 
-    assert AnimeRoom.objects.alive().filter(pk=room.pk).exists() is False
+    assert Room.objects.alive().filter(pk=room.pk).exists() is False
     assert pending_reactions(room) == 0
-    assert sum(ReactionStat.objects.values_list("count", flat=True)) == before + 2
+    assert sum(ANIME_STORE.reaction_stats.values_list("count", flat=True)) == before + 2
 
 
 @pytest.mark.django_db
@@ -100,9 +99,9 @@ def test_closes_stale_dmm_rows_too():
 
     call_command("close_active_sessions")
 
-    assert DmmRoom.objects.alive().filter(pk=stale_room.pk).exists() is False
+    assert Room.objects.alive().filter(pk=stale_room.pk).exists() is False
     assert presence.count_members(stale_room.room_id) == 0
-    assert DmmRoom.objects.alive().filter(pk=fresh_room.pk).exists() is True
+    assert Room.objects.alive().filter(pk=fresh_room.pk).exists() is True
     assert presence.count_members(fresh_room.room_id) == 1
 
 
@@ -116,11 +115,11 @@ def test_folds_reactions_of_stale_dmm_rooms_into_dmm_stats():
 
     call_command("close_active_sessions")
 
-    assert DmmRoom.objects.alive().filter(pk=room.pk).exists() is False
+    assert Room.objects.alive().filter(pk=room.pk).exists() is False
     assert pending_reactions(room) == 0
-    assert DmmReactionStat.objects.get(reaction_type="S").count == 2
+    assert DMM_TV.reaction_stats.get(reaction_type="S").count == 2
     # dアニメストアの集計には混ぜない。
-    assert ReactionStat.objects.exists() is False
+    assert ANIME_STORE.reaction_stats.exists() is False
 
 
 @pytest.mark.django_db
@@ -162,9 +161,7 @@ def test_room_closed_by_someone_else_meanwhile_is_not_counted(monkeypatch, caplo
     caplog.set_level(logging.INFO, logger=LOGGER)
     room = AnimeRoomFactory()
     _set_updated_at(room, timezone.now() - datetime.timedelta(days=2))
-    monkeypatch.setattr(
-        close_active_sessions, "close_room_now", lambda service, room_id: False
-    )
+    monkeypatch.setattr(close_active_sessions, "close_room_now", lambda room_id: False)
 
     call_command("close_active_sessions")
 

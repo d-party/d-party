@@ -14,7 +14,7 @@ from . import repository
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .entries import entries_by_hour, entries_per_day, entries_total, record_entry
 from .factories import AnimeRoomFactory
-from .models import ANIME_STORE, DMM_TV, AnimeRoom, DmmEntryStat, EntryStat
+from .models import ANIME_STORE, DMM_TV, HourlyEntryStat, Room
 
 
 def _at(year, month, day, hour, minute=0) -> datetime.datetime:
@@ -30,7 +30,9 @@ class TestRecordEntry:
         record_entry(ANIME_STORE, _at(2026, 11, 27, 21, 55))
         record_entry(ANIME_STORE, _at(2026, 11, 27, 22, 0))
 
-        slots = EntryStat.objects.order_by("hour").values_list("date", "hour", "count")
+        slots = ANIME_STORE.entry_stats.order_by("hour").values_list(
+            "date", "hour", "count"
+        )
         assert list(slots) == [
             (datetime.date(2026, 11, 27), 21, 2),
             (datetime.date(2026, 11, 27), 22, 1),
@@ -44,14 +46,14 @@ class TestRecordEntry:
             ANIME_STORE, datetime.datetime(2026, 11, 27, 15, 30, tzinfo=datetime.UTC)
         )
 
-        slot = EntryStat.objects.get()
+        slot = ANIME_STORE.entry_stats.get()
         assert (slot.date, slot.hour) == (datetime.date(2026, 11, 28), 0)
 
     def test_defaults_to_now(self):
         record_entry(ANIME_STORE)
 
         now = timezone.localtime()
-        slot = EntryStat.objects.get()
+        slot = ANIME_STORE.entry_stats.get()
         # 時間帯の変わり目をまたいでも落ちないよう、日付だけを見る。
         assert slot.count == 1
         assert abs((slot.date - now.date()).days) <= 1
@@ -61,13 +63,15 @@ class TestRecordEntry:
         record_entry(DMM_TV, _at(2026, 11, 27, 21))
         record_entry(DMM_TV, _at(2026, 11, 27, 21))
 
-        assert EntryStat.objects.get().count == 1
-        assert DmmEntryStat.objects.get().count == 2
+        assert ANIME_STORE.entry_stats.get().count == 1
+        assert DMM_TV.entry_stats.get().count == 2
 
     def test_adds_when_another_connection_created_the_slot_first(self, monkeypatch):
         """行が無いのを見てから作るまでの間に、別の接続が同じ時間帯の行を作った。"""
         when = _at(2026, 11, 27, 21)
-        EntryStat.objects.create(date=when.date(), hour=when.hour, count=1)
+        HourlyEntryStat.objects.create(
+            service=ANIME_STORE.key, date=when.date(), hour=when.hour, count=1
+        )
         real_update = QuerySet.update
         calls = []
 
@@ -79,13 +83,20 @@ class TestRecordEntry:
 
         record_entry(ANIME_STORE, when)
 
-        assert EntryStat.objects.get().count == 2
+        assert ANIME_STORE.entry_stats.get().count == 2
 
     def test_unique_per_day_and_hour(self):
-        EntryStat.objects.create(date=datetime.date(2026, 11, 27), hour=21, count=1)
+        HourlyEntryStat.objects.create(
+            service=ANIME_STORE.key, date=datetime.date(2026, 11, 27), hour=21, count=1
+        )
 
         with pytest.raises(IntegrityError):
-            EntryStat.objects.create(date=datetime.date(2026, 11, 27), hour=21, count=1)
+            HourlyEntryStat.objects.create(
+                service=ANIME_STORE.key,
+                date=datetime.date(2026, 11, 27),
+                hour=21,
+                count=1,
+            )
 
 
 @pytest.mark.django_db
@@ -151,8 +162,8 @@ async def _create(consumer, path: str) -> tuple[WebsocketCommunicator, str]:
 @database_sync_to_async
 def _totals() -> tuple[int, int]:
     return (
-        sum(EntryStat.objects.values_list("count", flat=True)),
-        sum(DmmEntryStat.objects.values_list("count", flat=True)),
+        sum(ANIME_STORE.entry_stats.values_list("count", flat=True)),
+        sum(DMM_TV.entry_stats.values_list("count", flat=True)),
     )
 
 
@@ -214,7 +225,7 @@ def test_entering_succeeds_even_if_the_entry_cannot_be_counted(monkeypatch, capl
 
     def fail(service):
         # 実際と同じく、失敗した文でトランザクションを壊す。
-        EntryStat.objects.raw("SELECT * FROM no_such_table")[0]
+        ANIME_STORE.entry_stats.raw("SELECT * FROM no_such_table")[0]
 
     monkeypatch.setattr(repository, "record_entry", fail)
 
@@ -223,7 +234,7 @@ def test_entering_succeeds_even_if_the_entry_cannot_be_counted(monkeypatch, capl
         # 外側のトランザクションは壊れていないので、続けて書ける。
         room = AnimeRoomFactory()
 
-    assert AnimeRoom.objects.filter(pk=room.pk).exists()
+    assert Room.objects.filter(pk=room.pk).exists()
     (record,) = caplog.records
     assert record.event == "entry_count_failed"
     assert record.service == "anime_store"

@@ -6,13 +6,20 @@
 約 2 × 10^-9 で、重なったら一意制約で落ちるので引き直す。
 """
 
+import re
 import secrets
 import string
 
 ROOM_CODE_ALPHABET = string.digits + string.ascii_uppercase + string.ascii_lowercase
 ROOM_CODE_LENGTH = 11
+_ROOM_CODE_PATTERN = re.compile(rf"[{ROOM_CODE_ALPHABET}]{{{ROOM_CODE_LENGTH}}}")
 
 
 def new_room_code() -> str:
     """新しいコード。``secrets.choice`` は偏りなく選ぶ。"""
     return "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(ROOM_CODE_LENGTH))
+
+
+def is_room_code(value: object) -> bool:
+    """``value`` がコードの形をしているか（そのルームがあるかは見ない）。"""
+    return isinstance(value, str) and _ROOM_CODE_PATTERN.fullmatch(value) is not None

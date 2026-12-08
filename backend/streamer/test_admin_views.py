@@ -5,14 +5,8 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 
 from . import presence
-from .factories import (
-    AnimeRoomFactory,
-    DmmRoomFactory,
-    DmmSettingFactory,
-    SettingFactory,
-    enter,
-)
-from .models import AnimeRoom
+from .factories import AnimeRoomFactory, DmmRoomFactory, enter
+from .models import Room
 
 pytestmark = pytest.mark.django_db
 
@@ -26,10 +20,7 @@ def admin_client(client):
 @pytest.mark.parametrize(
     "url_name",
     [
-        "admin:streamer_animeroom_changelist",
-        "admin:streamer_setting_changelist",
-        "admin:streamer_dmmroom_changelist",
-        "admin:streamer_dmmsetting_changelist",
+        "admin:streamer_room_changelist",
         "admin:auth_user_changelist",
         "admin:auth_group_changelist",
     ],
@@ -37,24 +28,41 @@ def admin_client(client):
 def test_changelist_renders(admin_client, url_name):
     room = AnimeRoomFactory()
     enter(room, is_host=True)
-    SettingFactory(room=room)
     dmm_room = DmmRoomFactory(
         part_id="4wkcznqei1bwdh0axu7zyojaa/5kx6qgf15fhe80w4ndxppnyb7"
     )
     enter(dmm_room, is_host=True)
-    DmmSettingFactory(room=dmm_room)
 
     response = admin_client.get(reverse(url_name))
 
     assert response.status_code == 200
 
 
-def test_sidebar_has_a_group_per_service(admin_client):
+def test_sidebar_links_to_the_rooms(admin_client):
     content = admin_client.get(reverse("admin:index")).content.decode()
 
-    assert "同時視聴（dアニメストア）" in content
-    assert "同時視聴（DMM TV）" in content
-    assert reverse("admin:streamer_dmmroom_changelist") in content
+    assert reverse("admin:streamer_room_changelist") in content
+
+
+def test_room_changelist_filters_by_service(admin_client):
+    AnimeRoomFactory()
+    dmm_room = DmmRoomFactory()
+
+    response = admin_client.get(
+        reverse("admin:streamer_room_changelist"), {"service__exact": "dmm_tv"}
+    )
+
+    assert list(response.context["cl"].result_list) == [dmm_room]
+
+
+def test_room_code_is_read_only(admin_client):
+    room = AnimeRoomFactory()
+
+    response = admin_client.get(reverse("admin:streamer_room_change", args=[room.pk]))
+
+    assert response.status_code == 200
+    assert "code" not in response.context["adminform"].form.fields
+    assert room.code in response.content.decode()
 
 
 def test_room_changelist_shows_closed_rooms_and_people_counts(admin_client):
@@ -64,7 +72,7 @@ def test_room_changelist_shows_closed_rooms_and_people_counts(admin_client):
     closed = AnimeRoomFactory(title="終了したルーム", open=False)
     closed.delete()
 
-    response = admin_client.get(reverse("admin:streamer_animeroom_changelist"))
+    response = admin_client.get(reverse("admin:streamer_room_changelist"))
 
     rows = {row.pk: row for row in response.context["cl"].result_list}
     assert set(rows) == {room.pk, closed.pk}
@@ -91,7 +99,7 @@ def test_user_change_form_has_no_name_fields(admin_client):
 
 def _run_action(admin_client, action: str, rooms) -> None:
     response = admin_client.post(
-        reverse("admin:streamer_animeroom_changelist"),
+        reverse("admin:streamer_room_changelist"),
         {"action": action, "_selected_action": [str(room.pk) for room in rooms]},
     )
     assert response.status_code == 302
@@ -103,16 +111,16 @@ def test_logically_delete_action_closes_only_the_selected_rooms(admin_client):
 
     _run_action(admin_client, "logically_delete", [selected])
 
-    assert list(AnimeRoom.objects.alive()) == [other]
-    assert AnimeRoom.objects.count() == 2
+    assert list(Room.objects.alive()) == [other]
+    assert Room.objects.count() == 2
 
 
 def test_revive_action_reopens_the_selected_rooms(admin_client):
     selected = AnimeRoomFactory()
     other = AnimeRoomFactory()
-    AnimeRoom.objects.all().delete()
+    Room.objects.all().delete()
 
     _run_action(admin_client, "revive", [selected])
 
-    assert list(AnimeRoom.objects.alive()) == [selected]
-    assert list(AnimeRoom.objects.dead()) == [other]
+    assert list(Room.objects.alive()) == [selected]
+    assert list(Room.objects.dead()) == [other]

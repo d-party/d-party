@@ -14,12 +14,14 @@ import {
 import { docPath } from "@/components/docs/chapters";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { TimerView } from "@/components/timer/TimerView";
-import { resolveLobby } from "@/infrastructure/lobby";
+import { type Room, resolveRoom } from "@/infrastructure/lobby";
 import {
   CHROME_WEBSTORE_URL,
+  LOBBY_HAS_TIMER,
   LOBBY_SERVICE_NAME,
-  type LobbyService,
+  type RoomLink,
   legacyProbePath,
+  lobbyPath,
   timerPath,
 } from "@/lib/links";
 
@@ -40,23 +42,32 @@ export { LobbySpinner } from "./LobbyNotice";
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 30;
 // 対応した版の拡張機能なら、この回数のうちに `data-extension-version` を書く（判定より先に
-// すぐ書く）。書かれなければ、古い版が入っているかを確認ページで確かめる。
+// すぐ書く）。書かれなければ、古い版が入っているかを、古い版も動くパスで確かめる。
 const LEGACY_PROBE_POLLS = 4;
 const NOTICE_FADE_MS = 2000;
 
 /**
  * What `.chrome_extension_field` said: "true" / "false" / "disabled" / nothing for 30s.
  * `disabled` は、拡張機能の設定でこのサービスをオフにしている。
+ * `unmarked` は、コードで開くロビー（`/room`）に目印が書かれなかった。このパスに対応する前の版か
+ * 未インストールなので、id で開くロビーへ移って確かめる。
  */
-type Extension = "pending" | "supported" | "outdated" | "disabled" | "missing";
+type Extension =
+  | "pending"
+  | "supported"
+  | "outdated"
+  | "disabled"
+  | "missing"
+  | "unmarked";
 
-type Room =
+type RoomState =
   | { status: "loading" }
-  | { status: "found"; redirectUrl: string; title: string }
+  | { status: "found"; room: Room }
   | { status: "missing" };
 
 const LOADER_TEXT: Record<Extension, string> = {
   pending: "ルームに接続しています",
+  unmarked: "ルームに接続しています",
   // ルーム情報の到着を待っている間だけ出る。届いていればすぐ移動する。
   supported: "ルーム情報を取得しています",
   outdated: "拡張機能のバージョンが対応していません",
@@ -65,17 +76,11 @@ const LOADER_TEXT: Record<Extension, string> = {
 };
 
 export interface LobbyViewProps {
-  roomId: string;
   /**
-   * どのサービスのロビーか。`room_id` の解決先（`GET /api/v1/<service>/lobby/{room_id}`）を
-   * 決める。ページ（server component）からは関数を渡せないので、解決関数ではなくキーで受ける。
+   * どの URL で開いたロビーか（`lib/links.ts` の `RoomLink`）。ルームの引き方と、古い版の
+   * 拡張機能の確かめ方が変わる。ページ（server component）からは関数を渡せないので、値で受ける。
    */
-  service: LobbyService;
-  /**
-   * タイマー画面（`?timer=true`）を持つか。持たないサービスでは `?timer=true` を無視し、
-   * 拡張機能が無いときの選択肢もインストール / アップデートだけにする。
-   */
-  timer: boolean;
+  link: RoomLink;
 }
 
 /**
@@ -85,69 +90,78 @@ export interface LobbyViewProps {
  *   - "false" → offer the timer (if the service has one) or an update
  *   - "disabled" → the extension's settings turn this service off; ask to enable it
  *   - nothing for 30s → offer the timer (if any) or an install
- * For a service that needs a newer extension (`MIN_EXTENSION_VERSION`), no version mark after a
- * few seconds sends the page to the legacy probe, which tells an old version from none.
- * `?timer=true` shows the timer instead (only when `timer` is set).
+ * No version mark after a few seconds means the extension may be older than this path:
+ *   - opened by code (`/room`): move to the lobby opened by id, where every version runs
+ *   - opened by id, for a service that needs a newer extension (`MIN_EXTENSION_VERSION`):
+ *     move to the legacy probe, which tells an old version from none
+ * `?timer=true` shows the timer instead (only for a service that has one).
  */
-export function LobbyView({
-  roomId,
-  service,
-  timer,
-}: LobbyViewProps): React.JSX.Element {
+export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
   const searchParams = useSearchParams();
-  const isTimer = timer && searchParams.get("timer") === "true";
+  const wantsTimer = searchParams.get("timer") === "true";
   const isPopup = searchParams.get("popup") === "1";
   // 確認ページから、対応した版が入っていると分かって戻ってきた。もう確認ページへは送らない。
   const probed = searchParams.get("probed") === "1";
 
-  const [room, setRoom] = useState<Room>({ status: "loading" });
+  const [room, setRoom] = useState<RoomState>({ status: "loading" });
   const [extension, setExtension] = useState<Extension>("pending");
   // 判定の文言をしばらく見せてから選択肢に切り替える。
   const [noticeShown, setNoticeShown] = useState(false);
 
   const fieldRef = useRef<HTMLDivElement>(null);
-  const minVersion = MIN_EXTENSION_VERSION[service];
-  const serviceName = LOBBY_SERVICE_NAME[service];
+  // 目印と判定を読んだ回数。コードで開くロビーではルームが届くと下の effect が組み直されるので、
+  // そこで数え直さないよう ref に持つ。
+  const pollsRef = useRef(0);
+  const byCode = "code" in link;
+  const found = room.status === "found" ? room.room : null;
+  // id で開くロビーはパスでサービスと id が決まる。コードで開くロビーは、ルームが届くまで分からない。
+  const service = byCode ? (found?.service ?? null) : link.service;
+  const roomId = byCode ? (found?.room_id ?? null) : link.roomId;
+  const timer = service !== null && LOBBY_HAS_TIMER[service];
+  const isTimer = wantsTimer && timer;
+  // タイマーを持つサービスかどうかが、まだ分からない。
+  const timerUndecided = wantsTimer && service === null;
+  const minVersion = service ? MIN_EXTENSION_VERSION[service] : undefined;
+  const serviceName = service
+    ? LOBBY_SERVICE_NAME[service]
+    : "この動画配信サービス";
 
   useEffect(() => {
     let cancelled = false;
-    resolveLobby(service, roomId)
-      .then((res): Room =>
-        res.status === 200
-          ? {
-              status: "found",
-              redirectUrl: res.data.redirect_url,
-              title: res.data.title,
-            }
-          : { status: "missing" },
-      )
-      .catch((): Room => ({ status: "missing" }))
-      .then((next) => {
-        if (!cancelled) setRoom(next);
-      });
+    void resolveRoom(link).then((resolved) => {
+      if (cancelled) return;
+      setRoom(
+        resolved ? { status: "found", room: resolved } : { status: "missing" },
+      );
+    });
     return () => {
       cancelled = true;
     };
-  }, [service, roomId]);
+  }, [link]);
 
   // ルームが無ければ拡張機能を待たない（確認ページへも送らない）。
   const roomMissing = room.status === "missing";
 
   useEffect(() => {
-    if (isTimer || roomMissing) return;
+    if (isTimer || timerUndecided || roomMissing) return;
 
-    let polls = 0;
     const interval = window.setInterval(() => {
-      polls += 1;
+      pollsRef.current += 1;
+      const polls = pollsRef.current;
       const { verdict, version } = readExtensionField(fieldRef.current);
       if (verdict === "true") setExtension("supported");
       else if (verdict === "false") setExtension("outdated");
       else if (verdict === "disabled") setExtension("disabled");
-      else if (
-        minVersion &&
+      else if (!version && polls >= LEGACY_PROBE_POLLS && byCode) {
+        // このパスに対応する前の版は、ここでは動かない（manifest の対象外）。
+        setExtension("unmarked");
+      } else if (
         !version &&
+        polls >= LEGACY_PROBE_POLLS &&
+        minVersion &&
         !probed &&
-        polls >= LEGACY_PROBE_POLLS
+        roomId &&
+        service
       ) {
         // 古い版はこのパスでは動かない（manifest の対象外）。
         window.location.replace(legacyProbePath(roomId, service));
@@ -157,12 +171,29 @@ export function LobbyView({
     }, POLL_INTERVAL_MS);
 
     return () => window.clearInterval(interval);
-  }, [isTimer, roomMissing, minVersion, probed, roomId, service]);
+  }, [
+    isTimer,
+    timerUndecided,
+    roomMissing,
+    byCode,
+    minVersion,
+    probed,
+    roomId,
+    service,
+  ]);
+
+  // id で開くロビーは、どの版の拡張機能でも動く。未インストールかどうかもそこで確かめる。
+  const legacyUrl =
+    !isTimer && extension === "unmarked" && found
+      ? lobbyPath(found.room_id, found.service)
+      : null;
+
+  useEffect(() => {
+    if (legacyUrl) window.location.replace(legacyUrl);
+  }, [legacyUrl]);
 
   const redirectUrl =
-    !isTimer && extension === "supported" && room.status === "found"
-      ? room.redirectUrl
-      : null;
+    !isTimer && extension === "supported" && found ? found.redirect_url : null;
 
   useEffect(() => {
     if (redirectUrl) window.location.href = redirectUrl;
@@ -176,12 +207,13 @@ export function LobbyView({
     return () => window.clearTimeout(timer);
   }, [unusable]);
 
-  if (isTimer) {
+  if (isTimer && roomId) {
     // タイマーはルームの有無を spectate で判定する。
     return (
       <TimerView
         roomId={roomId}
-        initialTitle={room.status === "found" ? room.title : ""}
+        link={link}
+        initialTitle={found?.title ?? ""}
         popup={isPopup}
       />
     );
@@ -192,7 +224,8 @@ export function LobbyView({
       ? "not-found"
       : extension === "disabled"
         ? "disabled"
-        : unusable && noticeShown
+        : // コードで開くロビーは、ルームが届くまでサービス（タイマーの有無）が分からない。
+          unusable && noticeShown && room.status === "found"
           ? "choose"
           : "checking";
 
@@ -276,12 +309,12 @@ export function LobbyView({
                 <>
                   {timer && (
                     <>
-                      <a href={timerPath(roomId)} className={PRIMARY_ACTION}>
+                      <a href={timerPath(link)} className={PRIMARY_ACTION}>
                         <Clock className="size-4" aria-hidden /> タイマーを見る
                       </a>
                       <button
                         type="button"
-                        onClick={() => openTimerPopup(roomId)}
+                        onClick={() => openTimerPopup(link)}
                         className={SECONDARY_ACTION}
                       >
                         <PictureInPicture2 className="size-4" aria-hidden />

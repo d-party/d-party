@@ -63,11 +63,11 @@ def dashboard_callback(request, context):
     today = localdate()
 
     alive_rooms, alive_rooms_by_service = _count_services(
-        lambda service: service.room.objects.alive().count()
+        lambda service: service.rooms.alive().count()
     )
     alive_users, alive_users_by_service = _count_services(repository.count_alive_users)
     rooms_today, rooms_today_by_service = _count_services(
-        lambda service: service.room.objects.filter(created_at__date=today).count()
+        lambda service: service.rooms.filter(created_at__date=today).count()
     )
 
     breakdown, total_reactions = _reaction_breakdown()

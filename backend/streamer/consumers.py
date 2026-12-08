@@ -44,7 +44,7 @@ from .format import (
     VideoOperation,
     VideoOperationRequest,
 )
-from .models import ANIME_STORE, DMM_TV, BaseRoom, ReactionType, Service
+from .models import ANIME_STORE, DMM_TV, ReactionType, Room, Service
 from .presence import Member, RoomLostError
 from .throttle import ActionThrottle
 
@@ -131,17 +131,16 @@ def _cancel_pending_room_delete(group: str) -> None:
         task.cancel()
 
 
-def _schedule_room_delete(
-    service: Service, group: str, delay: float = ROOM_GRACE_SECONDS
-) -> None:
+def _schedule_room_delete(room: Room, delay: float = ROOM_GRACE_SECONDS) -> None:
+    group = _group_of(room)
     _cancel_pending_room_delete(group)
 
     async def delete_after() -> None:
         try:
             await asyncio.sleep(delay)
-            fields = {"service": service.key, "room_id": group}
+            fields = _room_fields(room)
             try:
-                closed = await repository.close_room_if_empty(service, group)
+                closed = await repository.close_room_if_empty(group)
             # このタスクは誰も await しないので、ここで記録しないと例外は GC のときにしか出ない。
             except Exception:
                 logger.exception(
@@ -163,12 +162,12 @@ def _schedule_room_delete(
     _pending_room_deletes[group] = task
 
 
-def _group_of(room: BaseRoom) -> str:
+def _group_of(room: Room) -> str:
     return str(room.room_id)
 
 
 async def _group_send(
-    room: BaseRoom,
+    room: Room,
     response: ResponseBaseFormat,
     envelope: type[BaseGroupSend] = GroupSend,
     *,
@@ -182,14 +181,12 @@ async def _group_send(
     )
 
 
-def _room_fields(service: Service, room: BaseRoom, **fields) -> dict:
+def _room_fields(room: Room, **fields) -> dict:
     """節目のログの ``extra``。"""
-    return {"service": service.key, "room_id": str(room.room_id), **fields}
+    return {"service": room.service, "room_id": str(room.room_id), **fields}
 
 
-async def _close_room(
-    service: Service, room: BaseRoom, *, reason: str, sender: str = ""
-) -> None:
+async def _close_room(room: Room, *, reason: str, sender: str = "") -> None:
     """全員へ ``room_deleted`` を送ってからルームを閉じる。``reason`` はログ用。"""
     _cancel_pending_room_delete(_group_of(room))
     await _group_send(
@@ -198,13 +195,12 @@ async def _close_room(
     await repository.close_room(room)
     logger.info(
         "room closed",
-        extra=_room_fields(service, room, event="room_closed", reason=reason),
+        extra=_room_fields(room, event="room_closed", reason=reason),
     )
 
 
 async def _after_departure(
-    service: Service,
-    room: BaseRoom,
+    room: Room,
     user: Member,
     *,
     owner_leave_delete: bool,
@@ -215,15 +211,13 @@ async def _after_departure(
     退室した接続（``sender``）からも、戻らなかった離席者の掃除からも呼ぶ。
     """
     if user.is_host and owner_leave_delete:
-        await _close_room(service, room, reason="owner_left", sender=sender)
+        await _close_room(room, reason="owner_left", sender=sender)
         return
     users = await repository.list_users(room)
     if not users:
-        _schedule_room_delete(service, _group_of(room))
+        _schedule_room_delete(room)
     elif user.is_host and await repository.promote_next_host(room):
-        logger.info(
-            "host changed", extra=_room_fields(service, room, event="host_changed")
-        )
+        logger.info("host changed", extra=_room_fields(room, event="host_changed"))
         await _group_send(
             room, ServerMessage(message_type="host_change"), HostSend, sender=sender
         )
@@ -244,22 +238,17 @@ _sweeper: asyncio.Task | None = None
 async def _expire_away(room_id: str, user_id: str) -> None:
     """期限が切れた離席者 1 人を退室させ、ルームの後始末をする。"""
     # 失敗しうる DB の読みは、退室させる前に済ませる（退室だけして後始末が抜けないように）。
-    found = await repository.find_alive_room(room_id)
-    setting = found and await repository.load_setting(found[1])
-    if not found:
+    room = await repository.find_alive_room(room_id)
+    if room is None:
         # ルームごと終わっていた。印だけ消す。
         await repository.expire_away(room_id, user_id)
         return
-    service, room = found
+    setting = await repository.load_setting(room)
     # 退室させたら後始末まで終える（ワーカーの停止でタスクが取り消されても途中で止めない）。
-    await asyncio.shield(
-        _leave_expired(service, room, user_id, setting.owner_leave_delete)
-    )
+    await asyncio.shield(_leave_expired(room, user_id, setting.owner_leave_delete))
 
 
-async def _leave_expired(
-    service: Service, room: BaseRoom, user_id: str, owner_leave_delete: bool
-) -> None:
+async def _leave_expired(room: Room, user_id: str, owner_leave_delete: bool) -> None:
     user = await repository.expire_away(str(room.room_id), user_id)
     if not user:
         # もう片付いていた（別のワーカー · 戻ってきた）。
@@ -267,7 +256,6 @@ async def _leave_expired(
     logger.info(
         "user left: did not come back",
         extra=_room_fields(
-            service,
             room,
             event="user_left",
             user_id=str(user.user_id),
@@ -276,7 +264,7 @@ async def _leave_expired(
             reason="away_expired",
         ),
     )
-    await _after_departure(service, room, user, owner_leave_delete=owner_leave_delete)
+    await _after_departure(room, user, owner_leave_delete=owner_leave_delete)
 
 
 async def sweep_away() -> None:
@@ -388,9 +376,10 @@ def _member_action(request_model: type[BaseModel] | None = None):
 class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     """同時視聴の consumer の共通実装。
 
-    dアニメストア（``AnimePartyConsumer``）と DMM TV（``DmmPartyConsumer``）は、扱うモデル
-    一式（``service``）だけを差し替える。``part_id`` / ``title`` / 動画の ``option`` は
-    不透明な文字列として中継するだけで、サービス固有のプレイヤーの知識は持たない。
+    dアニメストア（``AnimePartyConsumer``）と DMM TV（``DmmPartyConsumer``）は、``service``
+    だけを差し替える。接続は自分のサービスのルームにしか入れない。``part_id`` / ``title`` /
+    動画の ``option`` は不透明な文字列として中継するだけで、サービス固有のプレイヤーの知識は
+    持たない（``part_id`` を DB の ``meta`` に直すのは ``Service``）。
     """
 
     service: ClassVar[Service]
@@ -407,10 +396,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._room: BaseRoom | None = None
+        self._room: Room | None = None
         # spectate の接続は参加ユーザーを持たない。
         self._user: Member | None = None
-        # Setting のキャッシュ。メッセージごとに DB を引かないため。setting_send で更新する。
+        # ルーム設定のキャッシュ。メッセージごとに DB を引かないため。setting_send で更新する。
         self._setting = RoomSetting()
         # 閉じた後も、同じ読み込みで届いていたフレームは処理されうる。二重に閉じない。
         self._closing = False
@@ -556,7 +545,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         request = CreateRequest.model_validate(payload)
         room = await repository.create_room(
             self.service,
-            # 受信時はサービスの中で最も長い上限で切っているので、このサービスの列の長さへ切る。
+            # 受信時はサービスの中で最も長い上限で切っているので、このサービスの上限へ切る。
             part_id=request.part_id[: self.service.part_id_max_length],
             title=request.title,
         )
@@ -570,7 +559,12 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await self._enter(room, user)
         logger.info("room created", extra=self._log_fields(user, event="room_created"))
         await self._reply(
-            Create(room_id=room.room_id, user=_wire_user(user), resume_token=user.token)
+            Create(
+                room_id=room.room_id,
+                room_code=room.code,
+                user=_wire_user(user),
+                resume_token=user.token,
+            )
         )
         await self._broadcast_user_list(room)
         # 設定は既定値で作り、クライアントがこの後 update_setting で変える。
@@ -617,7 +611,12 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         logger.info("user joined", extra=self._log_fields(user, event="user_joined"))
         wire_user = _wire_user(user)
         await self._reply(
-            Join(room_id=room.room_id, user=wire_user, resume_token=user.token)
+            Join(
+                room_id=room.room_id,
+                room_code=room.code,
+                user=wire_user,
+                resume_token=user.token,
+            )
         )
         await self._broadcast(room, UserAdd(user=wire_user))
         await self._broadcast_user_list(room)
@@ -631,7 +630,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         self._setting = await repository.load_setting(room)
         await self._reply(self._setting)
 
-    async def _resume(self, room: BaseRoom, token: str) -> bool:
+    async def _resume(self, room: Room, token: str) -> bool:
         """切断から戻ってきた参加者を、同じ参加者（同じ user_id · ホストならホスト）として戻す。
 
         戻せなければ ``False``（猶予が切れて退室扱いになった後など）。ほかの在室者から見ると
@@ -647,7 +646,12 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         # させずに閉じさせる（もう無い接続へ送っても、誰も受け取らないだけ）。
         await self.channel_layer.send(previous, {"type": "superseded"})
         await self._reply(
-            Join(room_id=room.room_id, user=_wire_user(user), resume_token=user.token)
+            Join(
+                room_id=room.room_id,
+                room_code=room.code,
+                user=_wire_user(user),
+                resume_token=user.token,
+            )
         )
         await self._reply(UserList(user_list=await repository.list_users(room)))
         self._setting = await repository.load_setting(room)
@@ -693,13 +697,13 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     @_member_action(VideoOperationRequest)
     async def video_operation(self, room, user, request: VideoOperationRequest):
         """送信元以外へ再生操作を配信する。"""
-        await repository.refresh(user, room)
+        current_part_id = await repository.refresh(user)
         if self._setting.one_way and not user.is_host:
             return
         part_id = request.option.part_id
         if (
             user.is_host
-            and part_id != room.part_id
+            and part_id != current_part_id
             and len(part_id) <= self.service.part_id_max_length
         ):
             await repository.update_part_id(room, part_id)
@@ -793,9 +797,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         """ホストだけが実行できる。全員へ ``room_deleted`` を送ってから削除する。"""
         await repository.refresh(user)
         if user.is_host:
-            await _close_room(
-                self.service, room, reason="host_delete", sender=self.channel_name
-            )
+            await _close_room(room, reason="host_delete", sender=self.channel_name)
 
     @_member_action(RoomSetting)
     async def update_setting(self, room, user, request: RoomSetting):
@@ -877,18 +879,18 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     async def _broadcast(
         self,
-        room: BaseRoom,
+        room: Room,
         response: ResponseBaseFormat,
         envelope: type[BaseGroupSend] = GroupSend,
         **extra,
     ) -> None:
         await _group_send(room, response, envelope, sender=self.channel_name, **extra)
 
-    async def _broadcast_user_list(self, room: BaseRoom) -> None:
+    async def _broadcast_user_list(self, room: Room) -> None:
         users = await repository.list_users(room)
         await self._broadcast(room, UserList(user_list=users), RoomSend)
 
-    async def _enter(self, room: BaseRoom, user: Member | None) -> None:
+    async def _enter(self, room: Room, user: Member | None) -> None:
         self._room, self._user = room, user
         await self.channel_layer.group_add(_group_of(room), self.channel_name)
 
@@ -906,7 +908,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         )
 
     def _log_fields(
-        self, user: Member | None = None, *, room: BaseRoom | None = None, **fields
+        self, user: Member | None = None, *, room: Room | None = None, **fields
     ) -> dict:
         """節目のログの ``extra``。ルームは省略すると今いるルーム。"""
         room = room or self._room
@@ -917,7 +919,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             fields["user_id"] = str(user.user_id)
         return fields
 
-    async def _find_room(self, room_id: object) -> BaseRoom | None:
+    async def _find_room(self, room_id: object) -> Room | None:
         """入室・観覧できるルーム。無ければ ``None``（在室情報が消えたルームは、ここで終わらせる）。"""
         try:
             return await repository.get_alive_room(self.service, room_id)
@@ -925,7 +927,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             await self._room_lost(lost.args[0])
             return None
 
-    async def _room_lost(self, room: BaseRoom | None) -> None:
+    async def _room_lost(self, room: Room | None) -> None:
         """在室情報が Redis から消えていた（再起動など）。ルームを終わらせ、残っている接続へ知らせる。
 
         気付いた接続のうち、実際に閉じた 1 つだけが知らせる。
@@ -998,7 +1000,6 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             ),
         )
         await _after_departure(
-            self.service,
             room,
             user,
             owner_leave_delete=self._setting.owner_leave_delete,

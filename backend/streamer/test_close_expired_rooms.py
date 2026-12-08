@@ -17,18 +17,17 @@ from django.utils import timezone
 from . import presence
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter, pending_reactions, react
 from .models import (
-    AnimeRoom,
-    DmmReactionStat,
-    DmmRoom,
-    ReactionStat,
+    ANIME_STORE,
+    DMM_TV,
+    Room,
 )
 
 
-def _make_room(age: datetime.timedelta, *, users: int = 1) -> AnimeRoom:
+def _make_room(age: datetime.timedelta, *, users: int = 1) -> Room:
     """Create an alive room of the given age that was touched just now."""
     room = AnimeRoomFactory()
     # auto_now_add / auto_now ignore the values passed on create.
-    AnimeRoom.objects.filter(pk=room.pk).update(
+    Room.objects.filter(pk=room.pk).update(
         created_at=timezone.now() - age, updated_at=timezone.now()
     )
     for _ in range(users):
@@ -36,10 +35,10 @@ def _make_room(age: datetime.timedelta, *, users: int = 1) -> AnimeRoom:
     return room
 
 
-def _make_dmm_room(age: datetime.timedelta, *, users: int = 1) -> DmmRoom:
+def _make_dmm_room(age: datetime.timedelta, *, users: int = 1) -> Room:
     """``_make_room`` の DMM TV 版。"""
     room = DmmRoomFactory()
-    DmmRoom.objects.filter(pk=room.pk).update(
+    Room.objects.filter(pk=room.pk).update(
         created_at=timezone.now() - age, updated_at=timezone.now()
     )
     for _ in range(users):
@@ -68,7 +67,7 @@ def _closed_count(caplog) -> int:
     return summary.rooms
 
 
-def _is_alive(room: AnimeRoom | DmmRoom) -> bool:
+def _is_alive(room: Room | Room) -> bool:
     return type(room).objects.alive().filter(pk=room.pk).exists()
 
 
@@ -98,7 +97,7 @@ def test_folds_reactions_of_closed_rooms():
     call_command("close_expired_rooms")
 
     assert pending_reactions(expired) == 0
-    assert ReactionStat.objects.get(reaction_type="S").count == 2
+    assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 2
     assert pending_reactions(young) == 1
 
 
@@ -126,11 +125,11 @@ def test_hours_option_and_idempotency():
 
     call_command("close_expired_rooms", hours=2)
     assert _is_alive(room) is False
-    deleted_at = AnimeRoom.objects.get(pk=room.pk).deleted_at
+    deleted_at = Room.objects.get(pk=room.pk).deleted_at
 
     # 既に閉じたルームには触らない。
     call_command("close_expired_rooms", hours=2)
-    assert AnimeRoom.objects.get(pk=room.pk).deleted_at == deleted_at
+    assert Room.objects.get(pk=room.pk).deleted_at == deleted_at
 
 
 @pytest.mark.django_db
@@ -147,9 +146,7 @@ def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
 
     _make_room(datetime.timedelta(hours=49))
     notified = []
-    monkeypatch.setattr(
-        close_expired_rooms, "close_room_now", lambda service, room_id: False
-    )
+    monkeypatch.setattr(close_expired_rooms, "close_room_now", lambda room_id: False)
     monkeypatch.setattr(close_expired_rooms, "notify_room_deleted", notified.append)
 
     call_command("close_expired_rooms")
@@ -216,10 +213,10 @@ def test_folds_reactions_of_closed_dmm_rooms_into_dmm_stats():
     call_command("close_expired_rooms")
 
     assert pending_reactions(expired) == 0
-    assert DmmReactionStat.objects.get(reaction_type="S").count == 1
-    assert DmmReactionStat.objects.get(reaction_type="C").count == 1
+    assert DMM_TV.reaction_stats.get(reaction_type="S").count == 1
+    assert DMM_TV.reaction_stats.get(reaction_type="C").count == 1
     # dアニメストアの集計には混ぜない。
-    assert ReactionStat.objects.exists() is False
+    assert ANIME_STORE.reaction_stats.exists() is False
 
 
 @pytest.mark.django_db
