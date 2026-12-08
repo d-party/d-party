@@ -26,8 +26,8 @@ streamer/       同時視聴のコア
   repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
   presence.py     在室情報（参加者 · ホスト · 再生中の話）と、ルームごとのリアクション数。Redis（DB 2）にだけ持つ
   throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
-  reactions.py    リアクションの集計（ルーム終了時に ReactionStat へ加算 · 全サービス合算の種別ごとの累計）
-  entries.py      入室数の集計（入室のたびに EntryStat へ加算 · 全サービス合算の読み出し）
+  reactions.py    リアクションの集計（ルーム終了時に DailyReactionStat へ加算 · 全サービス合算の種別ごとの累計）
+  entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し）
   models.py       全サービス共通のテーブル（Room / DailyReactionStat / HourlyEntryStat。`service` 列で分ける）
                   · サービスの組（ANIME_STORE / DMM_TV。`part_id` と `Room.meta` の変換を持つ）
   codes.py        ルームのコード（共有 URL に載せる base62 の 11 文字。`secrets` で作る）
@@ -110,13 +110,13 @@ Helm が Service 名 `<release>-django` を渡す）。
   その後は 5 秒に 1 回）。配信するだけで保存も集計もせず、種類の一覧は拡張機能だけが持つ
   （`extension/src/domain/effects.ts`）。
 - **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均 · 曜日別の平均）は、
-  参加ユーザーの行数ではなく入室数の集計（`EntryStat` / `DmmEntryStat`。`entries.py`）から数える。
+  参加ユーザーの行数ではなく入室数の集計（`HourlyEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
   新しい Pod が動き出した後に走る）。「接続中」の人数だけは、alive なルームの在室者を Redis から数える。
-  リアクション数は `ReactionStat` に入った分だけで、続いているルームの分はルームが終わってから入る。
+  リアクション数は `DailyReactionStat` に入った分だけで、続いているルームの分はルームが終わってから入る。
 - **リアクションの数え方**: 押されるたびに行を作らず、ルームごとの Redis のハッシュ
   （`dparty:room:<room_id>:reactions`。`<日付>:<種別>` → 件数）へ足す。ルームを閉じるとき
-  （`repository.close_room_now`）に、ルームの行をロックしてから読んで `ReactionStat` へ足し、
+  （`repository.close_room_now`）に、ルームの行をロックしてから読んで `DailyReactionStat` へ足し、
   同じトランザクションで論理削除する（終了が重なっても 2 回足さない。途中で落ちたら Redis に残る）。
   Redis が再起動すると、続いていたルームの分は統計に入らない。以前の 1 件ずつのテーブル
   （`streamer_animereaction` / `streamer_dmmreaction`）は migration 0010 で集計へ足してから消した。
@@ -140,13 +140,18 @@ Helm が Service 名 `<release>-django` を渡す）。
     WebSocket に載る `part_id`（文字列）との変換は `Service.to_meta` / `to_part_id` だけが行う。サービスを
     足すときは `ServiceKey` と `Service` を足し、列は増やさない。
   - 主キーは UUID（`room_id`）のまま。WebSocket · 在室情報 · ログはこれで引く。`code` は共有 URL
-    （`/room?code=`）に載せるためだけの値で、`secrets` で作る base62 の 11 文字（約 65 bit）。UNIQUE 制約で
-    重複を弾き、当たったら引き直す（`repository._insert_room`）。URL を知っていることが入室の条件なので、
-    **コードはログに出さない**。短くしない（推測で当たるようになる）。
+    （`/room?code=`）を短くするための値で、`secrets` で作る base62 の 11 文字（約 65 bit）。UNIQUE 制約で
+    重複を弾き、当たったら引き直す（`repository._insert_room`）。短くしない（推測で当たるようになる）。
     拡張機能へは `create` / `join` の応答の `room_code` で渡す（共有 URL を組み立てるため）。
+  - URL を知っていることが入室の条件。コードも `room_id` も、どちらかを知っていれば入室できる
+    （`GET /api/v1/rooms/{room_id}` はコードも返す）。アプリのログには `room_id` だけを出し、コードは
+    出さない。nginx のアクセスログには、これまでの id のロビーと同じく、開かれた URL が残る。
   - 移行の経緯: サービスごとのテーブル（`streamer_animeroom` ほか）からは、migration 0011 が行を写して
-    トリガーで同期し、0012 が元のテーブルとトリガーを消した。0012 は 0011 が本番に入ったリリースの
-    次のリリースで入れる（本番の migrate は新しい Pod の起動より後に走る）。
+    トリガーで同期している。0012 はモデルを消すだけで、**元のテーブルとトリガーは DB に残してある**
+    （前のリリースへ戻しても動き、戻している間の書き込みも共通のテーブルへ写る。逆向きには写らないので、
+    戻すと、切り替えた後に作られたルームには入れなくなる）。0012 を含むリリースは、0011 が本番に入った
+    リリースの次に出す（本番の migrate は新しい Pod の起動より後に走る）。元のテーブル · トリガー · 関数は、
+    戻す必要が無くなってから別の migration で消す。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。

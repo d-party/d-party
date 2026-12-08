@@ -2,7 +2,7 @@
 ``HourlyEntryStat``）へまとめたマイグレーション（0011 · 0012）のテスト。
 
 0011 がこれまでの行を写し、以後の元のテーブルへの書き込みも DB のトリガーが写し続ける。
-0012 が元のテーブルとトリガーを消す。
+0012 はモデルを消すだけで、元のテーブルとトリガーは DB に残す（前のリリースへ戻せるように）。
 """
 
 import datetime
@@ -19,7 +19,7 @@ from .codes import ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, is_room_code, new_room_
 APP = "streamer"
 BEFORE = [(APP, "0010_drop_reaction_tables")]
 AFTER = [(APP, "0011_unified_room_tables")]
-DROPPED = [(APP, "0012_drop_per_service_tables")]
+SWITCHED = [(APP, "0012_stop_using_per_service_tables")]
 CODE_PATTERN = re.compile(rf"[{ROOM_CODE_ALPHABET}]{{{ROOM_CODE_LENGTH}}}")
 DAY = datetime.date(2026, 11, 27)
 
@@ -31,11 +31,29 @@ def _migrate(targets):
     return executor.loader.project_state(targets).apps
 
 
+# 0012 でモデルを消した、サービスごとのテーブル。DB には残っている。
+LEGACY_TABLES = (
+    "streamer_setting",
+    "streamer_dmmsetting",
+    "streamer_animeroomhistory",
+    "streamer_dmmroomhistory",
+    "streamer_animeroom",
+    "streamer_dmmroom",
+    "streamer_reactionstat",
+    "streamer_dmmreactionstat",
+    "streamer_entrystat",
+    "streamer_dmmentrystat",
+)
+
+
 @pytest.fixture
 def at_before():
     yield _migrate(BEFORE)
-    # 後のテストのため、最新まで戻す。
+    # 後のテストのため、最新まで戻す。モデルの無いテーブルはテストの後始末（flush）の対象に
+    # ならないので、ここで空にする。
     _migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+    with connection.cursor() as cursor:
+        cursor.execute(f"TRUNCATE {', '.join(LEGACY_TABLES)} CASCADE")
 
 
 # --- コード ---------------------------------------------------------------------
@@ -148,7 +166,7 @@ def test_rolling_back_removes_the_triggers(at_before):
 
 
 # --- 以後の書き込み（トリガー） -----------------------------------------------------
-# 0011 と 0012 の間（切り替えるリリースの migrate が走るまで）だけ働く。
+# 元のテーブルへ書くのは、切り替える前のリリースのコードだけ（切り替えた後に戻したときも含む）。
 
 
 @pytest.fixture
@@ -197,6 +215,22 @@ def test_room_updates_are_mirrored(mirrored):
     assert copied.updated_at == room.updated_at
     # コードは作ったときのまま。
     assert copied.code == code
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dmm_updates_and_revivals_are_mirrored(mirrored):
+    rooms = mirrored.get_model(APP, "DmmRoom").objects
+    room = rooms.create(part_id="season/content1")
+
+    rooms.filter(pk=room.pk).update(
+        part_id="season/content2", deleted_at=timezone.now()
+    )
+    assert _room(mirrored, room.pk).deleted_at is not None
+
+    rooms.filter(pk=room.pk).update(deleted_at=None)
+    revived = _room(mirrored, room.pk)
+    assert revived.meta == {"season": "season", "content": "content2"}
+    assert revived.deleted_at is None
 
 
 @pytest.mark.django_db(transaction=True)
@@ -286,24 +320,12 @@ def test_counts_added_directly_to_the_new_table_survive(mirrored):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_per_service_tables_and_the_mirror_are_dropped(at_before):
-    room = at_before.get_model(APP, "AnimeRoom").objects.create(part_id="123")
-    at_before.get_model(APP, "EntryStat").objects.create(date=DAY, hour=21, count=5)
+def test_per_service_tables_keep_mirroring_after_the_switch(mirrored):
+    """0012 は DB を変えない。前のリリースへ戻しても、元のテーブルへの書き込みが写り続ける。"""
+    _migrate(SWITCHED)
 
-    new_apps = _migrate(DROPPED)
+    room = mirrored.get_model(APP, "AnimeRoom").objects.create(part_id="123")
+    mirrored.get_model(APP, "EntryStat").objects.create(date=DAY, hour=21, count=5)
 
-    tables = connection.introspection.table_names()
-    assert not [
-        table
-        for table in tables
-        if table.startswith(("streamer_anime", "streamer_dmm"))
-        or table in {"streamer_setting", "streamer_reactionstat", "streamer_entrystat"}
-    ]
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT proname FROM pg_proc WHERE proname LIKE 'streamer\\_%' ESCAPE '\\'"
-        )
-        assert cursor.fetchall() == []
-    # 行は共通のテーブルに残っている。
-    assert new_apps.get_model(APP, "Room").objects.get().pk == room.pk
-    assert new_apps.get_model(APP, "HourlyEntryStat").objects.get().count == 5
+    assert _room(mirrored, room.pk).meta == {"part_id": "123"}
+    assert mirrored.get_model(APP, "HourlyEntryStat").objects.get().count == 5

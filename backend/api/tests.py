@@ -299,7 +299,7 @@ class TestStatsPeriodScope(APITestCase):
 
     @pytest.mark.django_db
     def test_reaction_counts_come_from_reactionstat_only(self):
-        """リアクション集計は ReactionStat（畳み込み済み）だけ。続いているルームの分は数えない。"""
+        """リアクション集計は DailyReactionStat（畳み込み済み）だけ。続いているルームの分は数えない。"""
         today = timezone.localdate()
         DailyReactionStat.objects.create(
             service=ANIME_STORE.key, date=today, reaction_type="S", count=5
@@ -316,7 +316,7 @@ class TestStatsPeriodScope(APITestCase):
 
     @pytest.mark.django_db
     def test_reaction_counts_include_dmm_sources(self):
-        """リアクション集計は DMM（DmmReactionStat）も合算する。続いているルームの分は数えない。"""
+        """リアクション集計は DMM TV の分も合算する。続いているルームの分は数えない。"""
         today = timezone.now().date()
         # dアニメ: 畳み込み 2（alive の 1 件は数えない）
         DailyReactionStat.objects.create(
