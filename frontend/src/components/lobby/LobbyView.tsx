@@ -109,6 +109,9 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
   const [noticeShown, setNoticeShown] = useState(false);
 
   const fieldRef = useRef<HTMLDivElement>(null);
+  // 目印と判定を読んだ回数。コードで開くロビーではルームが届くと下の effect が組み直されるので、
+  // そこで数え直さないよう ref に持つ。
+  const pollsRef = useRef(0);
   const byCode = "code" in link;
   const found = room.status === "found" ? room.room : null;
   // id で開くロビーはパスでサービスと id が決まる。コードで開くロビーは、ルームが届くまで分からない。
@@ -142,9 +145,9 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
   useEffect(() => {
     if (isTimer || timerUndecided || roomMissing) return;
 
-    let polls = 0;
     const interval = window.setInterval(() => {
-      polls += 1;
+      pollsRef.current += 1;
+      const polls = pollsRef.current;
       const { verdict, version } = readExtensionField(fieldRef.current);
       if (verdict === "true") setExtension("supported");
       else if (verdict === "false") setExtension("outdated");
@@ -221,7 +224,8 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
       ? "not-found"
       : extension === "disabled"
         ? "disabled"
-        : unusable && noticeShown
+        : // コードで開くロビーは、ルームが届くまでサービス（タイマーの有無）が分からない。
+          unusable && noticeShown && room.status === "found"
           ? "choose"
           : "checking";
 

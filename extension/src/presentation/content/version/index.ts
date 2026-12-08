@@ -18,6 +18,8 @@ import { loadServiceEnabled } from "../dom/serviceEnabled";
  *   `"disabled"` when the settings turn d-party off for this lobby's service.
  */
 
+const SERVICE_LOOKUP_TIMEOUT_MS = 3000;
+
 withField((field) => {
   field.dataset.extensionVersion = chrome.runtime.getManifest().version;
 });
@@ -34,29 +36,38 @@ async function lobbyService(): Promise<StreamingService | null> {
   const code = new URLSearchParams(search).get("code");
   if (!code) return null;
   try {
-    const response = await roomByCode({ code });
+    // 応答が無いまま待つと判定を書けず、ページは「拡張機能が見つからない」を出す。
+    const response = await roomByCode(
+      { code },
+      { signal: AbortSignal.timeout(SERVICE_LOOKUP_TIMEOUT_MS) },
+    );
     return response.status === 200 ? response.data.service : null;
   } catch {
     return null;
   }
 }
 
+async function checkVersion(): Promise<boolean> {
+  try {
+    const response = await versionCheck({
+      "extension-version": chrome.runtime.getManifest().version,
+    });
+    return response.status === 200 && response.data.is_possible;
+  } catch {
+    return false;
+  }
+}
+
 async function run(): Promise<void> {
-  const service = await lobbyService();
+  // `/room` ではサービスを backend に聞くので、バージョン確認と並べて待つ。
+  const [service, isPossible] = await Promise.all([
+    lobbyService(),
+    checkVersion(),
+  ]);
   // サービスが分からないときは無効かどうかを確かめない（ルームが無ければ、ページは移動しない）。
   if (service && !(await loadServiceEnabled(service))) {
     withField((field) => (field.innerText = "disabled"));
     return;
-  }
-  const version = chrome.runtime.getManifest().version;
-  let isPossible = false;
-  try {
-    const response = await versionCheck({ "extension-version": version });
-    if (response.status === 200) {
-      isPossible = response.data.is_possible;
-    }
-  } catch {
-    isPossible = false;
   }
   withField((field) => (field.innerText = String(isPossible)));
 }
