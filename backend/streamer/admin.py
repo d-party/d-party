@@ -60,6 +60,21 @@ def revive(modeladmin, request, queryset):
     queryset.revive()
 
 
+class ActiveFilter(admin.SimpleListFilter):
+    """開いている行（``deleted_at`` が空）と、論理削除された行を分ける。"""
+
+    title = _("status")
+    parameter_name = "active"
+
+    def lookups(self, request, model_admin):
+        return (("1", _("Active")), ("0", _("Closed")))
+
+    def queryset(self, request, queryset):
+        if self.value() in ("0", "1"):
+            return queryset.filter(deleted_at__isnull=self.value() == "1")
+        return queryset
+
+
 class LogicalDeletionModelAdmin(ModelAdmin):
     """Admin base for models using logical deletion (django-unfold themed)."""
 
@@ -91,7 +106,7 @@ class RoomAdmin(LogicalDeletionModelAdmin):
         "created_at",
         "deleted_at",
     )
-    list_filter = ("service",)
+    list_filter = (ActiveFilter, "service")
     # コードは作ったときに決まり、共有 URL として配られている。
     readonly_fields = (*LogicalDeletionModelAdmin.readonly_fields, "code")
 
