@@ -21,7 +21,7 @@
     "@d-party/ui": "workspace:*",
     "@radix-ui/react-slot": "^1.5.2",
     "class-variance-authority": "^0.7.1",
-    "framer-motion": "^14.14.0",
+    "framer-motion": "^15.0.1",
     "lottie-react": "^3.1.2",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",
