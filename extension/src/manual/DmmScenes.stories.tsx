@@ -174,7 +174,7 @@ function BottomController(): React.JSX.Element {
   );
 }
 
-/** 再生ページ: 音量ボタンの右に同期と既定 5 種 + エクストラ 2 種のリアクション。 */
+/** 再生ページ: 音量ボタンの右に既定 5 種 + エクストラ 2 種のリアクションと、エフェクトのボタン。 */
 export const PlayerControls: StoryObj = { render: () => <BottomController /> };
 
 /**

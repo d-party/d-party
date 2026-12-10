@@ -129,8 +129,12 @@ const SEEK_COOLDOWN_MS = 2000;
 /**
  * シークの間隔の上限。回線の詰まりが直った後も、ずれたまま待つのはここまで（利用者が自分で
  * シークして直そうとすると、ルーム全員を動かしてしまう。合わせ直しを今すぐ試させるボタンは無い）。
+ * シークそのものが遅くて先読みの上限（`MAX_LEAD`）でも追い付けない端末は、何度シークしても合わず
+ * 映像が止まるだけなので、`MAX_BACKOFF_MS` まで空ける。
  */
 const SEEK_MAX_BACKOFF_MS = 10_000;
+/** シークが終わった後、再生が進んでいるとみなす量（秒。結果を比べるまでの 300 ms で進む分の半分）。 */
+const SEEK_PROGRESS_MIN = 0.15;
 /** この間ずっと合っていたら、シークの間隔を元に戻す。 */
 const STABLE_MS = 5000;
 /** ずれがこの時間続いたら合わせ直す（一瞬の読み違いでシークしない）。 */
@@ -291,6 +295,8 @@ export class SyncEngine {
   // シークした結果（終わった後に残ったずれ）から覚える。
   private lead = 0;
   private leadMeasured = false;
+  // 先読みの上限でもシークで追い付けない端末か（シークの結果から決める）。
+  private seekCantCatchUp = false;
   private seekProbe: SeekProbe | null = null;
 
   private toggleAttempts = 0;
@@ -568,6 +574,7 @@ export class SyncEngine {
   }
 
   private resetBackoff(): void {
+    this.seekCantCatchUp = false;
     this.toggleAttempts = 0;
     this.nextToggleAt = 0;
     this.nextRateAt = 0;
@@ -941,9 +948,14 @@ export class SyncEngine {
     if (this.deps.blocked()) {
       // 送らない。結果待ちが無いので、この後の合わせ直しが手元を基準へ戻す。
       this.deps.events.onBlocked();
-      if (kind === "seek" && this.deps.userActive()) {
+      const commanded = this.commandedSeek;
+      const reaction =
+        commanded !== null && now - commanded.at < SEEK_REACTION_MS;
+      if (kind === "seek" && this.deps.userActive() && !reaction) {
         // 利用者が動かした分は、合わせ直しの失敗ではない。間隔を空けずにすぐ戻す（何度か触ると、
         // ルームと違う場面に取り残される）。再生 / 停止は戻さない（逆らうプレイヤーと連打になる）。
+        // 当てたシークの直後に起きたもの（プレイヤーがキーフレームへ寄せ直す）は、利用者の操作の
+        // 直後でも除く（戻すたびにまた寄せて、シークが続く）。
         this.seekAttempts = 0;
         this.nextSeekAt = 0;
         this.driftSince = Number.NEGATIVE_INFINITY;
@@ -1116,7 +1128,10 @@ export class SyncEngine {
     const to = Math.min(Math.max(expected + lead, 0), Math.max(end, 0));
     this.nextSeekAt =
       now +
-      Math.min(SEEK_COOLDOWN_MS * 2 ** this.seekAttempts, SEEK_MAX_BACKOFF_MS);
+      Math.min(
+        SEEK_COOLDOWN_MS * 2 ** this.seekAttempts,
+        this.seekCantCatchUp ? MAX_BACKOFF_MS : SEEK_MAX_BACKOFF_MS,
+      );
     this.seekAttempts += 1;
     this.driftSince = null;
     this.commandedSeek = { value: to, at: now, seen: false };
@@ -1168,7 +1183,13 @@ export class SyncEngine {
     const serverNow = this.deps.clock.now();
     if (serverNow === null) return;
     const ahead = snapshot.time - positionAt(target, serverNow);
-    const measured = Math.min(Math.max(probe.lead - ahead, 0), MAX_LEAD);
+    const needed = probe.lead - ahead;
+    // 着いた後に再生は進んでいるのに、先読みの上限でも遅れて着く（回線の詰まりでは進まない）。
+    this.seekCantCatchUp =
+      needed > MAX_LEAD &&
+      ahead < -DRIFT_TOLERANCE_PLAYING &&
+      snapshot.time >= probe.to + SEEK_PROGRESS_MIN;
+    const measured = Math.min(Math.max(needed, 0), MAX_LEAD);
     this.lead = this.leadMeasured ? (this.lead + measured) / 2 : measured;
     this.leadMeasured = true;
   }
