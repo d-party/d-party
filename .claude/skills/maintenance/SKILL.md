@@ -1,6 +1,6 @@
 ---
 name: maintenance
-description: Run d-party's interactive maintenance cycle - merge the open Dependabot PRs (adding migration code where needed), create and merge pending security updates, keep runtime and tool versions current (Python, Node, pnpm, uv, GitHub Actions), then cut a patch release with the Chrome extension auto-published. Use when asked to do maintenance, take in security updates, or do upkeep and release.
+description: Run d-party's interactive maintenance cycle - merge the open Dependabot PRs (adding migration code where needed), create and merge pending security updates, keep runtime and tool versions current (Python, Node, pnpm, uv, GitHub Actions), then cut a patch release with the Chrome extension auto-published. Use when asked to do maintenance, take in security updates, or do upkeep and release ("保守して", "メンテナンス", "セキュリティアップデートを取り込んで", "依存とランタイムを最新にしてリリース"). For only reviewing or merging Dependabot PRs use dependabot-review-and-merge; for only cutting a release use release.
 ---
 
 # Maintenance (d-party)
@@ -130,15 +130,13 @@ git log --no-merges --format='%h %s' "${LATEST}..origin/main" | grep -v ' chore:
 Skill ツールで `dependabot-review-and-merge` を呼び、その手順でマージする。次を足す。
 
 - 調査は [investigation.md](investigation.md) の全項目。リリースノートだけで済ませない。
-- **マージは調査した commit に縛る。** 調査のときに head を控え、マージで照合する。
+- **マージは調査した commit に縛る**（`dependabot-review-and-merge` の §5）。控えは `<W>` に置く。
+  自分で移行コードを push したときも head が変わるので、控え直す。
 
   ```bash
   gh pr view <N> -R d-party/d-party --json headRefOid -q .headRefOid > <W>/pr-<N>.sha
   gh pr merge <N> -R d-party/d-party --squash --delete-branch --match-head-commit "$(cat <W>/pr-<N>.sha)"
   ```
-
-  rebase · recreate · push で head が変わったら、`depdiff.sh lock` をやり直して調査した内容と
-  同じであることを確かめ（版が変わっていたら調査し直す）、控えを更新する。
 - 検証は `gates.sh`。全 PR を束ねた最終状態を作り、**マージの前に**全区分を通す
   （`GATES_LOG_DIR=<W>/final`。通ったら `git rev-parse 'HEAD^{tree}' > <W>/final/tree`）。
 - 順番: 脆弱性を直す PR → github-actions → docker / docker-compose → uv → npm。
@@ -235,22 +233,19 @@ GATES_LOG_DIR=<W>/final .claude/skills/maintenance/scripts/gates.sh
 - 今回の保守より前にマージされた拡張機能の変更（次が空でない）:
   `git log --oneline "<前回タグ>..$(cat <W>/start-sha)" -- extension/src extension/public packages/ui/src`
 
-**起動の直前に確かめる。** `release.yml` は起動した時点の main をタグ付けする。週次の
-`maintenance.yml` も main へマージし、リリースを起動する。
+**起動の直前に確かめる。** `release.yml` は起動した時点の main をタグ付けする。
 
 ```bash
 git fetch origin && [ "$(git rev-parse origin/main)" = "$(cat <W>/verified-sha)" ] && echo same
-for w in maintenance.yml release.yml; do    # 0 が 2 行出ること
-  gh run list -R d-party/d-party --workflow "$w" --limit 5 --json status -q '[.[] | select(.status != "completed")] | length'
-done
+gh run list -R d-party/d-party --workflow release.yml --limit 5 --json status \
+  -q '[.[] | select(.status != "completed")] | length'    # 0 が出ること
 ```
 
-main が動いていたら §5 からやり直す。どちらかが実行中なら、終わるのを待って §5 からやり直す。
+main が動いていたら §5 からやり直す。実行中の run があれば、終わるのを待って §5 からやり直す。
 
 通ったら Skill ツールで `release` を呼び、§2 以降（事前チェック · 起動 · 完了確認 · リリースノートへの追記）を行う。
-run の id は `<W>/release-run` に置き、`gh run watch` ではなく
-`gh run view <id> -R d-party/d-party --json status,conclusion` を数分おきに見る（Bash の上限を超えるため）。
-完了確認に足すこと:
+run の id は `<W>/release-run` に置く。監視は `release` の §3 のとおり `run_in_background` で
+`gh run watch` を起動して通知を待つ（前景だと Bash の上限を超える）。完了確認に足すこと:
 
 - タグの親が確かめた commit である（`git rev-parse '<タグ>^'` が `<W>/verified-sha` と同じ）
 - `extension` ジョブで Chrome Web Store への upload と publish が成功している
@@ -290,10 +285,3 @@ git status --porcelain            # next build が tsconfig.json を書き換え
 `gates.sh` が postgres を起動していたら（表に `backend: start postgres` がある）、
 `docker compose stop postgres` で止める。スタックを起動していたら `docker compose stop`。
 `<W>` と `/tmp/depdiff-*` を消す。
-
-## 無人実行
-
-この skill は対話セッション用。`.github/workflows/maintenance.yml` の週次実行は
-`dependabot-review-and-merge` を「非対話モード」で呼んで判定だけをさせ、マージは
-`.github/scripts/dependabot-merge.sh`、リリースは `release` の「非対話モード」の規則を
-実装した `.github/scripts/weekly-release.sh` が行う（`publish` は `false`）。patch 固定と自動公開は無人実行には適用しない。
