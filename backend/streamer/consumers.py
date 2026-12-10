@@ -5,7 +5,7 @@ import functools
 import json
 import logging
 import uuid
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
@@ -25,6 +25,11 @@ from .format import (
     Leave,
     OperationNotification,
     OperationNotificationRequest,
+    OpResult,
+    Option,
+    PingRequest,
+    PlaybackState,
+    Pong,
     Reaction,
     ReactionRequest,
     ResponseBaseFormat,
@@ -43,8 +48,10 @@ from .format import (
     UserSend,
     VideoOperation,
     VideoOperationRequest,
+    playback_operation,
 )
 from .models import ANIME_STORE, DMM_TV, ReactionType, Room, Service
+from .playback import NAV_HINTS, Outcome, Status
 from .presence import Member, RoomLostError
 from .throttle import ActionThrottle
 
@@ -323,6 +330,32 @@ def _wire_user(user: Member) -> User:
     return User.model_validate(user, from_attributes=True)
 
 
+# 送り主へ返す結果（``OpResult.status``）。配っただけの操作も、送り主から見れば受け付けられている。
+_RESULT_STATUS: dict[Status, Literal["applied", "noop", "rejected"]] = {
+    Status.APPLIED: "applied",
+    Status.RELAY: "applied",
+    Status.NOOP: "noop",
+    Status.REJECTED: "rejected",
+}
+
+
+def _wire_option(
+    request: VideoOperationRequest, outcome: Outcome, now_ms: int
+) -> Option:
+    """配信に載せる、これまでの形の再生状態（旧版の拡張機能とタイマー画面が読む）。
+
+    状態を変えた操作と新しい版のハートビートは、タイムラインの今の位置を載せる。旧版の操作を
+    配るだけのとき（ハートビート · 話を移す操作）は、これまでどおり送り主の値をそのまま渡す。
+    """
+    state = outcome.state
+    as_sent = outcome.status is Status.RELAY and (
+        request.base_rev is None or request.operation in NAV_HINTS
+    )
+    if state is None or as_sent:
+        return request.option
+    return Option.from_playback(state, now_ms, request.option.src)
+
+
 # 入退室などの節目だけを INFO で記録する（``event`` で引ける）。video_operation / reaction /
 # sync は 1 ルーム N 人で増幅するので記録しない。``extra`` に載せるのはサービス名・UUID・
 # 件数だけで、ユーザー名などの入力は載せない。
@@ -558,17 +591,40 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         )
         await self._enter(room, user)
         logger.info("room created", extra=self._log_fields(user, event="room_created"))
+        state, now_ms = await self._start_playback(room, user, request)
         await self._reply(
             Create(
                 room_id=room.room_id,
                 room_code=room.code,
                 user=_wire_user(user),
                 resume_token=user.token,
+                state=state,
+                server_time=now_ms,
             )
         )
         await self._broadcast_user_list(room)
         # 設定は既定値で作り、クライアントがこの後 update_setting で変える。
         await self._reply(self._setting)
+
+    async def _start_playback(
+        self, room: Room, user: Member, request: CreateRequest
+    ) -> tuple[PlaybackState | None, int]:
+        """作った人のプレイヤーの状態から、ルームのタイムラインを始める。
+
+        旧版は状態を送らないので、最初の操作かハートビートが届くまでタイムラインは無い。
+        """
+        if request.option is None:
+            return None, (await repository.read_playback(room))[1]
+        option = request.option.model_copy(update={"part_id": room.part_id})
+        outcome, now_ms = await repository.apply_operation(
+            room,
+            user,
+            playback_operation(
+                "create", option, at=request.at, base_rev=0, title=request.title
+            ),
+            one_way=False,
+        )
+        return PlaybackState.of(outcome.state), now_ms
 
     @action()
     async def join(self, **payload):
@@ -610,14 +666,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             return
         logger.info("user joined", extra=self._log_fields(user, event="user_joined"))
         wire_user = _wire_user(user)
-        await self._reply(
-            Join(
-                room_id=room.room_id,
-                room_code=room.code,
-                user=wire_user,
-                resume_token=user.token,
-            )
-        )
+        await self._reply_joined(room, user)
         await self._broadcast(room, UserAdd(user=wire_user))
         await self._broadcast_user_list(room)
         if new_host:
@@ -629,6 +678,23 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             await _group_send(room, ServerMessage(message_type="host_change"), HostSend)
         self._setting = await repository.load_setting(room)
         await self._reply(self._setting)
+
+    async def _reply_joined(self, room: Room, user: Member) -> None:
+        """入室の応答。今の再生状態を載せるので、入った人はホストに聞かずに合わせられる。
+
+        Pod の入れ替えで全員が入り直しても、1 人につき Redis を 1 回読むだけで済む。
+        """
+        state, now_ms = await repository.read_playback(room)
+        await self._reply(
+            Join(
+                room_id=room.room_id,
+                room_code=room.code,
+                user=_wire_user(user),
+                resume_token=user.token,
+                state=PlaybackState.of(state),
+                server_time=now_ms,
+            )
+        )
 
     async def _resume(self, room: Room, token: str) -> bool:
         """切断から戻ってきた参加者を、同じ参加者（同じ user_id · ホストならホスト）として戻す。
@@ -645,14 +711,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         # サーバーが切断に気付く前に戻ってきたのなら、古い接続がまだ生きている。後始末を
         # させずに閉じさせる（もう無い接続へ送っても、誰も受け取らないだけ）。
         await self.channel_layer.send(previous, {"type": "superseded"})
-        await self._reply(
-            Join(
-                room_id=room.room_id,
-                room_code=room.code,
-                user=_wire_user(user),
-                resume_token=user.token,
-            )
-        )
+        await self._reply_joined(room, user)
         await self._reply(UserList(user_list=await repository.list_users(room)))
         self._setting = await repository.load_setting(room)
         await self._reply(self._setting)
@@ -684,9 +743,15 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         logger.info(
             "spectator joined", extra=self._log_fields(event="spectator_joined")
         )
-        # 最初の video_operation が届く前に表示できるよう、現在の作品を返す。
+        # 最初の video_operation が届く前に表示できるよう、現在の作品と再生状態を返す。
+        state, now_ms = await repository.read_playback(room)
         await self._reply(
-            SpectateAck(room_id=room.room_id, part_id=room.part_id, title=room.title)
+            SpectateAck(
+                room_id=room.room_id,
+                part_id=state.part_id if state else room.part_id,
+                title=(state.title if state else "") or room.title,
+                option=Option.from_playback(state, now_ms) if state else None,
+            )
         )
 
     @action()
@@ -696,32 +761,76 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     @_member_action(VideoOperationRequest)
     async def video_operation(self, room, user, request: VideoOperationRequest):
-        """送信元以外へ再生操作を配信する。"""
-        current_part_id = await repository.refresh(user)
-        if self._setting.one_way and not user.is_host:
+        """再生操作をルームの再生状態へ当て、状態が変わったら送信元以外へ配信する。
+
+        今の状態と同じ操作（当てた操作の反響など）は配らない。1 人の操作が在室者の数だけ
+        配られるので、状態を変えないものをここで止める。
+        """
+        outcome, now_ms = await repository.apply_operation(
+            room,
+            user,
+            request.to_playback_operation(),
+            one_way=self._setting.one_way,
+        )
+        state = outcome.state
+        relayed = outcome.status in (Status.APPLIED, Status.RELAY)
+        if request.op_id:
+            # 送り主へは配信を待たずに直接返す（配信が遅れても、自分の操作の結果はすぐ分かる）。
+            await self._reply(
+                OpResult(
+                    op_id=request.op_id,
+                    status=_RESULT_STATUS[outcome.status],
+                    reason=outcome.reason,
+                    state=PlaybackState.of(state),
+                )
+            )
+        if not relayed:
             return
-        part_id = request.option.part_id
-        if (
-            user.is_host
-            and part_id != current_part_id
-            and len(part_id) <= self.service.part_id_max_length
-        ):
-            await repository.update_part_id(room, part_id)
         await self._broadcast(
             room,
             VideoOperation(
                 room_id=room.room_id,
                 operation=request.operation,
                 user=_wire_user(user),
-                option=request.option,
-                title=request.title,
+                option=_wire_option(request, outcome, now_ms),
+                title=request.title or (state.title if state else None),
+                op_id=request.op_id,
+                state=PlaybackState.of(state),
             ),
         )
+        if (
+            outcome.part_changed
+            and state is not None
+            and len(state.part_id) <= self.service.part_id_max_length
+        ):
+            await repository.update_part_id(room, state.part_id)
 
     @_member_action()
     async def sync_request(self, room, user):
-        """ホストに現在の再生状態を問い合わせる。"""
-        await self._broadcast(room, SyncRequest(user=_wire_user(user)), HostSend)
+        """今の再生状態を返す。ホストには聞かず、サーバーが持つ状態から直接答える。"""
+        state, now_ms = await repository.read_playback(room)
+        if state is None:
+            # まだ操作が届いていない（旧版のホストが作ったばかりのルーム）。ホストに聞く。
+            await self._broadcast(room, SyncRequest(user=_wire_user(user)), HostSend)
+            return
+        await self._reply(
+            SyncResponse(
+                option=Option.from_playback(state, now_ms),
+                state=PlaybackState.of(state),
+            )
+        )
+
+    @_member_action(PingRequest)
+    async def ping(self, room, user, request: PingRequest):
+        """サーバー時刻と今の rev を返す（時計の差の見積もりと、取りこぼしの検出）。"""
+        state, now_ms = await repository.read_playback(room)
+        await self._reply(
+            Pong(
+                client_time=request.echoed,
+                server_time=now_ms,
+                rev=state.rev if state else 0,
+            )
+        )
 
     @_member_action(SyncResponseRequest)
     async def sync_response(self, room, user, request: SyncResponseRequest):

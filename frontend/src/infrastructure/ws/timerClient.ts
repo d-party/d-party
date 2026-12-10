@@ -1,6 +1,6 @@
 /**
- * タイマー画面用の WebSocket クライアント。`spectate` を 1 度送り、あとは
- * `video_operation` を受けるだけ。形は backend の `streamer/format.py` に合わせる。
+ * タイマー画面用の WebSocket クライアント。`spectate` を 1 度送り、その応答と
+ * `video_operation` から再生状態を受けるだけ。形は backend の `streamer/format.py` に合わせる。
  */
 
 const MAX_RETRIES = 5;
@@ -45,7 +45,7 @@ function toPlayback(option: unknown): TimerPlayback | null {
   if (!isRecord(option)) return null;
   return {
     time: Number(option.time) || 0,
-    // pydantic は paused / rate を "True" / "False" / "1.0" の文字列で送る。
+    // backend は paused / rate を "True" / "False" / "1" の文字列で送る。
     playing: String(option.paused) === "False",
     rate: Number(option.rate) || 1,
   };
@@ -89,6 +89,13 @@ export class TimerSpectatorClient {
           // open ではなくここで数え直す。accept 直後に切られ続けると再接続が止まらない。
           this.retries = 0;
           this.handlers.onAck(String(msg.title ?? ""));
+          {
+            // 応答には今の再生状態が載る（サーバーが再生状態を持つ版から）。次の操作を待たずに表示する。
+            const playback = toPlayback(msg.option);
+            if (playback) {
+              this.handlers.onPlayback(playback, String(msg.title ?? ""));
+            }
+          }
           break;
         case "video_operation": {
           const playback = toPlayback(msg.option);

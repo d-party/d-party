@@ -7,6 +7,8 @@ import pytest
 import redis
 
 from . import presence
+from .playback import Outcome, Playback, Status
+from .presence import ROOM_TTL_SECONDS as ROOM_TTL
 from .presence import Member, RoomLostError
 
 
@@ -387,3 +389,97 @@ def test_the_host_goes_to_someone_present_before_someone_away():
     # 全員が離席なら、最も早く入った人（戻ってくればその人がホスト）。
     presence.mark_away(room_id, present.user_id, "conn-3", deadline=100.0)
     assert presence.promote_next_host(room_id) == away.user_id
+
+
+# --- 再生状態 -------------------------------------------------------------------
+
+
+def _playing(rev: int = 1) -> Playback:
+    return Playback(rev=rev, part_id="1", time=10.0, paused=False, rate=1.0, at=1000)
+
+
+def test_a_room_has_no_playback_until_someone_operates():
+    state, now_ms = presence.read_playback(_room())
+
+    assert state is None
+    assert now_ms > 0
+
+
+def test_update_playback_tells_the_step_who_the_host_is_and_stores_the_result():
+    room_id = _room()
+    host, guest = _member(room_id, is_host=True), _member(room_id)
+    presence.add_member(host)
+    presence.add_member(guest)
+    seen = []
+
+    def step(state, now_ms, is_host):
+        seen.append((state, is_host))
+        return Outcome(
+            Status.APPLIED, _playing((state.rev if state else 0) + 1), store=True
+        )
+
+    first, now_ms, by_host = presence.update_playback(room_id, host.user_id, step)
+    second, _, by_guest = presence.update_playback(room_id, guest.user_id, step)
+
+    assert (by_host, by_guest) == (True, False)
+    assert seen == [(None, True), (_playing(1), False)]
+    assert (first.state.rev, second.state.rev) == (1, 2)
+    assert presence.read_playback(room_id)[0] == _playing(2)
+    assert abs(presence.read_playback(room_id)[1] - now_ms) < 60_000
+    assert 0 < presence._client().ttl(presence._playback(room_id)) <= ROOM_TTL
+
+
+def test_update_playback_leaves_the_state_alone_unless_told_to_store():
+    room_id = _room()
+    presence.update_playback(
+        room_id,
+        uuid.uuid4(),
+        lambda *_: Outcome(Status.APPLIED, _playing(), store=True),
+    )
+
+    presence.update_playback(
+        room_id, uuid.uuid4(), lambda *_: Outcome(Status.NOOP, _playing(9))
+    )
+
+    assert presence.read_playback(room_id)[0] == _playing(1)
+
+
+def test_update_playback_retries_when_another_operation_gets_in_first():
+    """読んでから書くまでに別の操作が入ったら、新しい状態からやり直す（rev が飛ばない）。"""
+    room_id = _room()
+    calls = []
+
+    def step(state, now_ms, is_host):
+        calls.append(state)
+        if len(calls) == 1:
+            # 判定している間に、別の接続の操作が先に書いた。
+            presence._client().set(presence._playback(room_id), _playing(7).dumps())
+        return Outcome(
+            Status.APPLIED, _playing((state.rev if state else 0) + 1), store=True
+        )
+
+    outcome, _, _ = presence.update_playback(room_id, uuid.uuid4(), step)
+
+    assert calls == [None, _playing(7)]
+    assert outcome.state.rev == 8
+    assert presence.read_playback(room_id)[0] == _playing(8)
+
+
+def test_update_playback_in_a_lost_room_raises():
+    with pytest.raises(RoomLostError):
+        presence.update_playback(
+            uuid.uuid4(), uuid.uuid4(), lambda *_: Outcome(Status.NOOP, None)
+        )
+
+
+def test_closing_a_room_removes_its_playback():
+    room_id = _room()
+    presence.update_playback(
+        room_id,
+        uuid.uuid4(),
+        lambda *_: Outcome(Status.APPLIED, _playing(), store=True),
+    )
+
+    presence.close_room(room_id)
+
+    assert presence.read_playback(room_id)[0] is None

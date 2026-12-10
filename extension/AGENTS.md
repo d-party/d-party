@@ -11,11 +11,13 @@ dアニメストア・DMM TV のページに注入して同時視聴を実現す
 src/
   domain/          フレームワーク非依存の型とロジック
     protocol.ts      WS メッセージ型（backend streamer/format.py と 1 対 1）
+    playback.ts      再生状態（タイムライン）の読み方と、同期の閾値（backend streamer/playback.py と対）
     roomSettings.ts  ルーム設定
   application/     ユースケースとポート
-    RoomSession.ts   再生同期のオーケストレーション
+    RoomSession.ts   入退室 · 再接続 · メッセージの振り分け。再生の同期は SyncEngine に任せる
+    SyncEngine.ts    再生の同期の規則（手元の操作を見つけて送る · ルームの再生状態へ合わせる · 話の切り替え）
+    ServerClock.ts   サーバー時刻との差の見積もり（ping / pong）
     ports.ts         PartySocket / PlayerController / SidebarView / Notifier などの境界
-    ActionGuard.ts   受信した操作を送り返さないためのフラグ
   infrastructure/  ws/ · storage/（chrome.storage.sync / local）· api/ · messages.ts · env.ts
   styles/          theme.css（popup・options と Shadow DOM が共有するテーマトークン）· theme.ts（テーマの決定）· sidebar.css
   presentation/    注入先ごとのエントリ
@@ -32,6 +34,8 @@ src/
                    （作品ページのボタン・コントロールバーのボタン・ミュート解除のオーバーレイ）を、同じ目印を
                    持つ架空のページに実物の注入処理で当てたもの
 ```
+
+`tests/` は同期のテスト（`node --test`。下の「再生の同期」）。
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
 `content-dmm` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
@@ -65,6 +69,70 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   メッセージの形・`option.paused` / `rate` の文字列表現を変えない。
 - `video_operation` には任意の `title` を付ける（通常の操作と 5 秒ごとのハートビートの両方）。
   フロントのタイマー画面がエピソードの切り替えに追従するため。
+- **再生の同期**（`SyncEngine`）: 基準はサーバーが持つ**再生状態（タイムライン）**
+  （`PlaybackState`: `rev` · `part_id` · `time` · `paused` · `rate` · `at`）。今の位置は
+  `time + (サーバー時刻 − at) × rate`（`domain/playback.ts` の `positionAt`）。規則は 2 つだけ。
+  1. **送るのは、手元のプレイヤーが「前に見た状態」とも「基準」とも違うときだけ。** 基準はルームの
+     再生状態（自分の操作の結果待ちの間は、その操作を当てた見込みの状態）。届いた状態を当てた結果の
+     イベントは、基準と同じなので送らない。当てた直後かどうかの時間の窓には頼らない（反映が何秒
+     遅れる端末でも同じ）。頼んだ操作（`play` / `pause` / `seek` / `setRate`）は覚えておき、基準が
+     その後に変わってから遅れて反映されたものも送らない。万一すり抜けても、サーバーが今の状態と
+     同じ操作を配らない（backend の `NOOP`）ので、ループにはならない。
+  2. **合わせるのは、届いたときではなく、ずれているとき。** 250 ms ごと（とプレイヤーのイベントごと）に
+     手元と基準を比べ、違えば直す（速度 → 再生 / 停止 → 位置）。届いた 1 通を取りこぼしても · 当てるのに
+     失敗しても · 途中で読み込みが挟まっても、次の周で直る。直らないときは間隔を空ける（2 → 4 → … → 30 秒。
+     連打しない）。位置は再生中 0.5 秒 · 停止中 0.1 秒より離れたら（再生中は 300 ms 続いたら）シークする。
+     シークにかかる時間は、シークした結果（終わった後に残ったずれ）から端末ごとに覚え、その分だけ
+     先へシークする（上限 3 秒）。再生速度は変えない（シークだけで合わせる）。
+  - 当てるのは自分より大きい `rev` の状態だけ（届く順が入れ替わっても戻らない）。自分の操作には
+    `op_id` · `base_rev` · `at` を付け、結果（`op_result`）が返るまでは届いた状態を当てない（5 秒返らなければ
+    サーバーに聞き直す）。受け付けられなかった操作（`rejected` · `noop`）は、手元を基準へ戻す。
+  - **手元の操作の見分け方**: 再生 / 停止 / 速度は基準との違い。シークは「再生が進む範囲の外へ飛んだ」かつ
+    「基準からも離れている（再生中 1 秒 · 停止中 0.1 秒）」。当てたシークの着地点（±0.25 秒 · 10 秒間）と、
+    当てたシークの直後 1.5 秒に利用者の操作（`navigator.userActivation`）無しで起きたシークは送らない。
+    シークバーを動かし続けても、送るのは 1 秒に 1 回（最後の位置は 300 ms 止まったら送る）。利用者の
+    操作を伴わない変化は、続けて 4 回まで（10 秒に 1 回戻る）しか送らない。最後まで再生して止まったのは送らない。
+  - **入室 · 再接続 · 映像の読み込み直しの直後**（`settling`）は合わせるだけで、送らない（プレイヤーが
+    自分で起こす再生開始 · 視聴履歴の位置へのシークで、ルームを引きずらない）。1.5 秒合い続けたら通常へ戻る
+    （上限 10 秒。読み込みが終わらない間は戻らない）。
+  - **話の切り替え**: 手元の話が変わったら（`switching`）、読み込みを待って `loaded`（`from_part_id` に
+    移る前の話）を 1 回送る。成立したら（`applied`）自分の位置と再生 / 停止をルームへ知らせ、先に誰かが
+    移していたら（`noop`）合わせる側になり、ルームが別の話へ行っていたら（`rejected`）ルームの話へ移る。
+    ルームの話が手元と違ったら（`navigating`）、`PlayerController.navigate`（DMM TV はページのルーター）で
+    移る。移れなければ 6 秒待ち（dアニメストアは `next` / `prev` が届いて自分で進むのを待つ）、ゲストは
+    `reloadTo`（`party=join&room_id=` 付きで読み込み直す。30 秒に 1 回まで。`dom/followReload.ts`）、ホストは
+    読み込み直さず（権限を失う）トーストで 1 回知らせる。dアニメストアの `next` / `prev` は、同じ話にいる
+    ときに 1 回だけ当てる（10 秒は重ねて当てない）。
+  - 時計（`ServerClock`）は入室の応答の `server_time` で仮に合わせ、`ping` / `pong` の往復が最も短かった
+    ものから差を見積もる（直近 8 回。入室直後に 3 回、その後は 30 秒 + ゆらぎごと）。最初の `pong` が届くまで
+    （上限 2 秒）再生中の位置は合わせない。`pong` の `rev` が手元より進んでいたら、取りこぼしとして
+    `sync_request` で聞き直す（5 秒に 1 回まで）。タブが止まっていた · 時計が飛んだ（周期が 2 秒以上ずれた）ら
+    見積もりを捨てて測り直す。
+  - 操作の通知（`operation_notification`）は、自分の操作が成立したとき（`op_result` が `applied`）に出す
+    （dアニメストアも DMM TV も同じ。クリックやキーからは出さない）。
+  - `SyncEngine` は DOM にもタイマーにも触らない（プレイヤーは `PlayerController`、時刻は `mono` / `clock`）。
+    サービス固有のものを入れない。プレイヤーの側（`PlayerControllerDom` · `PlayerControllerDmm`）は
+    「読む」と「頼まれた操作をする」だけで、同期の判断を持たない。
+  - **テスト**（`pnpm test`。`tests/sync/`）: `node --test` を Node の型の取り除き（type stripping）で直接
+    走らせる（依存を足していない。`tests/register.mjs` が `@/` と拡張子の無い import を解決する）。
+    `engine.test.mjs` は規則を 1 つずつ、`room.test.mjs` は本物の `RoomSession` を偽のサーバー
+    （`fakeServer.mjs`。backend の `playback.decide` を写したもの。`backend/streamer/testdata/playback_cases.json`
+    で同じ結果になることを確かめる）と偽のプレイヤー（反映の遅れ · シークにかかる時間 · 自動再生の制限 ·
+    視聴履歴の位置へ飛ぶ、を持つ）につないで動かす。`simulation.test.mjs` は 100 人（回線と端末の速さを
+    ばらつかせる）で、操作がループしない · 配信が人数に比例する · 流量の上限に掛からない · サーバーが遅い ·
+    Pod の入れ替えで全員が再接続する、を確かめる。乱数の種は `SYNC_SEED` で変えられる
+    （`for s in $(seq 1 30); do SYNC_SEED=$s pnpm test; done`）。規則を変えたら種を変えて回す。
+    時間は `mock.timers`（仮想の時計）で進めるので、実時間では 1 秒ほどで終わる。
+  - **動いている backend での確認**（`tests/sync/live.mjs`。`pnpm test` には入らない）: 開発環境
+    （`dev.sh up`）の本物の Django Channels + Redis へ、本物の `RoomSession` を 100 人分つなぐ（プレイヤーと
+    回線の遅れは偽物）。操作 1 回につき配信が人数 − 1 通であること · 何もしない間は操作が配られないこと ·
+    全員の位置が揃うこと · `SYNC_LIVE_RESTART="docker restart django"` を渡すと、途中でサーバーを入れ替えても
+    全員が再接続して揃い直すことを見る（3〜5 分）。backend の同期（`playback.py` · `consumers.py` の
+    `video_operation` · `presence.py` の再生状態）か `SyncEngine` を変えたら走らせる。
+
+    ```bash
+    SYNC_LIVE_RESTART="docker restart django" node --import ./tests/register.mjs tests/sync/live.mjs
+    ```
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。
   現在値はサーバの `room_setting` で受け取る。一方通行では非オーナーは `video_operation` を送らず、
   リアクション禁止では送信せず自分にだけ表示する（`RoomSession`）。
@@ -81,14 +149,16 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - サーバーが 1008（送った内容を受け付けなかった）か 4001（同じ参加者の別の接続に取って代わられた）で
     閉じたときは再接続しない（`PartySocketHandlers.onClose` の `code`）。
   - 切れている間は何も送らない（ハートビートも止める）。入室が受理される前（最初の接続と再接続の試行中）に
-    送れるのは `create` / `join` / `leave` だけ（`RoomSession.send`。接続中の送信は client が溜めて join より先に流すため）。戻ったらホストはハートビートを再開し、ゲストは
-    `sync_request` でホストの再生状態に合わせ直す。ホストかどうかは `join` 応答の `user.is_host` で決める。
+    送れるのは `create` / `join` / `leave` だけ（`RoomSession.send`。接続中の送信は client が溜めて join より先に流すため）。戻ったらホストはハートビートを再開する。
+    `join` の応答に載る再生状態（`state`）と `server_time` から、誰でも（ホストも）ルームのタイムラインへ
+    合わせ直す。切れている間の手元の操作は送らず、戻ったらルームの状態に戻る。ホストかどうかは `join` 応答の `user.is_host` で決める。
   - `failed_join`（ルームが無くなった）· `room_deleted` · 自分で退室したときは再接続しない。最初の接続の
     失敗も再接続しない。猶予が切れた後に戻れたときは新しい参加者として入る。
   - 再接続中の退室はサーバーへ送れない（つながっていない）。サーバー側では猶予が切れるまで在室者として残る。
     再接続中の操作は送らず、「送信した操作」の通知 · 履歴にも出さない。
   - トークンはメモリにだけ持つ（`chrome.storage` に書かない）。ページを読み込み直したら通常の入室になる。
-  - テスト基盤が無いので、変えたら切断 → 復帰 · 打ち切り · `failed_join` を手で（または偽のソケットで）確かめる。
+  - 切断 → 復帰（Pod の入れ替え）は `tests/sync/` の偽のソケットで確かめている。打ち切り · `failed_join` は
+    テストが無いので、変えたら手で確かめる。
 - ほかの参加者から届くものは、件数に上限を付けて表示する。同時に再生するリアクションは
   `MAX_ACTIVE_REACTIONS`（40。達している間は新しいものを捨てる）、トーストは `MAX_TOASTS`（5。超えたら
   古いものから消す）。backend も接続ごとに送信の回数を抑えている（`backend/streamer/throttle.py`）が、
@@ -159,6 +229,7 @@ pnpm build          # localhost（http / ws）向け → dist/
 pnpm build:prod     # d-party.net（https / wss）向け。manifest から localhost の権限を除く
 pnpm dev            # rspack --watch
 pnpm api:generate && pnpm typecheck && pnpm lint
+pnpm test           # 再生の同期のテスト（node --test。tests/sync/）
 pnpm storybook      # :6006
 ```
 
@@ -202,19 +273,19 @@ content script は役割の分かる属性だけを頼りにする。セレク�
 - エピソードは `season/content` を `part_id` に載せる（backend の `Service.to_meta` が分解して `Room.meta` に持つ）。
 - 話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、URL と video 要素が置き換わる。
   `syncWithDom` が video のイベント・操作ボタン・サイドバーの配置・話数名を付け直す。
-  届いた操作の `part_id` が自分と違ったら、誰の操作でもその話へ移る（`PlayerControllerDmm.followEpisode`。
-  dアニメストアの `next` / `prev` に当たる）。移るのはページ自身のルーター（`spaNavigate` →
-  background の `chrome.scripting`、MAIN world で `window.next.router.push`）で、接続とホストの権限を
-  保つ。ルーターが無いときだけ、ゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らない。
+  ルームの話が手元と違ったら、その話へ移る（`SyncEngine` の `navigating`。上の「再生の同期」）。移るのは
+  ページ自身のルーター（`PlayerControllerDmm.navigate` → `spaNavigate` → background の `chrome.scripting`、
+  MAIN world で `window.next.router.push`）で、接続とホストの権限を保つ。ルーターが無いときだけ、ゲストは
+  `party=join&room_id=` 付きで読み込み直し、ホストは移らない。
 
 dアニメストアの `content/party/main.ts` との対応。DMM で足りないものを足すときはここを更新する。
 
 | dアニメストア | DMM TV |
 | --- | --- |
-| 操作の通知（`operation_notification`）はコントロールのクリックとキー操作から出す | メディアイベントから出す（`playing` → 再生、`pause` → 停止、`seeked` → スキップ（1.5 秒で間引く）、`ratechange` → `ratechange<倍速>`）。他の参加者の操作を当てた直後 1.5 秒のイベントは反響として通知しない（`PlayerControllerDmm.recentlyApplied`） |
-| `next` / `prev` で全員のプレイヤーが話を移す | 操作に載る `part_id` が自分と違ったら、誰の操作でもその話へ移る（上の追従）。まずページのルーター（`window.next.router`。background が `chrome.scripting` の MAIN world で呼ぶ）で移り、接続とホストの権限を保つ。ルーターが無いゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らずにトーストで知らせる。自分で話を変えた直後 10 秒は、前の話に残る人の操作で引き戻されないようにする。通知は出さない |
-| `loadeddata` で `loaded` を送る | 同じ（話の切り替えで新しい `part_id` を早く知らせる）。自分で話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあと（1.5 秒後）に `seek` も送って自分の位置を知らせる |
-| 入室前にプレイヤーを温めるので、入室直後の video の自動イベントは流れない | DMM は視聴履歴の位置から再生を始め、その自動の `seeking` / `playing` を送ると全員を引きずる。入室・追従の直後は `PlayerControllerDmm.isSettling` の間（基準の状態を当てるまで、上限 10 秒）自分の操作を送らない。届いた状態は video が再生できるまで溜め、`loadeddata` で当てる（`applyPendingState`）。無ければホストへ sync を求め、ホストの sync を当てたら通常に戻る |
+| 手元の操作は video のイベントとプレイヤーの状態から見つける（`SyncEngine`）。操作の通知（`operation_notification`）は、操作が成立したとき（`op_result` が `applied`）に出す | 同じ |
+| 話を移すボタン（`next` / `prev` など）を押したら、同じ話にいる人へ知らせ、受けた側は同じボタンを押して進む。進んだ先で最初に読み込み終えた人の `loaded` がルームの話を移し、追い付けなかった人（ゲスト）はルームの話へ読み込み直す | ルームの話が手元と違ったら、ページのルーター（`window.next.router`。background が `chrome.scripting` の MAIN world で呼ぶ）でその話へ移り、接続とホストの権限を保つ。ルーターが無いゲストは `party=join&room_id=` 付きで読み込み直し、ホストは移らずにトーストで知らせる。通知は出さない |
+| 手元の話が変わったら、読み込みを待って `loaded`（移る前の話を `from_part_id` に載せる）を送る。ルームがその話から移るのは最初の 1 通だけ | 同じ。話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあとの位置をルームへ知らせる（`SyncEngine` の `becomeLeader`）。追従した人は自分の視聴履歴の位置へ飛んでも送らず、ルームの位置へ合わせる |
+| 入室前にプレイヤーを温める（`primePausedOverlay`）。入室直後は `SyncEngine` の `settling` の間、合わせるだけで送らない | DMM は視聴履歴の位置から再生を始める。その自動の `seeking` / `playing` を送ると全員を引きずるので、入室 · 追従 · 読み込み直しの直後は同じく `settling` の間（ルームの状態に 1.5 秒合い続けるまで、上限 10 秒）送らない。再生できるようになる前に届いた状態は、読み込みが終わった周で当たる |
 | `?party=create` / `join` は URL だけで決まる | 通常視聴の再生ページにも「パーティールームを作成」を出し、その場でサイドバーを開く（URL は変わらない）。全画面の戻しは URL ではなく直前の表示状態で判断する |
 | 全画面中はサイドバーを隠す | 同じ |
 | join 前にミュートで再生 → 停止してプレイヤーを温める（`primePausedOverlay`） | ロビーから来たゲストは未操作なので音ありの `play()` が拒まれる。`PlayerControllerDmm.play` がミュートで再生を始め、画面全体の半透明オーバーレイ（`showUnmuteOverlay`。「一度クリックしてください」）を出す。オーバーレイへのクリックかキー操作でミュートを戻して sync し直す。ページのどこかをクリックさせると DMM のプレイヤーに届いて一時停止するので、オーバーレイが操作を受け止める |
@@ -287,5 +358,5 @@ node extension/store/src/render.mjs   # extension/store/*.png を書き、寸法
 
 ## CI
 
-`Extension / CI`（生成物の drift · typecheck · lint · license-check）と
+`Extension / CI`（生成物の drift · typecheck · lint · test · license-check）と
 `Extension / Build`（build:prod と manifest の参照先の実在確認 · zip · storybook）。

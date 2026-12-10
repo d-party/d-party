@@ -7,11 +7,12 @@
 import re
 from pathlib import Path
 
-from . import consumers
+from . import consumers, playback
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .format import ResponseBaseFormat
 from .management.commands import close_expired_rooms
 from .models import ReactionType
+from .throttle import ACTION_RATES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROTOCOL_TS = (REPO_ROOT / "extension/src/domain/protocol.ts").read_text()
@@ -72,3 +73,45 @@ def test_reaction_labels_match_the_stats_page():
     assert set(re.findall(r"^\s+(\w+): \{", meta, flags=re.MULTILINE)) == set(
         ReactionType.labels
     )
+
+
+def _ts_number(source: str, name: str) -> float:
+    (value,) = re.findall(rf"\b{name} = ([\d._]+);", source)
+    return float(value.replace("_", ""))
+
+
+def test_nav_hints_match_the_extension():
+    (names,) = re.findall(r"NAV_HINTS = \[(.*?)\]", PROTOCOL_TS, flags=re.DOTALL)
+
+    assert set(re.findall(r'"(\w+)"', names)) == playback.NAV_HINTS
+
+
+def test_the_extension_sends_only_seeks_the_server_would_not_drop():
+    """手元の操作とみなす幅が、サーバーが「同じ」として捨てる幅より狭いと、捨てられる操作を送り続ける。"""
+    playback_ts = (REPO_ROOT / "extension/src/domain/playback.ts").read_text()
+
+    assert _ts_number(playback_ts, "SEEK_DETECT_PLAYING") > playback.SEEK_NOOP_PLAYING
+    assert _ts_number(playback_ts, "SEEK_DETECT_PAUSED") > playback.SEEK_NOOP_PAUSED
+
+
+def test_the_fake_server_of_the_extension_tests_uses_the_same_numbers():
+    """拡張機能のテストは、サーバーの規則を写した偽のサーバーで動く。数字がずれたら意味が無い。"""
+    fake = (REPO_ROOT / "extension/tests/sync/fakeServer.mjs").read_text()
+
+    for name in (
+        "ADOPT_TOLERANCE",
+        "SEEK_NOOP_PLAYING",
+        "SEEK_NOOP_PAUSED",
+        "LEGACY_SYNC_TOLERANCE",
+        "LEGACY_SYNC_QUIET_MS",
+        "MAX_SAMPLE_AGE_MS",
+        "MAX_SAMPLE_AHEAD_MS",
+    ):
+        assert _ts_number(fake, name) == getattr(playback, name), name
+
+    (rates,) = re.findall(r"const ACTION_RATES = \{(.*?)\n\};", fake, flags=re.DOTALL)
+    found = re.findall(r"(\w+): \{ burst: ([\d.]+), perSecond: ([\d.]+) \}", rates)
+    assert len(found) >= 4
+    for action, burst, per_second in found:
+        rate = ACTION_RATES[action]
+        assert (float(burst), float(per_second)) == (rate.burst, rate.per_second)

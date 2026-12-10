@@ -9,6 +9,8 @@ on:
     paths:
       - "extension/**"
       - "backend/openapi.json"
+      # 再生状態の規則の入出力例。拡張機能のテストが、サーバーと同じ結果になるかを確かめる。
+      - "backend/streamer/testdata/**"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -19,6 +21,7 @@ on:
     paths:
       - "extension/**"
       - "backend/openapi.json"
+      - "backend/streamer/testdata/**"
       - "packages/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -87,6 +90,10 @@ jobs:
 
       - name: Lint
         run: pnpm exec turbo run lint --filter=d-party-chrome-extension...
+
+      # 再生の同期（SyncEngine · RoomSession）を、偽のサーバーと偽のプレイヤーで動かす。
+      - name: Test
+        run: pnpm exec turbo run test --filter=d-party-chrome-extension...
 
   license-check:
     name: Check dependency licenses

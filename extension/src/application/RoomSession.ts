@@ -1,11 +1,13 @@
 import { type EffectType, isEffect } from "@/domain/effects";
 import { describeOperation } from "@/domain/history";
-import type {
-  CreateEvent,
-  IncomingMessage,
-  JoinEvent,
-  OutgoingMessage,
-  User,
+import {
+  type CreateEvent,
+  type IncomingMessage,
+  type JoinEvent,
+  type NavHint,
+  type OutgoingMessage,
+  type User,
+  isNavHint,
 } from "@/domain/protocol";
 import { isDefaultReaction } from "@/domain/reactions";
 import {
@@ -16,7 +18,13 @@ import {
   isDefaultRoomSettings,
 } from "@/domain/roomSettings";
 
-import type { ActionGuard } from "./ActionGuard";
+import { ServerClock } from "./ServerClock";
+import {
+  type OperationKind,
+  type OutgoingOperation,
+  type PlayerEvent,
+  SyncEngine,
+} from "./SyncEngine";
 import type {
   EffectView,
   Notifier,
@@ -38,8 +46,13 @@ export interface RoomSessionDeps {
   effects: EffectView;
   notifier: Notifier;
   settings: SettingsProvider;
-  guard: ActionGuard;
   stats: StatsRecorder;
+  /** 単調に進む時計（ms）。既定は `performance.now()`。 */
+  mono?: () => number;
+  /** 利用者が操作した直後か。既定は `navigator.userActivation.isActive`。 */
+  userActive?: () => boolean;
+  /** 操作ごとの id。既定は乱数。 */
+  newOpId?: () => string;
 }
 
 const SERVER_DISCONNECTED = "サーバーとの通信が終了";
@@ -48,6 +61,8 @@ const RECONNECTING = "サーバーとの接続が切れました。再接続し�
 /** 履歴の 1 行に収まる長さ。 */
 const RECONNECTING_HISTORY = "接続が切れました（再接続中）";
 const RECONNECTED = "再接続しました";
+const FOLLOW_FAILED =
+  "参加者が別の話へ移りましたが、この画面では自動で移れませんでした。同じ話を開くと同期が続きます";
 /**
  * サーバーがこの code で閉じたら入り直さない。1008 は送った内容を受け付けなかった（入り直しても
  * 繰り返す）、4001 は同じ参加者の別の接続に取って代わられた。
@@ -74,28 +89,48 @@ interface Reconnect {
 }
 
 /**
- * Orchestrates a watch-together session over the party WebSocket. Remote
- * operations are applied under the {@link ActionGuard} so the media events
- * they trigger are not echoed back to the server.
+ * Orchestrates a watch-together session over the party WebSocket.
+ *
+ * 再生の同期は {@link SyncEngine} が担う。ここは接続（入室 · 再接続）· サーバー時刻の見積もり
+ * （{@link ServerClock}）· 通知と履歴を受け持ち、エンジンへメディアイベントと一定間隔の
+ * `tick()` を渡す。
  */
 export class RoomSession {
   private readonly deps: RoomSessionDeps;
+  private readonly mono: () => number;
+  private readonly clock: ServerClock;
+  private readonly engine: SyncEngine;
 
   private _inRoom = false;
   private joined = false;
-  private resetDelayMs = 100;
   // 自分からソケットを閉じたとき、onClose の切断アラートを出さない。
   private intentionalTeardown = false;
   private _isHost = false;
-  // ホストが再生状態を定期配信してゲストのずれを直す。
+  // ホストは自分の再生状態を定期的に報告する。サーバーはタイムラインの今の位置を全員へ配り、
+  // 配信を取りこぼした人 · タイマー画面 · 旧版の拡張機能がそれに合わせ直す。
   private heartbeatTimer: number | null = null;
   private static readonly HEARTBEAT_MS = 5000;
-  // 手動の sync のときだけトーストを出す（join 直後の自動 sync では出さない）。
+  // 手動の sync のときだけトーストを出す（取りこぼしの聞き直しでは出さない）。
   private pendingManualSyncToast = false;
-  // 自分が出した sync_request への応答だけを適用する。要求していない sync_response で
-  // 他人に再生を動かされないように（サーバもホスト以外からの sync_response は捨てる）。
-  private syncRequestedAt: number | null = null;
-  private static readonly SYNC_RESPONSE_TIMEOUT_MS = 10000;
+  // エンジンを進める間隔。プレイヤーとタイムラインを比べ、ずれていれば直す。
+  private tickTimer: number | null = null;
+  private static readonly TICK_MS = 250;
+  // 端末の時計と単調な時計の進みがこれ以上食い違ったら（スリープ明けなど）、時計を見積もり直す。
+  private static readonly CLOCK_JUMP_MS = 2000;
+  private lastTickMono = 0;
+  private lastTickWall = 0;
+  // サーバー時刻の見積もり。入室直後に続けて数回、その後はときどき聞く（backend の
+  // `throttle.py` の `ping` より十分に少なく）。
+  private pingTimer: number | null = null;
+  private pingsSent = 0;
+  private static readonly PING_BURST = 3;
+  private static readonly PING_BURST_INTERVAL_MS = 1000;
+  private static readonly PING_INTERVAL_MS = 30000;
+  // 全員が同じ間隔で聞かないよう散らす。
+  private static readonly PING_JITTER_MS = 5000;
+  // シークバーを動かすと続けて受け付けられるので、「スキップ」の通知は間引く。
+  private lastSkipNoticeAt = 0;
+  private static readonly SKIP_NOTICE_THROTTLE_MS = 1500;
   // 接続時間のうち、まだ統計へ足していない区間の開始時刻。
   private connectedAt: number | null = null;
   // タブを閉じると切断ハンドラが走らないことがあるので、定期的に書き出す。
@@ -109,10 +144,6 @@ export class RoomSession {
   private pendingSettings: RoomSettings | null = null;
   private lastOneWayNoticeAt = 0;
   private static readonly ONE_WAY_NOTICE_THROTTLE_MS = 3000;
-  // 受信した操作を適用すると seek → playing のように複数のメディアイベントが続き、
-  // 後続は guard の再開後に届く。この時刻の直後のイベントは自分の操作として扱わない。
-  private lastRemoteApplyAt = 0;
-  private static readonly REMOTE_APPLY_ECHO_MS = 500;
 
   // 入室しているルームと、同じ参加者として戻るための値（対応していないサーバでは null）。
   private _roomId: string | null = null;
@@ -134,6 +165,26 @@ export class RoomSession {
 
   constructor(deps: RoomSessionDeps) {
     this.deps = deps;
+    this.mono = deps.mono ?? (() => performance.now());
+    this.clock = new ServerClock(this.mono);
+    this.engine = new SyncEngine({
+      player: deps.player,
+      clock: this.clock,
+      mono: this.mono,
+      send: (operation) => this.sendOperation(operation),
+      requestState: () => this.requestSync({ manual: false }),
+      newOpId: deps.newOpId ?? randomOpId,
+      // 対応していない環境では、操作かどうかを見分けられない。操作として扱う。
+      userActive:
+        deps.userActive ?? (() => navigator.userActivation?.isActive ?? true),
+      blocked: () => this.operationBlocked,
+      isHost: () => this._isHost,
+      events: {
+        onApplied: (kind, rate) => this.announce(kind, rate),
+        onBlocked: () => this.noticeOneWayBlocked(),
+        onFollowFailed: () => deps.notifier.alert(FOLLOW_FAILED),
+      },
+    });
   }
 
   /** 入室中か。接続が切れて戻ろうとしている間も true（退室の操作で打ち切れるように）。 */
@@ -156,7 +207,6 @@ export class RoomSession {
     this.cancelReconnect();
     this._inRoom = true;
     this.joined = false;
-    this.resetDelayMs = 100;
     this.roomSettingsInitialized = false;
     this.pendingSettings = settings ?? null;
     this.deps.sidebar.setConnectionStatus("idle");
@@ -167,6 +217,8 @@ export class RoomSession {
         user_icon: this.userIcon,
         part_id: partId,
         title,
+        // ルームのタイムラインは、作った人のプレイヤーの今の状態から始まる。
+        option: this.deps.player.getOption(),
         request_id: now(),
       });
     });
@@ -184,10 +236,9 @@ export class RoomSession {
     });
   }
 
-  /** Join an existing room and immediately request a sync to the host. */
+  /** Join an existing room. 応答に載っている再生状態へ合わせる（ホストには聞かない）。 */
   joinRoom(roomId: string): void {
     this.cancelReconnect();
-    this.resetDelayMs = 200;
     this.deps.sidebar.setConnectionStatus("idle");
     this.sendJoin(roomId);
   }
@@ -205,7 +256,6 @@ export class RoomSession {
         ...(resumeToken ? { resume_token: resumeToken } : {}),
         request_id: now(),
       });
-      this.deps.guard.allow();
     });
   }
 
@@ -258,11 +308,12 @@ export class RoomSession {
         this.giveUpReconnect();
         return;
       }
-      // 切れた直後。戻れるまで何も送らない（ハートビートも止める）。
+      // 切れた直後。戻れるまで何も送らない（ハートビートも止める）。切れている間の手元の操作は
+      // ルームへ流さず、戻ったら応答の再生状態へ合わせ直す。
       this.joined = false;
       this.stopHeartbeat();
+      this.stopSync();
       this.endConnectionTracking();
-      this.closeSyncWindow();
       // 戻れた直後にまた切れたとき。待つ間隔は続きから、打ち切りまでの時間は数え直す
       // （サーバーの猶予は切れるたびに始まり直す）。
       if (this.reconnect) this.reconnect.startedAt = now();
@@ -325,7 +376,7 @@ export class RoomSession {
     this.reconnect = null;
   }
 
-  /** 切断から戻れた。ホストはハートビートを再開し、ゲストはホストの再生状態に合わせ直す。 */
+  /** 切断から戻れた。応答に載っていた再生状態へ合わせ直す（`dispatch` の `join`）。 */
   private handleRejoined(reconnect: Reconnect): void {
     const { sidebar, notifier } = this.deps;
     notifier.success(RECONNECTED);
@@ -344,6 +395,7 @@ export class RoomSession {
 
   private resetRoomState(): void {
     this.stopHeartbeat();
+    this.stopSync();
     this.endConnectionTracking();
     this.cancelReconnect();
     this._roomId = null;
@@ -352,12 +404,70 @@ export class RoomSession {
     this._inRoom = false;
     this.roomSettings = DEFAULT_ROOM_SETTINGS;
     this.pendingSettings = null;
-    this.closeSyncWindow();
   }
 
-  private closeSyncWindow(): void {
-    this.syncRequestedAt = null;
+  /** 入室が受理された。応答の再生状態からエンジンを始め、サーバー時刻を聞き始める。 */
+  private startSync(message: CreateEvent | JoinEvent, settle: boolean): void {
+    this.clock.reset();
+    if (message.server_time !== undefined) this.clock.seed(message.server_time);
     this.pendingManualSyncToast = false;
+    this.engine.start(message.state ?? null, { settle });
+    this.lastTickMono = this.mono();
+    this.lastTickWall = now();
+    this.tickTimer ??= window.setInterval(() => {
+      this.tick();
+    }, RoomSession.TICK_MS);
+    this.pingsSent = 0;
+    this.schedulePing(0);
+  }
+
+  private stopSync(): void {
+    this.engine.stop();
+    this.pendingManualSyncToast = false;
+    if (this.tickTimer !== null) {
+      window.clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+    if (this.pingTimer !== null) {
+      window.clearTimeout(this.pingTimer);
+      this.pingTimer = null;
+    }
+  }
+
+  private tick(): void {
+    const mono = this.mono();
+    const wall = now();
+    const skew = wall - this.lastTickWall - (mono - this.lastTickMono);
+    this.lastTickMono = mono;
+    this.lastTickWall = wall;
+    if (Math.abs(skew) > RoomSession.CLOCK_JUMP_MS) {
+      // 端末がスリープしていた（単調な時計が止まっていた）か、時計が合わせ直された。
+      // これまでの見積もりは使えないので、聞き直す。
+      this.clock.reset();
+      this.pingsSent = 0;
+      this.schedulePing(0);
+    }
+    this.engine.tick();
+  }
+
+  private schedulePing(delayMs: number): void {
+    if (this.pingTimer !== null) window.clearTimeout(this.pingTimer);
+    this.pingTimer = window.setTimeout(() => {
+      this.pingTimer = null;
+      if (!this.joined) return;
+      this.send({
+        action: "ping",
+        client_time: this.mono(),
+        request_id: now(),
+      });
+      this.pingsSent += 1;
+      this.schedulePing(
+        this.pingsSent < RoomSession.PING_BURST
+          ? RoomSession.PING_BURST_INTERVAL_MS
+          : RoomSession.PING_INTERVAL_MS +
+              Math.random() * RoomSession.PING_JITTER_MS,
+      );
+    }, delayMs);
   }
 
   private startConnectionTracking(): void {
@@ -398,48 +508,50 @@ export class RoomSession {
     this.deps.notifier.alert("一方通行モードでは操作できません");
   }
 
-  sendVideoOperation(operation: string): void {
-    // 送らないだけだと手元のプレイヤーがルームからずれるので、ホストへ sync して戻す。
-    if (this.operationBlocked) {
-      if (now() - this.lastRemoteApplyAt < RoomSession.REMOTE_APPLY_ECHO_MS) {
-        return;
-      }
-      this.noticeOneWayBlocked();
-      this.requestSync({ manual: false });
-      return;
-    }
-    this.sendPlayerState(operation);
-    this.deps.guard.allow();
+  /** プレイヤー（video 要素）のイベントを渡す。入室していなければ何もしない。 */
+  playerEvent(event: PlayerEvent): void {
+    this.engine.playerEvent(event);
   }
 
-  private sendPlayerState(operation: string): void {
+  /** 利用者が、話を移す操作をした（dアニメストアの「次の話」のボタンなど）。 */
+  localHint(hint: NavHint): void {
+    this.engine.localHint(hint);
+  }
+
+  /** エンジンが決めた操作を送る。プレイヤーの状態は、送る瞬間のものを載せる。 */
+  private sendOperation(operation: OutgoingOperation): boolean {
+    if (!this.joined || !this._inRoom) return false;
     this.send({
       action: "video_operation",
-      operation,
+      operation: operation.kind,
       option: this.deps.player.getOption(),
       title: this.deps.player.getTitle(),
+      ...(operation.opId === undefined ? {} : { op_id: operation.opId }),
+      base_rev: operation.baseRev,
+      ...(operation.at === undefined ? {} : { at: Math.round(operation.at) }),
+      ...(operation.fromPartId === undefined
+        ? {}
+        : { from_part_id: operation.fromPartId }),
       request_id: now(),
     });
+    // 送れなかったら（ソケットが閉じていた）send が _inRoom を落とす。
+    return this._inRoom;
   }
 
+  /**
+   * 今の再生状態をサーバーに聞いて、合わせ直す。`manual` は利用者が「シンク」を押したとき
+   * （応答が来たらトーストを出し、間隔を空けて待っていた合わせ直しもすぐに試す）。
+   */
   requestSync(opts: { manual?: boolean } = {}): void {
-    // ホストの sync_request は自分には返らない（サーバはホストへだけ送り、送り主は除く）。
-    // 受け付けの窓を開けると、偽の sync_response でホストの再生を動かされうる。
-    if (this._isHost) return;
-    // 前の手動 sync に応答が来ないまま期限が過ぎていたら、そのトーストの予約は捨てる
-    // （自動の sync で「シンクしました」と出さない）。
-    if (
-      this.syncRequestedAt === null ||
-      now() - this.syncRequestedAt > RoomSession.SYNC_RESPONSE_TIMEOUT_MS
-    ) {
-      this.pendingManualSyncToast = false;
-    }
+    if (!this.joined) return;
     if (opts.manual ?? true) this.pendingManualSyncToast = true;
-    this.syncRequestedAt = now();
     this.send({ action: "sync_request", request_id: now() });
-    this.deps.guard.allow();
   }
 
+  /**
+   * 再生状態がまだ無いルーム（旧版の拡張機能が作った直後）では、サーバーが問い合わせを
+   * ホストへ回してくる。これまでどおり自分の状態を答える。
+   */
   private sendSyncResponse(toUser: User): void {
     this.send({
       action: "sync_response",
@@ -447,14 +559,30 @@ export class RoomSession {
       option: this.deps.player.getOption(),
       request_id: now(),
     });
-    this.deps.guard.allow();
   }
 
-  sendActionNotification(operation: string): void {
-    if (this.operationBlocked) {
-      this.noticeOneWayBlocked();
-      return;
+  /**
+   * 自分の操作をサーバーが受け付けた。ほかの参加者へ通知し、設定に応じて自分にも出す。
+   * 受け付けられた操作だけを通知するので、同じ状態への操作（反響）では通知が増えない。
+   */
+  private announce(kind: OperationKind, rate: number): void {
+    const operation = notificationOf(kind, rate);
+    if (operation === null) return;
+    if (operation === "skip") {
+      const at = now();
+      if (at - this.lastSkipNoticeAt < RoomSession.SKIP_NOTICE_THROTTLE_MS) {
+        return;
+      }
+      this.lastSkipNoticeAt = at;
     }
+    this.sendActionNotification(operation);
+    if (!this.deps.settings.current().selfNotification) {
+      this.notifySentOperation(operation);
+    }
+  }
+
+  private sendActionNotification(operation: string): void {
+    if (this.operationBlocked) return;
     this.send({
       action: "operation_notification",
       operation,
@@ -509,14 +637,8 @@ export class RoomSession {
   private startHeartbeat(): void {
     if (this.heartbeatTimer !== null) return;
     this.heartbeatTimer = window.setInterval(() => {
-      if (
-        this._isHost &&
-        this._inRoom &&
-        this.joined &&
-        !this.deps.player.isSettling
-      ) {
-        this.sendPlayerState("sync");
-      }
+      // 合わせ直している途中 · 自分の操作の結果待ちの間は、エンジンが送らない。
+      if (this._isHost && this._inRoom && this.joined) this.engine.heartbeat();
     }, RoomSession.HEARTBEAT_MS);
   }
 
@@ -549,23 +671,35 @@ export class RoomSession {
     // 退室してからサーバが接続を閉じるまでに届いた配信は当てない。
     if (!this._inRoom) return;
     this.dispatch(message);
-    window.setTimeout(() => {
-      this.deps.guard.allow();
-    }, this.resetDelayMs);
   }
 
   private dispatch(message: IncomingMessage): void {
-    const { player, sidebar, reactions, effects, notifier, settings } =
-      this.deps;
+    const { sidebar, reactions, effects, notifier, settings } = this.deps;
     switch (message.action) {
       case "video_operation":
-        this.deps.guard.suppress();
-        this.lastRemoteApplyAt = now();
-        player.onAction(message.operation, message.option);
+        // 届いた操作をなぞるのではなく、操作を当てた後の再生状態へ合わせる。
+        if (isNavHint(message.operation)) {
+          this.engine.remoteHint(message.operation, message.option.part_id);
+        }
+        if (message.state) this.engine.remoteState(message.state);
+        break;
+      case "op_result":
+        this.engine.ack(
+          message.op_id,
+          message.status,
+          message.reason,
+          message.state,
+        );
+        break;
+      case "pong":
+        this.clock.addSample(message.client_time, message.server_time);
+        this.engine.pong(message.rev);
         break;
       case "create":
         this.enterRoom(message);
         this._isHost = true;
+        // 作った本人のプレイヤーが基準。合わせ直さずに始める。
+        this.startSync(message, false);
         this.deps.stats.roomCreated();
         this.startHeartbeat();
         sidebar.showSharePanel();
@@ -594,12 +728,9 @@ export class RoomSession {
           this.deps.stats.roomJoined();
           notifier.success("ルームに参加");
         }
-        if (this._isHost) {
-          this.startHeartbeat();
-        } else {
-          // join の応答より前に送ると、サーバでユーザーが未作成のまま処理されて落ちる。
-          this.requestSync({ manual: false });
-        }
+        // ホストでも、まずルームの再生状態に合わせる（切断の間にほかの人が操作している）。
+        this.startSync(message, true);
+        if (this._isHost) this.startHeartbeat();
         break;
       }
       case "server_message":
@@ -656,21 +787,18 @@ export class RoomSession {
         this.sendSyncResponse(message.user);
         break;
       case "sync_response": {
-        if (this.syncRequestedAt === null) break;
-        const expired =
-          now() - this.syncRequestedAt > RoomSession.SYNC_RESPONSE_TIMEOUT_MS;
         const manual = this.pendingManualSyncToast;
-        this.closeSyncWindow();
-        if (expired) break;
-        this.deps.guard.suppress();
-        this.lastRemoteApplyAt = now();
-        player.onAction("sync", message.option);
+        this.pendingManualSyncToast = false;
+        // サーバーが再生状態から答えたものだけを使う（`rev` が手元より新しければ当たる）。
+        // 旧版のホストが答えたものには `state` が無い。そのホストの次の定期報告で状態ができる。
+        if (!message.state) break;
+        this.engine.remoteState(message.state, { force: manual });
         if (manual) {
-          this.deps.notifier.info("再生状況をホストにシンク");
-          this.deps.sidebar.addHistory({
+          notifier.info("再生状況をシンク");
+          sidebar.addHistory({
             direction: "system",
             icon: "sync",
-            label: "再生状況をホストにシンクしました",
+            label: "再生状況をシンクしました",
           });
         }
         break;
@@ -775,10 +903,8 @@ export class RoomSession {
     }
   }
 
-  notifySentOperation(operation: string): void {
+  private notifySentOperation(operation: string): void {
     if (this.operationBlocked) return;
-    // 再接続中の操作は送っていない（戻ったらホストの再生状態に合わせ直す）。
-    if (this.reconnect && !this.joined) return;
     const meta = describeOperation(operation);
     if (!meta) return;
     this.deps.notifier.success(meta.label);
@@ -799,3 +925,29 @@ export class RoomSession {
 }
 
 const now = Date.now;
+
+/** 操作ごとの id。推測されにくさは要らない（自分の操作の結果を見分けるだけ）。 */
+function randomOpId(): string {
+  return typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** 受け付けられた操作 → 通知する操作名（`domain/history.ts` の `describeOperation`）。 */
+function notificationOf(kind: OperationKind, rate: number): string | null {
+  switch (kind) {
+    case "playing":
+      return "play";
+    case "pause":
+      return "stop";
+    case "seek":
+      return "skip";
+    case "ratechange":
+      return `ratechange${rate}`;
+    case "next":
+    case "next_thumbnail":
+      return "next";
+    default:
+      return null;
+  }
+}

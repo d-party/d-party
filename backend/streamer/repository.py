@@ -25,6 +25,7 @@ from .codes import new_room_code
 from .entries import record_entry
 from .format import RoomSetting, User
 from .models import ReactionType, Room, Service, service_of
+from .playback import Operation, Outcome, Playback, decide
 from .presence import Member
 from .reactions import add_reaction_counts
 from .util import is_valid_uuid
@@ -166,9 +167,34 @@ def refresh(user: Member) -> str:
     return part_id
 
 
+@_redis_only
+def apply_operation(
+    room: Room, user: Member, operation: Operation, *, one_way: bool
+) -> tuple[Outcome, int]:
+    """再生操作をルームの再生状態へ当てる。``(結果, サーバー時刻 ms)``。
+
+    ホストかどうかも同じ読み出しで確かめ、``user`` へ入れる。在室情報が消えていたら
+    ``presence.RoomLostError``。
+    """
+
+    def step(state: Playback | None, now_ms: int, is_host: bool) -> Outcome:
+        return decide(state, operation, now_ms, is_host=is_host, one_way=one_way)
+
+    outcome, now_ms, user.is_host = presence.update_playback(
+        room.room_id, user.user_id, step
+    )
+    return outcome, now_ms
+
+
+@_redis_only
+def read_playback(room: Room) -> tuple[Playback | None, int]:
+    """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていなければ状態は ``None``。"""
+    return presence.read_playback(room.room_id)
+
+
 @database_sync_to_async
 def update_part_id(room: Room, part_id: str) -> None:
-    """ホストが次の話へ進んだら更新する。新しく入る人はこの話へ飛ぶ。"""
+    """ルームが次の話へ進んだら更新する。新しく入る人はこの話へ飛ぶ。"""
     room.meta = service_of(room).to_meta(part_id)
     # 接続ごとに持つ古い行で他のカラムを上書きしない。
     room.save(update_fields=["meta", "updated_at"])

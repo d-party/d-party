@@ -35,6 +35,8 @@ ACTION_RATES: dict[str, Rate] = {
     # ホストが各ゲストの sync_request に 1 回ずつ答える（ゲスト側の上限で抑えられる）。
     "sync_response": Rate(burst=30, per_second=5),
     "user_list": Rate(burst=5, per_second=1),
+    # 入室直後に続けて数回、その後は 30 秒に 1 回（時計の差の見積もり）。
+    "ping": Rate(burst=10, per_second=1),
     "update_setting": Rate(burst=10, per_second=2),
 }
 

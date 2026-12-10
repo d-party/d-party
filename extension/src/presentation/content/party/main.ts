@@ -1,6 +1,7 @@
-import { ActionGuard } from "@/application/ActionGuard";
 import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
+import type { PlayerEvent } from "@/application/SyncEngine";
+import type { NavHint } from "@/domain/protocol";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
@@ -36,10 +37,13 @@ const stats: StatsRecorder = {
     void statsRepo.addConnectionMs(durationMs),
 };
 
-const guard = new ActionGuard();
 const reactions = new ReactionViewReact();
 const effects = new EffectViewCanvas(reactions);
-const player = new PlayerControllerDom(guard);
+// `session` は player を受け取って作るので、型の循環を切るために両方に注釈を付ける。
+const player: PlayerControllerDom = new PlayerControllerDom({
+  // ゲストは URL、ホストは入室したルームから取る（`?room_id=`（値なし）は空文字で返る）。
+  roomId: (): string | null => getParam("room_id") || session.roomId,
+});
 const client = new PartyWebSocketClient(WEBSOCKET_ENDPOINT);
 
 // Mode comes from the URL (?party=create|join).
@@ -47,23 +51,21 @@ const partyParam = getParam("party");
 const mode =
   partyParam === "create" || partyParam === "join" ? partyParam : "normal";
 
-const PLAY_KEYS = new Set(["Space", "Enter", "NumpadEnter", "KeyK"]);
-const SKIP_KEYS = new Set([
-  "KeyJ",
-  "KeyL",
-  "ArrowRight",
-  "ArrowLeft",
-  ...Array.from({ length: 10 }, (_, n) => [`Digit${n}`, `Numpad${n}`]).flat(),
-]);
-// シークバーと、送り・戻しの各ボタン。
-const SKIP_CONTROL_CLASSES = [
-  "seekArea",
-  "skipButton",
-  "skip10Button",
-  "skip30Button",
-  "backButton",
-  "back10Button",
-  "back30Button",
+// 同期のエンジン（`SyncEngine`）へ渡す video のイベント。エンジンはイベントの中身ではなく、
+// そのときのプレイヤーの状態を読んで判断する。
+const PLAYER_EVENTS: readonly PlayerEvent[] = [
+  "play",
+  "playing",
+  "pause",
+  "seeking",
+  "seeked",
+  "ratechange",
+  "loadeddata",
+  "emptied",
+  "ended",
+  "waiting",
+  "canplay",
+  "timeupdate",
 ];
 
 const { store: sidebarStore, controller: sidebarController } = mountSidebar({
@@ -100,7 +102,7 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
 // Keep toasts over the player, not under the sidebar.
 const notifier = new ReactNotifier(sidebarStore);
 
-const session = new RoomSession({
+const session: RoomSession = new RoomSession({
   client,
   shareLinkFor: roomUrl,
   player,
@@ -109,7 +111,6 @@ const session = new RoomSession({
   effects,
   notifier,
   settings,
-  guard,
   stats,
 });
 
@@ -167,84 +168,25 @@ function bindPlayerEvents(): void {
   playerEventsBound = true;
   const v = video();
 
-  const active = () => guard.available && session.inRoom;
-  const announce = (operation: string) => {
-    session.sendActionNotification(operation);
-    if (!settings.current().selfNotification)
-      session.notifySentOperation(operation);
+  // 再生 · 停止 · シーク · 速度 · 話の切り替えは、エンジンがプレイヤーの状態から見つけて送る。
+  // 操作の通知（「再生」「スキップ」など）も、サーバーが操作を受け付けたときにエンジンが出す。
+  for (const event of PLAYER_EVENTS) {
+    v.addEventListener(event, () => session.playerEvent(event));
+  }
+  v.addEventListener("playing", () => v.setAttribute("autoplay", ""));
+
+  // 「次の話」「前の話」は、押した時点で同じ話にいる全員へ知らせて一緒に移る（移り終えた人の
+  // loaded で、ルームの話が決まる）。届いた操作を当てるためのクリックは送り返さない。
+  const hint = (operation: NavHint) => () => {
+    if (!player.isApplyingHint) session.localHint(operation);
   };
-
-  v.addEventListener("playing", () => {
-    v.setAttribute("autoplay", "");
-    if (active()) session.sendVideoOperation("playing");
-    guard.allow();
-  });
-  v.addEventListener("pause", () => {
-    if (active() && v.duration !== v.currentTime)
-      session.sendVideoOperation("pause");
-    guard.allow();
-  });
-  v.addEventListener("loadeddata", () => {
-    if (active()) session.sendVideoOperation("loaded");
-    guard.allow();
-  });
-  v.addEventListener("seeking", () => {
-    if (active()) session.sendVideoOperation("seek");
-    guard.allow();
-  });
-  v.addEventListener("ratechange", () => {
-    if (active() && v.playbackRate !== 0)
-      session.sendVideoOperation("ratechange");
-    guard.allow();
-  });
-
-  bindById("nextThumbinner", () => {
-    if (active()) {
-      session.sendVideoOperation("next_thumbnail");
-      announce("next");
-    }
-  });
-  bindClass("nextButton", () => {
-    if (active()) {
-      session.sendVideoOperation("next");
-      announce("next");
-    }
-  });
+  bindById("nextThumbinner", hint("next_thumbnail"));
+  bindClass("nextButton", hint("next"));
   bindClass("prevButton", () => {
     const prevPopup = document.getElementById("prevPopupInReTop");
-    if (active() && !prevPopup?.classList.contains("show")) {
-      session.sendVideoOperation("prev");
-    }
+    if (!prevPopup?.classList.contains("show")) hint("prev")();
   });
-  bindById("prevThumbinner", () => {
-    if (active()) session.sendVideoOperation("prev_thumbnail");
-  });
-
-  bindClass("backArea", () => {
-    if (active()) announce(v.paused ? "stop" : "play");
-  });
-
-  for (const cls of SKIP_CONTROL_CLASSES) {
-    bindClass(cls, () => {
-      if (session.inRoom) announce("skip");
-    });
-  }
-
-  document.querySelectorAll<HTMLElement>("#speed span").forEach((speed) => {
-    speed.onclick = () => {
-      if (session.inRoom) announce(`ratechange${speed.dataset.value}`);
-    };
-  });
-
-  window.addEventListener("keydown", (event) => {
-    // 押しっぱなしのキーリピートで、通知を全員へ連打しない。
-    if (event.repeat) return;
-    if (PLAY_KEYS.has(event.code)) {
-      if (active()) announce(v.paused ? "stop" : "play");
-    } else if (SKIP_KEYS.has(event.code)) {
-      if (session.inRoom) announce("skip");
-    }
-  });
+  bindById("prevThumbinner", hint("prev_thumbnail"));
 }
 
 /**
@@ -312,7 +254,7 @@ function addControlButtons(): void {
     settings: contentSettings,
     handlers: {
       onSync: () => {
-        if (guard.available && session.inRoom) session.requestSync();
+        if (session.inRoom) session.requestSync();
       },
       onReaction: (type) => {
         if (!session.inRoom) return;

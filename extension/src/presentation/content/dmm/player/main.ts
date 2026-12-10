@@ -1,6 +1,6 @@
-import { ActionGuard } from "@/application/ActionGuard";
 import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
+import type { PlayerEvent } from "@/application/SyncEngine";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
@@ -50,16 +50,22 @@ const SELECTORS = {
 
 const CONTROLS_HOST_ID = "d-party-player-controls";
 
-// DMM では通知の元がメディアイベントしか無い。他の参加者の操作を当てた直後のイベントは反響なので、
-// 通知しない（REMOTE_ECHO_MS）、送らない（REMOTE_SEND_ECHO_MS）。
-const REMOTE_ECHO_MS = 1500;
-const REMOTE_SEND_ECHO_MS = 800;
-// シークバーのドラッグで seeked が続くので、スキップの通知は間引く。
-const SKIP_NOTICE_THROTTLE_MS = 1500;
-// 話を変えた本人は、DMM が視聴履歴の位置へ飛ばしたあと（loadeddata の後）に自分の位置を知らせる。
-const SWITCH_STATE_DELAY_MS = 1500;
-// 話を変えた直後の、履歴の位置への自動の seek は「スキップ」として通知しない。
-const SWITCH_NOTICE_SUPPRESS_MS = 4000;
+// 同期のエンジン（`SyncEngine`）へ渡す video のイベント。エンジンはイベントの中身ではなく、
+// そのときのプレイヤーの状態を読んで判断する。
+const PLAYER_EVENTS: readonly PlayerEvent[] = [
+  "play",
+  "playing",
+  "pause",
+  "seeking",
+  "seeked",
+  "ratechange",
+  "loadeddata",
+  "emptied",
+  "ended",
+  "waiting",
+  "canplay",
+  "timeupdate",
+];
 
 const settings: SettingsProvider = { current: contentSettings.getSnapshot };
 
@@ -77,20 +83,13 @@ const getPlayerContainer = (): HTMLElement | null =>
   findDmmVideo()?.parentElement ??
   null;
 
-const guard = new ActionGuard();
 const reactions = new ReactionViewReact(getPlayerContainer);
 const effects = new EffectViewCanvas(reactions, getPlayerContainer);
 // `session` は player を受け取って作るので、型の循環を切るために両方に注釈を付ける。
 const player: PlayerControllerDmm = new PlayerControllerDmm({
-  guard,
   roomId: currentRoomId,
-  isHost: (): boolean => session.isHost,
   navigate: spaNavigate,
   onAutoplayMuted: showUnmuteOverlay,
-  onFollowFailed: () =>
-    notifier.alert(
-      "参加者が別の話へ移りましたが、この画面では自動で移れませんでした。同じ話を開くと同期が続きます",
-    ),
 });
 
 /** ページ自身のルーター（`window.next.router`）で移る。ページの世界は background 経由で触る。 */
@@ -160,7 +159,6 @@ const session: RoomSession = new RoomSession({
   effects,
   notifier,
   settings,
-  guard,
   stats,
   shareLinkFor: roomUrl,
 });
@@ -272,7 +270,6 @@ function syncWithDom(): void {
   }
   if (!onPlayback) return;
 
-  player.noteEpisode();
   const v = findDmmVideo();
   if (v && v !== seenVideo) onVideo(v, seenVideo === null);
 
@@ -316,8 +313,8 @@ function onVideo(v: HTMLVideoElement, first: boolean): void {
   if (first && mode === "join") {
     addControlButtons();
     bindPlayerEvents();
-    // 入室直後の自動の seeking / playing（DMM の視聴履歴）を送らず、ホストの sync を待つ。
-    player.beginSettling();
+    // 入室の応答に載っている再生状態へ、エンジンが合わせる。合わせ終えるまでは、DMM が
+    // 視聴履歴の位置から始める自動の seeking / playing をルームへ流さない。
     session.joinRoom(getParam("room_id") ?? "");
   }
 }
@@ -394,78 +391,14 @@ function bindPlayerEvents(): void {
 function wirePlayerEvents(v: HTMLVideoElement): void {
   if (wiredVideo === v) return;
   wiredVideo = v;
-
-  // 入室・追従の直後（settling）と、他の参加者の操作を当てた直後は送らない。
-  const active = () =>
-    guard.available &&
-    session.inRoom &&
-    !player.isSettling &&
-    !player.recentlyApplied(REMOTE_SEND_ECHO_MS);
-  // 他の参加者へ操作を通知する。「自分の操作を通知」がオンなら自分にもトーストを出す。
-  const announce = (operation: string) => {
-    if (player.recentlyApplied(REMOTE_ECHO_MS)) return;
-    if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) return;
-    session.sendActionNotification(operation);
-    if (!settings.current().selfNotification)
-      session.notifySentOperation(operation);
-  };
-  let lastSkipNoticeAt = 0;
-
-  v.addEventListener("playing", () => {
-    if (active()) {
-      session.sendVideoOperation("playing");
-      announce("play");
-    }
-    guard.allow();
-  });
-  v.addEventListener("pause", () => {
-    if (active() && v.duration !== v.currentTime) {
-      session.sendVideoOperation("pause");
-      announce("stop");
-    }
-    guard.allow();
-  });
-  v.addEventListener("loadeddata", () => {
-    // 入室・追従で来た側: 溜めた基準の状態（話を変えた人の位置）を当てる。無ければホストに合わせる。
-    if (player.isSettling) {
-      if (player.applyPendingState()) return;
-      // ホストには sync を返す相手がいないので、自分の位置のまま通常に戻る。
-      if (session.isHost) player.endSettling();
-      else if (session.inRoom) session.requestSync({ manual: false });
-      return;
-    }
-    if (active()) {
-      // 新しい part_id を再生前に知らせる（dアニメの loadeddata と同じ）。
-      session.sendVideoOperation("loaded");
-      // 話を変えた本人は、履歴の位置へ飛んだあとの位置を知らせる。
-      if (player.recentlySwitched(SWITCH_NOTICE_SUPPRESS_MS)) {
-        window.setTimeout(() => {
-          if (active()) session.sendVideoOperation("seek");
-        }, SWITCH_STATE_DELAY_MS);
-      }
-    }
-    guard.allow();
-  });
-  v.addEventListener("seeking", () => {
-    if (active()) session.sendVideoOperation("seek");
-    guard.allow();
-  });
-  // スキップの通知は位置が定まった seeked で出す（シークバー・10 秒送り戻し・矢印キー）。
-  v.addEventListener("seeked", () => {
-    if (!active()) return;
-    const now = Date.now();
-    if (now - lastSkipNoticeAt < SKIP_NOTICE_THROTTLE_MS) return;
-    lastSkipNoticeAt = now;
-    announce("skip");
-  });
-  v.addEventListener("ratechange", () => {
-    if (active() && v.playbackRate !== 0) {
-      session.sendVideoOperation("ratechange");
-      // dアニメの速度メニューと同じ形（履歴の「×1.5 倍速」）。
-      announce(`ratechange${v.playbackRate}`);
-    }
-    guard.allow();
-  });
+  // 再生 · 停止 · シーク · 速度 · 話の切り替えは、エンジンがプレイヤーの状態から見つけて送る。
+  // 操作の通知（「再生」「スキップ」など）も、サーバーが操作を受け付けたときにエンジンが出す。
+  for (const event of PLAYER_EVENTS) {
+    v.addEventListener(event, () => {
+      // 置き換えられた古い video のイベントは渡さない。
+      if (wiredVideo === v) session.playerEvent(event);
+    });
+  }
 }
 
 /** シンクとリアクションのボタン。コントロールバーが描き直されたら `syncWithDom` が出し直す。 */
@@ -485,7 +418,7 @@ function mountControls(): void {
     settings: contentSettings,
     handlers: {
       onSync: () => {
-        if (guard.available && session.inRoom) session.requestSync();
+        if (session.inRoom) session.requestSync();
       },
       onReaction: (type) => {
         if (!session.inRoom) return;

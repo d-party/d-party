@@ -16,6 +16,9 @@ results/               k6 のサマリ出力（gitignore）
 - 測るのは単発 RPS ではなく、多接続を張ったままのブロードキャストの捌き。
 - ルートに置くのは、対象が compose・nginx・env を含むスタック全体だから。
 - メッセージの形は `backend/streamer/consumers.py` の `@action` に合わせる。
+- 遅延を測る `loadtest_ping` は `base_rev` を付けない `video_operation`（旧版の拡張機能と同じ扱い）で、
+  ルームの再生状態を変えずに配られる（1 回ごとに Redis の再生状態を読む）。backend が旧版の扱いを
+  消すときは、先にここを直す（`backend/AGENTS.md` の「再生の同期」）。
 - `consumers.py` の猶予削除の予約はプロセスごとに持つ。gunicorn が複数ワーカーだと再参加が
   別ワーカーに着くと cancel できないが、削除前に DB で生存ユーザーを確かめるので誤削除はしない。
 
