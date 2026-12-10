@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { FaSyncAlt } from "react-icons/fa";
 
 import { ReactionIcon } from "@/components/reactionIcons";
 import type { ReadableStore } from "@/components/storageStore";
@@ -62,7 +61,6 @@ function isOnTop(element: HTMLElement): boolean {
 const clock = (): number => performance.now();
 
 export interface PlayerControlsHandlers {
-  onSync: () => void;
   onReaction: (id: string) => void;
   /** 送らなかった（入室していない）ときは `false`。次を送れるまでの待ち時間を始めない。 */
   onEffect: (effect: EffectType) => boolean;
@@ -98,11 +96,8 @@ export function mountPlayerControls({
   createRoot(host).render(<PlayerControls {...props} />);
 }
 
-/** Sync, the default reactions, the user's extra reactions and the effect menu. */
-function PlayerControls({
-  settings,
-  handlers,
-}: PlayerControlsProps) {
+/** The default reactions, the user's extra reactions and the effect menu. */
+function PlayerControls({ settings, handlers }: PlayerControlsProps) {
   const { hideReactionIcon, extraReactions } = useSyncExternalStore(
     settings.subscribe,
     settings.getSnapshot,
@@ -121,13 +116,6 @@ function PlayerControls({
 
   return (
     <>
-      <div
-        className="sync_button controll_button"
-        role="button"
-        onClick={handlers.onSync}
-      >
-        <FaSyncAlt className="buttonArea_icon" />
-      </div>
       {reactions.map((r) => (
         <div
           key={r.id}
@@ -249,7 +237,9 @@ function EffectMenu({
           iconKey={EFFECT_MENU_ICON}
           className="buttonArea_icon reaction_icon"
         />
-        {cooling && <CooldownRing className="dparty-effect-ring" elapsedMs={0} />}
+        {cooling && (
+          <CooldownRing className="dparty-effect-ring" elapsedMs={0} />
+        )}
       </div>
       {menuPosition && (
         <div

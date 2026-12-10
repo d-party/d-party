@@ -119,7 +119,7 @@ function ControlCell({
 
 /**
  * 再生ページの下部コントローラ。再生・10 秒戻し・10 秒送り・音量が並ぶ `div.grid.grid-flow-col` の
- * 末尾に、実物の `mountPlayerControls`（同期 + リアクション）を足す（content script と同じ場所）。
+ * 末尾に、実物の `mountPlayerControls`（リアクション + エフェクト）を足す（content script と同じ場所）。
  */
 function BottomController(): React.JSX.Element {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -135,7 +135,6 @@ function BottomController(): React.JSX.Element {
         extraReactions: ["2604", "1f44f"],
       }),
       handlers: {
-        onSync: () => setLast("シンク"),
         onReaction: (id) => setLast(`リアクション: ${id}`),
         onEffect: (effect) => {
           setLast(`エフェクト: ${effect}`);
@@ -175,7 +174,7 @@ function BottomController(): React.JSX.Element {
   );
 }
 
-/** 再生ページ: 音量ボタンの右に同期と既定 5 種 + エクストラ 2 種のリアクション。 */
+/** 再生ページ: 音量ボタンの右に既定 5 種 + エクストラ 2 種のリアクションと、エフェクトのボタン。 */
 export const PlayerControls: StoryObj = { render: () => <BottomController /> };
 
 /**

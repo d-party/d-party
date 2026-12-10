@@ -438,27 +438,6 @@ test("全員が見終えた後に誰かが再生を押したら、全員が頭�
   }
 });
 
-test("シンクを押して応答が来なかったら、後から届いた別の応答で「シンクしました」と出さない", async (t) => {
-  const { world, guests } = await room(t);
-  const [guest] = guests;
-  const synced = () =>
-    guest.notices.filter((notice) => notice.includes("シンク")).length;
-
-  // 応答を取りこぼした。
-  guest.socket.dropIncoming = (message) => message.action === "sync_response";
-  guest.session.requestSync();
-  await world.advance(10_000);
-  guest.socket.dropIncoming = null;
-  // 取りこぼしの聞き直し（利用者の操作ではない）への応答。
-  guest.session.requestSync({ manual: false });
-  await world.advance(1000);
-  assert.equal(synced(), 0);
-
-  guest.session.requestSync();
-  await world.advance(1000);
-  assert.equal(synced(), 1);
-});
-
 test("DMM TV: 誰かが別の話を選んだら、全員がルーターでそこへ移る", async (t) => {
   const { world, host, guests } = await room(t, {
     guests: 3,

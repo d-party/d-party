@@ -343,6 +343,39 @@ compose（旧版のイメージ）で `docker compose exec postgres pg_dump -U <
 `max_locks_per_transaction` の既定が 64 → 128、JIT が既定で無効になった。d-party は拡張を使わず
 （`plpgsql` のみ）、パスワードは `scram-sha-256` なので、ほかの非互換には当たらない。
 
+### 3.7 同期が失敗して migrate が走らないとき
+
+migrate は PostSync の hook なので、**同期のどこかが失敗すると走らない**。django だけが新しい
+イメージになり、新しいマイグレーションのテーブルが無いまま動く。症状は django のログの
+`relation "..." does not exist`、admin の 500、CronJob `close-expired-rooms` の Failed。
+
+1. 失敗した理由を見る:
+
+   ```bash
+   kubectl -n argocd get application d-party -o jsonpath='{.status.operationState.message}'
+   kubectl -n d-party exec deploy/d-party-django -- python manage.py showmigrations
+   ```
+
+2. 理由を取り除く。新しいマイグレーションでテーブルを消すことがあるので、先に dump を取る
+   （3.6 の 3 の `pg_dump`）。
+   - **`ports[1].name: Duplicate value: "http"`**（nginx）: Argo CD 以前に helm で入れた
+     `containerPort: 80` が、Argo CD の持ち物でないので server-side apply で消えずに残っている。
+     手で 1 本にする（同期までの数十秒、nginx に届かない）:
+     `kubectl -n d-party patch deploy d-party-nginx --type=json -p '[{"op":"replace","path":"/spec/template/spec/containers/0/ports","value":[{"name":"http","containerPort":8080,"protocol":"TCP"}]}]'`
+   - **`CronJob has not completed its last execution successfully`**: CronJob が migrate 待ちの
+     間に失敗して Degraded になり、PostSync の手前で同期が止まる（migrate が無いので CronJob が
+     失敗し、CronJob が失敗しているので migrate が走らない）。hook と同じ migrate を手で流し、
+     CronJob を 1 回成功させる:
+
+     ```bash
+     kubectl -n d-party exec deploy/d-party-django -- python manage.py migrate --noinput
+     kubectl -n d-party create job close-expired-rooms-manual --from=cronjob/d-party-close-expired-rooms
+     ```
+
+3. 同期し直す（Argo CD の UI の Sync か、
+   `kubectl -n argocd patch application d-party --type merge -p '{"operation":{"sync":{}}}'`）。
+   `Succeeded` · `Healthy` になり、`manage.py migrate --check` が通ることを確かめる。
+
 ---
 
 ## 4. 採用コンポーネントとメンテ状況（デファクト確認）

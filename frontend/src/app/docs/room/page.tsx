@@ -6,9 +6,9 @@ import {
   Info,
   PartyPopper,
   PictureInPicture2,
-  RefreshCw,
   Smile,
   TriangleAlert,
+  WandSparkles,
 } from "lucide-react";
 
 import { docPath } from "@/components/docs/chapters";
@@ -38,7 +38,7 @@ export default function RoomPage(): React.JSX.Element {
       <DocSection id="layout" title="画面の全体">
         <DocFigure
           name="player-watching"
-          alt="視聴中のプレイヤー。右上に「『ゆうき』さんが×1.25 倍速」の通知、右側のサイドバーに操作の履歴、下のコントロールバーにシンクとリアクションのボタン"
+          alt="視聴中のプレイヤー。右上に「『ゆうき』さんが×1.25 倍速」の通知、右側のサイドバーに操作の履歴、下のコントロールバーにリアクションとエフェクトのボタン"
           caption="視聴中の画面（ルームを作った「さくら」さんの画面）"
         />
         <DefinitionList
@@ -57,7 +57,7 @@ export default function RoomPage(): React.JSX.Element {
               term: "コントロールバー（下）",
               description: (
                 <>
-                  dアニメストア・DMM TV のボタンに加えて、シンクボタンとリアクションボタンが並びます（
+                  dアニメストア・DMM TV のボタンに加えて、リアクションとエフェクトのボタンが並びます（
                   <DocLink href="#controls">コントロールバーのボタン</DocLink>）。
                 </>
               ),
@@ -79,7 +79,7 @@ export default function RoomPage(): React.JSX.Element {
         <DocFigure
           name="badge-states"
           alt="接続状態バッジの 4 つの状態。灰色の接続前、緑の接続中、赤の接続失敗、黄色のメンテナンス中"
-          caption="接続状態の 4 種類"
+          caption="接続状態のバッジ。このほかに、黄色が点滅する「再接続中」があります"
           maxWidth={360}
         />
         <DefinitionList
@@ -97,11 +97,17 @@ export default function RoomPage(): React.JSX.Element {
                 "サーバーにつながり、ルームに入っている状態です。ふだんはこの表示になります。",
             },
             {
+              icon: <Dot color="#fdc700" />,
+              term: "再接続中（点滅）",
+              description:
+                "ルームに入っている間にサーバーとの接続が切れ、自動でつなぎ直している状態です。戻れると緑の「接続中」に戻り、ルームの再生状況に合わせ直されます。約 1 分たっても戻れないときは「接続失敗」になります。",
+            },
+            {
               icon: <Dot color="#fb2c36" />,
               term: "接続失敗",
               description: (
                 <>
-                  ルームに入れなかったか、途中でサーバーとの接続が切れた状態です。同期は止まっています（
+                  ルームに入れなかったか、接続が切れたあと自動でつなぎ直せなかった状態です。同期は止まっています（
                   <DocLink href={`${docPath("troubleshooting")}#disconnected`}>対処</DocLink>）。
                 </>
               ),
@@ -229,7 +235,7 @@ export default function RoomPage(): React.JSX.Element {
               icon: <Info aria-hidden="true" style={{ color: "var(--mute)" }} />,
               term: "灰色のアイコン",
               description:
-                "ルームの作成、入室・退室、シンク、ホスト権限の獲得、ルーム設定の変更、エラーなどの出来事です。",
+                "ルームの作成、入室・退室、ホスト権限の獲得、ルーム設定の変更、エラーなどの出来事です。",
             },
           ]}
         />
@@ -271,21 +277,11 @@ export default function RoomPage(): React.JSX.Element {
       <DocSection id="controls" title="コントロールバーのボタン">
         <DocFigure
           name="player-controls"
-          alt="プレイヤー下部のコントロールバー。再生ボタンや時間表示の右に、シンク、いいね、お気に入り、笑顔、涙、ブーイング、追加したリアクションのボタンが並ぶ"
+          alt="プレイヤー下部のコントロールバー。再生ボタンや時間表示の右に、いいね、お気に入り、笑顔、涙、ブーイング、追加したリアクション、エフェクト（杖）のボタンが並ぶ"
           caption="コントロールバー。時間表示の右に d-party のボタンが加わります。"
         />
         <DefinitionList
           items={[
-            {
-              icon: <RefreshCw aria-hidden="true" />,
-              term: "シンク",
-              description: (
-                <>
-                  自分の再生位置・速度・再生中かどうかを、オーナー（ホスト）に合わせ直します（
-                  <DocLink href={`${docPath("sync")}#sync-button`}>シンクボタン</DocLink>）。
-                </>
-              ),
-            },
             {
               icon: <Smile aria-hidden="true" />,
               term: "リアクション",
@@ -293,6 +289,16 @@ export default function RoomPage(): React.JSX.Element {
                 <>
                   いいね・お気に入り・笑顔・涙・ブーイングと、ポップアップで追加したリアクションを、全員の画面に表示します（
                   <DocLink href={docPath("reactions")}>リアクション</DocLink>）。
+                </>
+              ),
+            },
+            {
+              icon: <WandSparkles aria-hidden="true" />,
+              term: "エフェクト",
+              description: (
+                <>
+                  リアクションの右にある杖のボタンです。花火などの画面全体に出る演出を、全員の画面に表示します（
+                  <DocLink href={`${docPath("reactions")}#effects`}>エフェクトを送る</DocLink>）。
                 </>
               ),
             },
@@ -325,7 +331,7 @@ export default function RoomPage(): React.JSX.Element {
               term: "青（お知らせ）",
               description: (
                 <>
-                  「『たけし』さんが参加 <InlineIcon icon={PartyPopper} label="クラッカー" />」「『ゆうき』さんが停止」「ルームのホスト権限を獲得」「再生状況をホストにシンク」、ルーム設定の変更など。
+                  「『たけし』さんが参加 <InlineIcon icon={PartyPopper} label="クラッカー" />」「『ゆうき』さんが停止」「ルームのホスト権限を獲得」、ルーム設定の変更など。
                 </>
               ),
             },

@@ -30,9 +30,9 @@ function formatTime(totalSeconds: number): string {
 }
 
 /**
- * タイマー画面。`video_operation` を受けるたびに基準点（位置・再生中か・倍率・時刻）を
- * 更新し、`再生中 ? time + 経過 × rate : time` で表示する。ずれはホストの 5 秒ごとの
- * ハートビートで直る。
+ * タイマー画面。`spectate` の応答と `video_operation` を受けるたびに基準点（位置・再生中か・倍率・時刻）を
+ * 更新し、`再生中 ? time + 経過 × rate : time` で表示する。基準はサーバーが持つルームの再生状況で、
+ * 操作のたびと、ホストの 5 秒ごとの定期報告のたびに、その時点の位置が届く。
  */
 export function TimerView({
   roomId,
@@ -149,7 +149,7 @@ export function TimerView({
 
       {anchor === null && (
         <p className="text-xs text-mute">
-          ホストの操作を待っています…（最大 5 秒ほどで同期します）
+          再生状況を待っています…（数秒で表示されます）
         </p>
       )}
 

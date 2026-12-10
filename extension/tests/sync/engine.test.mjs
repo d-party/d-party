@@ -667,8 +667,67 @@ test("シークしても直らないときは、間隔を空けて試す（連�
   await ctx.advance(120_000);
 
   const seeks = ctx.commands.filter((c) => c.startsWith("seek")).length;
-  // 2 → 4 → 8 → 16 → 30 → 30 … 秒。
-  assert.ok(seeks >= 5 && seeks <= 8, `seek ${seeks} 回`);
+  // 2 → 4 → 8 → 10 → 10 … 秒（上限は 10 秒）。
+  assert.ok(seeks >= 12 && seeks <= 15, `seek ${seeks} 回`);
+  assert.deepEqual(ctx.kinds(), []);
+});
+
+test("回線の詰まりが直った後、ずれたまま待つのは長くても 10 秒", async () => {
+  const ctx = setup();
+  const expected = () => 100 + (ctx.now - 1000) / 1000;
+  // 70 秒詰まって、シークの間隔が上限まで延びた。
+  ctx.video.stalled = true;
+  await ctx.advance(70_000);
+  // 回線が戻った。4 秒遅れたまま、実時間で再生が進む。
+  ctx.video.stalled = false;
+  ctx.video.time = expected() - 4;
+  const before = ctx.commands.length;
+
+  await ctx.advance(10_250);
+
+  assert.ok(ctx.commands.length > before, "10 秒のうちにシークしていない");
+  // ルームの今の位置（と、覚えた先読みの分）へシークしている。
+  const to = Number(ctx.commands.at(-1).split(":")[1]);
+  assert.ok(to >= expected() - 11 && to <= expected() + 3, `seek:${to}`);
+  assert.deepEqual(ctx.kinds(), []);
+});
+
+test("シークが遅くて追い付けない端末は、10 秒ごとにシークし続けない（映像を止めるだけになる）", async () => {
+  const ctx = setup();
+  const expected = () => 100 + (ctx.now - 1000) / 1000;
+  ctx.video.time -= 3;
+  let seeks = 0;
+  let landing = null;
+
+  for (let elapsed = 0; elapsed < 300_000; elapsed += 250) {
+    await ctx.advance(250);
+    if (landing === null && ctx.commands.length > seeks) {
+      // 頼まれたシーク。終わるまでに 5 秒かかり（先読みの上限 3 秒より遅い）、その間は止まる。
+      seeks = ctx.commands.length;
+      landing = {
+        to: Number(ctx.commands.at(-1).split(":")[1]),
+        at: ctx.now + 5000,
+      };
+      ctx.video.seeking = true;
+      ctx.video.stalled = true;
+      ctx.engine.playerEvent("seeking");
+    }
+    if (landing !== null && ctx.now >= landing.at) {
+      // 着いたら、そこから実時間で再生が進む（遅れたまま）。
+      ctx.video.time = landing.to;
+      ctx.video.seeking = false;
+      ctx.video.stalled = false;
+      ctx.engine.playerEvent("seeked");
+      landing = null;
+    }
+  }
+
+  // 30 秒の上限なら 5 分で 12 回ほど。10 秒の上限のままだと 30 回近くになる。
+  assert.ok(seeks <= 14, `seek ${seeks} 回`);
+  assert.ok(
+    expected() - ctx.video.time > 0.5,
+    "追い付けない端末という前提が崩れている",
+  );
   assert.deepEqual(ctx.kinds(), []);
 });
 
@@ -693,8 +752,8 @@ test("シーク中に映像を持たなくなっても（readyState が下がる
     ctx.engine.playerEvent("seeked");
   }
 
-  // 2 → 4 → 8 → 16 → 30 秒。シークが終わるたびに数え直すと、1 秒ごとにシークし続ける。
-  assert.ok(seeks >= 4 && seeks <= 6, `seek ${seeks} 回`);
+  // 2 → 4 → 8 → 10 → 10 … 秒。シークが終わるたびに数え直すと、1 秒ごとにシークし続ける。
+  assert.ok(seeks >= 5 && seeks <= 9, `seek ${seeks} 回`);
   assert.deepEqual(ctx.kinds(), []);
 });
 
@@ -822,22 +881,6 @@ test("停止中は、0.1 秒を超えるずれを合わせる", async () => {
   ctx.engine.remoteState(ctx.state({ rev: 3, time: 100.3 }));
 
   assert.deepEqual(ctx.commands, ["seek:100.3"]);
-});
-
-test("シンクを押したら、間隔を空けて待っていた合わせ直しをすぐに試す", async () => {
-  const ctx = setup();
-  ctx.video.stalled = true;
-  await ctx.advance(40_000);
-  const before = ctx.commands.length;
-
-  ctx.engine.remoteState(
-    ctx.state({ rev: 1, time: 140, at: ctx.serverNow() }),
-    {
-      force: true,
-    },
-  );
-
-  assert.equal(ctx.commands.length, before + 1);
 });
 
 // --- 入室 · 合わせ直しの間 ------------------------------------------------------
@@ -1242,6 +1285,63 @@ test("利用者が「次の話」を押したら、同じ話にいる人へ知�
   assert.deepEqual(ctx.kinds(), ["next"]);
   ctx.ackLast("applied");
   assert.deepEqual(ctx.applied, [["next", 1]]);
+});
+
+test("一方通行のゲストが自分でシークしたら、何度触っても待たずにすぐルームの位置へ戻す", async () => {
+  const ctx = setup();
+  ctx.blocked = true;
+  const expected = () => 100 + (ctx.now - 1000) / 1000;
+
+  for (let i = 0; i < 6; i += 1) {
+    const before = ctx.commands.length;
+    const notices = ctx.blockedNotices;
+    ctx.active = true;
+    ctx.video.time = expected() + 60;
+    ctx.video.seeking = true;
+    ctx.engine.playerEvent("seeking");
+    ctx.video.seeking = false;
+    ctx.engine.playerEvent("seeked");
+    await ctx.advance(250);
+    // 送らずに、すぐルームの位置へシークで戻す（触るたびに間隔が延びて取り残されない）。
+    assert.equal(ctx.commands.length, before + 1, `${i + 1} 回目`);
+    // 戻したシークが着く（利用者の操作の直後のまま）。これを利用者のシークと取り違えない。
+    ctx.video.time = Number(ctx.commands.at(-1).split(":")[1]);
+    ctx.video.seeking = true;
+    ctx.engine.playerEvent("seeking");
+    ctx.video.seeking = false;
+    ctx.engine.playerEvent("seeked");
+    await ctx.advance(2000);
+    assert.equal(ctx.commands.length, before + 1, `${i + 1} 回目: 戻した後`);
+    assert.equal(ctx.blockedNotices, notices + 1, `${i + 1} 回目: 知らせ`);
+  }
+
+  assert.deepEqual(ctx.kinds(), []);
+});
+
+test("一方通行のゲストのプレイヤーが戻したシークをキーフレームへ寄せ直しても、シークを続けない", async () => {
+  const ctx = setup();
+  ctx.blocked = true;
+  const expected = () => 100 + (ctx.now - 1000) / 1000;
+
+  ctx.active = true;
+  ctx.video.time = expected() + 60;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("seeking");
+  ctx.video.seeking = false;
+  ctx.engine.playerEvent("seeked");
+  await ctx.advance(250);
+  const before = ctx.commands.length;
+  // 戻したシークを、プレイヤーが 2 秒手前のキーフレームへ寄せ直した（利用者の操作の直後のまま）。
+  ctx.video.time = Number(ctx.commands.at(-1).split(":")[1]) - 2;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("seeking");
+  ctx.video.seeking = false;
+  ctx.engine.playerEvent("seeked");
+  await ctx.advance(1000);
+
+  // 寄せ直しを利用者のシークと見なして待ちを戻すと、すぐまたシークして寄せ直される、を繰り返す。
+  assert.equal(ctx.commands.length, before);
+  assert.deepEqual(ctx.kinds(), []);
 });
 
 test("一方通行のゲストが話を変えても送らず、ルームが来なければ元の話へ戻る", async () => {

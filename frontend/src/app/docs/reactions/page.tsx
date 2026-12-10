@@ -34,7 +34,7 @@ export default function ReactionsPage(): React.JSX.Element {
     >
       <DocSection id="send" title="リアクションを送る">
         <p>
-          ルームに入ると、コントロールバーの時間表示の右（シンクボタンの隣）にリアクションのボタンが並びます。押すと自分の画面にすぐ表示され、同時にルームの全員の画面にも表示されます。
+          ルームに入ると、コントロールバーの時間表示の右にリアクションのボタンが並びます。押すと自分の画面にすぐ表示され、同時にルームの全員の画面にも表示されます。
         </p>
         <DocFigure
           name="reaction-normal"
@@ -169,7 +169,7 @@ export default function ReactionsPage(): React.JSX.Element {
             {
               term: "リアクションボタンを表示",
               description:
-                "オフにすると、コントロールバーのリアクションボタンとエフェクトのボタンを隠します。シンクボタンは残ります。",
+                "オフにすると、コントロールバーのリアクションボタンとエフェクトのボタンを隠します。",
             },
           ]}
         />

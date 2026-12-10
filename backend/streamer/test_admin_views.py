@@ -55,6 +55,27 @@ def test_room_changelist_filters_by_service(admin_client):
     assert list(response.context["cl"].result_list) == [dmm_room]
 
 
+@pytest.mark.parametrize(("value", "expected"), [("1", "open"), ("0", "closed")])
+def test_room_changelist_filters_by_active(admin_client, value, expected):
+    rooms = {"open": AnimeRoomFactory(), "closed": DmmRoomFactory()}
+    rooms["closed"].delete()
+
+    response = admin_client.get(
+        reverse("admin:streamer_room_changelist"), {"active": value}
+    )
+
+    assert list(response.context["cl"].result_list) == [rooms[expected]]
+
+
+def test_room_changelist_shows_every_room_without_the_active_filter(admin_client):
+    AnimeRoomFactory().delete()
+    AnimeRoomFactory()
+
+    response = admin_client.get(reverse("admin:streamer_room_changelist"))
+
+    assert len(response.context["cl"].result_list) == 2
+
+
 def test_room_code_is_read_only(admin_client):
     room = AnimeRoomFactory()
 

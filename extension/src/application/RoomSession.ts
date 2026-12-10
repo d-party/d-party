@@ -110,10 +110,6 @@ export class RoomSession {
   // 配信を取りこぼした人 · タイマー画面 · 旧版の拡張機能がそれに合わせ直す。
   private heartbeatTimer: number | null = null;
   private static readonly HEARTBEAT_MS = 5000;
-  // 利用者が「シンク」を押した時刻。その応答にだけトーストを出す（取りこぼしの聞き直しでは
-  // 出さない）。応答が来ないまま時間が過ぎたら、後から届いた別の応答には出さない。
-  private manualSyncAt: number | null = null;
-  private static readonly MANUAL_SYNC_TIMEOUT_MS = 5000;
   // エンジンを進める間隔。プレイヤーとタイムラインを比べ、ずれていれば直す。
   private tickTimer: number | null = null;
   private static readonly TICK_MS = 250;
@@ -174,7 +170,7 @@ export class RoomSession {
       clock: this.clock,
       mono: this.mono,
       send: (operation) => this.sendOperation(operation),
-      requestState: () => this.requestSync({ manual: false }),
+      requestState: () => this.requestSync(),
       newOpId: deps.newOpId ?? randomOpId,
       // 対応していない環境では、操作かどうかを見分けられない。操作として扱う。
       userActive:
@@ -412,7 +408,6 @@ export class RoomSession {
   private startSync(message: CreateEvent | JoinEvent, settle: boolean): void {
     this.clock.reset();
     if (message.server_time !== undefined) this.clock.seed(message.server_time);
-    this.manualSyncAt = null;
     this.engine.start(message.state ?? null, { settle });
     this.lastTickMono = this.mono();
     this.lastTickWall = now();
@@ -425,7 +420,6 @@ export class RoomSession {
 
   private stopSync(): void {
     this.engine.stop();
-    this.manualSyncAt = null;
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
@@ -539,12 +533,12 @@ export class RoomSession {
   }
 
   /**
-   * 今の再生状態をサーバーに聞いて、合わせ直す。`manual` は利用者が「シンク」を押したとき
-   * （応答が来たらトーストを出し、間隔を空けて待っていた合わせ直しもすぐに試す）。
+   * 今の再生状態をサーバーに聞いて、合わせ直す。エンジンが取りこぼしに気付いたとき（`pong` の
+   * `rev` · 操作の結果が届かない）と、DMM TV でミュートを戻したときに呼ぶ。利用者が押すボタンは無い
+   * （ずれは `SyncEngine` が自動で直す）。
    */
-  requestSync(opts: { manual?: boolean } = {}): void {
+  requestSync(): void {
     if (!this.joined) return;
-    if (opts.manual ?? true) this.manualSyncAt = this.mono();
     this.send({ action: "sync_request", request_id: now() });
   }
 
@@ -786,25 +780,11 @@ export class RoomSession {
       case "sync_request":
         this.sendSyncResponse(message.user);
         break;
-      case "sync_response": {
-        const manual =
-          this.manualSyncAt !== null &&
-          this.mono() - this.manualSyncAt < RoomSession.MANUAL_SYNC_TIMEOUT_MS;
-        this.manualSyncAt = null;
+      case "sync_response":
         // サーバーが再生状態から答えたものだけを使う（`rev` が手元より新しければ当たる）。
         // 旧版のホストが答えたものには `state` が無い。そのホストの次の定期報告で状態ができる。
-        if (!message.state) break;
-        this.engine.remoteState(message.state, { force: manual });
-        if (manual) {
-          notifier.info("再生状況をシンク");
-          sidebar.addHistory({
-            direction: "system",
-            icon: "sync",
-            label: "再生状況をシンクしました",
-          });
-        }
+        if (message.state) this.engine.remoteState(message.state);
         break;
-      }
       case "operation_notification":
         this.notifyOperation(
           message.operation,

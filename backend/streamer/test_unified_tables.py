@@ -1,8 +1,9 @@
 """サービスごとのテーブルを、全サービス共通のテーブル（``Room`` · ``DailyReactionStat`` ·
-``HourlyEntryStat``）へまとめたマイグレーション（0011 · 0012）のテスト。
+``HourlyEntryStat``）へまとめたマイグレーション（0011 · 0012 · 0013）のテスト。
 
 0011 がこれまでの行を写し、以後の元のテーブルへの書き込みも DB のトリガーが写し続ける。
 0012 はモデルを消すだけで、元のテーブルとトリガーは DB に残す（前のリリースへ戻せるように）。
+0013 が元のテーブル · トリガー · 関数を消す。
 """
 
 import datetime
@@ -20,6 +21,7 @@ APP = "streamer"
 BEFORE = [(APP, "0010_drop_reaction_tables")]
 AFTER = [(APP, "0011_unified_room_tables")]
 SWITCHED = [(APP, "0012_stop_using_per_service_tables")]
+DROPPED = [(APP, "0013_drop_per_service_tables")]
 CODE_PATTERN = re.compile(rf"[{ROOM_CODE_ALPHABET}]{{{ROOM_CODE_LENGTH}}}")
 DAY = datetime.date(2026, 11, 27)
 
@@ -31,7 +33,7 @@ def _migrate(targets):
     return executor.loader.project_state(targets).apps
 
 
-# 0012 でモデルを消した、サービスごとのテーブル。DB には残っている。
+# サービスごとのテーブル。0012 でモデルを消し、0013 で DB から消す。
 LEGACY_TABLES = (
     "streamer_setting",
     "streamer_dmmsetting",
@@ -49,11 +51,8 @@ LEGACY_TABLES = (
 @pytest.fixture
 def at_before():
     yield _migrate(BEFORE)
-    # 後のテストのため、最新まで戻す。モデルの無いテーブルはテストの後始末（flush）の対象に
-    # ならないので、ここで空にする。
+    # 後のテストのため、最新まで戻す。
     _migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
-    with connection.cursor() as cursor:
-        cursor.execute(f"TRUNCATE {', '.join(LEGACY_TABLES)} CASCADE")
 
 
 # --- コード ---------------------------------------------------------------------
@@ -329,3 +328,45 @@ def test_per_service_tables_keep_mirroring_after_the_switch(mirrored):
 
     assert _room(mirrored, room.pk).meta == {"part_id": "123"}
     assert mirrored.get_model(APP, "HourlyEntryStat").objects.get().count == 5
+
+
+# --- 元のテーブルを消す（0013） -----------------------------------------------------
+
+
+def _mirror_functions() -> list[str]:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT proname FROM pg_proc WHERE proname LIKE 'streamer_%'")
+        return [name for (name,) in cursor.fetchall()]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dropping_removes_the_per_service_tables_and_keeps_the_rows(mirrored):
+    room = mirrored.get_model(APP, "AnimeRoom").objects.create(part_id="123")
+    mirrored.get_model(APP, "DmmEntryStat").objects.create(date=DAY, hour=21, count=5)
+
+    apps = _migrate(DROPPED)
+
+    assert not set(LEGACY_TABLES) & set(connection.introspection.table_names())
+    assert _mirror_functions() == []
+    assert _room(apps, room.pk).meta == {"part_id": "123"}
+    assert apps.get_model(APP, "HourlyEntryStat").objects.get().count == 5
+    # コードは Python が作る。DB の関数が無くても、ルームを作れる。
+    apps.get_model(APP, "Room").objects.create(
+        service="dmm_tv", code=new_room_code(), meta={"season": "s", "content": "c"}
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_reversing_the_drop_restores_empty_tables_that_mirror(mirrored):
+    """逆向きは開発 · テスト用。行は戻らないが、前の migration が前提とする形には戻る。"""
+    mirrored.get_model(APP, "AnimeRoom").objects.create(part_id="123")
+    _migrate(DROPPED)
+
+    _migrate(SWITCHED)
+
+    assert set(LEGACY_TABLES) <= set(connection.introspection.table_names())
+    assert not mirrored.get_model(APP, "AnimeRoom").objects.exists()
+    room = mirrored.get_model(APP, "DmmRoom").objects.create(part_id="s/c")
+    mirrored.get_model(APP, "DmmSetting").objects.create(room=room, one_way=True)
+    assert _room(mirrored, room.pk).one_way is True
+    assert mirrored.get_model(APP, "Room").objects.count() == 2

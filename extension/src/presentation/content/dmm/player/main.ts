@@ -375,7 +375,7 @@ function unmuteAndCatchUp(): void {
     window.removeEventListener("keydown", unmuteKeyListener, { capture: true });
     unmuteKeyListener = null;
   }
-  if (session.inRoom) session.requestSync({ manual: false });
+  if (session.inRoom) session.requestSync();
 }
 
 // --- プレイヤーのイベント ------------------------------------------------------
@@ -401,7 +401,7 @@ function wirePlayerEvents(v: HTMLVideoElement): void {
   }
 }
 
-/** シンクとリアクションのボタン。コントロールバーが描き直されたら `syncWithDom` が出し直す。 */
+/** リアクションとエフェクトのボタン。コントロールバーが描き直されたら `syncWithDom` が出し直す。 */
 function addControlButtons(): void {
   controlsWanted = true;
   mountControls();
@@ -417,9 +417,6 @@ function mountControls(): void {
     anchor: cell,
     settings: contentSettings,
     handlers: {
-      onSync: () => {
-        if (session.inRoom) session.requestSync();
-      },
       onReaction: (type) => {
         if (!session.inRoom) return;
         reactions.play(type, {
