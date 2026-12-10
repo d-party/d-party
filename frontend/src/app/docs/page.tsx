@@ -58,7 +58,7 @@ export default function DocsIndexPage(): React.JSX.Element {
       <DocFigure
         name="player-watching"
         alt="dアニメストアのプレイヤーの右側に d-party のサイドバーが表示され、参加者の操作履歴が並んでいる画面"
-        caption="視聴中の画面。プレイヤーの右に d-party のサイドバー、下のコントロールバーにシンクとリアクションのボタンが加わります（画面はイメージです）。"
+        caption="視聴中の画面。プレイヤーの右に d-party のサイドバー、下のコントロールバーにリアクションとエフェクトのボタンが加わります（画面はイメージです）。"
         preload
       />
 
