@@ -9,6 +9,7 @@ import {
 } from "@/components/announcementSamples";
 import type { Announcement } from "@/domain/announcement";
 import type { User } from "@/domain/protocol";
+import type { StreamingService } from "@/domain/settings";
 import { installChromeMock } from "@/presentation/popup/storybookChromeMock";
 
 import { Sidebar } from "./Sidebar";
@@ -21,19 +22,17 @@ const SAMPLE_USERS: User[] = [
   { user_id: "3", user_name: "AnonymousUser" },
 ];
 
-const SAMPLE_URL =
-  "http://localhost/anime-store/lobby/4f1c2e9a-1234-4abc-9def-0123456789ab";
+const SAMPLE_URL = "http://localhost/room?code=Q8d7Gi5jsSa";
 const SAMPLE_TITLE = "Dr.STONE SCIENCE FUTURE - 第1話 - RYUSUI VS. SENKU";
-const SAMPLE_DMM_URL =
-  "http://localhost/dmm-tv/lobby/4f1c2e9a-1234-4abc-9def-0123456789ab";
+const SAMPLE_DMM_URL = "http://localhost/room?code=1yKTeAkhQMe";
 
 function frame(
   store: SidebarStore,
   {
-    showTimerUrl = true,
+    service = "anime-store",
     loadAnnouncements,
   }: {
-    showTimerUrl?: boolean;
+    service?: StreamingService;
     loadAnnouncements?: () => Promise<Announcement[]>;
   } = {},
 ) {
@@ -41,7 +40,7 @@ function frame(
     <div className="flex h-[560px] justify-end bg-neutral-300 p-3">
       <Sidebar
         store={store}
-        showTimerUrl={showTimerUrl}
+        service={service}
         onCreateRoom={() => store.setJoined(true)}
         onLeave={() => store.hide()}
         onDeleteRoom={() => store.resetToCreate()}
@@ -125,7 +124,7 @@ export const ShareTabDmm: Story = {
     store.setShareTitle(SAMPLE_TITLE);
     store.updateUsers(SAMPLE_USERS);
     store.setActiveTab("share");
-    return frame(store, { showTimerUrl: false });
+    return frame(store, { service: "dmm-tv" });
   },
 };
 
@@ -289,7 +288,7 @@ export const ShareTabDmmWithAnnouncements: Story = {
     store.updateUsers(SAMPLE_USERS);
     store.setActiveTab("share");
     return frame(store, {
-      showTimerUrl: false,
+      service: "dmm-tv",
       loadAnnouncements: loadOf(SAMPLE_WARNING, SAMPLE_INFO),
     });
   },

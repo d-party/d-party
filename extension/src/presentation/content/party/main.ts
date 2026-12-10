@@ -4,7 +4,7 @@ import { RoomSession } from "@/application/RoomSession";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
-import { WEBSOCKET_ENDPOINT, lobbyUrl } from "@/infrastructure/env";
+import { WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
 import { getParam, toHttpUrl } from "../dom/utils";
@@ -102,7 +102,7 @@ const notifier = new ReactNotifier(sidebarStore);
 
 const session = new RoomSession({
   client,
-  shareLinkFor: lobbyUrl,
+  shareLinkFor: roomUrl,
   player,
   sidebar: sidebarController,
   reactions,

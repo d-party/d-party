@@ -149,8 +149,8 @@ export interface VideoOperationEvent {
 export interface CreateEvent {
   action: "create";
   room_id: string;
-  /** 共有 URL（`/room?code=...`）に載せるコード。対応していないサーバからは届かない。 */
-  room_code?: string;
+  /** 共有 URL（`/room?code=...`）に載せるコード。 */
+  room_code: string;
   user: User;
   /** 本人にだけ届く、再接続用の値。対応していないサーバからは届かない。 */
   resume_token?: string;
@@ -159,7 +159,7 @@ export interface CreateEvent {
 export interface JoinEvent {
   action: "join";
   room_id: string;
-  room_code?: string;
+  room_code: string;
   /** `is_host` が true なら、ホストとして入った（ホストとして戻った · ホストのいないルームへ入った）。 */
   user: User;
   resume_token?: string;

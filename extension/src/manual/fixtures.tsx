@@ -7,8 +7,7 @@ import { PERSONAL_STATS_STORAGE_KEY } from "@/domain/personalStats";
 import type { User } from "@/domain/protocol";
 import { STORAGE_KEYS } from "@/domain/settings";
 
-export const ROOM_ID = "7c3e9a52-4b1d-4f86-9a2e-5d0c81f3b6a4";
-export const SHARE_URL = `https://d-party.net/anime-store/lobby/${ROOM_ID}`;
+export const SHARE_URL = "https://d-party.net/room?code=Hk3TqZ8mWnA";
 export const WORK_TITLE = "星降る町の喫茶店";
 export const EPISODE_NO = "第3話";
 export const EPISODE_SUB = "流れ星のブレンド";
