@@ -1,6 +1,6 @@
 ---
 name: dependabot-review-and-merge
-description: Review, verify and merge the open Dependabot PRs on the d-party monorepo (backend / extension / frontend). Reads every intermediate release note for breaking changes, greps the codebase for the affected imports and APIs, runs the real test/build gates locally, and only then merges. Use when asked to handle, review, triage or merge dependency update PRs.
+description: Review, verify and merge the open Dependabot PRs on the d-party monorepo (backend / extension / frontend). Reads every intermediate release note for breaking changes, greps the codebase for the affected imports and APIs, runs the real test/build gates locally, and only then merges. Use when asked to handle, review, triage or merge dependency update PRs ("Dependabot の PR を見て", "依存更新をマージして", "この bump は安全か"), including a single Dependabot PR or one whose CI is red from a breaking change. The maintenance skill runs this as its Dependabot stage; use maintenance instead when the request is the whole upkeep cycle through a release.
 ---
 
 # Dependabot review & merge (d-party)
@@ -115,7 +115,15 @@ pnpm install --no-frozen-lockfile
 
 ## 5. 判定とマージ
 
-`gh pr merge <N> -R d-party/d-party --squash --delete-branch`（squash 運用）。
+squash 運用。マージは**調査した commit に縛る**（§1 で取った `headRefOid` を控えておく）:
+
+```bash
+gh pr merge <N> -R d-party/d-party --squash --delete-branch --match-head-commit <調査した headRefOid>
+```
+
+調査からマージまでの間に Dependabot が rebase · recreate すると、head が変わり、確かめていない
+解決結果が入りうる。照合で拒否されたら、`.claude/skills/maintenance/scripts/depdiff.sh lock` で
+差を取り直し、調査した版と同じなら新しい head を控え直す（版が変わっていたら調査し直す）。
 
 **lockfile 衝突の連鎖に注意。** ロックファイルがルートに 1 本しかないため、
 npm の PR は**どのパッケージ向けでも互いに衝突する**。1 つマージするたびに
@@ -124,7 +132,8 @@ npm の PR は**どのパッケージ向けでも互いに衝突する**。1 つ
 1. 1 つマージする
 2. 残りに `gh pr comment <N> -R d-party/d-party --body "@dependabot rebase"`
 3. `mergeable`/`mergeStateStatus` が `MERGEABLE`/`CLEAN` に戻るまでポーリング
-4. rebase 後の **新しい commit で CI が緑になったことを確認**してから次をマージ
+4. rebase 後の **新しい commit で CI が緑になったことを確認**し、上のとおり差を取り直して
+   控えを更新してから次をマージ
 
 依存の記述箇所が離れていれば（`dependencies` と `devDependencies` など）衝突せず
 そのままマージできることもある。毎回状態を見てから判断する。
