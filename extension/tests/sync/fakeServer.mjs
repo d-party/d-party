@@ -83,12 +83,7 @@ function begin(op, at, isHost) {
   return applied(full(null, op, at), true);
 }
 
-function hint(state, op) {
-  if (state !== null && !legacy(op) && op.part_id !== state.part_id) {
-    return rejected(state, "part_mismatch");
-  }
-  return relay(state, op);
-}
+const hint = (state) => outcome("relay", state);
 
 function legacyHeartbeat(state, op, at, nowMs) {
   const same =
@@ -179,7 +174,7 @@ export function decide(state, op, nowMs, options) {
 function decideUnstamped(state, sent, nowMs, { isHost, oneWay = false }) {
   if (oneWay && !isHost) return rejected(state, "one_way");
   const [op, at] = catchUp(state, sent, sampleTime(sent, nowMs));
-  if (NAV_HINTS.has(op.kind)) return hint(state, op);
+  if (NAV_HINTS.has(op.kind)) return hint(state);
   if (op.kind === "sync") return heartbeat(state, op, at, nowMs, isHost);
   if (state === null) return begin(op, at, isHost);
   if (op.part_id !== state.part_id) return changePart(state, op, at, isHost);

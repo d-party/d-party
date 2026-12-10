@@ -202,7 +202,7 @@ def _decide(
         return Outcome(Status.REJECTED, state, "one_way")
     op, at = _catch_up(state, op, _sample_time(op, now_ms))
     if op.kind in NAV_HINTS:
-        return _hint(state, op)
+        return _hint(state)
     if op.kind == "sync":
         return _heartbeat(state, op, at, now_ms, is_host=is_host)
     if state is None:
@@ -223,11 +223,14 @@ def _begin(op: Operation, at: int, *, is_host: bool) -> Outcome:
     return _applied(_full(None, op, at), part_changed=True)
 
 
-def _hint(state: Playback | None, op: Operation) -> Outcome:
-    """話を移す操作。別の話にいる人のものを配ると、受け手が違う話へ進むので捨てる。"""
-    if state is not None and not op.legacy and op.part_id != state.part_id:
-        return Outcome(Status.REJECTED, state, "part_mismatch")
-    return _relay(state, op)
+def _hint(state: Playback | None) -> Outcome:
+    """話を移す操作。ルームの話と違う話からのものも配る。
+
+    受け手は、自分が同じ話（``option.part_id``）にいるときだけ当てる。「次の話」を続けて押した人の
+    2 回目は、ルームがまだ移り終えていない話から届く。ここで捨てると、ほかの人が付いていけない。
+    題名は変えない（送り主はルームと別の話にいるかもしれない）。
+    """
+    return Outcome(Status.RELAY, state)
 
 
 def _heartbeat(

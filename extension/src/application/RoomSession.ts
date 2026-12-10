@@ -110,8 +110,10 @@ export class RoomSession {
   // 配信を取りこぼした人 · タイマー画面 · 旧版の拡張機能がそれに合わせ直す。
   private heartbeatTimer: number | null = null;
   private static readonly HEARTBEAT_MS = 5000;
-  // 手動の sync のときだけトーストを出す（取りこぼしの聞き直しでは出さない）。
-  private pendingManualSyncToast = false;
+  // 利用者が「シンク」を押した時刻。その応答にだけトーストを出す（取りこぼしの聞き直しでは
+  // 出さない）。応答が来ないまま時間が過ぎたら、後から届いた別の応答には出さない。
+  private manualSyncAt: number | null = null;
+  private static readonly MANUAL_SYNC_TIMEOUT_MS = 5000;
   // エンジンを進める間隔。プレイヤーとタイムラインを比べ、ずれていれば直す。
   private tickTimer: number | null = null;
   private static readonly TICK_MS = 250;
@@ -410,7 +412,7 @@ export class RoomSession {
   private startSync(message: CreateEvent | JoinEvent, settle: boolean): void {
     this.clock.reset();
     if (message.server_time !== undefined) this.clock.seed(message.server_time);
-    this.pendingManualSyncToast = false;
+    this.manualSyncAt = null;
     this.engine.start(message.state ?? null, { settle });
     this.lastTickMono = this.mono();
     this.lastTickWall = now();
@@ -423,7 +425,7 @@ export class RoomSession {
 
   private stopSync(): void {
     this.engine.stop();
-    this.pendingManualSyncToast = false;
+    this.manualSyncAt = null;
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
@@ -544,7 +546,7 @@ export class RoomSession {
    */
   requestSync(opts: { manual?: boolean } = {}): void {
     if (!this.joined) return;
-    if (opts.manual ?? true) this.pendingManualSyncToast = true;
+    if (opts.manual ?? true) this.manualSyncAt = this.mono();
     this.send({ action: "sync_request", request_id: now() });
   }
 
@@ -787,8 +789,10 @@ export class RoomSession {
         this.sendSyncResponse(message.user);
         break;
       case "sync_response": {
-        const manual = this.pendingManualSyncToast;
-        this.pendingManualSyncToast = false;
+        const manual =
+          this.manualSyncAt !== null &&
+          this.mono() - this.manualSyncAt < RoomSession.MANUAL_SYNC_TIMEOUT_MS;
+        this.manualSyncAt = null;
         // サーバーが再生状態から答えたものだけを使う（`rev` が手元より新しければ当たる）。
         // 旧版のホストが答えたものには `state` が無い。そのホストの次の定期報告で状態ができる。
         if (!message.state) break;
@@ -819,10 +823,7 @@ export class RoomSession {
         }
         break;
       case "effect":
-        if (
-          !settings.current().hideEffect &&
-          isEffect(message.effect_type)
-        ) {
+        if (!settings.current().hideEffect && isEffect(message.effect_type)) {
           effects.play(message.effect_type, {
             userName: message.user.user_name,
           });

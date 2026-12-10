@@ -371,6 +371,76 @@ test("dアニメストア: 2 人が同時に「次の話」を押しても、1 �
   assert.deepEqual(world.outOfSync(), []);
 });
 
+for (const gap of [800, 1500, 4000, 8000]) {
+  test(`dアニメストア: 「次の話」を ${gap} ms おいて続けて押しても、全員が同じ話へ移る`, async (t) => {
+    const player = { hints: true, autoplay: true };
+    const { world, host, guests } = await room(t, {
+      guests: 3,
+      host: { player },
+      guest: { player, net: { up: 80, down: 80 } },
+    });
+
+    guests[0].clickNext();
+    await world.advance(gap);
+    guests[0].clickNext();
+    await world.advance(25_000);
+
+    assert.equal(world.server.state.part_id, "3");
+    assert.deepEqual(world.outOfSync(), []);
+    for (const client of [host, ...guests]) {
+      // 誰も読み込み直さず（入り直すと別の参加者になる）、ホストも取り残されない。
+      assert.deepEqual(client.reloads, [], client.name);
+      assert.ok(
+        !client.notices.some((notice) => notice.includes("移れません")),
+        client.name,
+      );
+    }
+  });
+}
+
+test("全員が見終えた後に誰かが再生を押したら、全員が頭から見直す", async (t) => {
+  const player = { duration: 60 };
+  const { world, host, guests } = await room(t, {
+    guests: 3,
+    host: { player },
+    guest: { player },
+  });
+  await world.advance(40_000);
+  assert.equal(world.server.state.paused, true);
+
+  // 見終えた動画の再生は、頭へ戻ってから始まる。
+  guests[1].player.userPlay();
+  await world.advance(10_000);
+
+  assert.equal(world.server.state.paused, false);
+  assert.ok(world.server.position() < 15, `${world.server.position()}`);
+  assert.deepEqual(world.outOfSync(), []);
+  for (const client of [host, ...guests]) {
+    assert.equal(client.player.read().paused, false, client.name);
+  }
+});
+
+test("シンクを押して応答が来なかったら、後から届いた別の応答で「シンクしました」と出さない", async (t) => {
+  const { world, guests } = await room(t);
+  const [guest] = guests;
+  const synced = () =>
+    guest.notices.filter((notice) => notice.includes("シンク")).length;
+
+  // 応答を取りこぼした。
+  guest.socket.dropIncoming = (message) => message.action === "sync_response";
+  guest.session.requestSync();
+  await world.advance(10_000);
+  guest.socket.dropIncoming = null;
+  // 取りこぼしの聞き直し（利用者の操作ではない）への応答。
+  guest.session.requestSync({ manual: false });
+  await world.advance(1000);
+  assert.equal(synced(), 0);
+
+  guest.session.requestSync();
+  await world.advance(1000);
+  assert.equal(synced(), 1);
+});
+
 test("DMM TV: 誰かが別の話を選んだら、全員がルーターでそこへ移る", async (t) => {
   const { world, host, guests } = await room(t, {
     guests: 3,

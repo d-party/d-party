@@ -432,14 +432,14 @@ test("終わりで止まっているルームに後から入った人は、終�
 });
 
 test("最後まで再生し終えた人も、ルームが手前へ戻ったら付いていく", async () => {
+  // 全員が見終えて、タイムラインは終わりで止まっている。
   const ctx = setup({
     player: { time: 1440, paused: true, ended: true, ready: false },
-    target: { paused: false },
   });
   await ctx.advance(1000);
   assert.deepEqual(ctx.commands, []);
 
-  // ほかの人が 10 分の所へ戻した。
+  // ほかの人が 10 分の所へ戻して、再生を始めた。
   ctx.engine.remoteState(ctx.state({ rev: 2, time: 600, paused: false }));
   assert.deepEqual(ctx.commands, ["seek:600.0"]);
   ctx.video.time = 600;
@@ -449,6 +449,96 @@ test("最後まで再生し終えた人も、ルームが手前へ戻ったら�
 
   assert.deepEqual(ctx.commands.slice(0, 2), ["seek:600.0", "play"]);
   assert.deepEqual(ctx.kinds(), []);
+});
+
+test("見終えた動画で再生を押したら（頭へ戻る）、再生と一緒にシークも送る", async () => {
+  const ctx = setup({ player: { time: 1440, paused: true, ended: true } });
+  ctx.active = true;
+
+  // Chrome は、見終えた動画の play() で頭へシークしてから再生を始める。
+  ctx.video.time = 0;
+  ctx.video.paused = false;
+  ctx.video.ended = false;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("seeking");
+  ctx.engine.playerEvent("play");
+  ctx.video.seeking = false;
+  ctx.engine.playerEvent("seeked");
+  await ctx.advance(500);
+
+  // 再生だけを送ると、サーバーは離れた位置を採らないので、ルームは終わりのまま再生になり、
+  // 押した本人だけが頭から見ることになる。
+  assert.deepEqual(ctx.kinds(), ["playing", "seek"]);
+});
+
+test("止まっているルームでシークと再生が同時に起きても、シークを送る", async () => {
+  const ctx = setup({ player: { time: 36, paused: true } });
+  ctx.active = true;
+
+  // 再生を押したのと同じ周で、600 秒へ飛んでいた（キー操作が続いた · イベントが遅れて届いた）。
+  ctx.video.time = 600;
+  ctx.video.paused = false;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("playing");
+  ctx.engine.playerEvent("seeking");
+  ctx.video.seeking = false;
+  await ctx.advance(500);
+
+  assert.deepEqual(ctx.kinds(), ["playing", "seek"]);
+});
+
+test("再生中に動画の終わりへシークしたら、ended ではなくシークとして送る", async () => {
+  const ctx = setup({ player: { time: 600 } });
+  ctx.active = true;
+
+  // シークバーを右端まで動かした。プレイヤーは、位置が長さと同じなら見終えたものとして読む。
+  ctx.video.time = 1440;
+  ctx.video.ended = true;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("seeking");
+  assert.deepEqual(ctx.kinds(), ["seek"]);
+  ctx.ackLast();
+  ctx.video.seeking = false;
+  ctx.video.paused = true;
+  ctx.engine.playerEvent("pause");
+  ctx.engine.playerEvent("ended");
+  await ctx.advance(1000);
+
+  // 着いた先で見終えたことは、続けて知らせる（タイムラインが終わりで止まる）。
+  assert.deepEqual(ctx.kinds(), ["seek", "ended"]);
+  // 元の位置へ引き戻さない。
+  assert.deepEqual(ctx.commands, []);
+});
+
+test("止まっているルームで動画の終わりへシークしても、引き戻さずに送る", async () => {
+  const ctx = setup({ player: { time: 600, paused: true } });
+  ctx.active = true;
+
+  ctx.video.time = 1440;
+  ctx.video.ended = true;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("seeking");
+  ctx.video.seeking = false;
+  ctx.engine.playerEvent("seeked");
+  assert.deepEqual(ctx.kinds(), ["seek"]);
+  ctx.ackLast();
+  await ctx.advance(1000);
+
+  assert.deepEqual(ctx.kinds(), ["seek"]);
+  assert.deepEqual(ctx.commands, []);
+});
+
+test("止まっていたルームが再生に変わっても、見終えている人は ended を送り直さない", async () => {
+  // 見終えた誰かが再生を押すと、頭へ戻るシークが届くまでの一瞬、ルームは終わりで再生になる。
+  // ここで ended を送ると、その人の再生を止めてしまう。
+  const ctx = setup({ player: { time: 1440, paused: true, ended: true } });
+  await ctx.advance(500);
+
+  ctx.engine.remoteState(ctx.state({ rev: 2, time: 1440, paused: false }));
+  await ctx.advance(500);
+
+  assert.deepEqual(ctx.kinds(), []);
+  assert.deepEqual(ctx.commands, []);
 });
 
 // --- 状態の受け取り ------------------------------------------------------------
@@ -670,13 +760,35 @@ test("時計の見積もり（最初の pong）が届くまで、再生中の位
   assert.match(ctx.commands[0], /^seek:10/);
 });
 
-test("動画の終わりより先の位置へはシークしない", async () => {
+test("ルームが動画の終わりより先にいたら、終わりの手前までしかシークしない", async () => {
   const ctx = setup({ player: { duration: 110 } });
 
   ctx.engine.remoteState(ctx.state({ rev: 2, time: 400 }));
-  await ctx.advance(5000);
+  assert.deepEqual(ctx.commands, ["seek:109.5"]);
+  ctx.video.time = 109.5;
+  await ctx.advance(250);
 
-  assert.deepEqual(ctx.commands, []);
+  // そこから自分で見終える（ページが次の話へ進む）。終わりそのものへはシークしない。
+  assert.deepEqual(ctx.commands, ["seek:109.5"]);
+  assert.deepEqual(ctx.kinds(), []);
+});
+
+test("合った状態が続いたら、空けていた合わせ直しの間隔も元に戻す", async () => {
+  const ctx = setup();
+  const expected = () => 100 + (ctx.now - 1000) / 1000;
+  // しばらく詰まって、シークしても追い付けない（間隔が 2 → 4 → 8 → 16 秒と空く）。
+  ctx.video.stalled = true;
+  await ctx.advance(16_000);
+  ctx.video.stalled = false;
+  ctx.video.time = expected();
+  await ctx.advance(6000);
+  const before = ctx.commands.length;
+
+  // また 2 秒遅れた。前の間隔が残っていると、16 秒近く合わせ直さない。
+  ctx.video.time -= 2;
+  await ctx.advance(1000);
+
+  assert.equal(ctx.commands.length, before + 1);
 });
 
 test("停止中は、0.1 秒を超えるずれを合わせる", async () => {
@@ -995,6 +1107,50 @@ test("届いた「次の話」は、同じ話にいるときに 1 回だけ当�
   ctx.engine.remoteHint("next_thumbnail", "1");
 
   assert.deepEqual(ctx.commands, ["hint:next"]);
+});
+
+test("「次の話」を続けて押した人の 2 回目は、前の話を読み込んでいる途中でも当てる", async () => {
+  const ctx = setup();
+
+  ctx.engine.remoteHint("next", "1");
+  // 2 話を読み込んでいる途中（話を移している途中）に、2 話からの「次の話」が届いた。
+  ctx.video.partId = "2";
+  ctx.video.ready = false;
+  ctx.video.paused = true;
+  ctx.engine.playerEvent("emptied");
+  await ctx.advance(1500);
+  ctx.engine.remoteHint("next", "2");
+
+  assert.deepEqual(ctx.commands, ["hint:next", "hint:next"]);
+  // 同じ話からの 2 通目（2 人が同時に押した）は当てない。
+  ctx.engine.remoteHint("next", "2");
+  assert.deepEqual(ctx.commands, ["hint:next", "hint:next"]);
+});
+
+test("合わせている途中に届いた「次の話」で移っても、ルームの話へ引き戻さない", async () => {
+  const ctx = setup({ settle: true });
+
+  ctx.engine.remoteHint("next", "1");
+  await switchEpisode(ctx, "2");
+
+  // 自分で移ったのと同じ扱い（最初に読み込み終えた人がルームを移す）。
+  assert.deepEqual(ctx.kinds(), ["loaded"]);
+  assert.ok(!ctx.commands.some((c) => c.startsWith("navigate")));
+});
+
+test("利用者が「次の話」を続けて押したら、2 回目も知らせる", async () => {
+  const ctx = setup();
+  ctx.active = true;
+
+  ctx.engine.localHint("next");
+  // 2 話を読み込んでいる途中に、もう一度押した。
+  ctx.video.partId = "2";
+  ctx.video.ready = false;
+  ctx.engine.playerEvent("emptied");
+  await ctx.advance(1500);
+  ctx.engine.localHint("next");
+
+  assert.deepEqual(ctx.kinds(), ["next", "next"]);
 });
 
 test("「次の話」を当てて移った先で、loaded を送る（最初の 1 人がルームを移す）", async () => {

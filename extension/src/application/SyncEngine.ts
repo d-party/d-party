@@ -22,6 +22,7 @@
  */
 
 import {
+  ADOPT_TOLERANCE,
   DRIFT_TOLERANCE_PAUSED,
   DRIFT_TOLERANCE_PLAYING,
   SEEK_DETECT_PAUSED,
@@ -114,7 +115,7 @@ const FOLLOW_TIMEOUT_MS = 10_000;
 const FOLLOW_GRACE_MS = 6000;
 /** 移れなかったあと、もう一度試すまで。 */
 const FOLLOW_RETRY_MS = 30_000;
-/** 話を移す操作を当てたあと、次の同じ操作を当てない時間（2 人が同時に押すと 2 話進む）。 */
+/** 話を移す操作を当てたあと、同じ話からの次の操作を当てない時間（2 人が同時に押すと 2 話進む）。 */
 const HINT_GUARD_MS = 10_000;
 /** 再生 / 停止 · 速度を当て直す間隔（倍々に延ばす）。 */
 const RETRY_MS = 1000;
@@ -180,7 +181,6 @@ interface Observed {
   partId: string;
   paused: boolean;
   rate: number;
-  ended: boolean;
   /** シークしていないときに最後に見た位置と、その時刻（単調な時計）。 */
   time: number;
   at: number;
@@ -294,9 +294,13 @@ export class SyncEngine {
   private switching: Switching | null = null;
   private nav: Navigation | null = null;
   private failedFollow: string | null = null;
+  // 最後に当てた（か自分で押した）話を移す操作の時刻と、そのときにいた話。
   private hintAt = Number.NEGATIVE_INFINITY;
+  private hintFrom: string | null = null;
 
   private seekDirty = false;
+  // 動画の終わりにいるのを、もう見たか（`ended` を送るかどうかを決め終えた）。
+  private endSeen = false;
   private lastSeekEventAt = 0;
   private lastSeekEmitAt = Number.NEGATIVE_INFINITY;
 
@@ -395,24 +399,40 @@ export class SyncEngine {
     if (rev > this.rev) this.requestState(this.deps.mono());
   }
 
-  /** ほかの参加者の、話を移す操作（dアニメストアの「次の話」）。同じ話にいるときだけ当てる。 */
+  /**
+   * ほかの参加者の、話を移す操作（dアニメストアの「次の話」）。送り主と同じ話（`partId`）にいる
+   * ときだけ当てる。合わせている途中 · 話を移している途中でも当てる（「次の話」を続けて押した人の
+   * 2 回目は、こちらが前の話を読み込んでいる間に届く。当てないと、付いていけずに読み込み直す）。
+   */
   remoteHint(hint: NavHint, partId: string): void {
-    if (this.phase !== "syncing") return;
+    if (this.phase === "idle") return;
     const now = this.deps.mono();
     const snapshot = this.deps.player.read();
     if (!snapshot || snapshot.partId !== partId) return;
-    if (now - this.hintAt < HINT_GUARD_MS) return;
-    if (this.deps.player.applyHint(hint)) this.hintAt = now;
+    if (this.hintedFrom(partId, now)) return;
+    if (this.deps.player.applyHint(hint)) this.noteHint(partId, now);
+  }
+
+  /** `partId` の話からの操作を、当てたばかりか（2 人が同時に押した 2 通目）。 */
+  private hintedFrom(partId: string, now: number): boolean {
+    return this.hintFrom === partId && now - this.hintAt < HINT_GUARD_MS;
+  }
+
+  private noteHint(partId: string, now: number): void {
+    this.hintAt = now;
+    this.hintFrom = partId;
   }
 
   /** 利用者が、話を移す操作をした（dアニメストアの「次の話」のボタン）。 */
   localHint(hint: NavHint): void {
-    if (this.phase !== "syncing" || !this.target) return;
+    if (this.phase === "idle") return;
     const now = this.deps.mono();
     const snapshot = this.deps.player.read();
-    if (!snapshot || snapshot.partId !== this.target.part_id) return;
+    if (!snapshot) return;
+    // ページはもう移り始めている。ほかの人の同じ操作が続けて届いても、もう 1 話は進まない。
+    this.noteHint(snapshot.partId, now);
     if (this.deps.blocked()) {
-      // ページはもう移り始めている。ルームが来なければ `switching` が元の話へ戻す。
+      // ルームが来なければ `switching` が元の話へ戻す。
       return;
     }
     const opId = this.deps.newOpId();
@@ -430,7 +450,6 @@ export class SyncEngine {
       silent: false,
     });
     this.optimistic ??= optimisticOf(snapshot, now);
-    this.hintAt = now;
   }
 
   /** ホストの定期報告。通常の状態で、ルームと同じ話にいるときだけ送る。 */
@@ -497,6 +516,7 @@ export class SyncEngine {
         break;
     }
     this.forgetLanded(snapshot);
+    if (!snapshot.ended) this.endSeen = false;
     this.observed = observe(snapshot, now, this.observed);
   }
 
@@ -605,7 +625,9 @@ export class SyncEngine {
       const own =
         this.phase === "syncing" ||
         this.phase === "switching" ||
-        (this.phase === "settling" && this.settleOrigin === "reload");
+        (this.phase === "settling" && this.settleOrigin === "reload") ||
+        // 話を移す操作（自分で押した · 届いたものを当てた）で移った。
+        now - this.hintAt < FOLLOW_GRACE_MS;
       if (!own) {
         // 入室 · 追従の途中で、ルームとは別の話へ行った。
         this.beginNavigation(target.part_id, now);
@@ -777,8 +799,12 @@ export class SyncEngine {
     const observed = this.observed;
     if (!observed || !this.target) return;
     if (snapshot.partId !== this.target.part_id) return;
+    if (event === "seeking") this.noteSeek(snapshot, now, observed);
     if (snapshot.ended) {
-      this.reportEnded(snapshot, now, observed);
+      // 終わりへ飛んだ（シークバーを右端まで動かした）のは、シークとして送る。再生して着いたのは
+      // `ended`。どちらでも、止まったことを `pause` としては送らない。
+      if (this.seekDirty) this.flushSeek(snapshot, now);
+      else this.reportEnded(snapshot, now);
       return;
     }
 
@@ -803,7 +829,6 @@ export class SyncEngine {
       this.tryEmit("ratechange", snapshot, now);
     }
 
-    if (event === "seeking") this.noteSeek(snapshot, now, observed);
     this.flushSeek(snapshot, now);
   }
 
@@ -812,13 +837,12 @@ export class SyncEngine {
    * 止めてもらう（タイムラインも終わりに来ているときだけ成立する。最初の 1 人の分で止まる）。
    * 止まって終わるのは操作ではないので、`pause` としては送らない。
    */
-  private reportEnded(
-    snapshot: PlayerSnapshot,
-    now: number,
-    observed: Observed,
-  ): void {
-    if (observed.ended || this.deps.blocked()) return;
-    if (this.reference(now)?.paused !== false) return;
+  private reportEnded(snapshot: PlayerSnapshot, now: number): void {
+    // 送るかどうかは、終わりに着いたときに 1 回だけ決める。止まっていたルームが後から再生に
+    // 変わっても（見終えた誰かが再生を押した）、送り直さない（その再生を止めてしまう）。
+    if (snapshot.seeking || this.endSeen) return;
+    this.endSeen = true;
+    if (this.deps.blocked() || this.reference(now)?.paused !== false) return;
     this.emit("ended", snapshot, now, { silent: true });
   }
 
@@ -927,8 +951,20 @@ export class SyncEngine {
       ...(fromPartId === undefined ? {} : { fromPartId }),
     });
     if (!sent) return null;
+    const reference = this.reference(now);
     this.pending.set(opId, { kind, sentAt: now, rate: snapshot.rate, silent });
     this.optimistic = optimisticOf(snapshot, now);
+    // 再生 / 停止では、サーバーはルームから離れた位置を採らない（`playback.py` の `_toggle`）。
+    // 見込みの位置もルームのままにして、同時に起きたシーク（見終えた動画の再生は頭へ戻る）を
+    // 手元の操作として見つけられるようにする。
+    if (
+      (kind === "playing" || kind === "pause") &&
+      reference !== null &&
+      reference.position !== null &&
+      Math.abs(snapshot.time - reference.position) > ADOPT_TOLERANCE
+    ) {
+      this.optimistic.time = reference.position;
+    }
     return opId;
   }
 
@@ -1010,18 +1046,20 @@ export class SyncEngine {
     const tolerance = target.paused
       ? DRIFT_TOLERANCE_PAUSED
       : DRIFT_TOLERANCE_PLAYING;
-    if (expected > end) {
-      // ルームはこの動画の終わりより先にいる。次の話へ移るのを待つ。再生し終えた人も、ルームが
-      // 手前へ戻ったらそこへシークする（その後に、再生 / 停止が合う）。
-      if (!target.paused) return true;
-      // 終わりで止まっている。終わりの手前より先へはシークしないので、そこまで来ていれば合っている。
+    // ルームはこの動画の終わり（の手前）より先にいる。終わりの手前より先へはシークしないので、
+    // そこまで来ていれば合っている（再生中なら、そこから自分で見終えて次の話へ進む）。
+    const beyond = expected > end;
+    if (beyond) {
       if (snapshot.time >= end - tolerance) return true;
       expected = Math.max(end, 0);
     }
     if (Math.abs(snapshot.time - expected) <= tolerance) {
       this.driftSince = null;
       this.inSyncSince ??= now;
-      if (now - this.inSyncSince >= STABLE_MS) this.seekAttempts = 0;
+      if (now - this.inSyncSince >= STABLE_MS) {
+        this.seekAttempts = 0;
+        this.nextSeekAt = 0;
+      }
       return true;
     }
     this.inSyncSince = null;
@@ -1041,8 +1079,9 @@ export class SyncEngine {
     this.driftSince = null;
     this.commandedSeek = { value: to, at: now, seen: false };
     this.lastCommandAt = now;
+    // 終わりの手前で止めたシークの結果は、タイムラインと比べられない。
     this.seekProbe =
-      lead > 0 || (!target.paused && !snapshot.paused)
+      !beyond && (lead > 0 || (!target.paused && !snapshot.paused))
         ? { to, lead: this.lead, rev: target.rev, startedAt: now, doneAt: null }
         : null;
     this.deps.player.seek(to);
@@ -1154,7 +1193,9 @@ export class SyncEngine {
     this.nav = null;
     this.failedFollow = null;
     this.hintAt = Number.NEGATIVE_INFINITY;
+    this.hintFrom = null;
     this.seekDirty = false;
+    this.endSeen = false;
     this.lastSeekEmitAt = Number.NEGATIVE_INFINITY;
     this.tokens = BUDGET;
     this.lastCommandAt = Number.NEGATIVE_INFINITY;
@@ -1194,7 +1235,6 @@ function observe(
     partId: snapshot.partId,
     paused: snapshot.paused,
     rate: snapshot.rate,
-    ended: snapshot.ended,
     time: keep ? previous.time : snapshot.time,
     at: keep ? previous.at : now,
   };

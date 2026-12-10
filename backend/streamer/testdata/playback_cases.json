@@ -882,7 +882,7 @@
   }
  },
  {
-  "name": "別の話にいる人の next は配らない",
+  "name": "別の話にいる人の next も配る（当てるかは受け手が自分の話で決める）",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -908,8 +908,8 @@
   "is_host": false,
   "one_way": false,
   "expect": {
-   "status": "rejected",
-   "reason": "part_mismatch",
+   "status": "relay",
+   "reason": "",
    "state": {
     "rev": 5,
     "part_id": "1",

@@ -798,12 +798,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 state=PlaybackState.of(state),
             ),
         )
-        if (
-            outcome.part_changed
-            and state is not None
-            and len(state.part_id) <= self.service.part_id_max_length
-        ):
-            await repository.update_part_id(room, state.part_id)
+        if outcome.part_changed:
+            await repository.follow_part(room)
 
     @_member_action()
     async def sync_request(self, room, user):

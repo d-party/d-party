@@ -193,12 +193,23 @@ def read_playback(room: Room) -> tuple[Playback | None, int]:
 
 
 @database_sync_to_async
-def update_part_id(room: Room, part_id: str) -> None:
-    """ルームが次の話へ進んだら更新する。新しく入る人はこの話へ飛ぶ。"""
-    room.meta = service_of(room).to_meta(part_id)
-    # 接続ごとに持つ古い行で他のカラムを上書きしない。
-    room.save(update_fields=["meta", "updated_at"])
-    presence.set_part_id(room.room_id, part_id)
+def follow_part(room: Room) -> None:
+    """ルームの行の話（``Room.meta``。新しく入る人が飛ぶ先）を、今の再生状態の話に合わせる。
+
+    話を移す操作は、別々の接続から続けて届く。行をロックしてから今の状態を読むので、書き込みの
+    順が入れ替わっても、最後に残るのは最新の話になる。
+    """
+    with transaction.atomic():
+        # 評価して初めてロックが掛かる。
+        list(Room.objects.select_for_update().filter(pk=room.pk).values("pk"))
+        state, _ = presence.read_playback(room.room_id)
+        service = service_of(room)
+        if state is None or len(state.part_id) > service.part_id_max_length:
+            return
+        room.meta = service.to_meta(state.part_id)
+        # 接続ごとに持つ古い行で他のカラムを上書きしない。
+        room.save(update_fields=["meta", "updated_at"])
+        presence.set_part_id(room.room_id, state.part_id)
 
 
 @_redis_only

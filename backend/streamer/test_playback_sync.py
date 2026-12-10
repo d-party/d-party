@@ -8,7 +8,7 @@ import pytest
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
 
-from . import consumers, presence
+from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .format import OP_ID_MAX_LENGTH
 from .models import Room
@@ -448,6 +448,59 @@ async def test_a_move_hint_reaches_those_on_the_same_episode():
     assert relayed["option"]["part_id"] == "1"
     assert relayed["state"]["rev"] == 1
     await _close(host, guest)
+
+
+async def test_a_move_hint_from_another_episode_is_relayed_too():
+    """「次の話」を続けて押した人の 2 回目は、ルームがまだ移り終えていない話から届く。
+
+    当てるかどうかは受け手が自分のいる話で決めるので、サーバーは捨てずに配る。状態は変えない。
+    """
+    host, created, [guest] = await _room()
+
+    await _operate(guest, "next", {**PLAYING, "part_id": "2"}, op_id="h2", base_rev=1)
+
+    result = await guest.receive_json_from()
+    assert result["status"] == "applied"
+    relayed = await host.receive_json_from()
+    assert relayed["operation"] == "next"
+    assert relayed["option"]["part_id"] == "2"
+    assert relayed["state"]["part_id"] == "1"
+    assert await _stored_part_id(created["room_id"]) == "1"
+    await _close(host, guest)
+
+
+async def test_the_stored_episode_follows_the_timeline_whatever_the_write_order():
+    """話を移す操作は別々の接続から届く。行へ書くのが遅れた接続が、前の話で上書きしない。"""
+    host, created, [first, second] = await _room(guests=2)
+    await _operate(
+        first,
+        "loaded",
+        {**PLAYING, "part_id": "2"},
+        op_id="a1",
+        base_rev=1,
+        from_part_id="1",
+    )
+    await _recv_until(first, "op_result")
+    await _operate(
+        second,
+        "loaded",
+        {**PLAYING, "part_id": "3"},
+        op_id="b1",
+        base_rev=2,
+        from_part_id="2",
+    )
+    await _recv_until(second, "op_result")
+    await second.send_json_to({"action": "user_list", "request_id": 3})
+    await _recv_until(second, "user_list")
+    assert await _stored_part_id(created["room_id"]) == "3"
+
+    # 1 つ目の操作を受けた接続の書き込みが、ここで遅れて走った。
+    room = await database_sync_to_async(Room.objects.get)(room_id=created["room_id"])
+    await repository.follow_part(room)
+
+    assert await _stored_part_id(created["room_id"]) == "3"
+    assert presence.state(room.room_id, "nobody")[1] == "3"
+    await _close(host, first, second)
 
 
 async def test_dmm_tv_moves_the_room_the_same_way():

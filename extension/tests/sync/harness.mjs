@@ -303,11 +303,9 @@ export class FakePlayer {
   setPaused(paused) {
     if (this.paused === paused) return;
     this.freeze();
+    // 見終えた動画の再生は、頭へシークしてから始まる（Chrome の play()）。
+    if (!paused && this.ended) this.doSeek(0);
     this.paused = paused;
-    if (!paused && this.ended) {
-      this.ended = false;
-      this.time = 0;
-    }
     if (paused) this.fire("pause");
     else {
       this.fire("play");

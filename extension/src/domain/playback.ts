@@ -12,6 +12,11 @@ import type { PlaybackState } from "./protocol";
 export const DRIFT_TOLERANCE_PLAYING = 0.5;
 /** 停止中に、タイムラインからこれより離れたら位置を合わせ直す（秒）。 */
 export const DRIFT_TOLERANCE_PAUSED = 0.1;
+/**
+ * 再生 / 停止の操作で、サーバーが操作した人の位置をルームの位置として採る幅（秒）。これより
+ * 離れた人の再生 / 停止は、ルームの位置を動かさない（backend の `ADOPT_TOLERANCE` と同じ値）。
+ */
+export const ADOPT_TOLERANCE = 1.0;
 /** 再生中のシークを、手元の操作とみなす幅（秒）。 */
 export const SEEK_DETECT_PLAYING = 1.0;
 /** 停止中のシークを、手元の操作とみなす幅（秒）。 */

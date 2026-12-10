@@ -254,7 +254,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   Pod が入れ替わっても続く）。`changed` は `rev` が最後に進んだサーバー時刻で、配信には載せない。
   - `video_operation` は配る前に `playback.decide` に掛ける。結果は 4 つ。
     `APPLIED`（状態が変わった。`rev` を 1 つ進めて保存し、送信元以外へ配る）·
-    `RELAY`（状態は変えずに配る。ホストの定期報告 `sync` · dアニメストアの `next` / `prev`）·
+    `RELAY`（状態は変えずに配る。ホストの定期報告 `sync` · dアニメストアの `next` / `prev`。`next` / `prev` は
+    ルームと違う話からのものも配る。当てるかどうかは、受け手が自分のいる話で決める）·
     `NOOP`（今の状態と同じ。**配らない**）· `REJECTED`（受け付けない。配らない。理由は `one_way` ·
     `part_mismatch` · `not_host` · `stale` · `unknown_operation`）。
   - **操作がループしない保証はここにある。** 届いた状態を当てた結果のイベント（反響）を送り返す
@@ -279,7 +280,9 @@ Helm が Service 名 `<release>-django` を渡す）。
     1 人だけ再生を始める · タイマー画面が数え続ける。先に行きすぎた人の `ended` では止めない。
   - **話の切り替え**は、ルームの話から移った人の `loaded` だけが成立させる（`from_part_id` がルームの
     話と同じときだけ。compare-and-swap）。同時に別々の話へ移った · 遅れて前の話から自動で進んだ、
-    という操作ではルームは動かない（`part_mismatch`）。成立したら `Room.meta` も書き換える。
+    という操作ではルームは動かない（`part_mismatch`）。成立したら `Room.meta` も書き換える
+    （`repository.follow_part`。行をロックしてから今の状態の話を読んで書くので、別々の接続の書き込みが
+    前後しても、残るのは最新の話）。
   - `base_rev` の無い操作は旧版として扱う（`Operation.legacy`）。反響は同じく `NOOP` で止まり、話を
     移せるのはホストだけ、ホストの定期報告がタイムラインとずれていたらホストに合わせる。別の話にいる
     ゲストの操作は、状態を変えずに送り主の値のまま配る（旧版の DMM TV は、話を変えたゲストの `loaded` と

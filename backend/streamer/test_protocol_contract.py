@@ -94,6 +94,13 @@ def test_the_extension_sends_only_seeks_the_server_would_not_drop():
     assert _ts_number(playback_ts, "SEEK_DETECT_PAUSED") > playback.SEEK_NOOP_PAUSED
 
 
+def test_the_extension_expects_the_same_adopt_tolerance():
+    """拡張機能は、再生 / 停止の操作でサーバーが位置を採るかどうかを、同じ幅で見込む。"""
+    playback_ts = (REPO_ROOT / "extension/src/domain/playback.ts").read_text()
+
+    assert _ts_number(playback_ts, "ADOPT_TOLERANCE") == playback.ADOPT_TOLERANCE
+
+
 def test_an_in_sync_viewer_finishing_the_video_stops_the_timeline():
     """合っている人（ずれは合わせ直しの幅まで）が見終えた知らせを、サーバーが「まだ早い」と捨てない。"""
     playback_ts = (REPO_ROOT / "extension/src/domain/playback.ts").read_text()
