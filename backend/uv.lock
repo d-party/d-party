@@ -381,7 +381,7 @@ requires-dist = [
     { name = "drf-spectacular", specifier = ">=0.30.0" },
     { name = "gunicorn", specifier = ">=23.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
-    { name = "pydantic", specifier = ">=2.9" },
+    { name = "pydantic", specifier = ">=2.12" },
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "redis", specifier = ">=5,<9" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34" },

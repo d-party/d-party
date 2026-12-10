@@ -120,7 +120,7 @@ const STABLE_MS = 5000;
 const DRIFT_CONFIRM_MS = 300;
 /** 時計の見積もり（最初の pong）を、入室からこの時間までは待つ。 */
 const CLOCK_WAIT_MS = 2000;
-/** 当てた再生 / 停止 · 速度が遅れて反映されたとみなす時間。 */
+/** 頼んだ再生 / 停止 · 速度が、この時間たっても反映されなければ、通らなかったものとして忘れる。 */
 const COMMAND_ECHO_MS = 5000;
 /** 当てたシークの `seeking` とみなす時間と、位置の誤差（秒）。 */
 const SEEK_ECHO_MS = 10_000;
@@ -176,6 +176,8 @@ interface Pending {
   kind: OperationKind;
   sentAt: number;
   rate: number;
+  /** 受け付けられても通知しない（利用者の操作ではなく、プレイヤーが自分で起こした変化）。 */
+  silent: boolean;
 }
 
 /** 結果待ちの操作を当てた後の見込み。 */
@@ -198,6 +200,11 @@ interface Reference {
 interface Command<T> {
   value: T;
   at: number;
+}
+
+interface SeekCommand extends Command<number> {
+  /** このシークの `seeking` を、もう見たか。 */
+  seen: boolean;
 }
 
 /** 当てたシークの結果を見るための控え。 */
@@ -245,10 +252,11 @@ export class SyncEngine {
   private readonly pending = new Map<string, Pending>();
   private optimistic: Optimistic | null = null;
 
-  // 最後にプレイヤーへ頼んだ値。遅れて反映されたものを、手元の操作と取り違えない。
+  // プレイヤーへ頼んで、まだ反映されていない値。基準が変わった後に遅れて反映されても、手元の
+  // 操作と取り違えない。反映されたのを見たら忘れる（その後に同じ値になるのは、利用者の操作）。
   private commandedPaused: Command<boolean> | null = null;
   private commandedRate: Command<number> | null = null;
-  private commandedSeek: Command<number> | null = null;
+  private commandedSeek: SeekCommand | null = null;
   // シークにかかる時間の見込み（秒）。その分だけ先へシークする。端末と回線で違うので、
   // シークした結果（終わった後に残ったずれ）から覚える。
   private lead = 0;
@@ -354,9 +362,9 @@ export class SyncEngine {
     if (this.pending.size === 0) this.optimistic = null;
     if (state) this.adopt(state);
     if (sent) {
-      if (status === "applied")
-        this.deps.events.onApplied(sent.kind, sent.rate);
-      else if (reason === "one_way") this.deps.events.onBlocked();
+      if (status === "applied") {
+        if (!sent.silent) this.deps.events.onApplied(sent.kind, sent.rate);
+      } else if (reason === "one_way") this.deps.events.onBlocked();
     }
     if (this.switching?.sentOpId === opId) {
       if (status === "applied") this.becomeLeader(now);
@@ -400,7 +408,12 @@ export class SyncEngine {
       at: this.deps.clock.now() ?? undefined,
     });
     if (!sent) return;
-    this.pending.set(opId, { kind: hint, sentAt: now, rate: snapshot.rate });
+    this.pending.set(opId, {
+      kind: hint,
+      sentAt: now,
+      rate: snapshot.rate,
+      silent: false,
+    });
     this.optimistic ??= optimisticOf(snapshot, now);
     this.hintAt = now;
   }
@@ -469,7 +482,21 @@ export class SyncEngine {
         this.continueNavigation(now);
         break;
     }
+    this.forgetLanded(snapshot);
     this.observed = observe(snapshot, now, this.observed);
+  }
+
+  /** 頼んだ再生 / 停止 · 速度が反映されていたら、頼んだことを忘れる。 */
+  private forgetLanded(snapshot: PlayerSnapshot): void {
+    if (this.commandedPaused?.value === snapshot.paused) {
+      this.commandedPaused = null;
+    }
+    if (
+      this.commandedRate &&
+      sameRate(this.commandedRate.value, snapshot.rate)
+    ) {
+      this.commandedRate = null;
+    }
   }
 
   // --- 状態の受け取り ---------------------------------------------------------
@@ -613,6 +640,10 @@ export class SyncEngine {
       // プレイヤーが自分で起こす再生やシークを、利用者の操作として送らない。
       this.enterSettling(now, "reload");
     }
+    if (event === "emptied") this.readySince = null;
+    // シーク中は、移った先の映像をまだ持たないことがある（Chrome は readyState を下げる）。
+    // 読み込み直しではないので、シークの前の判断のままにする（合わせ直しの間隔も戻さない）。
+    else if (snapshot.seeking) return;
     const ready =
       snapshot.ready &&
       (!this.awaitingLoad || now - this.partChangedAt >= LOAD_GRACE_MS);
@@ -638,13 +669,16 @@ export class SyncEngine {
       return;
     }
     if (this.readySince === null) return;
-    const opId = this.emit("loaded", snapshot, now, switching.from);
+    const opId = this.emit("loaded", snapshot, now, {
+      fromPartId: switching.from,
+    });
     if (opId) switching.sentOpId = opId;
   }
 
   /**
    * 自分の `loaded` でルームが移った。結果を待つ間にプレイヤーが進めたこと（自動再生 · 視聴履歴の
-   * 位置への移動）を、移した本人の状態としてルームへ知らせる。
+   * 位置への移動）を、移した本人の状態としてルームへ知らせる。利用者の操作ではないので、
+   * 「再生」「スキップ」の通知は出さない。
    */
   private becomeLeader(now: number): void {
     this.switching = null;
@@ -654,7 +688,9 @@ export class SyncEngine {
     if (!snapshot || !target || snapshot.partId !== target.part_id) return;
     if (snapshot.ended) return;
     if (snapshot.paused !== target.paused) {
-      this.emit(snapshot.paused ? "pause" : "playing", snapshot, now);
+      this.emit(snapshot.paused ? "pause" : "playing", snapshot, now, {
+        silent: true,
+      });
     }
     const serverNow = this.deps.clock.now();
     const expected =
@@ -663,7 +699,7 @@ export class SyncEngine {
         : positionAt(target, serverNow);
     const detect = snapshot.paused ? SEEK_DETECT_PAUSED : SEEK_DETECT_PLAYING;
     if (Math.abs(snapshot.time - expected) > detect) {
-      this.emit("seek", snapshot, now);
+      this.emit("seek", snapshot, now, { silent: true });
     }
   }
 
@@ -760,11 +796,14 @@ export class SyncEngine {
     const commanded = this.commandedSeek;
     if (commanded) {
       const age = now - commanded.at;
-      // こちらが当てたシーク。
+      // こちらが当てたシーク。1 回見た後に同じ所へ飛んだのは、利用者の操作なら手元の操作
+      // （当てたシークの 5 秒後に「5 秒戻る」を押すと、同じ所に着く）。
       if (
         age < SEEK_ECHO_MS &&
-        Math.abs(snapshot.time - commanded.value) <= SEEK_ECHO_EPSILON
+        Math.abs(snapshot.time - commanded.value) <= SEEK_ECHO_EPSILON &&
+        !(commanded.seen && this.deps.userActive())
       ) {
+        commanded.seen = true;
         return;
       }
       // 当てたシークへのプレイヤーの反応（キーフレームへの寄せなど）。
@@ -836,7 +875,10 @@ export class SyncEngine {
     kind: OperationKind,
     snapshot: PlayerSnapshot,
     now: number,
-    fromPartId?: string,
+    {
+      fromPartId,
+      silent = false,
+    }: { fromPartId?: string; silent?: boolean } = {},
   ): string | null {
     const opId = this.deps.newOpId();
     const sent = this.deps.send({
@@ -847,7 +889,7 @@ export class SyncEngine {
       ...(fromPartId === undefined ? {} : { fromPartId }),
     });
     if (!sent) return null;
-    this.pending.set(opId, { kind, sentAt: now, rate: snapshot.rate });
+    this.pending.set(opId, { kind, sentAt: now, rate: snapshot.rate, silent });
     this.optimistic = optimisticOf(snapshot, now);
     return opId;
   }
@@ -907,8 +949,8 @@ export class SyncEngine {
     now: number,
     target: PlaybackState,
   ): boolean {
-    if (snapshot.ended) return true;
-    if (!snapshot.ready) return false;
+    // 最後まで再生し終えた動画は、今の位置の映像を持たなくてもシークできる。
+    if (!snapshot.ready && !snapshot.ended) return false;
     let expected = target.time;
     if (!target.paused) {
       const serverNow = this.deps.clock.now();
@@ -922,7 +964,8 @@ export class SyncEngine {
     const end = Number.isFinite(snapshot.duration)
       ? snapshot.duration - END_MARGIN
       : Number.POSITIVE_INFINITY;
-    // ルームはこの動画の終わりより先にいる。次の話へ移るのを待つ。
+    // ルームはこの動画の終わりより先にいる。次の話へ移るのを待つ。再生し終えた人も、ルームが
+    // 手前へ戻ったらそこへシークする（その後に、再生 / 停止が合う）。
     if (expected > end) return true;
 
     const tolerance = target.paused
@@ -949,7 +992,7 @@ export class SyncEngine {
       now + Math.min(SEEK_COOLDOWN_MS * 2 ** this.seekAttempts, MAX_BACKOFF_MS);
     this.seekAttempts += 1;
     this.driftSince = null;
-    this.commandedSeek = { value: to, at: now };
+    this.commandedSeek = { value: to, at: now, seen: false };
     this.seekProbe =
       lead > 0 || (!target.paused && !snapshot.paused)
         ? { to, lead: this.lead, rev: target.rev, startedAt: now, doneAt: null }

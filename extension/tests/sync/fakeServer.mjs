@@ -101,8 +101,7 @@ function heartbeat(state, op, at, nowMs, isHost) {
 function changePart(state, op, at, isHost) {
   if (legacy(op)) {
     if (isHost) return applied(full(state, op, at), true);
-    if (op.kind === "loaded") return outcome("relay", state);
-    return rejected(state, "part_mismatch");
+    return outcome("relay", state);
   }
   if (op.kind !== "loaded" || op.from_part_id !== state.part_id) {
     return rejected(state, "part_mismatch");

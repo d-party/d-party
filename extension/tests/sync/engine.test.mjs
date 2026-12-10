@@ -191,6 +191,28 @@ test("当てた停止の反映が遅れ、その間にルームが再生へ戻�
   assert.deepEqual(ctx.commands, ["pause", "play"]);
 });
 
+test("頼んだ停止が反映された後に利用者が再生して止めたら、どちらも送る", async () => {
+  const ctx = setup();
+  ctx.active = true;
+
+  ctx.engine.remoteState(ctx.state({ rev: 2, paused: true }));
+  ctx.video.paused = true;
+  ctx.engine.playerEvent("pause");
+  await ctx.advance(1000);
+  // 頼んだ停止はもう反映された。ここからの再生 / 停止は利用者の操作。
+  ctx.video.paused = false;
+  ctx.engine.playerEvent("playing");
+  assert.deepEqual(ctx.kinds(), ["playing"]);
+  ctx.ackLast();
+  await ctx.advance(1000);
+  ctx.video.paused = true;
+  ctx.engine.playerEvent("pause");
+
+  assert.deepEqual(ctx.kinds(), ["playing", "pause"]);
+  // 利用者の停止を、頼んだ停止の遅れた反映と取り違えて再生へ戻さない。
+  assert.deepEqual(ctx.commands, ["pause"]);
+});
+
 test("利用者の操作の直後でも、当てたシークは送り返さない", async () => {
   const ctx = setup();
   ctx.active = true;
@@ -206,6 +228,29 @@ test("利用者の操作の直後でも、当てたシークは送り返さな�
   await ctx.advance(1000);
 
   assert.deepEqual(ctx.kinds(), []);
+});
+
+test("当てたシークと同じ所へ利用者が戻ったら、手元のシークとして送る", async () => {
+  const ctx = setup();
+
+  ctx.engine.remoteState(ctx.state({ rev: 2, time: 500 }));
+  ctx.video.time = 500;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("seeking");
+  ctx.video.seeking = false;
+  ctx.engine.playerEvent("seeked");
+  await ctx.advance(5000);
+  assert.deepEqual(ctx.kinds(), []);
+  // 5 秒後に「5 秒戻る」を押すと、当てたシークと同じ所に着く。
+  ctx.active = true;
+  ctx.video.time = 500;
+  ctx.video.seeking = true;
+  ctx.engine.playerEvent("seeking");
+  ctx.video.seeking = false;
+  ctx.engine.playerEvent("seeked");
+  await ctx.advance(500);
+
+  assert.deepEqual(ctx.kinds(), ["seek"]);
 });
 
 test("当てたシークにプレイヤーが反応して起こしたシークは、送らない", async () => {
@@ -300,6 +345,26 @@ test("最後まで再生して止まったのは、操作として送らない",
   assert.deepEqual(ctx.kinds(), []);
   // タイムラインは再生中のままだが、終わった動画を頭から再生させない。
   assert.deepEqual(ctx.commands, []);
+});
+
+test("最後まで再生し終えた人も、ルームが手前へ戻ったら付いていく", async () => {
+  const ctx = setup({
+    player: { time: 1440, paused: true, ended: true, ready: false },
+    target: { paused: false },
+  });
+  await ctx.advance(1000);
+  assert.deepEqual(ctx.commands, []);
+
+  // ほかの人が 10 分の所へ戻した。
+  ctx.engine.remoteState(ctx.state({ rev: 2, time: 600, paused: false }));
+  assert.deepEqual(ctx.commands, ["seek:600.0"]);
+  ctx.video.time = 600;
+  ctx.video.ended = false;
+  ctx.video.ready = true;
+  await ctx.advance(250);
+
+  assert.deepEqual(ctx.commands.slice(0, 2), ["seek:600.0", "play"]);
+  assert.deepEqual(ctx.kinds(), []);
 });
 
 // --- 状態の受け取り ------------------------------------------------------------
@@ -407,6 +472,32 @@ test("シークしても直らないときは、間隔を空けて試す（連�
   const seeks = ctx.commands.filter((c) => c.startsWith("seek")).length;
   // 2 → 4 → 8 → 16 → 30 → 30 … 秒。
   assert.ok(seeks >= 5 && seeks <= 8, `seek ${seeks} 回`);
+  assert.deepEqual(ctx.kinds(), []);
+});
+
+test("シーク中に映像を持たなくなっても（readyState が下がる）、合わせ直しの間隔は戻さない", async () => {
+  const ctx = setup();
+  const expected = () => 100 + (ctx.now - 1000) / 1000;
+  let seeks = 0;
+  ctx.video.time -= 3;
+
+  while (ctx.now < 61_000) {
+    await ctx.advance(250);
+    if (ctx.commands.length === seeks) continue;
+    seeks = ctx.commands.length;
+    // シークの間は今の位置の映像を持たない。終わっても 3 秒遅れたまま。
+    ctx.video.seeking = true;
+    ctx.video.ready = false;
+    ctx.engine.playerEvent("seeking");
+    await ctx.advance(500);
+    ctx.video.seeking = false;
+    ctx.video.ready = true;
+    ctx.video.time = expected() - 3;
+    ctx.engine.playerEvent("seeked");
+  }
+
+  // 2 → 4 → 8 → 16 → 30 秒。シークが終わるたびに数え直すと、1 秒ごとにシークし続ける。
+  assert.ok(seeks >= 4 && seeks <= 6, `seek ${seeks} 回`);
   assert.deepEqual(ctx.kinds(), []);
 });
 
@@ -682,6 +773,10 @@ test("自分の loaded でルームが移ったら、待つ間に進んだ分を
 
   assert.deepEqual(ctx.kinds(), ["loaded", "playing", "seek"]);
   assert.equal(ctx.engine.steady, false);
+  // プレイヤーが自分で起こした再生とシークは、受け付けられても「再生」「スキップ」と通知しない。
+  ctx.engine.ack("op2", "applied", "", ctx.state({ rev: 3, part_id: "2" }));
+  ctx.engine.ack("op3", "applied", "", ctx.state({ rev: 4, part_id: "2" }));
+  assert.deepEqual(ctx.applied, [["loaded", 1]]);
 });
 
 test("先に誰かが同じ話へ移していたら、合わせる側になる", async () => {

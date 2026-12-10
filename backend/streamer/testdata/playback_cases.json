@@ -1616,7 +1616,7 @@
   }
  },
  {
-  "name": "旧版のゲストの別の話の操作は受け付けない",
+  "name": "旧版のゲストの別の話の操作は、状態を変えずに配る",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -1641,8 +1641,8 @@
   "is_host": false,
   "one_way": false,
   "expect": {
-   "status": "rejected",
-   "reason": "part_mismatch",
+   "status": "relay",
+   "reason": "",
    "state": {
     "rev": 5,
     "part_id": "1",

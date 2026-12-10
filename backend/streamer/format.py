@@ -280,7 +280,12 @@ class PingRequest(BaseModel):
         value = self.client_time
         if isinstance(value, bool) or not isinstance(value, int | float):
             return 0.0
-        return float(value) if math.isfinite(value) else 0.0
+        try:
+            echoed = float(value)
+        except OverflowError:
+            # float に収まらない整数（JSON の整数は桁数に上限が無い）。
+            return 0.0
+        return echoed if math.isfinite(echoed) else 0.0
 
 
 class UserRef(User):

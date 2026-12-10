@@ -242,13 +242,13 @@ def _change_part(state: Playback, op: Operation, at: int, *, is_host: bool) -> O
     移った · 遅れて前の話から自動で進んだ、といった操作でルームを引き戻さない。
     """
     if op.legacy:
-        # 旧版は移る前の話を送らないので、ルームを移すのはこれまでどおりホストだけ。ゲストの
-        # ``loaded`` は配るだけにする（旧版の DMM TV はこれを見て追従し、ホストが移ればルームも移る）。
+        # 旧版は移る前の話を送らないので、ルームを移すのはこれまでどおりホストだけ。ゲストの操作は
+        # 状態を変えずに配る（旧版の DMM TV は ``loaded`` を見て追従し、話を変えた本人が続けて送る
+        # 位置にも合わせる。ホストが移ればルームも移る）。新しい版は ``rev`` の進まない配信では
+        # 動かない。題名は変えない（ルームはまだ前の話にいる）。
         if is_host:
             return _applied(_full(state, op, at), part_changed=True)
-        if op.kind == "loaded":
-            return Outcome(Status.RELAY, state)
-        return Outcome(Status.REJECTED, state, "part_mismatch")
+        return Outcome(Status.RELAY, state)
     if op.kind != "loaded" or op.from_part_id != state.part_id:
         return Outcome(Status.REJECTED, state, "part_mismatch")
     return _applied(_full(state, op, at), part_changed=True)

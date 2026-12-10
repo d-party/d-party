@@ -389,6 +389,29 @@ async def test_an_operation_from_another_episode_does_not_touch_the_room():
     await _close(host, guest)
 
 
+async def test_an_old_guest_on_another_episode_is_relayed_without_moving_the_room():
+    """旧版の DMM TV はゲストが話を変えると、``loaded`` に続けて自分の位置（``seek``）を送る。
+
+    旧版どうしはこれを見て追従するので、これまでどおり送り主の値のまま配る。ルームの状態は
+    ホストが移るまで動かさない（新しい版は ``rev`` の進まない配信では動かない）。
+    """
+    host, created, [guest] = await _room()
+    moved = {**PLAYING, "part_id": "2", "time": 720.0}
+
+    await _operate(guest, "loaded", {**moved, "time": 0.0})
+    await _operate(guest, "seek", moved)
+
+    loaded = await _recv_until(host, "video_operation")
+    seek = await _recv_until(host, "video_operation")
+    assert (loaded["operation"], seek["operation"]) == ("loaded", "seek")
+    assert seek["option"]["part_id"] == "2"
+    assert seek["option"]["time"] == 720.0
+    assert seek["state"]["part_id"] == "1"
+    assert seek["state"]["rev"] == created["state"]["rev"]
+    assert await _stored_part_id(created["room_id"]) == "1"
+    await _close(host, guest)
+
+
 async def test_a_move_hint_reaches_those_on_the_same_episode():
     """dアニメストアの「次の話」。状態は変えずに配り、移った先は ``loaded`` で決まる。"""
     host, _, [guest] = await _room()
@@ -462,7 +485,7 @@ async def test_ping_returns_the_server_time_and_the_current_rev():
     await _close(host, guest)
 
 
-@pytest.mark.parametrize("client_time", ["soon", None, True, [1], 1e400])
+@pytest.mark.parametrize("client_time", ["soon", None, True, [1], 1e400, 10**400])
 async def test_ping_with_an_unreadable_time_is_still_answered(client_time):
     host = await _connect()
     await _create(host, option=None)

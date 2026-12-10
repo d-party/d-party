@@ -418,7 +418,8 @@ export class FakePlayer {
       duration: this.duration,
       paused: this.paused,
       rate: this.rate,
-      ready: this.ready,
+      // Chrome は、シーク先の映像を持つまで readyState を HAVE_METADATA へ下げる。
+      ready: this.ready && !this.seeking,
       seeking: this.seeking,
       ended: this.ended,
     };
