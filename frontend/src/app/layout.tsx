@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { SITE_URL } from "@/infrastructure/env";
+import { FONT_VARIABLES } from "@/lib/fonts";
 import {
   OPEN_GRAPH_BASE,
   SITE_DESCRIPTION,
@@ -53,10 +54,14 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
   return (
     // html は scroll-behavior: smooth。この属性が無いと遷移のたびに滑らかにスクロールする。
-    <html lang="ja" data-scroll-behavior="smooth">
-      <body className="flex min-h-dvh flex-col">
+    <html lang="ja" data-scroll-behavior="smooth" className={FONT_VARIABLES}>
+      {/* relative: ページが置く背景の光（BgGlow）の基準。ページの上端から敷く。 */}
+      <body className="relative flex min-h-dvh flex-col">
         <Header />
-        <main className="flex-1">{children}</main>
+        {/* 本文。ヘッダーの「本文へ移動」の行き先。ページは <main> を書かない。 */}
+        <main id="main" className="flex-1">
+          {children}
+        </main>
         <Footer />
       </body>
     </html>

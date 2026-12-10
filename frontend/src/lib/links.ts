@@ -19,6 +19,12 @@ export const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
 
 export const GITHUB_SPONSORS_URL = "https://github.com/sponsors/d-party";
 
+/**
+ * Amazon のほしい物リスト（寄付のページ `/donate`）。まだ用意していないので `null`。`null` の間、
+ * 寄付のページはカードを「準備中」として押せない形で出す。用意できたら URL を入れるだけでよい。
+ */
+export const AMAZON_WISHLIST_URL: string | null = null;
+
 export const FEEDBACK_FORM_URL = "https://forms.gle/kKPbAPGY96rbaKgK8";
 
 /**

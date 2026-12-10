@@ -1,0 +1,228 @@
+/* ヘッダー（デザインの Shell の .hdr を写したもの。変えるときは Shell と揃える）。 */
+.hdr {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgb(13 14 19 / 86%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+  animation: enter-down 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes enter-down {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 66px;
+}
+
+/* 本文へのスキップリンク（Tab の最初。押すと <main id="main"> へ）。 */
+.skip {
+  position: absolute;
+  left: 16px;
+  top: 11px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: #fafafa;
+  color: #0d0e13;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-180%);
+  transition: transform 0.2s ease;
+}
+.skip:focus {
+  transform: none;
+}
+
+.brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 900;
+  font-size: 20px;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  border-radius: 10px;
+}
+.brand svg {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.brand:hover svg {
+  transform: rotate(-12deg) scale(1.08);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: #d4d4d8;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 10px;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+.nav a::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nav a:hover {
+  color: #fff;
+}
+.nav a:hover::after {
+  transform: scaleX(1);
+}
+/* いまのページ: 白い太字 · 赤い下線を出したまま · 淡い面 */
+.nav a[aria-current="page"] {
+  color: #fff;
+  font-weight: 700;
+  background: rgb(255 255 255 / 6%);
+}
+.nav a[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+
+.nav a.dl {
+  gap: 8px;
+  margin-left: 10px;
+  padding: 0 18px 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgb(251 44 54 / 55%);
+  color: #fff;
+  font-weight: 700;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+.nav a.dl::after {
+  display: none;
+}
+.dl svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--red-ink);
+  transition: transform 0.25s ease;
+}
+.nav a.dl:hover {
+  background: rgb(251 44 54 / 14%);
+  border-color: rgb(251 44 54 / 80%);
+  transform: translateY(-1px);
+}
+.nav a.dl:hover svg {
+  transform: translateY(2px);
+}
+.nav a.dl:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 1020px) {
+  .nav a {
+    padding: 0 11px;
+  }
+  .nav a::after {
+    left: 11px;
+    right: 11px;
+  }
+  .nav a.dl {
+    margin-left: 6px;
+    padding: 0 16px 0 13px;
+  }
+}
+/* スマホ: ホームはロゴが兼ねる · ダウンロードはアイコンだけ（名前は読み上げに残す） */
+@media (max-width: 640px) {
+  .in {
+    height: 60px;
+    gap: 8px;
+  }
+  .nav a {
+    padding: 0 9px;
+    font-size: 13.5px;
+  }
+  .nav a::after {
+    left: 9px;
+    right: 9px;
+    bottom: 7px;
+  }
+  .nav a.home {
+    display: none;
+  }
+  .nav a.dl {
+    width: 44px;
+    margin-left: 4px;
+    padding: 0;
+  }
+  .dlText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 480px) {
+  .brandText {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .nav a {
+    padding: 0 7px;
+  }
+  .nav a::after {
+    left: 7px;
+    right: 7px;
+  }
+}

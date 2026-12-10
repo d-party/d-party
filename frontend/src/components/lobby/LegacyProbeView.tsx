@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Download } from "lucide-react";
 
+import { Loader } from "@/components/loader/Loader";
 import { isRoomId, resolveRoom } from "@/infrastructure/lobby";
 import {
   CHROME_WEBSTORE_URL,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/links";
 
 import { MIN_EXTENSION_VERSION, readExtensionField } from "./extension";
-import { LobbyNotice, LobbySpinner, PRIMARY_ACTION } from "./LobbyNotice";
+import { LobbyNotice, PRIMARY_ACTION } from "./LobbyNotice";
 
 const POLL_INTERVAL_MS = 1000;
 // ロビーで数秒待ってから来るので、合わせて約 30 秒で「見つからない」にする。
@@ -84,14 +85,7 @@ export function LegacyProbeView(): React.JSX.Element {
 
   const serviceName = LOBBY_SERVICE_NAME[service];
   if (verdict === "checking") {
-    return (
-      <div className="flex flex-col items-center gap-4">
-        <LobbySpinner />
-        <p className="text-lg text-muted-foreground">
-          拡張機能を確かめています
-        </p>
-      </div>
-    );
+    return <Loader caption="拡張機能を確かめています" />;
   }
   return verdict === "legacy" ? (
     <LobbyNotice

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { ExtensionField } from "@/components/lobby/extension";
 import { LegacyProbeView } from "@/components/lobby/LegacyProbeView";
-import { LobbySpinner } from "@/components/lobby/LobbyNotice";
+import { Loader } from "@/components/loader/Loader";
 
 /**
  * 古い版の拡張機能を見分ける確認ページ（`?service=dmm-tv&room=<room_id>`）。
@@ -26,7 +26,7 @@ export default function LegacyProbePage(): React.JSX.Element {
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
       <ExtensionField />
       {/* LegacyProbeView が useSearchParams を使うので Suspense が要る。 */}
-      <Suspense fallback={<LobbySpinner />}>
+      <Suspense fallback={<Loader />}>
         <LegacyProbeView />
       </Suspense>
     </div>

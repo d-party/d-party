@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { Loader } from "@/components/loader/Loader";
 import { resolveRoomForMetadata } from "@/infrastructure/lobby";
 import { LOBBY_SERVICE_NAME, type RoomLink, roomLinkPath } from "@/lib/links";
 import { OPEN_GRAPH_BASE } from "@/lib/metadata";
 import { OG_SIZE, ROOM_OG_ALT } from "@/lib/og/card";
 
-import { LobbySpinner, LobbyView } from "./LobbyView";
+import { LobbyView } from "./LobbyView";
 
 /**
  * ロビーのページ（コードで開く `app/room/page.tsx` と、id で開く
@@ -65,7 +66,7 @@ export function LobbyPage({ link }: { link: RoomLink }): React.JSX.Element {
     <Suspense
       fallback={
         <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-          <LobbySpinner />
+          <Loader />
         </div>
       }
     >

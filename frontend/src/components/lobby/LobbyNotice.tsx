@@ -28,13 +28,3 @@ export function LobbyNotice({
     </div>
   );
 }
-
-export function LobbySpinner(): React.JSX.Element {
-  return (
-    <span
-      className="size-12 animate-spin rounded-full border-4 border-muted border-t-primary"
-      role="status"
-      aria-label="読み込み中"
-    />
-  );
-}

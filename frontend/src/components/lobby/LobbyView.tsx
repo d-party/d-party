@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { docPath } from "@/components/docs/chapters";
+import { Loader } from "@/components/loader/Loader";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { TimerView } from "@/components/timer/TimerView";
 import { type Room, resolveRoom } from "@/infrastructure/lobby";
@@ -30,14 +31,7 @@ import {
   MIN_EXTENSION_VERSION,
   readExtensionField,
 } from "./extension";
-import {
-  LobbyNotice,
-  LobbySpinner,
-  PRIMARY_ACTION,
-  SECONDARY_ACTION,
-} from "./LobbyNotice";
-
-export { LobbySpinner } from "./LobbyNotice";
+import { LobbyNotice, PRIMARY_ACTION, SECONDARY_ACTION } from "./LobbyNotice";
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 30;
@@ -240,12 +234,12 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.5 }}
-            className="flex flex-col items-center gap-4"
           >
-            <LobbySpinner />
-            <p className="text-lg text-muted-foreground">
-              {redirectUrl ? LOADER_TEXT.pending : LOADER_TEXT[extension]}
-            </p>
+            <Loader
+              caption={
+                redirectUrl ? LOADER_TEXT.pending : LOADER_TEXT[extension]
+              }
+            />
           </motion.div>
         ) : phase === "not-found" ? (
           <motion.div

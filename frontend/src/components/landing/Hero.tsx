@@ -57,7 +57,7 @@ export function Hero(): React.JSX.Element {
             // iOS Safari で正しく描かれず、枠が選択されたように明るく見える。
             className="flex size-28 select-none items-center justify-center rounded-3xl border border-border bg-card/70 shadow-xl shadow-primary/10 ring-1 ring-primary/20 sm:size-32"
           >
-            <Logo className="size-16 sm:size-20" draggable={false} />
+            <Logo className="size-16 sm:size-20" />
           </motion.div>
         </motion.div>
 

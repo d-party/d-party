@@ -4,26 +4,30 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@d-party/ui";
 
+/**
+ * ボタン。見た目は `globals.css` の `.btn`（主 `.btn-pri` = 赤い地 `#d4142a` に白 · 副 `.btn-sec` = 枠だけ ·
+ * 54px。`size="sm"` は 44px）。`<a>` や `<Link>` にするときは `asChild`、class だけ欲しいときは
+ * `className="btn btn-pri"` と直接書いてもよい。主ボタンは 1 画面に 1 つ。
+ */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default: "btn btn-pri",
+        secondary: "btn btn-sec",
+        outline: "btn btn-sec",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+          "btn bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        ghost:
+          "inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] px-3 text-sm font-medium text-[#d4d4d8] transition-colors hover:bg-white/6 hover:text-white",
+        link: "more",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
-        lg: "h-10 rounded-md px-6",
-        icon: "h-9 w-9",
+        default: "",
+        sm: "btn-sm",
+        lg: "",
+        icon: "size-11 min-h-0 p-0",
       },
     },
     defaultVariants: { variant: "default", size: "default" },
