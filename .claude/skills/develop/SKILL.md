@@ -76,6 +76,10 @@ description: Bring up the whole d-party dev environment from the current checkou
     再ビルドされる
   - `storybook: start` が FAIL → 6006 · 6007 番が使われている（別のチェックアウトの Storybook や
     `http.server` など）か、設定 · story のエラー。表に出たログを読む。compose のスタックは動いている
+- `next dev` は `frontend/AGENTS.md` の末尾に `<!-- BEGIN:nextjs-agent-upgrade -->` の英語の
+  ブロックを書き足すことがある。自分の変更ではないので、起動した後にコミットするときは
+  `git diff frontend/AGENTS.md` を見て、そのブロックだけなら `git checkout frontend/AGENTS.md` で
+  戻してからステージする（`git add -A` で混ざりやすい）。
 - Storybook の番号はチェックアウト間で共通。別のチェックアウトのものが残っていたら、向こうで
   `dev.sh down` して止める。
 - dアニメストア上の動作は有料の実ページでしか確かめられない。この skill が確かめるのは、

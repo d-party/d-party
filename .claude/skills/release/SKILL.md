@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a unified d-party release by dispatching the root release.yml workflow with a patch / minor / major version bump. Confirms the bump type with the user through explicit options before dispatching (the maintenance skill decides it by its own rules instead), then watches the run through the version bump, the amd64 / arm64 GHCR image builds and the Chrome Web Store upload, and finally prepends a "追加機能" section to the release notes GitHub generated. Use when asked to release, cut a version, publish, or tag d-party.
+description: Cut a unified d-party release by dispatching the root release.yml workflow with a patch / minor / major version bump. Confirms the bump type with the user through explicit options before dispatching (the maintenance skill decides it by its own rules instead), then watches the run through the version bump, the amd64 / arm64 GHCR image builds and the Chrome Web Store upload, and finally prepends a "追加機能" section to the release notes GitHub generated. Use when asked to release, cut a version, publish, or tag d-party ("リリースして", "バージョンを上げて", "拡張機能を公開して", "本番に出して"), to add the 追加機能 section to a release's notes, or to recover a failed release run. Never bump versions or push tags by hand instead of this. For a full upkeep cycle that ends in a release, use maintenance.
 ---
 
 # Release (d-party)
@@ -67,23 +67,30 @@ gh run list -R d-party/d-party --branch main --limit 10
 
 ## 3. 起動
 
-ユーザーが選んだ値で `release.yml` を dispatch する:
+ユーザーが選んだ値で `release.yml` を dispatch する。`gh workflow run` は作った run の URL を
+出すので、その末尾が run の id になる:
 
 ```bash
 gh workflow run release.yml -R d-party/d-party --ref main \
   -f bump_type=<patch|minor|major> \
   -f publish=<true|false>
+# → https://github.com/d-party/d-party/actions/runs/<id>
 ```
 
-起動直後は run が現れるまで数秒かかる。id を取って watch する:
+URL が出なかったときは、dispatch より後に作られた run だけから拾う（`--limit 1` だけで取ると、
+直前の別の run を掴むことがある）:
 
 ```bash
-sleep 8
-RUN=$(gh run list -R d-party/d-party --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')
-gh run watch "$RUN" -R d-party/d-party --exit-status
+gh run list -R d-party/d-party --workflow release.yml --event workflow_dispatch \
+  --created ">=<dispatch した時刻（UTC）>" --json databaseId,createdAt
 ```
 
-`images` ジョブは 2 イメージ × 2 アーキテクチャを焼くので**数分以上かかる**。
+シェル変数は Bash の呼び出しをまたいで残らないので、id とタグは値のまま書くかファイルに置く
+（§4 · §6 で使う）。
+
+監視は `gh run watch <id> -R d-party/d-party --exit-status` を **`run_in_background` で**起動し、
+終わりの通知を待つ。`images` ジョブは 2 イメージ × 2 アーキテクチャを焼くので数十分かかり、
+前景の Bash の上限（10 分）を超える。
 
 ## 4. 完了確認
 
@@ -136,9 +143,11 @@ done
 - 機能の追加が無いときは 1 行だけ: `- 新機能の追加はありません（<何をした版かの要約>）`
   （例: `（PostgreSQL 18 への更新と依存関係の更新）`）
 
+`release-note.md` は Bash の外（Write ツール）で書くので、作業用ディレクトリ `<W>` は scratchpad の
+下に作り、パスを値のまま使う。
+
 ```bash
-TAG=<タグ>
-W=$(mktemp -d)
+TAG=<タグ>; W=<作業用ディレクトリ>
 gh release view "$TAG" -R d-party/d-party --json body -q .body > "$W/release-body.md"
 # 追記済みなら（再実行など）二重に足さない。0 のときだけ続ける
 grep -c '^## 追加機能' "$W/release-body.md"
@@ -161,7 +170,7 @@ gh release view "$TAG" -R d-party/d-party --json body -q .body | grep -c -e '^##
 - **version ジョブは成功したが images / extension が落ちた**
   → タグと Release はすでに存在する。原因が一時的なもの（ランナー・レジストリ・
     ストアの障害）なら、その run を **Re-run failed jobs** で再実行する（version ジョブは
-    再実行されず、同じタグで続きが走る）。`gh run rerun "$RUN" -R d-party/d-party --failed`
+    再実行されず、同じタグで続きが走る）。`gh run rerun <id> -R d-party/d-party --failed`
   → 修正にコードの変更が要るなら、修正を main にマージしてから新しいバージョンで
     リリースし直す。`release.yml` をもう一度 dispatch すると最新タグから次の版を計算するので、
     同じバージョンにはならない。タグは上書きしない。
