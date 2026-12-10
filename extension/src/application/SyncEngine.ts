@@ -273,7 +273,9 @@ export class SyncEngine {
 
   // プレイヤーへ頼んで、まだ反映されていない値。基準が変わった後に遅れて反映されても、手元の
   // 操作と取り違えない。反映されたのを見たら忘れる（その後に同じ値になるのは、利用者の操作）。
-  private commandedPaused: Command<boolean> | null = null;
+  // 再生と停止は別々に覚える（再生を頼んだのが反映される前に停止も頼むと、両方が遅れて届く）。
+  // 値は頼んだ時刻。
+  private readonly commandedPaused = new Map<boolean, number>();
   private commandedRate: Command<number> | null = null;
   private commandedSeek: SeekCommand | null = null;
   // シークにかかる時間の見込み（秒）。その分だけ先へシークする。端末と回線で違うので、
@@ -538,11 +540,15 @@ export class SyncEngine {
     this.observed = observe(snapshot, now, this.observed);
   }
 
+  /** `paused` にするよう頼んで、まだ反映されていないか（頼んでから `COMMAND_ECHO_MS` の間）。 */
+  private awaitingToggle(paused: boolean, now: number): boolean {
+    const at = this.commandedPaused.get(paused);
+    return at !== undefined && now - at < COMMAND_ECHO_MS;
+  }
+
   /** 頼んだ再生 / 停止 · 速度が反映されていたら、頼んだことを忘れる。 */
   private forgetLanded(snapshot: PlayerSnapshot): void {
-    if (this.commandedPaused?.value === snapshot.paused) {
-      this.commandedPaused = null;
-    }
+    this.commandedPaused.delete(snapshot.paused);
     if (
       this.commandedRate &&
       sameRate(this.commandedRate.value, snapshot.rate)
@@ -831,7 +837,7 @@ export class SyncEngine {
     if (
       snapshot.paused !== observed.paused &&
       snapshot.paused !== this.reference(now)?.paused &&
-      !echoes(this.commandedPaused, now, (value) => value === snapshot.paused)
+      !this.awaitingToggle(snapshot.paused, now)
     ) {
       this.tryEmit(snapshot.paused ? "pause" : "playing", snapshot, now);
     }
@@ -1015,11 +1021,17 @@ export class SyncEngine {
     const finished = snapshot.ended && !target.paused;
     if (snapshot.paused !== target.paused && !finished) {
       inSync = false;
-      if (now >= this.nextToggleAt) {
+      // 前に頼んだ同じ操作が、まだ反映されるかもしれない間は重ねて頼まない。遅い端末で 2 回目が
+      // 遅れて届くと、間に利用者がした操作を打ち消す（dアニメストアのボタンは押すたびに切り替わる
+      // ので、重ねて押すと元に戻る）。
+      if (
+        now >= this.nextToggleAt &&
+        !this.awaitingToggle(target.paused, now)
+      ) {
         this.nextToggleAt =
           now + Math.min(RETRY_MS * 2 ** this.toggleAttempts, MAX_BACKOFF_MS);
         this.toggleAttempts += 1;
-        this.commandedPaused = { value: target.paused, at: now };
+        this.commandedPaused.set(target.paused, now);
         this.lastCommandAt = now;
         if (target.paused) player.pause();
         else player.play();
@@ -1200,7 +1212,7 @@ export class SyncEngine {
     this.observed = null;
     this.pending.clear();
     this.optimistic = null;
-    this.commandedPaused = null;
+    this.commandedPaused.clear();
     this.commandedRate = null;
     this.commandedSeek = null;
     this.seekProbe = null;

@@ -131,6 +131,50 @@ test("100 人: 10 人が同時に別々の操作をしても、揃う", async (t
   assert.deepEqual(world.server.throttled, []);
 });
 
+test("100 人: ばらばらの操作が 1 分続いても、操作をやめたら何も流れなくなり、全員が揃う", async (t) => {
+  // ループしないことの本質: 利用者が操作をやめたら、ルームに流れる操作も止まる。
+  const { world, host, guests } = await bigRoom(t);
+  const everyone = [host, ...guests];
+  const before = world.operations().length;
+  let userActions = 0;
+
+  const until = Date.now() + 60_000;
+  while (Date.now() < until) {
+    const { player } = everyone[Math.floor(world.random() * everyone.length)];
+    const roll = world.random();
+    if (roll < 0.3) {
+      if (player.paused) player.userPlay();
+      else player.userPause();
+      userActions += 1;
+    } else if (roll < 0.7) {
+      // 終わりまで再生しない所へ（見終えた知らせは利用者の操作ではないので、数が合わなくなる）。
+      player.userSeek(world.between(0, 1000));
+      userActions += 1;
+    } else if (roll < 0.85) {
+      player.userRate([1, 1.25, 1.5, 2][Math.floor(world.random() * 4)]);
+      userActions += 1;
+    } else {
+      // 利用者の操作ではない: 読み込みが詰まる。
+      player.stall(world.between(500, 4000));
+    }
+    await world.advance(world.between(200, 1500));
+  }
+  await world.advance(30_000);
+  const settled = world.operations().length;
+  await world.advance(30_000);
+
+  // 何もしない 30 秒の間、操作はひとつも流れない（反響が反響を呼ぶループが無い）。
+  assert.equal(world.operations().length, settled);
+  assert.deepEqual(world.outOfSync(TOLERANCE), []);
+  // 流れた操作は、利用者の操作の数を超えない（反響 · 送り直し · 合わせ直しで増えない）。
+  const sent = settled - before;
+  assert.ok(
+    sent <= userActions,
+    `操作 ${sent} 件 / 利用者の操作 ${userActions} 回`,
+  );
+  assert.deepEqual(world.server.throttled, []);
+});
+
 test("100 人: サーバーの処理が遅い間に操作が重なっても、揃う", async (t) => {
   const { world, host, guests } = await bigRoom(t);
   // 1 件の処理に 0〜3 秒かかる（Redis や DB が詰まっている）。

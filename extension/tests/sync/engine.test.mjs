@@ -174,6 +174,29 @@ test("当てようとして失敗しても（自動再生の制限）、何も�
   assert.ok(ctx.commands.filter((c) => c === "play").length <= 6);
 });
 
+test("頼んだ再生の反映が遅くても、重ねて頼まない（遅れて届いた 2 回目が利用者の停止を打ち消さない）", async () => {
+  const ctx = setup({ player: { paused: true } });
+
+  const plays = () => ctx.commands.filter((c) => c === "play").length;
+
+  ctx.engine.remoteState(ctx.state({ rev: 2, paused: false }));
+  assert.equal(plays(), 1);
+  // 遅い端末。2.5 秒たっても反映されない。dアニメストアのボタンは押すたびに切り替わるので、
+  // ここで重ねて押すと元に戻る。
+  await ctx.advance(2500);
+  assert.equal(plays(), 1);
+  ctx.video.paused = false;
+  ctx.engine.playerEvent("playing");
+  // 反映された直後に、利用者が止めた。
+  ctx.active = true;
+  ctx.video.paused = true;
+  ctx.engine.playerEvent("pause");
+  await ctx.advance(3000);
+
+  assert.deepEqual(ctx.kinds(), ["pause"]);
+  assert.equal(plays(), 1);
+});
+
 test("当てた停止の反映が遅れ、その間にルームが再生へ戻っても、送り返さない", async () => {
   const ctx = setup();
   ctx.active = true;
