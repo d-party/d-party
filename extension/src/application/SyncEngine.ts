@@ -241,6 +241,11 @@ interface Switching {
   announce: boolean;
   sentOpId: string | null;
   retried: boolean;
+  /**
+   * 結果を待ちきれずに送り直した、前の `loaded`。結果が遅れただけで成立していたら（サーバーが遅い）、
+   * 送り直した方は「もう移っている」（`noop`）になる。前の方の結果で、話を移した本人だと分かる。
+   */
+  retriedOpId: string | null;
 }
 
 interface Navigation {
@@ -385,7 +390,12 @@ export class SyncEngine {
         if (!sent.silent) this.deps.events.onApplied(sent.kind, sent.rate);
       } else if (reason === "one_way") this.deps.events.onBlocked();
     }
-    if (this.switching?.sentOpId === opId) {
+    const switching = this.switching;
+    if (
+      switching &&
+      (switching.sentOpId === opId || switching.retriedOpId === opId)
+    ) {
+      // 同じ接続の結果は送った順に届くので、前の `loaded` の結果が先に来る。
       if (status === "applied") this.becomeLeader(now);
       // 先に誰かが同じ話へ移していた（noop）か、ルームは別の話へ行った（rejected）。合わせる側になる。
       else this.enterSettling(now, "follow");
@@ -569,6 +579,7 @@ export class SyncEngine {
       if (switching?.sentOpId !== opId) continue;
       // 話を移した `loaded` が届かなかった。ルームがまだ元の話にいるなら、もう一度だけ送る。
       if (!switching.retried && this.target?.part_id === switching.from) {
+        switching.retriedOpId = opId;
         switching.sentOpId = null;
         switching.retried = true;
       } else {
@@ -650,6 +661,7 @@ export class SyncEngine {
           announce: true,
           sentOpId: null,
           retried: false,
+          retriedOpId: null,
         };
       }
       this.switching.announce = !this.deps.blocked();

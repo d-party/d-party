@@ -96,7 +96,7 @@ function legacyHeartbeat(state, op, at, nowMs) {
   if (nowMs - state.changed < LEGACY_SYNC_QUIET_MS) {
     return rejected(state, "stale");
   }
-  return applied(full(state, op, at), op.part_id !== state.part_id);
+  return applied(full(state, op, at));
 }
 
 function heartbeat(state, op, at, nowMs, isHost) {

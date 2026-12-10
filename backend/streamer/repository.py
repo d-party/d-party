@@ -25,7 +25,7 @@ from .codes import new_room_code
 from .entries import record_entry
 from .format import RoomSetting, User
 from .models import ReactionType, Room, Service, service_of
-from .playback import Operation, Outcome, Playback, decide
+from .playback import Operation, Outcome, Playback, Status, decide
 from .presence import Member
 from .reactions import add_reaction_counts
 from .util import is_valid_uuid
@@ -175,9 +175,16 @@ def apply_operation(
 
     ホストかどうかも同じ読み出しで確かめ、``user`` へ入れる。在室情報が消えていたら
     ``presence.RoomLostError``。
+
+    このサービスの話の id として長すぎる ``part_id``（受信では、どのサービスでも収まる長さに
+    切り詰めるだけ）は、ルームの話にも配る値にもしない。``Room.meta`` に保存できず、タイムライン
+    だけが移ってしまう。
     """
+    max_length = service_of(room).part_id_max_length
 
     def step(state: Playback | None, now_ms: int, is_host: bool) -> Outcome:
+        if len(operation.part_id) > max_length:
+            return Outcome(Status.REJECTED, state, "part_mismatch")
         return decide(state, operation, now_ms, is_host=is_host, one_way=one_way)
 
     outcome, now_ms, user.is_host = presence.update_playback(
@@ -203,10 +210,10 @@ def follow_part(room: Room) -> None:
         # 評価して初めてロックが掛かる。
         list(Room.objects.select_for_update().filter(pk=room.pk).values("pk"))
         state, _ = presence.read_playback(room.room_id)
-        service = service_of(room)
-        if state is None or len(state.part_id) > service.part_id_max_length:
+        if state is None:
             return
-        room.meta = service.to_meta(state.part_id)
+        # 長すぎる話の id は、状態へ入る前に断っている（``apply_operation``）。
+        room.meta = service_of(room).to_meta(state.part_id)
         # 接続ごとに持つ古い行で他のカラムを上書きしない。
         room.save(update_fields=["meta", "updated_at"])
         presence.set_part_id(room.room_id, state.part_id)

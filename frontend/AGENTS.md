@@ -109,7 +109,10 @@ probe のパスは古い版の manifest に合わせてあるので変えない�
 
 拡張機能を持たない人向け。backend の `spectate` で WS につなぎ、既存の `video_operation`
 ブロードキャストから再生位置を計算する（こちらからは送らない）。初期タイトルはルームの取得 API、
-以降は `video_operation.title`。`useSearchParams` を使うのでページを `Suspense` で包む。
+以降は `video_operation.title`。`spectate` の応答の `option` で、最初の操作を待たずに今の位置を出す。
+話を移す操作（`next` / `prev` など。一覧は backend の `NAV_HINTS` と契約テストで突き合わせる）と、
+載っている `state`（ルームの再生状態）と話の違う配信（旧版の拡張機能の操作は送り主の値のまま配られる）は
+読まない。`useSearchParams` を使うのでページを `Suspense` で包む。
 
 `?timer=true&popup=1` は `openTimerPopup(link)` が開く 380×280 の小窓。`TimerView` が
 `fixed inset-0` で Header / Footer を覆う。ポップアップがブロックされたら同じタブで開く。

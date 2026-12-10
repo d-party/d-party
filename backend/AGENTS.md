@@ -282,7 +282,9 @@ Helm が Service 名 `<release>-django` を渡す）。
     話と同じときだけ。compare-and-swap）。同時に別々の話へ移った · 遅れて前の話から自動で進んだ、
     という操作ではルームは動かない（`part_mismatch`）。成立したら `Room.meta` も書き換える
     （`repository.follow_part`。行をロックしてから今の状態の話を読んで書くので、別々の接続の書き込みが
-    前後しても、残るのは最新の話）。
+    前後しても、残るのは最新の話）。このサービスの話の id として長すぎる `part_id`（受信ではどのサービスでも
+    収まる長さに切るだけ）の操作は、`decide` の前に `part_mismatch` で断る（`repository.apply_operation`。
+    `Room.meta` に保存できず、タイムラインだけが移ってしまう）。
   - `base_rev` の無い操作は旧版として扱う（`Operation.legacy`）。反響は同じく `NOOP` で止まり、話を
     移せるのはホストの `loaded` だけ（旧版のホストは話が変わると必ず送る。まだ前の話にいるホストの
     操作 · 定期報告で移すと、新しい版の人の `loaded` で先に移ったルームを引き戻す）、ホストの定期報告が

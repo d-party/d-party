@@ -270,7 +270,8 @@ def _legacy_heartbeat(state: Playback, op: Operation, at: int, now_ms: int) -> O
         return _relay(state, op)
     if now_ms - state.changed < LEGACY_SYNC_QUIET_MS:
         return Outcome(Status.REJECTED, state, "stale")
-    return _applied(_full(state, op, at), part_changed=op.part_id != state.part_id)
+    # 話は同じ（別の話からの報告は上で配るだけにしている）。
+    return _applied(_full(state, op, at))
 
 
 def _change_part(state: Playback, op: Operation, at: int, *, is_host: bool) -> Outcome:

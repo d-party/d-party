@@ -1020,6 +1020,25 @@ test("自分の loaded でルームが移ったら、待つ間に進んだ分を
   assert.deepEqual(ctx.applied, [["loaded", 1]]);
 });
 
+test("loaded の結果が遅れて送り直しても、前の 1 通が成立していたら話を移した本人になる", async () => {
+  const ctx = setup();
+  await switchEpisode(ctx, "2");
+  // 視聴履歴の位置へ飛んで再生が始まった。サーバーが遅く、結果は 5 秒たっても届かない。
+  ctx.video.time = 300;
+  ctx.video.paused = false;
+  await ctx.advance(5500);
+  assert.deepEqual(ctx.kinds(), ["loaded", "loaded"]);
+
+  // 1 通目は成立していた（結果が遅れて届く）。2 通目は、もう移っているので noop。
+  const moved = ctx.state({ rev: 2, part_id: "2", time: 0, paused: true });
+  ctx.engine.ack("op1", "applied", "", moved);
+  ctx.engine.ack("op2", "noop", "", moved);
+
+  // 移した本人として、待つ間に進んだ分を知らせる（合わせる側になって 0 秒へ引き戻されない）。
+  assert.deepEqual(ctx.kinds(), ["loaded", "loaded", "playing", "seek"]);
+  assert.ok(!ctx.commands.some((command) => command.startsWith("seek")));
+});
+
 test("先に誰かが同じ話へ移していたら、合わせる側になる", async () => {
   const ctx = setup();
   await switchEpisode(ctx, "2");

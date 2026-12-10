@@ -557,6 +557,19 @@ async def test_the_stored_episode_follows_the_timeline_whatever_the_write_order(
     await _close(host, first, second)
 
 
+async def test_the_stored_episode_is_left_alone_while_there_is_no_timeline():
+    """旧版のホストが作ったばかりのルーム（再生状態がまだ無い）では、行の話を書き換えない。"""
+    host = await _connect()
+    created = await _create(host, option=None)
+    assert "state" not in created
+    room = await database_sync_to_async(Room.objects.get)(room_id=created["room_id"])
+
+    await repository.follow_part(room)
+
+    assert await _stored_part_id(created["room_id"]) == "1"
+    await _close(host)
+
+
 async def test_dmm_tv_moves_the_room_the_same_way():
     host = await _connect(DmmPartyConsumer, "/dmm-tv/party/")
     created = await _create(

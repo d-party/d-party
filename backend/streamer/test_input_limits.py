@@ -11,10 +11,12 @@ from .consumers import AnimePartyConsumer
 from .format import (
     OPTION_SRC_MAX_LENGTH,
     PART_ID_RECEIVE_MAX_LENGTH,
+    Option,
     SyncResponseRequest,
     UserRef,
 )
 from .models import (
+    SERVICES,
     USER_ICON_MAX_LENGTH,
     USER_NAME_MAX_LENGTH,
     Room,
@@ -159,7 +161,7 @@ async def test_video_operation_clips_the_relayed_option():
         {
             "action": "video_operation",
             "operation": "seeked",
-            "option": OVERSIZED_OPTION,
+            "option": {**OVERSIZED_OPTION, "part_id": "1"},
             "request_id": 2,
         }
     )
@@ -169,8 +171,42 @@ async def test_video_operation_clips_the_relayed_option():
     # 読めない値は、再生状態へ入れるときに既定（再生中 · 等速）へ寄せる。
     assert relayed["paused"] == "False"
     assert relayed["rate"] == "1"
-    assert relayed["part_id"] == "9" * PART_ID_RECEIVE_MAX_LENGTH
-    # 保存できる長さを超える part_id は、ホストのものでも保存しない。
+    await host.disconnect()
+    await guest.disconnect()
+
+
+def test_a_received_part_id_is_clipped_to_what_any_service_can_hold():
+    """どのサービスのルームかは検証の後で決まるので、まず最も長いサービスに収まる長さへ切る。"""
+    option = Option.model_validate(OVERSIZED_OPTION)
+
+    assert option.part_id == "9" * PART_ID_RECEIVE_MAX_LENGTH
+    assert (
+        max(service.part_id_max_length for service in SERVICES)
+        == PART_ID_RECEIVE_MAX_LENGTH
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_a_part_id_too_long_for_the_service_neither_moves_nor_reaches_anyone():
+    """受信ではどのサービスでも収まる長さに切るだけ。このサービスの話の id としては受け付けない。"""
+    host, created, guest, _ = await _room_with_guest()
+
+    for fields in ({}, {"op_id": "x1", "base_rev": 0, "from_part_id": "1"}):
+        await host.send_json_to(
+            {
+                "action": "video_operation",
+                "operation": "loaded",
+                "option": OVERSIZED_OPTION,
+                "request_id": 2,
+                **fields,
+            }
+        )
+
+    result = await host.receive_json_from()
+    while result["action"] != "op_result":
+        result = await host.receive_json_from()
+    assert (result["status"], result["reason"]) == ("rejected", "part_mismatch")
+    assert await guest.receive_nothing()
     room = await _room(created["room_id"])
     assert room.part_id == "1"
     await host.disconnect()
