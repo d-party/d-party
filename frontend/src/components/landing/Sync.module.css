@@ -1,0 +1,1457 @@
+/*
+ * トップの看板「同期の連鎖」（SyncSign.tsx）。デザインの Top の `.stage-box` · `.mini` を写したもの。
+ * 人の印（名前は出さない）: 1 台目 = ミサイル · 2 台目（押す画面）= パーティー · 3 台目 = クラッカー（`.c-*` が --c を決める）。
+ * 操作のパルスと通った線は、押した画面の色で配られる。d-party の補正は赤。
+ * 間合いはユーザーが採用した所なので、値を変えるときはデザインの Top / Pulse と突き合わせる。
+ */
+
+/* ===== 3 台のプレイヤー（中の寸法は cqw。舞台の幅に比例して縮む） ===== */
+.stageBox {
+  container-type: inline-size;
+  width: 100%;
+}
+.stage {
+  position: relative;
+  aspect-ratio: 100 / 92;
+}
+.stage::before {
+  content: "";
+  position: absolute;
+  left: 28%;
+  top: 30%;
+  width: 44%;
+  height: 44%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(251 44 54 / 13%),
+    rgb(251 44 54 / 9%) 30%,
+    rgb(251 44 54 / 4%) 60%,
+    rgb(251 44 54 / 0%)
+  );
+  animation: fade-in 1s ease 0.9s both;
+}
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.wLine {
+  stroke: rgb(255 255 255 / 20%);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+}
+/* 通った線: パルスが走ると押した画面の色で灯り、約 0.5 秒残る（点を見逃しても道筋が読める） */
+.wGlow {
+  stroke: color-mix(in srgb, var(--c) 80%, transparent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+}
+.hubR {
+  fill: none;
+  stroke: rgb(251 44 54 / 18%);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.hubC {
+  fill: #1a1416;
+  stroke: rgb(251 44 54 / 85%);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.hubF {
+  fill: none;
+  stroke: color-mix(in srgb, var(--c) 75%, transparent);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+.hubIco path {
+  fill: none;
+  stroke: #ececef;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.pulse {
+  opacity: 0;
+}
+.pulse .ph {
+  fill: color-mix(in srgb, var(--c) 34%, transparent);
+}
+.pulse .pm {
+  fill: color-mix(in srgb, var(--c) 78%, transparent);
+}
+.pulse .pc {
+  fill: color-mix(in srgb, var(--c) 30%, #fff);
+}
+.scr {
+  position: absolute;
+  width: 44cqw;
+  padding: 1.2cqw;
+  box-sizing: border-box;
+  border-radius: 2.4cqw;
+  background: linear-gradient(180deg, #1c1d23, #16171b);
+  border: 1px solid color-mix(in srgb, var(--c) 36%, rgb(255 255 255 / 8%));
+  box-shadow:
+    0 3cqw 7cqw -2cqw rgb(0 0 0 / 75%),
+    0 0 6cqw -2cqw color-mix(in srgb, var(--c) 26%, transparent);
+  animation: enter-pop 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.06) both;
+}
+.scr1 {
+  left: 0;
+  top: 3cqw;
+}
+.scr2 {
+  left: 56cqw;
+  top: 16cqw;
+}
+.scr3 {
+  left: 22cqw;
+  top: 57cqw;
+}
+/* 人の印: 名前の代わりに、色の付いた人のアイコンだけ（拡張機能の参加者のアイコンと同じ考え方） */
+.who {
+  position: absolute;
+  z-index: 3;
+  top: -13px;
+  left: 1.8cqw;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 16%, #0d0e13);
+  border: 1px solid color-mix(in srgb, var(--c) 48%, rgb(255 255 255 / 10%));
+  color: var(--c);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c) 30%, transparent);
+}
+.who svg {
+  width: 14px;
+  height: 14px;
+}
+.view {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 1.4cqw;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      28% 46% at 72% 36%,
+      rgb(255 208 150 / 72%),
+      rgb(255 208 150 / 0%) 72%
+    ),
+    radial-gradient(
+      58% 70% at 12% 96%,
+      rgb(127 200 248 / 30%),
+      rgb(127 200 248 / 0%) 70%
+    ),
+    linear-gradient(160deg, #1b1e46 0%, #3b2a68 42%, #7e3762 72%, #bd6a4c 100%);
+}
+.view::before {
+  content: "";
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  bottom: -36%;
+  height: 64%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(180deg, rgb(13 14 19 / 20%), rgb(13 14 19 / 86%));
+}
+.view::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    rgb(255 255 255 / 0%) 40%,
+    rgb(255 255 255 / 9%) 49%,
+    rgb(255 255 255 / 0%) 58%
+  );
+}
+.ov {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: rgb(8 9 12 / 18%);
+  opacity: 0;
+}
+.ovBtn {
+  display: grid;
+  place-items: center;
+  width: 8.4cqw;
+  height: 8.4cqw;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 38%);
+  border: 1px solid rgb(255 255 255 / 50%);
+  color: #fff;
+}
+.ovBtn svg {
+  width: 3.6cqw;
+  height: 3.6cqw;
+  margin-left: 0.4cqw;
+}
+/* トーストは操作だけ（誰が押したかは出さない） */
+.toast {
+  position: absolute;
+  z-index: 2;
+  top: 1.6cqw;
+  right: 1.4cqw;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: rgb(13 14 19 / 90%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fafafa;
+  white-space: nowrap;
+  opacity: 0;
+}
+.toast svg {
+  width: 12px;
+  height: 12px;
+  color: #fafafa;
+}
+.spin {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  width: 7cqw;
+  height: 7cqw;
+  margin: -3.5cqw 0 0 -3.5cqw;
+  opacity: 0;
+}
+.spin svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.spin circle {
+  fill: none;
+  stroke: rgb(255 255 255 / 85%);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 34 100;
+}
+.ctrl {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  height: 4cqw;
+  margin-top: 1.1cqw;
+}
+.pp {
+  position: relative;
+  flex: none;
+  width: 3.2cqw;
+  height: 3.2cqw;
+  overflow: hidden;
+  color: #fff;
+}
+.ppStrip {
+  display: block;
+}
+.ppStrip svg {
+  display: block;
+  width: 3.2cqw;
+  height: 3.2cqw;
+}
+.track {
+  position: relative;
+  flex: 1;
+  height: 2.6cqw;
+  overflow-x: clip;
+}
+.track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0.6cqw;
+  margin-top: -0.3cqw;
+  border-radius: 1cqw;
+  background: rgb(255 255 255 / 14%);
+}
+.fill {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-50%);
+}
+.fill::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 1.3cqw;
+  top: 50%;
+  height: 0.6cqw;
+  margin-top: -0.3cqw;
+  border-radius: 1cqw;
+  background: color-mix(in srgb, var(--c) 85%, transparent);
+}
+.fill::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 2.4cqw;
+  height: 2.4cqw;
+  margin-top: -1.2cqw;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 0.45cqw color-mix(in srgb, var(--c) 35%, transparent);
+}
+.fix {
+  position: absolute;
+  z-index: 1;
+  right: -0.5cqw;
+  top: 50%;
+  width: 3.4cqw;
+  height: 3.4cqw;
+  margin-top: -1.7cqw;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 0.4cqw solid var(--red);
+  opacity: 0;
+}
+.tc {
+  flex: none;
+  width: 10.4cqw;
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: max(12px, 2.3cqw);
+  font-weight: 500;
+  line-height: 1;
+  color: #e4e4e7;
+}
+.cur {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: 0;
+  width: 3.4cqw;
+  height: 4.6cqw;
+  transform-origin: 0 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.cur svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.cur path {
+  fill: #fff;
+  stroke: #0d0e13;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.rip {
+  position: absolute;
+  left: -2.6cqw;
+  top: -2.6cqw;
+  width: 5.2cqw;
+  height: 5.2cqw;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 0.4cqw solid rgb(255 255 255 / 85%);
+  opacity: 0;
+}
+
+/* 1 本の 12 秒の筋書き（押す画面 = 2 台目 の時刻が基準）。1% = 0.12 秒。
+   押す画面の 停止 15% · 再生 36% · スキップ 53%。3 台目 +0.24 秒 · 1 台目 +0.3 秒。3 台目の遅れ 64%〜81.5%。
+   パルスが通った線は、押した画面の色で約 0.5 秒灯る。 */
+.scr2 .fill {
+  animation: bar-2 12s linear 0.2s infinite both;
+}
+.scr3 .fill {
+  animation: bar-3 12s linear 0.2s infinite both;
+}
+.scr1 .fill {
+  animation: bar-1 12s linear 0.2s infinite both;
+}
+.ov {
+  animation: st-ov 12s linear 0.2s infinite both;
+}
+.ppStrip {
+  animation: st-ico 12s linear 0.2s infinite both;
+}
+.toastP {
+  animation: st-toast-p 12s linear 0.2s infinite both;
+}
+.toastS {
+  animation: st-toast-s 12s linear 0.2s infinite both;
+}
+.scr3 .ov,
+.scr3 .ppStrip,
+.scr3 .toast {
+  animation-delay: 0.44s;
+}
+.scr1 .ov,
+.scr1 .ppStrip,
+.scr1 .toast {
+  animation-delay: 0.5s;
+}
+.spin {
+  animation: st-spin 12s linear 0.2s infinite both;
+}
+.fix {
+  animation: st-fix 12s ease-out 0.2s infinite both;
+}
+.pIn {
+  animation: st-p-in 12s linear 0.2s infinite both;
+}
+.pO3 {
+  animation: st-p-o3 12s linear 0.2s infinite both;
+}
+.pO1 {
+  animation: st-p-o1 12s linear 0.2s infinite both;
+}
+.pFix {
+  animation: st-p-fix 12s linear 0.2s infinite both;
+}
+.hubF {
+  animation: st-flash 12s ease-out 0.2s infinite both;
+}
+.hubF2 {
+  animation-name: st-flash-fix;
+}
+.gIn {
+  animation: st-g-in 12s linear 0.2s infinite both;
+}
+.gO3 {
+  animation: st-g-o3 12s linear 0.2s infinite both;
+}
+.gO1 {
+  animation: st-g-o1 12s linear 0.2s infinite both;
+}
+.gFix {
+  animation: st-g-fix 12s linear 0.2s infinite both;
+}
+.scr3 .tc {
+  animation: st-lag 12s linear 0.2s infinite both;
+}
+.cur {
+  animation: st-cur 12s cubic-bezier(0.45, 0, 0.25, 1) 0.2s infinite both;
+}
+.rip {
+  animation: st-rip 12s ease-out 0.2s infinite both;
+}
+
+@keyframes bar-2 {
+  0% {
+    transform: translateX(-50%);
+  }
+  15% {
+    transform: translateX(-42.8%);
+  }
+  36% {
+    transform: translateX(-42.8%);
+  }
+  53% {
+    transform: translateX(-34.64%);
+  }
+  53.15% {
+    transform: translateX(-72.488%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+@keyframes bar-3 {
+  0% {
+    transform: translateX(-50%);
+  }
+  17% {
+    transform: translateX(-41.84%);
+  }
+  17.12% {
+    transform: translateX(-42.8%);
+  }
+  38% {
+    transform: translateX(-42.8%);
+  }
+  38.12% {
+    transform: translateX(-41.782%);
+  }
+  55% {
+    transform: translateX(-33.68%);
+  }
+  55.12% {
+    transform: translateX(-71.542%);
+  }
+  64% {
+    transform: translateX(-67.28%);
+  }
+  81.5% {
+    transform: translateX(-67.28%);
+  }
+  81.62% {
+    transform: translateX(-58.822%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+@keyframes bar-1 {
+  0% {
+    transform: translateX(-50%);
+  }
+  17.5% {
+    transform: translateX(-41.6%);
+  }
+  17.62% {
+    transform: translateX(-42.8%);
+  }
+  38.5% {
+    transform: translateX(-42.8%);
+  }
+  38.62% {
+    transform: translateX(-41.542%);
+  }
+  55.5% {
+    transform: translateX(-33.44%);
+  }
+  55.62% {
+    transform: translateX(-71.302%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+@keyframes st-ov {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 0;
+  }
+  15.8% {
+    opacity: 1;
+  }
+  36% {
+    opacity: 1;
+  }
+  36.8% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes st-ico {
+  0% {
+    transform: translateY(0);
+  }
+  15% {
+    transform: translateY(0);
+  }
+  15.2% {
+    transform: translateY(-50%);
+  }
+  36% {
+    transform: translateY(-50%);
+  }
+  36.2% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes st-toast-p {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  15% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  15.9% {
+    opacity: 1;
+    transform: none;
+  }
+  29% {
+    opacity: 1;
+    transform: none;
+  }
+  30.4% {
+    opacity: 0;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes st-toast-s {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  53% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  53.9% {
+    opacity: 1;
+    transform: none;
+  }
+  61.5% {
+    opacity: 1;
+    transform: none;
+  }
+  62.9% {
+    opacity: 0;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes st-spin {
+  0% {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  64% {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  65% {
+    opacity: 1;
+    transform: rotate(40deg);
+  }
+  81.5% {
+    opacity: 1;
+    transform: rotate(560deg);
+  }
+  82.5% {
+    opacity: 0;
+    transform: rotate(600deg);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(600deg);
+  }
+}
+@keyframes st-fix {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  81.62% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  81.82% {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  86.5% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+@keyframes st-p-in {
+  0% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+  14.95% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(56px, 41px);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  16.25% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  16.3% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+  35.95% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+  36% {
+    opacity: 1;
+    transform: translate(56px, 41px);
+  }
+  37% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  37.25% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  37.3% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+  52.95% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+  53% {
+    opacity: 1;
+    transform: translate(56px, 41px);
+  }
+  54% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  54.25% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  54.3% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(56px, 41px);
+  }
+}
+@keyframes st-p-o3 {
+  0% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  15.95% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  17% {
+    opacity: 1;
+    transform: translate(42px, 57px);
+  }
+  17.25% {
+    opacity: 0;
+    transform: translate(42px, 57px);
+  }
+  17.3% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  36.95% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  37% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  38% {
+    opacity: 1;
+    transform: translate(42px, 57px);
+  }
+  38.25% {
+    opacity: 0;
+    transform: translate(42px, 57px);
+  }
+  38.3% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  53.95% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  54% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(42px, 57px);
+  }
+  55.25% {
+    opacity: 0;
+    transform: translate(42px, 57px);
+  }
+  55.3% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+}
+@keyframes st-p-o1 {
+  0% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  15.95% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  17.5% {
+    opacity: 1;
+    transform: translate(38px, 34px);
+  }
+  17.75% {
+    opacity: 0;
+    transform: translate(38px, 34px);
+  }
+  17.8% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  36.95% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  37% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  38.5% {
+    opacity: 1;
+    transform: translate(38px, 34px);
+  }
+  38.75% {
+    opacity: 0;
+    transform: translate(38px, 34px);
+  }
+  38.8% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  53.95% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  54% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  55.5% {
+    opacity: 1;
+    transform: translate(38px, 34px);
+  }
+  55.75% {
+    opacity: 0;
+    transform: translate(38px, 34px);
+  }
+  55.8% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+}
+@keyframes st-p-fix {
+  0% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  79.95% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(50px, 49px);
+  }
+  81.5% {
+    opacity: 1;
+    transform: translate(42px, 57px);
+  }
+  81.75% {
+    opacity: 0;
+    transform: translate(42px, 57px);
+  }
+  81.8% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(50px, 49px);
+  }
+}
+@keyframes st-flash {
+  0% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  15.95% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  16% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  19.5% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+  36.95% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  37% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  40.5% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+  53.95% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  54% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  57.5% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes st-flash-fix {
+  0% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  79.95% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  80% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  83.5% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes st-g-in {
+  0% {
+    opacity: 0;
+  }
+  14.95% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.3;
+  }
+  16% {
+    opacity: 0.95;
+  }
+  18.5% {
+    opacity: 0.95;
+  }
+  20.6% {
+    opacity: 0;
+  }
+  35.95% {
+    opacity: 0;
+  }
+  36% {
+    opacity: 0.3;
+  }
+  37% {
+    opacity: 0.95;
+  }
+  39.5% {
+    opacity: 0.95;
+  }
+  41.6% {
+    opacity: 0;
+  }
+  52.95% {
+    opacity: 0;
+  }
+  53% {
+    opacity: 0.3;
+  }
+  54% {
+    opacity: 0.95;
+  }
+  56.5% {
+    opacity: 0.95;
+  }
+  58.6% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes st-g-o3 {
+  0% {
+    opacity: 0;
+  }
+  15.95% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.3;
+  }
+  17% {
+    opacity: 0.95;
+  }
+  19.5% {
+    opacity: 0.95;
+  }
+  21.6% {
+    opacity: 0;
+  }
+  36.95% {
+    opacity: 0;
+  }
+  37% {
+    opacity: 0.3;
+  }
+  38% {
+    opacity: 0.95;
+  }
+  40.5% {
+    opacity: 0.95;
+  }
+  42.6% {
+    opacity: 0;
+  }
+  53.95% {
+    opacity: 0;
+  }
+  54% {
+    opacity: 0.3;
+  }
+  55% {
+    opacity: 0.95;
+  }
+  57.5% {
+    opacity: 0.95;
+  }
+  59.6% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes st-g-o1 {
+  0% {
+    opacity: 0;
+  }
+  15.95% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.3;
+  }
+  17.5% {
+    opacity: 0.95;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  22.1% {
+    opacity: 0;
+  }
+  36.95% {
+    opacity: 0;
+  }
+  37% {
+    opacity: 0.3;
+  }
+  38.5% {
+    opacity: 0.95;
+  }
+  41% {
+    opacity: 0.95;
+  }
+  43.1% {
+    opacity: 0;
+  }
+  53.95% {
+    opacity: 0;
+  }
+  54% {
+    opacity: 0.3;
+  }
+  55.5% {
+    opacity: 0.95;
+  }
+  58% {
+    opacity: 0.95;
+  }
+  60.1% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes st-g-fix {
+  0% {
+    opacity: 0;
+  }
+  79.95% {
+    opacity: 0;
+  }
+  80% {
+    opacity: 0.3;
+  }
+  81.5% {
+    opacity: 0.95;
+  }
+  84% {
+    opacity: 0.95;
+  }
+  86.1% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes st-lag {
+  0% {
+    color: #e4e4e7;
+  }
+  66% {
+    color: #e4e4e7;
+  }
+  69% {
+    color: #ffb877;
+  }
+  81.62% {
+    color: #ffb877;
+  }
+  84.5% {
+    color: #e4e4e7;
+  }
+  100% {
+    color: #e4e4e7;
+  }
+}
+@keyframes st-cur {
+  0% {
+    opacity: 0;
+    transform: translate(80cqw, 68cqw) scale(1);
+  }
+  4% {
+    opacity: 0;
+    transform: translate(80cqw, 68cqw) scale(1);
+  }
+  6% {
+    opacity: 1;
+    transform: translate(77cqw, 63cqw) scale(1);
+  }
+  12.5% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(1);
+  }
+  14.2% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(1);
+  }
+  14.8% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(0.8);
+  }
+  15.8% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(1);
+  }
+  35.2% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(1);
+  }
+  35.8% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(0.8);
+  }
+  36.8% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(1);
+  }
+  38.5% {
+    opacity: 1;
+    transform: translate(59.3cqw, 44.2cqw) scale(1);
+  }
+  49% {
+    opacity: 1;
+    transform: translate(67.343cqw, 44cqw) scale(1);
+  }
+  52.2% {
+    opacity: 1;
+    transform: translate(67.343cqw, 44cqw) scale(1);
+  }
+  52.8% {
+    opacity: 1;
+    transform: translate(67.343cqw, 44cqw) scale(0.8);
+  }
+  53.8% {
+    opacity: 1;
+    transform: translate(67.343cqw, 44cqw) scale(1);
+  }
+  57% {
+    opacity: 1;
+    transform: translate(67.343cqw, 44cqw) scale(1);
+  }
+  63% {
+    opacity: 0;
+    transform: translate(80cqw, 62cqw) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(80cqw, 68cqw) scale(1);
+  }
+}
+@keyframes st-rip {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  14.75% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  14.8% {
+    opacity: 0.8;
+    transform: scale(0.2);
+  }
+  18% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  35.75% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  35.8% {
+    opacity: 0.8;
+    transform: scale(0.2);
+  }
+  39% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  52.75% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  52.8% {
+    opacity: 0.8;
+    transform: scale(0.2);
+  }
+  56% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+/* 読み込みの登場（舞台の 3 台は少しずつ遅れて弾む。遅らせるのは SyncSign.tsx の animationDelay） */
+@keyframes enter-pop {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ===== 小さな看板（スマホ幅だけ。最初の画面で 3 台の位置がそろうのを見せる） ===== */
+.mini {
+  display: none;
+}
+.mini .pp {
+  width: 22px;
+  height: 22px;
+}
+.mini .ppStrip svg {
+  width: 22px;
+  height: 22px;
+}
+.lanes {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.lane {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  height: 16px;
+  color: var(--c);
+}
+.lane svg {
+  width: 14px;
+  height: 14px;
+}
+.rail {
+  position: relative;
+  height: 16px;
+  overflow-x: clip;
+}
+.rail::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 12%);
+}
+.mini .fill::before {
+  right: 5px;
+  top: 7px;
+  height: 2px;
+  margin-top: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+}
+.mini .fill::after {
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  background: var(--c);
+  box-shadow: 0 0 0 3px #18191e;
+}
+.mini .fix {
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  border-width: 2px;
+}
+.mini .tc {
+  width: auto;
+  font-size: 13px;
+}
+.l1 {
+  animation: bar-1 12s linear 0.2s infinite both;
+}
+.l2 {
+  animation: bar-2 12s linear 0.2s infinite both;
+}
+.l3 {
+  animation: bar-3 12s linear 0.2s infinite both;
+}
+
+@media (max-width: 640px) {
+  /* 小さな看板は、舞台が最初の画面に入らないスマホ幅だけ */
+  .mini {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 10px 14px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: rgb(24 25 30 / 86%);
+    border: 1px solid var(--line);
+  }
+  .toast {
+    top: auto;
+    bottom: 1.4cqw;
+    left: 0;
+    right: 0;
+    width: max-content;
+    margin: 0 auto;
+  }
+  /* トーストを下に置くので、再生の円は小さくして上の空きの中央へ */
+  .ov {
+    padding-bottom: 26px;
+    box-sizing: border-box;
+  }
+  .ovBtn {
+    width: 6.8cqw;
+    height: 6.8cqw;
+  }
+  .ovBtn svg {
+    width: 3cqw;
+    height: 3cqw;
+  }
+  .who {
+    top: -12px;
+    width: 24px;
+    height: 24px;
+  }
+  .who svg {
+    width: 13px;
+    height: 13px;
+  }
+}

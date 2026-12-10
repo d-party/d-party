@@ -1,128 +1,160 @@
-"use client";
-
-import { motion, useReducedMotion, type Variants } from "framer-motion";
-import { ArrowRight, Download } from "lucide-react";
 import Link from "next/link";
 
+import { cn } from "@d-party/ui";
+
 import { Logo } from "@/components/Logo";
-import { Button } from "@/components/ui/button";
 import { CHROME_WEBSTORE_URL } from "@/lib/links";
 
-const container: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.12, delayChildren: 0.05 } },
-};
-
-const item: Variants = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: "easeOut" } },
-};
+import { HeroStats } from "./HeroStats";
+import { ArrowIcon, CheckIcon, DownloadIcon } from "./icons";
+import type { HeroTotals } from "./loadTotals";
+import { SyncMini, SyncStage } from "./SyncSign";
+import styles from "./Hero.module.css";
 
 const BADGES = [
   "完全無料",
   "広告なし",
   "Google Chrome 拡張機能",
-  "Edge アドオン",
-  "OSS",
+  "Microsoft Edge 対応",
+  "オープンソース",
 ];
 
-export function Hero(): React.JSX.Element {
-  const reduce = useReducedMotion();
+const TITLE = "d-party";
 
+/**
+ * トップの最初の画面。PC は左に文 · 右に看板（3 台のプレイヤー）→ 対応サービス → 実績。
+ * 1020px 以下は 文 → 対応サービス → 実績 → 看板（スマホでは文の下に小さな看板）。
+ *
+ * 読み込み時に順に現れる（`.enter`。CSS だけで動くので、スクリプトを待たない）。
+ */
+export function Hero({
+  totals,
+}: {
+  totals: Promise<HeroTotals | null>;
+}): React.JSX.Element {
   return (
-    <section className="relative overflow-hidden">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10"
-      >
-        <div className="absolute left-1/2 top-[-6rem] size-[28rem] -translate-x-1/2 rounded-full bg-primary/15 blur-3xl" />
-        <div className="absolute right-[-8rem] top-32 size-[22rem] rounded-full bg-primary/10 blur-3xl" />
-      </div>
-
-      <motion.div
-        variants={container}
-        initial="hidden"
-        animate="show"
-        className="mx-auto flex max-w-4xl flex-col items-center px-4 pb-10 pt-20 text-center sm:pb-12 sm:pt-28"
-      >
-        <motion.div variants={item}>
-          <motion.div
-            animate={reduce ? undefined : { y: [0, -8, 0] }}
-            transition={
-              reduce
-                ? undefined
-                : { duration: 5, repeat: Infinity, ease: "easeInOut" }
-            }
-            // backdrop-blur は付けない。opacity をアニメーションする親の中だと
-            // iOS Safari で正しく描かれず、枠が選択されたように明るく見える。
-            className="flex size-28 select-none items-center justify-center rounded-3xl border border-border bg-card/70 shadow-xl shadow-primary/10 ring-1 ring-primary/20 sm:size-32"
-          >
-            <Logo className="size-16 sm:size-20" />
-          </motion.div>
-        </motion.div>
-
-        <motion.h1
-          variants={item}
-          className="mt-8 select-none text-5xl font-bold tracking-tight sm:text-6xl"
+    <div className={cn("wrap", styles.hero)}>
+      <div className={styles.copy}>
+        <div
+          className={cn(styles.id, "enter")}
+          style={{ animationDelay: "0.1s" }}
         >
-          {/* グラデーション文字は動かさない子要素に付ける。bg-clip-text の要素そのものが
-              transform / opacity で別レイヤーになると、iOS Safari は背景をクリップせずに
-              四角く塗り、選択されたように見える。 */}
-          <span className="bg-gradient-to-b from-foreground to-foreground/60 bg-clip-text text-transparent">
-            d-party
+          <span className={styles.logo}>
+            <Logo width={84} height={84} />
           </span>
-        </motion.h1>
-
-        <motion.p
-          variants={item}
-          className="mt-4 max-w-2xl text-lg text-muted-foreground sm:text-xl"
+          {/* 1 字ずつ下から現れる。読み上げは h1 の名前（1 語）で。 */}
+          <h1 className={styles.title} aria-label={TITLE}>
+            {Array.from(TITLE, (ch, i) => (
+              <span
+                key={i}
+                className={styles.ch}
+                aria-hidden="true"
+                style={{ animationDelay: `${0.3 + i * 0.06}s` }}
+              >
+                {ch}
+              </span>
+            ))}
+          </h1>
+        </div>
+        <p
+          className={cn(styles.lead, "enter")}
+          style={{ animationDelay: "0.45s" }}
         >
-          dアニメストア・DMM TV で、離れた友達とウォッチパーティー。
-          <br className="hidden sm:block" />
-          再生も一時停止も自動でシンクする、完全無料のブラウザ拡張機能。
-        </motion.p>
-
-        <motion.ul
-          variants={item}
-          className="mt-6 flex flex-wrap justify-center gap-2"
-        >
-          {BADGES.map((b) => (
+          <span className="nw">dアニメストア</span>・
+          <span className="nw">DMM TV</span> で、
+          {/* WebKit は word-break: auto-phrase を持たず、語の途中で折るので、文節を包む。 */}
+          <span className="nw">離れた友達と</span>
+          <span className="nw">ウォッチパーティー。</span>
+          <br />
+          再生も<span className="nw">一時停止も</span>
+          <span className={styles.hl}>自動でシンク</span>
+          する、<span className="nw">完全無料の</span>
+          <span className="nw">ブラウザ拡張機能。</span>
+        </p>
+        <ul className={cn("chips", styles.chips)} aria-label="特長">
+          {BADGES.map((badge, i) => (
             <li
-              key={b}
-              className="rounded-full border border-border bg-card/60 px-3 py-1 text-sm text-muted-foreground"
+              key={badge}
+              className={cn("chip", "enter", styles.chip)}
+              style={{ animationDelay: `${0.6 + i * 0.06}s` }}
             >
-              {b}
+              <CheckIcon />
+              {badge}
             </li>
           ))}
-        </motion.ul>
-
-        <motion.div
-          variants={item}
-          className="mt-10 flex flex-col items-center gap-3 sm:flex-row"
+        </ul>
+        <div
+          className={cn("btn-row", "enter", styles.btns)}
+          style={{ animationDelay: "0.9s" }}
         >
-          <Button asChild size="lg" className="h-12 px-8 text-base">
-            <a
-              href={CHROME_WEBSTORE_URL}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              <Download />
-              今すぐインストール
-            </a>
-          </Button>
-          <Button
-            asChild
-            size="lg"
-            variant="outline"
-            className="h-12 px-8 text-base"
+          <a
+            className={cn("btn", "btn-pri", styles.btn)}
+            href={CHROME_WEBSTORE_URL}
+            title="Chrome ウェブストア"
+            target="_blank"
+            rel="noreferrer noopener"
           >
-            <Link href="/docs">
-              使い方を見る
-              <ArrowRight />
-            </Link>
-          </Button>
-        </motion.div>
-      </motion.div>
-    </section>
+            <DownloadIcon />
+            今すぐインストール
+          </a>
+          <Link className={cn("btn", "btn-sec", styles.btn)} href="/docs">
+            使い方を見る
+            <ArrowIcon />
+          </Link>
+        </div>
+        <SyncMini className="enter" style={{ animationDelay: "1s" }} />
+      </div>
+
+      <section
+        className={cn(styles.svc, "enter")}
+        style={{ animationDelay: "0.95s" }}
+        aria-labelledby="svc-title"
+      >
+        <h2 id="svc-title" className={styles.svcLabel}>
+          対応サービス
+        </h2>
+        <ul className={styles.svcList}>
+          {/* サービスの色（@d-party/ui/service-colors.css）は、この帯の中だけで使う。 */}
+          <li
+            className={cn(
+              styles.svcItem,
+              "border-anime-store/50 bg-anime-store/7 hover:bg-anime-store/14",
+            )}
+          >
+            <span
+              className={cn(styles.svcDot, "bg-anime-store")}
+              aria-hidden="true"
+            />
+            dアニメストア
+          </li>
+          <li
+            className={cn(
+              styles.svcItem,
+              "border-dmm-tv/50 bg-dmm-tv/7 hover:bg-dmm-tv/14",
+            )}
+          >
+            <span
+              className={cn(styles.svcDot, "bg-dmm-tv")}
+              aria-hidden="true"
+            />
+            DMM TV
+          </li>
+        </ul>
+      </section>
+
+      <section
+        id="stats"
+        className={cn(styles.stats, "enter")}
+        style={{ animationDelay: "1.05s" }}
+        aria-labelledby="stats-title"
+      >
+        <h2 id="stats-title" className="sr-only">
+          d-party の実績
+        </h2>
+        <HeroStats totals={totals} />
+      </section>
+
+      <SyncStage className={styles.stage} />
+    </div>
   );
 }

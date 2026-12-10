@@ -1,0 +1,129 @@
+/*
+ * トップの実績のパネル（HeroStats.tsx）。デザインの Top の `.meters` を写し、4 つに広げたもの。
+ * 白い数字を同じ大きさで並べ、小さな印とラベル。見出しと注記は置かない。
+ * PC は 4 列 · 900px 以下は 2 列 × 2 段 · 640px 以下は 1 列（数字が左 · ラベルが右）。
+ */
+.meters {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 24px 0 22px;
+  border-radius: 20px;
+  background: rgb(24 25 30 / 84%);
+  border: 1px solid var(--line);
+  box-shadow: 0 30px 80px -44px rgb(0 0 0 / 90%);
+}
+.meter {
+  min-width: 0;
+  padding: 0 34px;
+}
+.meter + .meter {
+  border-left: 1px solid var(--line);
+}
+.num {
+  display: block;
+  margin: 0;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.skel {
+  width: 4.2em;
+  max-width: 100%;
+  height: 1.14em;
+  font-size: 48px;
+  border-radius: 10px;
+}
+.cap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #d4d4d8;
+}
+.ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgb(251 44 54 / 14%);
+  color: var(--red-ink);
+}
+.ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 1020px) {
+  .meter {
+    padding: 0 22px;
+  }
+  .num,
+  .skel {
+    font-size: 40px;
+  }
+}
+@media (max-width: 900px) {
+  .meters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0;
+  }
+  .meter {
+    padding: 20px 26px 18px;
+  }
+  .meter + .meter {
+    border-left: 0;
+  }
+  .meter:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+  .meter:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 640px) {
+  .meters {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 18px;
+  }
+  .meter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+  }
+  .meter:nth-child(even) {
+    border-left: 0;
+  }
+  .meter + .meter {
+    border-top: 1px solid var(--line);
+  }
+  .num,
+  .skel {
+    font-size: 36px;
+  }
+  .cap {
+    margin: 0;
+    font-size: 14px;
+  }
+}
+@media (max-width: 374px) {
+  .num,
+  .skel {
+    font-size: 30px;
+  }
+  .cap {
+    gap: 7px;
+    font-size: 13px;
+  }
+}

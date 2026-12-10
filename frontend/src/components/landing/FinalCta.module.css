@@ -1,0 +1,163 @@
+/* トップの最後の呼びかけ（FinalCta.tsx）。デザインの Top の `.cta` を写したもの。 */
+.cta {
+  padding-top: 112px;
+}
+.card {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  padding: 70px 32px 74px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #1a1b20, #141519);
+  border: 1px solid rgb(255 255 255 / 10%);
+}
+.card::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -280px;
+  width: 900px;
+  height: 520px;
+  margin-left: -450px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(251 44 54 / 13%),
+    rgb(251 44 54 / 12.3%) 15%,
+    rgb(251 44 54 / 10.32%) 30%,
+    rgb(251 44 54 / 7.51%) 45%,
+    rgb(251 44 54 / 4.49%) 60%,
+    rgb(251 44 54 / 2.47%) 72%,
+    rgb(251 44 54 / 0.81%) 84%,
+    rgb(251 44 54 / 0.16%) 93%,
+    rgb(251 44 54 / 0%)
+  );
+  pointer-events: none;
+}
+/* 3 つの点は人の印（名前は出さない）。真ん中から両側へ、操作が配られる */
+.ppl {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.dot {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow:
+    0 0 0 4px #1a1b20,
+    0 0 14px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.dot::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  opacity: 0;
+  animation: cta-ring 5s ease-out 1.6s infinite none;
+}
+.side::after {
+  animation-delay: 2.3s;
+}
+.wire {
+  position: relative;
+  width: 64px;
+  height: 2px;
+  background: rgb(255 255 255 / 14%);
+}
+.wireL {
+  transform: scaleX(-1);
+}
+.wire i {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  opacity: 0;
+  animation: cta-run 5s linear 1.6s infinite both;
+}
+.wire i::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #d9c4ff;
+  box-shadow: 0 0 10px var(--party);
+}
+@keyframes cta-run {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  2% {
+    opacity: 1;
+  }
+  14% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  17%,
+  100% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+}
+@keyframes cta-ring {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.7);
+  }
+  22%,
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.title {
+  position: relative;
+  margin: 26px 0 0;
+  font-size: 46px;
+  line-height: 1.3;
+  font-weight: 900;
+}
+.text {
+  position: relative;
+  margin: 16px auto 0;
+  max-width: 40em;
+  font-size: 17px;
+  color: var(--body);
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+.btn {
+  margin-top: 34px;
+  min-height: 60px;
+  padding: 0 34px;
+  font-size: 17px;
+}
+
+@media (max-width: 640px) {
+  .cta {
+    padding-top: 80px;
+  }
+  .card {
+    padding: 50px 20px 54px;
+    border-radius: 22px;
+  }
+  .title {
+    font-size: 30px;
+  }
+  .text {
+    font-size: 15px;
+  }
+  .btn {
+    width: 100%;
+  }
+}
