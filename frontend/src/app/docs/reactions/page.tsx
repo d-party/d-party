@@ -1,8 +1,16 @@
 import type { Metadata } from "next";
 
+import { SmilePlus } from "lucide-react";
+import {
+  FaFaceSadCry,
+  FaFaceSmileBeam,
+  FaHandMiddleFinger,
+  FaHeart,
+  FaThumbsUp,
+} from "react-icons/fa6";
+
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DefinitionList,
   DocArticle,
   DocFigure,
@@ -14,6 +22,7 @@ import {
   Ui,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 
 export const metadata: Metadata = docMetadata("reactions");
 
@@ -34,12 +43,13 @@ export default function ReactionsPage(): React.JSX.Element {
         />
         <DefinitionList
           items={[
-            { term: "👍 いいね", description: "標準のリアクションです。" },
-            { term: "❤️ お気に入り", description: "標準のリアクションです。" },
-            { term: "😄 笑顔", description: "標準のリアクションです。" },
-            { term: "😢 涙", description: "標準のリアクションです。" },
-            { term: "🖕 ブーイング", description: "標準のリアクションです。" },
+            { icon: <FaThumbsUp aria-hidden="true" />, term: "いいね", description: "標準のリアクションです。" },
+            { icon: <FaHeart aria-hidden="true" />, term: "お気に入り", description: "標準のリアクションです。" },
+            { icon: <FaFaceSmileBeam aria-hidden="true" />, term: "笑顔", description: "標準のリアクションです。" },
+            { icon: <FaFaceSadCry aria-hidden="true" />, term: "涙", description: "標準のリアクションです。" },
+            { icon: <FaHandMiddleFinger aria-hidden="true" />, term: "ブーイング", description: "標準のリアクションです。" },
             {
+              icon: <SmilePlus aria-hidden="true" />,
               term: "追加したリアクション",
               description: (
                 <>
@@ -50,7 +60,7 @@ export default function ReactionsPage(): React.JSX.Element {
             },
           ]}
         />
-        <Callout variant="note" title="リアクションが送られないとき">
+        <Callout kind="note" title="リアクションが送られないとき">
           <p>
             ルームの詳細設定で <Ui>リアクションを禁止する</Ui>{" "}
             がオンになっていると、リアクションはほかの人に送られず、自分の画面にだけ表示されます。
@@ -111,7 +121,7 @@ export default function ReactionsPage(): React.JSX.Element {
           caption="リアクションタブ（「追加」を開いた状態）"
           maxWidth={360}
         />
-        <Callout variant="tip">
+        <Callout kind="tip" title="ヒント">
           <p>
             エクストラリアクションは、相手が追加していなくても相手の画面に表示されます。追加はボタンを出すためだけの設定です。
           </p>
@@ -131,7 +141,7 @@ export default function ReactionsPage(): React.JSX.Element {
             { term: "ミサイル", description: "ミサイルが飛んできて、中央で爆発します。" },
           ]}
         />
-        <Callout variant="note" title="続けては送れません">
+        <Callout kind="note" title="続けては送れません">
           <p>
             エフェクトを送ると、杖のボタンのまわりに輪が出ます。輪が消えるまでの 5 秒ほどは、次のエフェクトを送れません。<Ui>リアクションを禁止する</Ui>{" "}
             がオンのルームでは、エフェクトもほかの人に送られず、自分の画面にだけ表示されます。

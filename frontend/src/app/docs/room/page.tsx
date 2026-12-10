@@ -1,8 +1,18 @@
 import type { Metadata } from "next";
 
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Info,
+  PartyPopper,
+  PictureInPicture2,
+  RefreshCw,
+  Smile,
+  TriangleAlert,
+} from "lucide-react";
+
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DefinitionList,
   DocArticle,
   DocFigure,
@@ -10,9 +20,12 @@ import {
   DocLink,
   DocSection,
   DocSubheading,
+  Dot,
+  InlineIcon,
   Ui,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 
 export const metadata: Metadata = docMetadata("room");
 
@@ -72,17 +85,20 @@ export default function RoomPage(): React.JSX.Element {
         <DefinitionList
           items={[
             {
-              term: "⚪ 接続前",
+              icon: <Dot color="#a1a1a1" />,
+              term: "接続前",
               description:
                 "まだルームを作成・参加していない状態です。ルームを作成する前のサイドバーはこの表示です。",
             },
             {
-              term: "🟢 接続中",
+              icon: <Dot color="#00bc7d" />,
+              term: "接続中",
               description:
                 "サーバーにつながり、ルームに入っている状態です。ふだんはこの表示になります。",
             },
             {
-              term: "🔴 接続失敗",
+              icon: <Dot color="#fb2c36" />,
+              term: "接続失敗",
               description: (
                 <>
                   ルームに入れなかったか、途中でサーバーとの接続が切れた状態です。同期は止まっています（
@@ -91,7 +107,8 @@ export default function RoomPage(): React.JSX.Element {
               ),
             },
             {
-              term: "🟡 メンテナンス中",
+              icon: <Dot color="#fdc700" />,
+              term: "メンテナンス中",
               description: (
                 <>
                   サイドバーを開いたときに d-party のサーバーへ接続できなかった状態です。メンテナンスや障害の可能性があります（
@@ -120,17 +137,19 @@ export default function RoomPage(): React.JSX.Element {
         <DefinitionList
           items={[
             {
-              term: "⚠ 重要",
+              icon: <TriangleAlert aria-hidden="true" style={{ color: "var(--cracker)" }} />,
+              term: "重要",
               description:
                 "メンテナンスなど、見落としてほしくないお知らせです。先頭に三角の警告アイコンと「重要」の文字が付きます。",
             },
             {
-              term: "• お知らせ",
+              icon: <Dot color="#a1a1a1" />,
+              term: "お知らせ",
               description: "そのほかのお知らせです。先頭に小さな丸が付き、文字は控えめな灰色です。",
             },
           ]}
         />
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
             右端の <Ui>×</Ui> を押すと、そのお知らせは閉じられ、二度と表示されません。ほかにもお知らせがあれば、次に新しいものが代わりに表示されます。サイドバーで閉じたお知らせはポップアップにも、ポップアップで閉じたお知らせはサイドバーにも表示されなくなります。
           </li>
@@ -192,7 +211,8 @@ export default function RoomPage(): React.JSX.Element {
         <DefinitionList
           items={[
             {
-              term: "↗ 赤い矢印（送信）",
+              icon: <ArrowUpRight aria-hidden="true" style={{ color: "var(--red)" }} />,
+              term: "赤い矢印（送信）",
               description: (
                 <>
                   自分の操作です。ポップアップの <Ui>自分の操作を通知</Ui> がオンのときに記録されます。
@@ -200,11 +220,13 @@ export default function RoomPage(): React.JSX.Element {
               ),
             },
             {
-              term: "↙ 青い矢印（受信）",
+              icon: <ArrowDownLeft aria-hidden="true" style={{ color: "var(--missile)" }} />,
+              term: "青い矢印（受信）",
               description:
                 "ほかの参加者の操作です。名前とアイコン、再生・停止・スキップ・倍速・次のエピソードなどが表示されます。",
             },
             {
+              icon: <Info aria-hidden="true" style={{ color: "var(--mute)" }} />,
               term: "灰色のアイコン",
               description:
                 "ルームの作成、入室・退室、シンク、ホスト権限の獲得、ルーム設定の変更、エラーなどの出来事です。",
@@ -221,7 +243,7 @@ export default function RoomPage(): React.JSX.Element {
         </p>
 
         <DocSubheading>操作</DocSubheading>
-        <p id="control" className="scroll-mt-20">
+        <p id="control">
           ルームからの退室と、ルームの詳細設定があります。オーナーには <Ui>ルームを削除</Ui>{" "}
           も表示されます。オーナー以外は詳細設定を見るだけで、変更はできません（「オーナーのみ変更可能」と表示されます）。
         </p>
@@ -255,7 +277,8 @@ export default function RoomPage(): React.JSX.Element {
         <DefinitionList
           items={[
             {
-              term: "🔄 シンク",
+              icon: <RefreshCw aria-hidden="true" />,
+              term: "シンク",
               description: (
                 <>
                   自分の再生位置・速度・再生中かどうかを、オーナー（ホスト）に合わせ直します（
@@ -264,6 +287,7 @@ export default function RoomPage(): React.JSX.Element {
               ),
             },
             {
+              icon: <Smile aria-hidden="true" />,
               term: "リアクション",
               description: (
                 <>
@@ -273,6 +297,7 @@ export default function RoomPage(): React.JSX.Element {
               ),
             },
             {
+              icon: <PictureInPicture2 aria-hidden="true" />,
               term: "ピクチャーインピクチャー",
               description: (
                 <>
@@ -298,8 +323,11 @@ export default function RoomPage(): React.JSX.Element {
             },
             {
               term: "青（お知らせ）",
-              description:
-                "「『たけし』さんが参加 🎉」「『ゆうき』さんが停止」「ルームのホスト権限を獲得」「再生状況をホストにシンク」、ルーム設定の変更など。",
+              description: (
+                <>
+                  「『たけし』さんが参加 <InlineIcon icon={PartyPopper} label="クラッカー" />」「『ゆうき』さんが停止」「ルームのホスト権限を獲得」「再生状況をホストにシンク」、ルーム設定の変更など。
+                </>
+              ),
             },
             {
               term: "赤（警告）",
@@ -308,7 +336,7 @@ export default function RoomPage(): React.JSX.Element {
             },
           ]}
         />
-        <Callout variant="tip">
+        <Callout kind="tip" title="ヒント">
           <p>
             自分の操作まで通知されるとうるさい場合は、ポップアップの <Ui>自分の操作を通知</Ui>{" "}
             をオフにしてください（既定はオン）。ほかの人の操作の通知は常に表示されます。

@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 
+import { CirclePlay, Users } from "lucide-react";
+
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DefinitionList,
   DocArticle,
   DocFigure,
   DocLink,
   DocSection,
+  InlineIcon,
   Step,
   Steps,
   Ui,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 
 export const metadata: Metadata = docMetadata("create-room");
 
@@ -34,12 +37,14 @@ export default function CreateRoomPage(): React.JSX.Element {
         <DefinitionList
           items={[
             {
-              term: "▶ 別タブで再生",
+              icon: <CirclePlay aria-hidden="true" />,
+              term: "別タブで再生",
               description:
                 "その話のプレイヤーを新しいタブで開きます。ひとりで見るとき用で、ルームは作られません。",
             },
             {
-              term: "👥 パーティールームを作成",
+              icon: <Users aria-hidden="true" />,
+              term: "パーティールームを作成",
               description:
                 "その話のプレイヤーを新しいタブで開き、右側にルーム作成用のサイドバーを表示します。",
             },
@@ -51,11 +56,11 @@ export default function CreateRoomPage(): React.JSX.Element {
         <p>
           DMM TV では、作品ページ（作品の詳細とエピソードの一覧が並ぶページ）の、お気に入りやシェアのボタンが並ぶ行に{" "}
           <Ui>パーティールームを作成</Ui>{" "}
-          のボタン（👥）が 1 つ追加されます。マウスを乗せるとボタンの名前が表示されます。
+          のボタン（<InlineIcon icon={Users} label="人が並んだアイコン" />）が 1 つ追加されます。マウスを乗せるとボタンの名前が表示されます。
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
-            押すと、その作品のいま選んでいる話（話を選んでいなければ最初の話）の再生ページが<strong className="text-foreground">同じタブで</strong>開き、右側にルーム作成用のサイドバーが表示されます。新しいタブでは開きません。
+            押すと、その作品のいま選んでいる話（話を選んでいなければ最初の話）の再生ページが<strong>同じタブで</strong>開き、右側にルーム作成用のサイドバーが表示されます。新しいタブでは開きません。
           </li>
           <li>
             再生ページの同じ行にも同じボタンがあります。ふだんの再生ボタンで見始めたあとでも、押すとその場でルーム作成用のサイドバーが開きます。退室したあとにルームを作り直すときも、このボタンを使います。
@@ -98,7 +103,7 @@ export default function CreateRoomPage(): React.JSX.Element {
           alt="ルーム作成後のプレイヤー。右上に「ルームの作成に成功しました」の通知、サイドバーに招待リンクと共有ボタンが表示されている"
           caption="ルームを作成したところ。コントロールバーにシンクとリアクションのボタンが加わります。"
         />
-        <Callout variant="tip" title="作成したら">
+        <Callout kind="tip" title="作成したら">
           <p>
             次は招待リンクを友だちに送りましょう。送り方は{" "}
             <DocLink href={docPath("invite")}>招待と参加</DocLink> で説明しています。全員がそろうまでは再生せずに待っておくのがおすすめです。
@@ -146,7 +151,7 @@ export default function CreateRoomPage(): React.JSX.Element {
       </DocSection>
 
       <DocSection id="tips" title="ルームを作るときのポイント">
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
             サイドバーが出るのは、<Ui>パーティールームを作成</Ui>{" "}
             から開いたときと、招待リンクから参加したときだけです。dアニメストアのふつうの「視聴する」や「別タブで再生」から開いたプレイヤーには表示されません。DMM TV では、再生ページの <Ui>パーティールームを作成</Ui> を押すとその場で開きます。

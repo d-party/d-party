@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DefinitionList,
   DocArticle,
   DocFigure,
@@ -13,6 +12,7 @@ import {
   Ui,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 
 export const metadata: Metadata = docMetadata("leave");
 
@@ -34,7 +34,7 @@ export default function LeavePage(): React.JSX.Element {
         <p>
           プレイヤーのタブを閉じたり、再読み込みしたり、別のページへ移動したりしたときも、自動的に退室したことになります。DMM TV では、再生ページから作品ページなどへ移ったときも退室します（「ルームから退室しました」と通知されます）。
         </p>
-        <Callout variant="tip" title="もう一度入りたいとき">
+        <Callout kind="tip" title="もう一度入りたいとき">
           <p>
             ルームが続いている間は、招待リンクを開けばいつでも参加し直せます。うっかりタブを閉じてしまったときも同じです。
           </p>

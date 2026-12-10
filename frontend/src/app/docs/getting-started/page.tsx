@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 
+import { Check } from "lucide-react";
+
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DocArticle,
   DocFigure,
   DocFigureRow,
@@ -11,8 +12,10 @@ import {
   Step,
   Steps,
   Ui,
+  UiIcon,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 import {
   CHROME_WEBSTORE_URL,
   D_ANIME_STORE_URL,
@@ -30,29 +33,29 @@ export default function GettingStartedPage(): React.JSX.Element {
       lead="d-party を使い始める前に必要なものと、拡張機能のインストール、最初にしておきたい表示名とアイコンの設定を説明します。ルームを作る人も、招待されて参加する人も同じ準備が必要です。"
     >
       <DocSection id="requirements" title="必要なもの">
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
-            <strong className="text-foreground">PC の Google Chrome または Microsoft Edge</strong>
+            <strong>PC の Google Chrome または Microsoft Edge</strong>
             ：d-party は Chrome 拡張機能です。
             <DocLink href={GOOGLE_CHROME_URL}>Chrome</DocLink> と{" "}
             <DocLink href={MICROSOFT_EDGE_URL}>Edge</DocLink>{" "}
             の PC 版で動きます。スマートフォンやタブレットのブラウザ、アプリでは使えません。
           </li>
           <li>
-            <strong className="text-foreground">dアニメストア・DMM TV の契約とログイン</strong>
+            <strong>dアニメストア・DMM TV の契約とログイン</strong>
             ：d-party は <DocLink href={D_ANIME_STORE_URL}>dアニメストア</DocLink> と{" "}
             <DocLink href={DMM_TV_URL}>DMM TV</DocLink>{" "}
             で使えます。一緒に見るサービスのアカウントが必要です。dアニメストアは本家のものだけで、「dアニメストア for Prime Video」や「dアニメストア ニコニコ支店」では使えません。DMM TV は、見たい作品を視聴できる状態にしておいてください。
             しばらく使っていなかった場合はログインが切れていることがあるので、先にトップページからログインできるか確かめておきましょう。
           </li>
           <li>
-            <strong className="text-foreground">参加する全員の準備</strong>
+            <strong>参加する全員の準備</strong>
             ：一緒に見る人もそれぞれ同じサービス（dアニメストアのルームなら dアニメストア、DMM TV のルームなら DMM TV）を契約し、d-party をインストールしておく必要があります。
             dアニメストアのルームなら、拡張機能がない人は再生位置だけを表示する{" "}
             <DocLink href={`${docPath("invite")}#timer`}>タイマー画面</DocLink> を使えます（DMM TV のルームにはまだありません）。
           </li>
         </ul>
-        <Callout variant="tip" title="料金">
+        <Callout kind="tip" title="料金">
           <p>d-party は無料で、広告もありません。必要なのは、見るサービス（dアニメストア・DMM TV）の料金だけです。</p>
         </Callout>
       </DocSection>
@@ -81,7 +84,7 @@ export default function GettingStartedPage(): React.JSX.Element {
             </p>
           </Step>
         </Steps>
-        <Callout variant="note" title="アップデート">
+        <Callout kind="note" title="アップデート">
           <p>
             d-party のアップデートはブラウザが自動で行います。古いバージョンのままだと招待リンクを開いたときに「拡張機能が最新ではありません」と表示されることがあります（
             <DocLink href={`${docPath("troubleshooting")}#outdated`}>対処</DocLink>）。
@@ -101,7 +104,7 @@ export default function GettingStartedPage(): React.JSX.Element {
           </Step>
           <Step title="鉛筆のボタンを押して編集する">
             <p>
-              表示名（15 文字以下）を入力し、右の <Ui>✓</Ui> で確定します。アイコンは一覧から選んだ時点で保存されます。
+              表示名（15 文字以下）を入力し、右の <UiIcon icon={Check} label="チェックのボタン" /> で確定します。アイコンは一覧から選んだ時点で保存されます。
             </p>
           </Step>
         </Steps>
@@ -119,7 +122,7 @@ export default function GettingStartedPage(): React.JSX.Element {
             maxWidth={360}
           />
         </DocFigureRow>
-        <Callout variant="warning" title="変更が反映されるタイミング">
+        <Callout kind="warn" title="変更が反映されるタイミング">
           <p>
             表示名とアイコンは、ルームを作成・参加したときにルームへ送られます。ルームに入ったあとで変えた場合は、次にルームへ入ったときから反映されます。
           </p>

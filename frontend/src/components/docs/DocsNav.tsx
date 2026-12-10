@@ -1,97 +1,157 @@
-"use client";
-
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BookOpen, ChevronDown } from "lucide-react";
+import { BookOpen, ChevronDown, List } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
+import { chapterNo } from "./chapterArt";
 import { DOC_CHAPTERS, DOCS_PATH, docPath } from "./chapters";
+import styles from "./DocsArticle.module.css";
 
-const ITEMS = [
-  { href: DOCS_PATH, label: "目次", number: undefined },
-  ...DOC_CHAPTERS.map((chapter, i) => ({
-    href: docPath(chapter.slug),
-    label: chapter.title,
-    number: i + 1,
-  })),
-];
+/** 章の中の節（`DocSection` の `id` と `title`）。 */
+export type DocSectionLink = { id: string; title: string };
 
-function NavList({ pathname }: { pathname: string }): React.JSX.Element {
+// 読み込みのとき、読み終えた章の線が上から順に伸びる間隔（秒）。
+const SEEK_START = 0.35;
+const SEEK_STEP = 0.27;
+
+function ChapterList({
+  current,
+  sections,
+}: {
+  current: number;
+  sections: DocSectionLink[];
+}): React.JSX.Element {
+  // 再生ヘッドは、読み終えた章の線が伸び切ってから下りる。節はそのあとに順に出る。
+  const dropAt = SEEK_START + current * SEEK_STEP - 0.01;
   return (
-    <ul className="grid gap-0.5 sm:grid-cols-2 lg:grid-cols-1">
-      {ITEMS.map(({ href, label, number }) => {
-        const active = pathname === href;
-        return (
-          <li key={href}>
-            <Link
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex items-baseline gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
-                active
-                  ? "bg-primary/10 font-semibold text-primary"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
+    <ol className={styles.dnList}>
+      <li className={cn(styles.dnI, styles.dnTop)}>
+        <Link href={DOCS_PATH}>
+          <span className={styles.dnNo}>
+            <List aria-hidden="true" />
+          </span>
+          <span>目次</span>
+        </Link>
+      </li>
+      {DOC_CHAPTERS.map((chapter, i) => {
+        const no = (
+          <span className={cn(styles.dnNo, "num")}>{chapterNo(i)}</span>
+        );
+        if (i !== current) {
+          return (
+            <li
+              key={chapter.slug}
+              className={cn(styles.dnI, i < current && styles.isDone)}
             >
-              {number !== undefined ? (
-                <span className="w-4 shrink-0 text-right text-xs tabular-nums opacity-70">
-                  {number}
+              <Link href={docPath(chapter.slug)}>
+                <span className={styles.dnSeg} aria-hidden="true">
+                  <i
+                    className={styles.dnFill}
+                    style={{ animationDelay: `${SEEK_START + i * SEEK_STEP}s` }}
+                  />
                 </span>
-              ) : null}
-              {label}
+                {no}
+                <span>{chapter.title}</span>
+              </Link>
+            </li>
+          );
+        }
+        return (
+          <li key={chapter.slug} className={cn(styles.dnI, styles.isCur)}>
+            <span className={styles.dnSeg} aria-hidden="true">
+              <i className={styles.dnFill} data-read="y" />
+              <b
+                className={styles.dnDot}
+                data-read-dot=""
+                style={{ animationDelay: `${dropAt}s` }}
+              />
+            </span>
+            <Link href={docPath(chapter.slug)} aria-current="page">
+              {no}
+              <span>{chapter.title}</span>
             </Link>
+            <ol className={styles.dnSub} aria-label="この章の節">
+              {sections.map((section, j) => (
+                <li
+                  key={section.id}
+                  style={{ animationDelay: `${dropAt + 0.08 + j * 0.08}s` }}
+                >
+                  <a href={`#${section.id}`} data-sec={section.id}>
+                    {section.title}
+                  </a>
+                </li>
+              ))}
+            </ol>
           </li>
         );
       })}
-    </ul>
+    </ol>
   );
 }
 
 /**
- * マニュアルの目次。広い画面では左に固定し、狭い画面では本文の上に折りたたんで出す
- * （開くと全章が並ぶ。章を移ると閉じる）。
+ * 章のページの左の一覧。章を縦の再生バーにする（読み終えた章は赤 · いまの章は読んだ所まで赤が伸び、
+ * 白い再生ヘッドが下りる · いま読んでいる節が白くなる。進み具合は `DocsReader` が書く）。
+ * 狭い画面では本文の上に畳む（閉じていても、章の数に区切った細い再生バーで位置が分かる）。
  */
-export function DocsNav(): React.JSX.Element {
-  const pathname = usePathname();
-  const current = ITEMS.find((item) => item.href === pathname);
-
+export function DocsNav({
+  current,
+  sections,
+}: {
+  /** いまの章（`DOC_CHAPTERS` の中の位置）。 */
+  current: number;
+  sections: DocSectionLink[];
+}): React.JSX.Element {
+  const chapter = DOC_CHAPTERS[current];
   return (
-    <nav aria-label="利用マニュアルの目次">
-      <details key={pathname} className="group lg:hidden">
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-1 text-sm [&::-webkit-details-marker]:hidden">
-          <BookOpen className="size-4 shrink-0 text-primary" aria-hidden />
-          <span className="font-bold">利用マニュアル</span>
-          {current ? (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {current.number !== undefined
-                ? `${current.number}. ${current.label}`
-                : current.label}
+    <nav className={styles.dn} aria-label="利用マニュアルの目次">
+      <details
+        className={cn(styles.dnM, "enter")}
+        style={{ animationDelay: "0.05s" }}
+      >
+        <summary>
+          <span className={styles.dnMRow}>
+            <BookOpen className={styles.dnMBook} aria-hidden="true" />
+            <span className={styles.dnMT}>利用マニュアル</span>
+            <span className={styles.dnMCur}>
+              <span className="num">{chapterNo(current)}</span>
+              {chapter.title}
             </span>
-          ) : null}
-          <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-            <span className="group-open:hidden">目次を開く</span>
-            <span className="hidden group-open:inline">閉じる</span>
-            <ChevronDown
-              className="size-4 transition-transform group-open:rotate-180"
-              aria-hidden
-            />
+            <span className={styles.dnMTg}>
+              <span className={styles.tOpen}>目次を開く</span>
+              <span className={styles.tClose}>閉じる</span>
+              <ChevronDown aria-hidden="true" />
+            </span>
+          </span>
+          <span className={styles.dnMBar} aria-hidden="true">
+            {DOC_CHAPTERS.map((c, i) => (
+              <i
+                key={c.slug}
+                className={cn(
+                  i < current && styles.isDone,
+                  i === current && styles.isCur,
+                )}
+              >
+                {i === current && <b data-read="x" />}
+              </i>
+            ))}
           </span>
         </summary>
-        <div className="mt-3">
-          <NavList pathname={pathname} />
-        </div>
+        <ChapterList current={current} sections={sections} />
       </details>
 
-      <div className="hidden lg:block">
+      <div className={styles.dnD} data-nav-scroll="">
         <Link
+          className={cn(styles.dnHome, "enter")}
           href={DOCS_PATH}
-          className="mb-3 flex items-center gap-2 px-3 text-sm font-bold"
+          style={{ animationDelay: "0.05s" }}
         >
-          <BookOpen className="size-4 text-primary" aria-hidden />
+          <BookOpen aria-hidden="true" />
           利用マニュアル
         </Link>
-        <NavList pathname={pathname} />
+        <div className="enter" style={{ animationDelay: "0.12s" }}>
+          <ChapterList current={current} sections={sections} />
+        </div>
       </div>
     </nav>
   );

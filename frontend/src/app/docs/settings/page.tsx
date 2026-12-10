@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 
+import { Check } from "lucide-react";
+
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DefinitionList,
   DocArticle,
   DocFigure,
@@ -10,8 +11,10 @@ import {
   DocLink,
   DocSection,
   Ui,
+  UiIcon,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 
 export const metadata: Metadata = docMetadata("settings");
 
@@ -44,7 +47,7 @@ export default function SettingsPage(): React.JSX.Element {
           caption="タブの上に表示される運営からのお知らせ"
           maxWidth={360}
         />
-        <Callout variant="note" title="設定の保存先">
+        <Callout kind="note" title="設定の保存先">
           <p>
             設定はブラウザ（Chrome の拡張機能用ストレージ）に保存され、d-party のサーバーには送られません。Chrome の同期をオンにしていると、同じ Google アカウントのほかの PC にも同期されることがあります。表示名とアイコンだけは、ルームを作成・参加したときに d-party のサーバーへ送られ、参加者に表示されます（サーバーにも保存されます）。
           </p>
@@ -70,7 +73,7 @@ export default function SettingsPage(): React.JSX.Element {
 
       <DocSection id="user" title="ユーザー設定（表示名とアイコン）">
         <p>
-          ルームで表示される名前（15 文字以下）とアイコンです。鉛筆のボタンで編集し、名前は <Ui>✓</Ui>{" "}
+          ルームで表示される名前（15 文字以下）とアイコンです。鉛筆のボタンで編集し、名前は <UiIcon icon={Check} label="チェックのボタン" />{" "}
           で確定、アイコンは選んだ時点で保存されます。何も設定しないと表示名は「ユーザー」になります。変更はルームを作成・参加したときに使われるので、入室中に変えた場合は次のルームから反映されます。
         </p>
         <DocFigureRow>

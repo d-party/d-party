@@ -1,0 +1,713 @@
+/*
+ * 利用マニュアルの目次のページ（デザインの Docs を写したもの）。
+ *
+ * 頭: 左に文、右に視聴中の画面のスクリーンショット。3 分でわかる流れ: 左に見出し、右に手順。
+ * 目次: 章を動画のチャプターとして並べる（区切りのある再生バー + 章のサムネイル。ChapterReel.tsx）。
+ */
+.dh {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr);
+  gap: 40px 60px;
+  align-items: center;
+}
+.dh :global(.page-title) {
+  font-size: 58px;
+}
+.dh :global(.page-lead) {
+  font-size: 16.5px;
+}
+.dh :global(.btn-row) {
+  margin-top: 34px;
+}
+.book:hover svg {
+  transform: rotate(-8deg);
+}
+/* 赤い光の輪（図の後ろに 1 枚。動かさない）。 */
+.dhFig {
+  position: relative;
+  isolation: isolate;
+}
+.dhFig::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 10%;
+  right: 10%;
+  top: 12%;
+  bottom: 18%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(251 44 54 / 16%),
+    rgb(251 44 54 / 0%)
+  );
+}
+
+/* ===== 左に見出し · 右に中身 ===== */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  gap: 36px 72px;
+  align-items: start;
+}
+.splitHead {
+  position: sticky;
+  top: 112px;
+}
+.splitIco {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin-bottom: 18px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  color: var(--red-ink);
+  background: rgb(251 44 54 / 10%);
+  border: 1px solid rgb(251 44 54 / 28%);
+}
+.splitIco svg {
+  width: 25px;
+  height: 25px;
+}
+
+/* ===== 3 分でわかる流れ（番号の点を縦の線でつなぐ。現れると線が下へ伸びる） ===== */
+.flowList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flowStep {
+  position: relative;
+  padding: 0 0 36px 78px;
+}
+.flowStep:last-child {
+  padding-bottom: 0;
+}
+.flowStep::before {
+  content: "";
+  position: absolute;
+  left: 25px;
+  top: 62px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    rgb(251 44 54 / 60%),
+    rgb(255 255 255 / 10%)
+  );
+  transform-origin: top;
+}
+.flowStep:last-child::before {
+  display: none;
+}
+.flowNode {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 20%);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  transition:
+    transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1),
+    border-color 0.3s ease;
+}
+.flowNode::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--red);
+  box-shadow: 0 0 16px rgb(251 44 54 / 45%);
+  opacity: 0;
+}
+.flowStep:hover .flowNode {
+  transform: scale(1.08);
+  border-color: rgb(255 255 255 / 45%);
+}
+/* 隠した状態から始めるのは、スクリプトが動く時だけ（Reveal が data-in を付ける）。 */
+@media (scripting: enabled) {
+  .flowStep::before {
+    transform: scaleY(0);
+    transition: transform 1s cubic-bezier(0.6, 0, 0.2, 1) 0.35s;
+  }
+  .flowStep[data-in]::before {
+    transform: none;
+  }
+  .flowStep[data-in] .flowNode::after {
+    animation: node-lit 1.8s ease-out 0.2s both;
+  }
+}
+@keyframes node-lit {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  25% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0.5;
+    transform: none;
+  }
+}
+.flowTitle {
+  margin: 0;
+  padding-top: 12px;
+  font-size: 19px;
+  line-height: 1.5;
+  font-weight: 900;
+}
+.flowText {
+  margin: 10px 0 0;
+  max-width: 40em;
+  font-size: 15.5px;
+  line-height: 1.95;
+  color: var(--body);
+}
+.flowText a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgb(251 44 54 / 70%);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 0.2s ease;
+}
+.flowText a:hover {
+  text-decoration-color: var(--red);
+}
+.flowGo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  margin-top: 2px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+.flowGo svg {
+  width: 16px;
+  height: 16px;
+  color: var(--red-ink);
+  transition: transform 0.25s ease;
+}
+.flowGo span {
+  padding-bottom: 1px;
+  background: linear-gradient(var(--red), var(--red)) 0 100% / 0 2px no-repeat;
+  transition: background-size 0.3s ease;
+}
+.flowGo:hover svg {
+  transform: translateX(4px);
+}
+.flowGo:hover span {
+  background-size: 100% 2px;
+}
+
+/* ===== 目次: 動画のチャプター =====
+   上: 章の数に区切った再生バー。再生ヘッドが章を順に進み、いまの章が赤く伸びる。
+   下: 章のサムネイル。いまの章のサムネイルにも、同じ赤い線が伸びる。カードに触れると、その章へ移る（シーク）。 */
+.chapters {
+  margin-top: 44px;
+}
+/* 操作の帯（トップの「使い方はかんたん」と同じ言葉）: 左に再生 / 一時停止 · 中に区切った再生バー
+   （下に番号と見出し）· 右に等幅の章の数。 */
+.chap {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: "pp bar time";
+  align-items: start;
+  column-gap: 18px;
+  padding: 22px 26px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, #16171c, #111217);
+}
+.chapPp {
+  grid-area: pp;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -11px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+.chapPp:hover {
+  background: rgb(255 255 255 / 8%);
+}
+.chapPp:active {
+  transform: scale(0.9);
+}
+.chapPp svg {
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+}
+.chapPp .iPlay {
+  display: none;
+}
+.chapPp[aria-pressed="true"] .iPlay {
+  display: block;
+}
+.chapPp[aria-pressed="true"] .iPause {
+  display: none;
+}
+.chapBar {
+  grid-area: bar;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 6px;
+  min-width: 0;
+}
+.seg {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 6px 6px 0;
+  color: var(--mute);
+  transition: color 0.25s ease;
+}
+.segHit {
+  position: relative;
+  display: block;
+  height: 22px;
+}
+.segLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 17%);
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease;
+}
+.segFill {
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+/* 再生ヘッド（白い丸）。いまの章の線と一緒に左から右へ進む。 */
+.segRun {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+.segRun::after {
+  content: "";
+  position: absolute;
+  right: -8px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 4px rgb(251 44 54 / 35%),
+    0 2px 10px rgb(0 0 0 / 60%);
+}
+.segLab {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: auto-phrase;
+}
+.segNo {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #8b8b93;
+  transition: color 0.25s ease;
+}
+.seg:hover,
+.seg.isHover,
+.seg.isCur {
+  color: var(--ink);
+}
+.seg.isCur .segNo {
+  color: var(--red-ink);
+}
+.seg:hover .segLine,
+.seg.isHover .segLine {
+  transform: scaleY(1.67);
+  background: rgb(255 255 255 / 26%);
+}
+.seg.isDone .segFill {
+  transform: none;
+}
+.seg.isCur .segRun {
+  opacity: 1;
+}
+/* 自動送り（data-run は、スクリプトが動いてから付く。線が伸び切ると ChapterReel が次の章へ進める）。 */
+.chapters[data-run] .seg.isCur .segFill,
+.chapters[data-run] .isCur .chProg i {
+  animation: seg-fill 2.8s linear both;
+}
+.chapters[data-run] .seg.isCur .segRun {
+  animation: seg-run 2.8s linear both;
+}
+.chapters.isPaused .segFill,
+.chapters.isPaused .segRun,
+.chapters.isPaused .chProg i,
+.chapters.isHold .segFill,
+.chapters.isHold .segRun,
+.chapters.isHold .chProg i {
+  animation-play-state: paused !important;
+}
+@keyframes seg-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes seg-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.chapTime {
+  grid-area: time;
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: #ececef;
+  white-space: nowrap;
+}
+.chapTime span + span {
+  color: var(--mute);
+}
+/* いまの章の見出し（区切りの下に見出しを出せない幅だけ）。 */
+.chapNow {
+  grid-area: now;
+  display: none;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 22px;
+  color: var(--ink);
+}
+
+.chGrid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 20px 0 0;
+  padding: 0;
+}
+.chCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 12px 20px;
+  border-radius: 18px;
+  background: rgb(24 25 30 / 88%);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.3s ease,
+    box-shadow 0.38s ease,
+    background-color 0.3s ease;
+}
+.chCard:hover {
+  transform: translateY(-5px);
+  background: rgb(28 29 35 / 94%);
+  box-shadow: 0 22px 46px -28px color-mix(in srgb, var(--c) 60%, transparent);
+}
+.chCard:hover,
+.isCur > .chCard {
+  border-color: color-mix(in srgb, var(--c) 42%, transparent);
+}
+.chCard:active {
+  transform: translateY(-2px) scale(0.99);
+}
+.chThumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 118px;
+  border-radius: 11px;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      70% 120% at 50% 135%,
+      color-mix(in srgb, var(--c) 26%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(180deg, #1e1f25, #131419);
+}
+.chThumb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    rgb(255 255 255 / 0%) 38%,
+    rgb(255 255 255 / 5%) 48%,
+    rgb(255 255 255 / 0%) 58%
+  );
+}
+.chThumb > svg {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  color: var(--c);
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--c) 50%, transparent));
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.chCard:hover .chThumb > svg,
+.isCur .chThumb > svg {
+  transform: scale(1.1) rotate(-6deg);
+}
+.chBadge {
+  position: absolute;
+  right: 8px;
+  bottom: 11px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 66%);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  color: #fff;
+}
+.chProg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgb(255 255 255 / 10%);
+}
+.chProg i {
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.isDone .chProg i {
+  transform: none;
+}
+.chBody {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 18px 12px 0;
+}
+.chTitle {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.45;
+}
+.chText {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: var(--body);
+}
+.chGo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.chGo svg {
+  width: 16px;
+  height: 16px;
+  color: var(--c);
+  transition: transform 0.25s ease;
+}
+.chCard:hover .chGo svg {
+  transform: translateX(5px);
+}
+
+@media (max-width: 1020px) {
+  .dh {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dhFig {
+    max-width: 720px;
+  }
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .splitHead {
+    position: static;
+  }
+  .chGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* 区切りの下は番号だけ。見出しは下の行に出す。 */
+  .chap {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "bar bar bar"
+      "pp now time";
+    align-items: center;
+    row-gap: 2px;
+    column-gap: 12px;
+    padding: 18px 20px 8px 14px;
+  }
+  .chapBar {
+    padding-left: 6px;
+  }
+  .chapPp {
+    margin: 0;
+  }
+  .segName {
+    display: none;
+  }
+  .chapNow {
+    display: block;
+  }
+}
+@media (max-width: 640px) {
+  .dh :global(.page-title) {
+    font-size: 38px;
+  }
+  .dh :global(.btn-row) {
+    margin-top: 26px;
+  }
+  .flowStep {
+    padding-left: 62px;
+    padding-bottom: 30px;
+  }
+  .flowStep::before {
+    left: 21px;
+    top: 52px;
+  }
+  .flowNode {
+    width: 44px;
+    height: 44px;
+    font-size: 14px;
+  }
+  .flowTitle {
+    padding-top: 8px;
+    font-size: 17.5px;
+  }
+  .flowText {
+    font-size: 15px;
+  }
+  .chap {
+    padding: 12px 14px 6px 8px;
+  }
+  .chapBar {
+    column-gap: 4px;
+  }
+  .seg {
+    min-height: 0;
+    padding: 0 0 4px;
+  }
+  .segLab {
+    display: none;
+  }
+  .chapNow {
+    font-size: 14px;
+  }
+  .chapTime {
+    font-size: 13px;
+  }
+  .chGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  /* スマホでは横に並べる: 左にサムネイル、右に文。 */
+  .chCard {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 0 14px;
+    align-items: start;
+    padding: 12px 14px 14px 12px;
+  }
+  .chThumb {
+    height: 70px;
+    border-radius: 10px;
+  }
+  .chThumb > svg {
+    width: 28px;
+    height: 28px;
+  }
+  .chBadge {
+    right: 5px;
+    bottom: 8px;
+    padding: 0 5px;
+    line-height: 20px;
+  }
+  .chBody {
+    padding: 2px 0 0;
+  }
+  .chTitle {
+    font-size: 17px;
+  }
+  .chText {
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  .chGo {
+    padding-top: 6px;
+    min-height: 30px;
+  }
+}
+/* 動きを減らす設定では自動送りが止まるので、再生 / 一時停止のボタンは出さない。 */
+@media (prefers-reduced-motion: reduce) {
+  .chapPp {
+    visibility: hidden;
+  }
+}

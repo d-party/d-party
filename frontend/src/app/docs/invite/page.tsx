@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 
+import { PartyPopper } from "lucide-react";
+
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DefinitionList,
   DocArticle,
   DocFigure,
   DocLink,
   DocSection,
   DocSubheading,
+  InlineIcon,
   Step,
   Steps,
   Ui,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 
 export const metadata: Metadata = docMetadata("invite");
 
@@ -26,9 +29,7 @@ export default function InvitePage(): React.JSX.Element {
       <DocSection id="share" title="招待リンクを送る（ルームを作った人）">
         <p>
           ルームを作ると、サイドバーの <Ui>シェア</Ui> タブに招待リンクが表示されます。リンクは{" "}
-          <code className="rounded bg-muted px-1 py-0.5 text-xs">
-            https://d-party.net/room?code=…
-          </code>{" "}
+          <code>https://d-party.net/room?code=…</code>{" "}
           の形で、ルームごとにランダムに作られます。dアニメストアのルームも DMM TV のルームも同じ形です。
         </p>
         <DefinitionList
@@ -65,7 +66,7 @@ export default function InvitePage(): React.JSX.Element {
           caption="「シェア」タブ（タイマーのみのURL を開いた状態）"
           maxWidth={320}
         />
-        <Callout variant="note" title="リンクの安全性">
+        <Callout kind="note" title="リンクの安全性">
           <p>
             招待リンクは推測できないランダムな文字列で、ルームが終わると使えなくなります。リンクにはルームの ID 以外の個人情報は含まれません。ただし、リンクを知っている人はだれでも参加できるので、SNS で公開すると知らない人が入ってくることがあります。
           </p>
@@ -86,7 +87,7 @@ export default function InvitePage(): React.JSX.Element {
           </Step>
           <Step title="あとはホストと一緒に視聴する">
             <p>
-              ルームにいる人には「『たけし』さんが参加 🎉」のように通知されます。画面の見方は{" "}
+              ルームにいる人には「『たけし』さんが参加 <InlineIcon icon={PartyPopper} label="クラッカー" />」のように通知されます。画面の見方は{" "}
               <DocLink href={docPath("room")}>ルームの画面</DocLink> へ。
             </p>
           </Step>
@@ -106,7 +107,7 @@ export default function InvitePage(): React.JSX.Element {
           alt="ルームを作った人のプレイヤー。右上に「『ゆうき』さんが参加」の通知、サイドバーの参加者タブに 3 人が並ぶ"
           caption="ルームを作った「さくら」さんの画面。参加があるたびに通知されます。"
         />
-        <Callout variant="warning" title="dアニメストア・DMM TV にログインしておく">
+        <Callout kind="warn" title="dアニメストア・DMM TV にログインしておく">
           <p>
             移動先は、ルームを作った人が見ているサービス（dアニメストアか DMM TV）のプレイヤーです。ログインしていない・契約していない場合は動画を再生できません。参加する前にログインしておきましょう。
           </p>
@@ -153,7 +154,7 @@ export default function InvitePage(): React.JSX.Element {
       <DocSection id="timer" title="タイマー画面（拡張機能なしで再生位置を見る）">
         <p>
           タイマー画面は、拡張機能を入れられない人や、別の端末で dアニメストアを見ている人のための画面です。いまのところ dアニメストアのルームだけで使えます。ルームの今の作品名・再生位置・再生中かどうかを表示します。開くには、招待リンクの末尾に{" "}
-          <code className="rounded bg-muted px-1 py-0.5 text-xs">&amp;timer=true</code>{" "}
+          <code>&amp;timer=true</code>{" "}
           が付いた「タイマーのみのURL」を使うか、上の画面で <Ui>タイマーを見る</Ui> を押します。
         </p>
         <DocFigure
@@ -171,7 +172,7 @@ export default function InvitePage(): React.JSX.Element {
           caption="ポップアップのタイマー"
           maxWidth={380}
         />
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
             タイマー画面は見るだけです。再生の操作やリアクションはできず、参加者の一覧や人数にも数えられません。
           </li>

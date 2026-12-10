@@ -1,16 +1,15 @@
+import { Children, isValidElement } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Info,
-  Lightbulb,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
+import { Reveal } from "@/components/motion/Reveal";
+import { BgGlow } from "@/components/ui/BgGlow";
+import { Prose } from "@/components/ui/Prose";
+
+import { CHAPTER_ART, chapterNo } from "./chapterArt";
 import {
   DOC_CHAPTERS,
   DOCS_PATH,
@@ -18,9 +17,30 @@ import {
   docPath,
   findChapter,
 } from "./chapters";
+import styles from "./DocsArticle.module.css";
+import { DocsNav, type DocSectionLink } from "./DocsNav";
+import { DocsReader } from "./DocsReader";
 import { DOC_IMAGES, type DocImageName } from "./images";
 
-/** 章のページの外枠。タイトル・リード文・本文・前後の章へのリンク。 */
+/**
+ * 利用マニュアルの本文の部品。章のページは `DocArticle` の中に `DocSection` を並べ、節の中は素の要素
+ * （`p` · `ul` · `strong` · `code`。形は `globals.css` の `.prose`）とここの部品で書く。
+ * 注記は `@/components/ui/Callout`。見た目は `DocsArticle.module.css`。
+ */
+
+/** `DocArticle` の直下に並ぶ `DocSection` から、節の一覧を作る（左の章の一覧に出す）。 */
+function sectionsOf(children: React.ReactNode): DocSectionLink[] {
+  return Children.toArray(children).flatMap((child) =>
+    isValidElement<DocSectionProps>(child) && child.type === DocSection
+      ? [{ id: child.props.id, title: child.props.title }]
+      : [],
+  );
+}
+
+/**
+ * 章のページの外枠。左に章の一覧（`DocsNav`）、右に章の頭（番号 · タイトル · サムネイル · リード文）·
+ * 本文 · 前後の章へのリンク。節（`DocSection`）は直下に置く。
+ */
 export function DocArticle({
   slug,
   lead,
@@ -31,96 +51,135 @@ export function DocArticle({
   children: React.ReactNode;
 }): React.JSX.Element {
   const chapter = findChapter(slug);
+  const { icon: Icon, color } = CHAPTER_ART[slug];
   return (
-    <article className="min-w-0">
-      <header className="mb-8 border-b border-border pb-6">
-        <p className="text-sm font-medium text-primary">
-          利用マニュアル · {chapter.index + 1} / {DOC_CHAPTERS.length}
-        </p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight">
-          {chapter.title}
-        </h1>
-        <p className="mt-3 leading-relaxed text-muted-foreground">{lead}</p>
-      </header>
-      <div className="space-y-12">{children}</div>
-      <DocPager index={chapter.index} />
-    </article>
+    <>
+      <BgGlow />
+      <DocsReader className={cn("wrap", styles.da)}>
+        <DocsNav current={chapter.index} sections={sectionsOf(children)} />
+        <article className={styles.art}>
+          <div className={cn("page-head", styles.head)}>
+            <div className={styles.top}>
+              <div>
+                <p className="kicker enter" style={{ animationDelay: "0.1s" }}>
+                  利用マニュアル · {chapter.index + 1} / {DOC_CHAPTERS.length}
+                </p>
+                <h1
+                  className="page-title enter"
+                  style={{ animationDelay: "0.18s" }}
+                >
+                  {chapter.title}
+                </h1>
+              </div>
+              <span
+                className={cn(styles.thumb, `c-${color}`, "enter")}
+                style={{ animationDelay: "0.3s" }}
+                aria-hidden="true"
+              >
+                <Icon strokeWidth={1.7} />
+                <span className={styles.badge}>{chapterNo(chapter.index)}</span>
+                <span className={styles.prog}>
+                  <i data-read="x" />
+                </span>
+              </span>
+            </div>
+            <p className="page-lead enter" style={{ animationDelay: "0.28s" }}>
+              {lead}
+            </p>
+            <div
+              className="page-rule enter-fade"
+              aria-hidden="true"
+              style={{ animationDelay: "0.4s" }}
+            >
+              <i />
+            </div>
+          </div>
+          <Prose className={styles.body} data-read-body="">
+            {children}
+          </Prose>
+          <DocPager index={chapter.index} />
+        </article>
+      </DocsReader>
+    </>
   );
 }
 
 function DocPager({ index }: { index: number }): React.JSX.Element {
   const prev = index > 0 ? DOC_CHAPTERS[index - 1] : null;
   const next = index < DOC_CHAPTERS.length - 1 ? DOC_CHAPTERS[index + 1] : null;
-  const card =
-    "group flex flex-1 flex-col gap-1 rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/60";
+  const seg = (
+    <span className={styles.pgSeg} aria-hidden="true">
+      <i />
+    </span>
+  );
   return (
-    <nav
-      aria-label="前後の章"
-      className="mt-16 flex flex-col gap-3 border-t border-border pt-8 sm:flex-row"
-    >
-      {prev ? (
-        <Link href={docPath(prev.slug)} className={card}>
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            <ChevronLeft className="size-3.5" aria-hidden /> 前の章
-          </span>
-          <span className="font-semibold group-hover:text-primary">
-            {prev.title}
-          </span>
-        </Link>
-      ) : (
-        <Link href={DOCS_PATH} className={card}>
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            <ChevronLeft className="size-3.5" aria-hidden /> 目次
-          </span>
-          <span className="font-semibold group-hover:text-primary">
-            利用マニュアル
-          </span>
-        </Link>
-      )}
-      {next ? (
-        <Link href={docPath(next.slug)} className={cn(card, "sm:items-end")}>
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            次の章 <ChevronRight className="size-3.5" aria-hidden />
-          </span>
-          <span className="font-semibold group-hover:text-primary">
-            {next.title}
-          </span>
-        </Link>
-      ) : (
-        <Link href={DOCS_PATH} className={cn(card, "sm:items-end")}>
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            目次へ戻る <ChevronRight className="size-3.5" aria-hidden />
-          </span>
-          <span className="font-semibold group-hover:text-primary">
-            利用マニュアル
-          </span>
-        </Link>
-      )}
+    <nav className={styles.pager} aria-label="前後の章">
+      <Link
+        className={cn(styles.pg, styles.pgPrev)}
+        href={prev ? docPath(prev.slug) : DOCS_PATH}
+      >
+        <span className={styles.pgK}>
+          <ChevronLeft aria-hidden="true" />
+          {prev ? "前の章" : "目次"}
+        </span>
+        <span className={styles.pgT}>
+          {prev && (
+            <span className={cn(styles.pgNo, "num")}>
+              {chapterNo(index - 1)}
+            </span>
+          )}
+          {prev ? prev.title : "利用マニュアル"}
+        </span>
+        {seg}
+      </Link>
+      <Link
+        className={cn(styles.pg, styles.pgNext)}
+        href={next ? docPath(next.slug) : DOCS_PATH}
+      >
+        <span className={styles.pgK}>
+          {next ? "次の章" : "目次へ戻る"}
+          <ChevronRight aria-hidden="true" />
+        </span>
+        <span className={styles.pgT}>
+          {next && (
+            <span className={cn(styles.pgNo, "num")}>
+              {chapterNo(index + 1)}
+            </span>
+          )}
+          {next ? next.title : "利用マニュアル"}
+        </span>
+        {seg}
+      </Link>
     </nav>
   );
 }
 
-/** 章の中の節。`id` は目次からのアンカーになる。 */
+type DocSectionProps = {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+};
+
+/** 章の中の節。`id` はアンカーになり、左の章の一覧の「この章の節」にも出る。 */
 export function DocSection({
   id,
   title,
   children,
-}: {
-  id: string;
-  title: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
+}: DocSectionProps): React.JSX.Element {
   return (
-    <section id={id} className="scroll-mt-20 space-y-4">
-      <h2 className="text-2xl font-semibold tracking-tight">
-        <a href={`#${id}`} className="hover:text-primary">
+    <Reveal
+      as="section"
+      id={id}
+      className={styles.sec}
+      aria-labelledby={`${id}-t`}
+    >
+      <h2 id={`${id}-t`}>
+        <a className={styles.ha} href={`#${id}`}>
           {title}
         </a>
       </h2>
-      <div className="space-y-4 leading-relaxed text-muted-foreground">
-        {children}
-      </div>
-    </section>
+      {children}
+    </Reveal>
   );
 }
 
@@ -129,14 +188,33 @@ export function DocSubheading({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
+  return <h3>{children}</h3>;
+}
+
+/** 章の中の節へ飛ぶリンクの一覧（「困ったときは」の頭）。 */
+export function DocJumpList({
+  label,
+  items,
+}: {
+  label: string;
+  items: readonly DocSectionLink[];
+}): React.JSX.Element {
   return (
-    <h3 className="pt-2 text-lg font-semibold text-foreground">{children}</h3>
+    <nav aria-label={label} className={styles.jump}>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <a href={`#${item.id}`}>{item.title}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
 /**
- * スクリーンショット。`maxWidth`（CSS px）を指定すると、ポップアップやサイドバーのような
- * 縦長の画像を拡大しすぎない。押すと原寸の画像を新しいタブで開く。
+ * スクリーンショット（`images.ts` の実物の画像）。`maxWidth`（CSS px）を指定すると、ポップアップや
+ * サイドバーのような縦長の画像を拡大しすぎない。押すと原寸の画像を新しいタブで開く。
  */
 export function DocFigure({
   name,
@@ -144,6 +222,8 @@ export function DocFigure({
   caption,
   maxWidth,
   preload = false,
+  hero = false,
+  sizes,
 }: {
   name: DocImageName;
   alt: string;
@@ -151,38 +231,42 @@ export function DocFigure({
   maxWidth?: number;
   /** ページの先頭の画像（LCP）だけ true にする。 */
   preload?: boolean;
+  /** 目次のページの頭の図（少し傾けて置く）。 */
+  hero?: boolean;
+  /** 本文の幅（760px）と違う幅で出すときの `sizes`。 */
+  sizes?: string;
 }): React.JSX.Element {
   const image = DOC_IMAGES[name];
+  // 帯のように低い画像は、角を小さく丸める。
+  const slim = image.height / image.width < 0.2;
   return (
-    <figure className="my-6">
-      <div
-        className="mx-auto overflow-hidden rounded-lg border border-border bg-muted/30 shadow-sm"
-        style={maxWidth ? { maxWidth } : undefined}
+    <figure
+      className={cn(styles.fig, hero && styles.hero)}
+      style={maxWidth ? { maxWidth } : undefined}
+    >
+      {/* 狭い画面では文字が読みにくいので、押すと原寸の画像を開けるようにする。 */}
+      <a
+        className={cn(styles.shot, slim && styles.shotSlim)}
+        href={image.src}
+        target="_blank"
+        rel="noreferrer noopener"
+        title="画像を原寸で開く"
       >
-        {/* 狭い画面では文字が読みにくいので、押すと原寸の画像を開けるようにする。 */}
-        <a
-          href={image.src}
-          target="_blank"
-          rel="noreferrer noopener"
-          title="画像を原寸で開く"
-          className="block"
-        >
-          <span className="sr-only">（原寸の画像を新しいタブで開く）</span>
-          <Image
-            src={image.src}
-            width={image.width}
-            height={image.height}
-            alt={alt}
-            preload={preload}
-            sizes={maxWidth ? `${maxWidth}px` : "(min-width: 1024px) 768px, 100vw"}
-            className="h-auto w-full"
-          />
-        </a>
-      </div>
+        <span className="sr-only">（原寸の画像を新しいタブで開く）</span>
+        <Image
+          src={image.src}
+          width={image.width}
+          height={image.height}
+          alt={alt}
+          preload={preload}
+          sizes={
+            sizes ??
+            (maxWidth ? `${maxWidth}px` : "(min-width: 800px) 760px, 100vw")
+          }
+        />
+      </a>
       {caption ? (
-        <figcaption className="mt-2 text-center text-xs text-muted-foreground">
-          {caption}
-        </figcaption>
+        <figcaption className={styles.figCap}>{caption}</figcaption>
       ) : null}
     </figure>
   );
@@ -194,55 +278,7 @@ export function DocFigureRow({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  return (
-    <div className="grid items-start gap-4 sm:grid-cols-2 [&_figure]:my-0">
-      {children}
-    </div>
-  );
-}
-
-const CALLOUTS: Record<
-  "tip" | "note" | "warning",
-  { icon: LucideIcon; label: string; className: string }
-> = {
-  tip: {
-    icon: Lightbulb,
-    label: "ヒント",
-    className: "border-emerald-500/40 bg-emerald-500/5 [&_svg]:text-emerald-400",
-  },
-  note: {
-    icon: Info,
-    label: "メモ",
-    className: "border-sky-500/40 bg-sky-500/5 [&_svg]:text-sky-400",
-  },
-  warning: {
-    icon: TriangleAlert,
-    label: "注意",
-    className: "border-amber-500/40 bg-amber-500/5 [&_svg]:text-amber-400",
-  },
-};
-
-export function Callout({
-  variant = "note",
-  title,
-  children,
-}: {
-  variant?: keyof typeof CALLOUTS;
-  title?: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  const { icon: Icon, label, className } = CALLOUTS[variant];
-  return (
-    <aside
-      className={cn("flex gap-3 rounded-lg border p-4 text-sm", className)}
-    >
-      <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
-      <div className="min-w-0 space-y-1.5 leading-relaxed text-muted-foreground">
-        <p className="font-semibold text-foreground">{title ?? label}</p>
-        {children}
-      </div>
-    </aside>
-  );
+  return <div className={styles.figRow}>{children}</div>;
 }
 
 /** 番号つきの手順。 */
@@ -251,9 +287,7 @@ export function Steps({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  return (
-    <ol className="space-y-3 [counter-reset:step]">{children}</ol>
-  );
+  return <ol className={styles.steps}>{children}</ol>;
 }
 
 export function Step({
@@ -264,9 +298,9 @@ export function Step({
   children?: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <li className="relative pl-10 [counter-increment:step] before:absolute before:left-0 before:top-0 before:flex before:size-7 before:items-center before:justify-center before:rounded-full before:bg-primary before:text-sm before:font-bold before:text-primary-foreground before:content-[counter(step)]">
-      <p className="pt-0.5 font-semibold text-foreground">{title}</p>
-      {children ? <div className="mt-1 space-y-2">{children}</div> : null}
+    <li>
+      <p className={styles.stepT}>{title}</p>
+      {children}
     </li>
   );
 }
@@ -277,10 +311,45 @@ export function Ui({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
+  return <span className="ui">{children}</span>;
+}
+
+/** アイコンだけのボタン（文字の無い画面の部品）。`label` は読み上げ用の名前。 */
+export function UiIcon({
+  icon: Icon,
+  label,
+}: {
+  icon: LucideIcon;
+  label: string;
+}): React.JSX.Element {
   return (
-    <span className="whitespace-nowrap rounded border border-border bg-muted px-1.5 py-0.5 text-[0.9em] font-medium text-foreground">
-      {children}
+    <span className={cn("ui", styles.uiIco)} role="img" aria-label={label}>
+      <Icon aria-hidden="true" />
     </span>
+  );
+}
+
+/** 文の中のアイコン（通知の文に入る絵文字の代わりなど）。`label` は読み上げ用の名前。 */
+export function InlineIcon({
+  icon: Icon,
+  label,
+}: {
+  icon: LucideIcon;
+  label: string;
+}): React.JSX.Element {
+  return (
+    <span className={styles.inIco} role="img" aria-label={label}>
+      <Icon aria-hidden="true" />
+    </span>
+  );
+}
+
+/** 色の付いた丸（接続状態のバッジなど）。`DefinitionList` の `icon` に渡す。 */
+export function Dot({ color }: { color: string }): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="6" fill={color} />
+    </svg>
   );
 }
 
@@ -289,13 +358,10 @@ export function Kbd({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  return (
-    <kbd className="rounded border border-b-2 border-border bg-card px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">
-      {children}
-    </kbd>
-  );
+  return <kbd className={styles.kbd}>{children}</kbd>;
 }
 
+/** 文の中のリンク。外のサイトは新しいタブで開く。色と下線は、置かれた所（`.prose` など）が決める。 */
 export function DocLink({
   href,
   children,
@@ -303,35 +369,39 @@ export function DocLink({
   href: string;
   children: React.ReactNode;
 }): React.JSX.Element {
-  const className = "text-primary underline-offset-4 hover:underline";
   if (href.startsWith("http")) {
     return (
-      <a href={href} target="_blank" rel="noreferrer noopener" className={className}>
+      <a href={href} target="_blank" rel="noreferrer noopener">
         {children}
       </a>
     );
   }
-  return (
-    <Link href={href} className={className}>
-      {children}
-    </Link>
-  );
+  if (href.startsWith("#")) return <a href={href}>{children}</a>;
+  return <Link href={href}>{children}</Link>;
 }
 
-/** 説明つきの項目の一覧（設定項目・状態など）。 */
+/**
+ * 説明つきの項目の一覧（設定項目・状態など）。`icon` は用語の左のアイコン（lucide-react か SVG。
+ * 画面の記号を示すときと、飾りのとき。`aria-hidden` を付ける）。色を変えるときは `style` で渡す。
+ */
 export function DefinitionList({
   items,
 }: {
-  items: { term: React.ReactNode; description: React.ReactNode }[];
+  items: {
+    term: React.ReactNode;
+    description: React.ReactNode;
+    icon?: React.ReactNode;
+  }[];
 }): React.JSX.Element {
   return (
-    <dl className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card text-sm">
+    <dl className={styles.dl}>
       {items.map((item, i) => (
-        <div key={i} className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4">
-          <dt className="font-medium text-foreground">{item.term}</dt>
-          <dd className="leading-relaxed text-muted-foreground">
-            {item.description}
-          </dd>
+        <div key={i}>
+          <dt>
+            {item.icon}
+            <span>{item.term}</span>
+          </dt>
+          <dd>{item.description}</dd>
         </div>
       ))}
     </dl>

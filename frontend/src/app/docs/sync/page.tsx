@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 
+import { FastForward, Gauge, RefreshCw, SkipForward } from "lucide-react";
+
 import { docPath } from "@/components/docs/chapters";
 import {
-  Callout,
   DefinitionList,
   DocArticle,
   DocFigure,
@@ -10,10 +11,31 @@ import {
   DocSection,
   Kbd,
   Ui,
+  UiIcon,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
 
 export const metadata: Metadata = docMetadata("sync");
+
+/** 再生 / 一時停止の印（lucide-react に無いので、デザインの見本の形をそのまま描く）。 */
+function PlayPause(): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 5.5v13a.7.7 0 0 0 1.1.6l8.4-6.5a.7.7 0 0 0 0-1.2L5.1 4.9A.7.7 0 0 0 4 5.5Z" />
+      <path d="M17 5v14" />
+      <path d="M21 5v14" />
+    </svg>
+  );
+}
 
 export default function SyncPage(): React.JSX.Element {
   return (
@@ -25,9 +47,9 @@ export default function SyncPage(): React.JSX.Element {
         <p>
           d-party が送っているのは動画の映像ではなく、「何秒の位置で再生中か」「速度は何倍か」といったプレイヤーの状態だけです。動画はそれぞれが自分の dアニメストア・DMM TV のアカウントで再生し、d-party のサーバーがその状態をルームの全員へ中継します。
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
-            ルームを作った人が<strong className="text-foreground">ホスト（オーナー）</strong>です。ホストは 5 秒ごとに自分の再生状況を送り、ほかの参加者のプレイヤーはそれに合わせます。0.5 秒を超えてずれていれば再生位置を合わせ、速度や再生 / 一時停止もそろえます。
+            ルームを作った人が<strong>ホスト（オーナー）</strong>です。ホストは 5 秒ごとに自分の再生状況を送り、ほかの参加者のプレイヤーはそれに合わせます。0.5 秒を超えてずれていれば再生位置を合わせ、速度や再生 / 一時停止もそろえます。
           </li>
           <li>
             招待リンクから参加したときは、入った直後に自動でホストの再生状況に合わせます。
@@ -45,6 +67,7 @@ export default function SyncPage(): React.JSX.Element {
         <DefinitionList
           items={[
             {
+              icon: <PlayPause />,
               term: "再生 / 一時停止",
               description: (
                 <>
@@ -54,6 +77,7 @@ export default function SyncPage(): React.JSX.Element {
               ),
             },
             {
+              icon: <FastForward aria-hidden="true" />,
               term: "シーク（早送り・巻き戻し）",
               description: (
                 <>
@@ -63,10 +87,12 @@ export default function SyncPage(): React.JSX.Element {
               ),
             },
             {
+              icon: <Gauge aria-hidden="true" />,
               term: "再生速度",
               description: "速度メニューで変えた倍率が全員に反映されます。",
             },
             {
+              icon: <SkipForward aria-hidden="true" />,
               term: "次の話 / 前の話",
               description:
                 "dアニメストアでは、プレイヤーの「次へ」「前へ」のボタンや、再生終了後のサムネイルから話を移ると、全員が同じ話へ移ります。DMM TV でも、「次のエピソード」やエピソード選択で話を移ると全員が同じ話へ移ります。",
@@ -80,7 +106,7 @@ export default function SyncPage(): React.JSX.Element {
           操作した人以外には「『たけし』さんが停止」「『ゆうき』さんがスキップ」「『ゆうき』さんが×1.25 倍速」「『さくら』さんが次のエピソード」のような通知が出て、サイドバーの{" "}
           <DocLink href={`${docPath("room")}#tabs`}>履歴</DocLink> にも残ります（前の話への移動と、サムネイルからの移動は同期だけされ、通知は出ません。DMM TV では、話の移動はどれも通知されません）。
         </p>
-        <Callout variant="note" title="同期されないもの">
+        <Callout kind="note" title="同期されないもの">
           <p>
             音量や画質、全画面表示、ピクチャーインピクチャー、サイドバーの縮小は、それぞれの画面だけの設定です。
           </p>
@@ -89,7 +115,7 @@ export default function SyncPage(): React.JSX.Element {
 
       <DocSection id="sync-button" title="シンクボタンで合わせ直す">
         <p>
-          ずれが気になるときは、コントロールバーの <Ui>🔄</Ui>{" "}
+          ずれが気になるときは、コントロールバーの <UiIcon icon={RefreshCw} label="シンクのアイコン" />{" "}
           （シンク）ボタンを押します。ホストに今の再生状況を問い合わせ、自分のプレイヤーをそれに合わせます。合わせ終わると「再生状況をホストにシンク」と通知され、履歴にも残ります。ホスト自身が押しても何も起きません。
         </p>
         <DocFigure
@@ -103,7 +129,7 @@ export default function SyncPage(): React.JSX.Element {
         <p>
           参加者一覧で王冠のマークが付いている人がホストです。ホストだけが次のことをできます。
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>5 秒ごとの再生状況の送信（全員のずれの基準になります）</li>
           <li>
             ルームの詳細設定の変更（

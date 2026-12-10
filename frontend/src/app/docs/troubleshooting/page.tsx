@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 
+import { RefreshCw } from "lucide-react";
+
 import { docPath } from "@/components/docs/chapters";
 import {
   DocArticle,
   DocFigure,
+  DocJumpList,
   DocLink,
   DocSection,
   Ui,
+  UiIcon,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
 import {
@@ -40,23 +44,10 @@ export default function TroubleshootingPage(): React.JSX.Element {
       slug="troubleshooting"
       lead="うまく動かないときに確かめてほしいことをまとめました。表示されたメッセージから探してください。"
     >
-      <nav aria-label="トラブルの一覧" className="rounded-lg border border-border bg-card p-4">
-        <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
-          {PROBLEMS.map((problem) => (
-            <li key={problem.id}>
-              <a
-                href={`#${problem.id}`}
-                className="text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
-              >
-                {problem.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <DocJumpList label="トラブルの一覧" items={PROBLEMS} />
 
       <DocSection id="no-sidebar" title="サイドバーが表示されない">
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
             設定の <Ui>d-party の有効化</Ui> で、そのサービスがオフになっていると、ボタンもサイドバーも出ません（
             <DocLink href={`${docPath("settings")}#enable`}>d-party の有効化</DocLink>）。オンにしたら、開いているプレイヤーを再読み込みしてください。
@@ -91,7 +82,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
         <p>
           「見つかりませんでした」は、招待リンクを開いてから約 30 秒たっても拡張機能が応答しなかったときの表示です。「最新ではありません」は、拡張機能のバージョンが古く今のサーバーに対応していないか、バージョンを確かめる通信に失敗したときに出ます。
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
             見つからない場合：PC の Chrome / Edge で開いているか、d-party が{" "}
             <DocLink href={CHROME_WEBSTORE_URL}>インストール</DocLink>{" "}
@@ -137,7 +128,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
           ルームに入っている間にサーバーとの接続が切れました（ネットワークの切断、PC のスリープ、サーバーの再起動など）。「サーバーへの接続に失敗しました」は、最初の接続ができなかったときや、ルームに参加できなかったとき（
           <DocLink href="#join-failed">上の項目</DocLink>）の表示です。接続が切れると、拡張機能は約 1 分のあいだ自動でつなぎ直し（サイドバーの接続状態が黄色の「再接続中」になります）、戻れればそのまま続けられます。戻れなかったとき（古い版の拡張機能は自動ではつなぎ直しません）は、次のようにしてください。
         </p>
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>参加者は、招待リンクを開き直すとルームに戻れます。</li>
           <li>
             オーナーも招待リンクから入り直せますが、オーナーの権限はほかの参加者に移っています（「オーナー退室時にルーム自動削除」がオンのルームは、その時点で削除されています）。全員が抜けていた場合は、ルームは約 1 分で閉じられるので、新しくルームを作り直してください。
@@ -156,9 +147,9 @@ export default function TroubleshootingPage(): React.JSX.Element {
       </DocSection>
 
       <DocSection id="out-of-sync" title="再生がずれる・合わない">
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
-            コントロールバーの <Ui>🔄</Ui>{" "}
+            コントロールバーの <UiIcon icon={RefreshCw} label="シンクのアイコン" />{" "}
             （シンク）ボタンを押すと、ホストの再生状況に合わせ直せます（
             <DocLink href={`${docPath("sync")}#sync-button`}>シンクボタン</DocLink>）。
           </li>
@@ -186,7 +177,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
       </DocSection>
 
       <DocSection id="no-reactions" title="リアクションが表示されない・送れない">
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
             ほかの人のリアクションが見えない：ポップアップの <Ui>リアクションを表示</Ui>{" "}
             がオフになっていないか確かめてください。
@@ -222,7 +213,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
         id="announcements"
         title="閉じたお知らせがまた出る・人によってお知らせが違う"
       >
-        <ul className="list-disc space-y-2 pl-6">
+        <ul>
           <li>
             お知らせを閉じた記録は、そのブラウザの中にだけ残ります。別の PC や別の Chrome プロファイルでは、閉じたお知らせももう一度表示されます。そのブラウザで改めて <Ui>×</Ui> を押してください。
           </li>
