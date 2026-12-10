@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a unified d-party release by dispatching the root release.yml workflow with a patch / minor / major version bump. Confirms the bump type with the user through explicit options before dispatching (the scheduled GitHub Actions run and the maintenance skill decide it by their own rules instead), then watches the run through the version bump, the amd64 / arm64 GHCR image builds and the Chrome Web Store upload, and finally prepends a "追加機能" section to the release notes GitHub generated. Use when asked to release, cut a version, publish, or tag d-party.
+description: Cut a unified d-party release by dispatching the root release.yml workflow with a patch / minor / major version bump. Confirms the bump type with the user through explicit options before dispatching (the maintenance skill decides it by its own rules instead), then watches the run through the version bump, the amd64 / arm64 GHCR image builds and the Chrome Web Store upload, and finally prepends a "追加機能" section to the release notes GitHub generated. Use when asked to release, cut a version, publish, or tag d-party.
 ---
 
 # Release (d-party)
@@ -35,10 +35,8 @@ d-party はモノレポで、リリースは **`release` ワークフロー 1 �
 
 `release_note` は聞かず、渡さない。空なら GitHub が本文を自動生成するので、それに §5 で追記する。
 
-聞かずに決めるのは次の 2 つだけ。
-
-- 末尾の「非対話モード」（GitHub Actions の定期実行）。その節の規則で決める
-- `maintenance` skill の最後の段階として呼ばれたとき。`maintenance` の「リリース」節で決めた値を使う
+聞かずに決めるのは、`maintenance` skill の最後の段階として呼ばれたときだけ。`maintenance` の
+「リリース」節で決めた値を使う。
 
 判断材料として、前回タグからの差分を見せてから聞くとよい。モノレポなので
 1 回の `git log` で全体が見える。ディレクトリ別に見たいときは pathspec で絞る:
@@ -173,69 +171,3 @@ gh release view "$TAG" -R d-party/d-party --json body -q .body | grep -c -e '^##
 - **argocd-image-updater が新しいタグを拾わない**
   → GHCR のパッケージが public になっているか、`update-strategy: semver` の
     許容レンジを確認する。詳細は `infra/argocd/README.md`。
-
-## 非対話モード（GitHub Actions の定期実行）
-
-`.github/workflows/maintenance.yml` が週 1 回、Dependabot の処理の後にこの節の規則で
-リリースを切る。実行するのは Claude ではなく `.github/scripts/weekly-release.sh`
-（`actions: write` を持つジョブに、誰でも書ける PR や issue の本文を読む LLM を置かないため）。
-この節はそのスクリプトの仕様。規則を変えるときはスクリプトも合わせて直す。
-対話セッションではこの節は無視する。
-
-### リリースするかどうか
-
-前回タグ以降の commit のうち、`chore: release vX.Y.Z` と merge commit を除いた
-「中身のある commit」を数える。
-
-```bash
-git fetch --tags origin
-LATEST=$(git tag --list 'v*.*.*' | sort -V | tail -n1)
-git log --no-merges --format='%h %s' "${LATEST}..origin/main" | grep -v '^[0-9a-f]* chore: release v'
-```
-
-- **0 件** → リリースしない。`$GITHUB_STEP_SUMMARY` に「変更なしのためスキップ」と書いて終わる。
-
-### バンプ種別
-
-上の commit の件名（Conventional Commits）と本文から決める。
-
-| 条件 | 種別 |
-| --- | --- |
-| `!:`（例 `feat!:`）か本文に `BREAKING CHANGE` がある | **リリースしない**（下記の issue を立てる） |
-| `feat` / `feat(...)` がある（同じ期間に `Revert` で打ち消されたものは数えない） | **minor** |
-| それ以外（`fix` · `chore(deps)` · `ci` · `docs` · `refactor` など） | **patch** |
-
-major は自動で選ばない。拡張機能とバックエンドの互換が切れうるので、人が判断する。
-
-### そのほかの入力
-
-- `publish` は **`false`**（Chrome Web Store にはアップロードのみ。公開は人が行う）
-- `release_note` は**空**（GitHub の自動生成に任せる）。§5 の追記はしない（スクリプトは文章を
-  書かない）。追記が要るなら、後から対話セッションで §5 を行う
-
-### 事前チェックの読み替え
-
-- Dependabot のマージは GITHUB_TOKEN で行われるので、**main への push で CI が起動しない**。
-  「main が緑」は、前回タグ以降にマージされた PR それぞれの head commit の
-  チェックがすべて成功していたことで確認する
-  （`gh pr list -R d-party/d-party --state merged --search "merged:>=<前回タグの日付>"` →
-  `gh pr view <N> --json statusCheckRollup`）。
-- main で直近に走った run に失敗があり、その後の run で解消されていなければリリースしない
-  （ワークフローごとの最新の run で見る。fork の PR の run は head branch が main でも数えない）。
-- 開いている Dependabot PR は release blocker ではない。
-
-### 止めるとき・失敗したとき
-
-リリースしない判断をした場合（BREAKING / main が赤）と、`release.yml` の run が
-失敗した場合は、`$GITHUB_STEP_SUMMARY` に理由を書き、issue を 1 本立てる。
-同じタイトルの open な issue があればそこへコメントする（重複させない）。
-
-```bash
-gh issue list -R d-party/d-party --state open --search "in:title 週次リリース保留" --json number
-gh issue create -R d-party/d-party --title "週次リリース保留: <理由の要約>" --body "<根拠・run の URL>"
-```
-
-### 監視
-
-`gh run watch "$RUN" --exit-status` で完了を待ち、作られたタグと run の URL を
-`$GITHUB_STEP_SUMMARY` に書く。
