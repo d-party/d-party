@@ -131,15 +131,15 @@ test("100 人: 10 人が同時に別々の操作をしても、揃う", async (t
   assert.deepEqual(world.server.throttled, []);
 });
 
-test("100 人: ばらばらの操作が 1 分続いても、操作をやめたら何も流れなくなり、全員が揃う", async (t) => {
-  // ループしないことの本質: 利用者が操作をやめたら、ルームに流れる操作も止まる。
-  const { world, host, guests } = await bigRoom(t);
-  const everyone = [host, ...guests];
-  const before = world.operations().length;
+/**
+ * 100 人がばらばらの時刻にばらばらの操作を `ms` の間続ける。`during(elapsed)` は途中で起こすこと
+ * （サーバーの入れ替えなど）。利用者の操作の回数を返す。
+ */
+async function chaos(world, everyone, ms, during = () => {}) {
   let userActions = 0;
-
-  const until = Date.now() + 60_000;
-  while (Date.now() < until) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    during(Date.now() - start);
     const { player } = everyone[Math.floor(world.random() * everyone.length)];
     const roll = world.random();
     if (roll < 0.3) {
@@ -159,6 +159,11 @@ test("100 人: ばらばらの操作が 1 分続いても、操作をやめた�
     }
     await world.advance(world.between(200, 1500));
   }
+  return userActions;
+}
+
+/** 操作をやめた後、落ち着いてから 30 秒間なにも流れず、全員が揃っているか。 */
+async function assertQuietAndInSync(world, before, userActions) {
   await world.advance(30_000);
   const settled = world.operations().length;
   await world.advance(30_000);
@@ -173,6 +178,42 @@ test("100 人: ばらばらの操作が 1 分続いても、操作をやめた�
     `操作 ${sent} 件 / 利用者の操作 ${userActions} 回`,
   );
   assert.deepEqual(world.server.throttled, []);
+}
+
+test("100 人: ばらばらの操作が 1 分続いても、操作をやめたら何も流れなくなり、全員が揃う", async (t) => {
+  // ループしないことの本質: 利用者が操作をやめたら、ルームに流れる操作も止まる。
+  const { world, host, guests } = await bigRoom(t);
+  const before = world.operations().length;
+
+  const userActions = await chaos(world, [host, ...guests], 60_000);
+
+  await assertQuietAndInSync(world, before, userActions);
+});
+
+test("100 人: サーバーが遅く、途中で Pod が入れ替わっても、操作をやめたら何も流れなくなり、全員が揃う", async (t) => {
+  const { world, host, guests } = await bigRoom(t);
+  const before = world.operations().length;
+  // 1 件の処理に 0〜2 秒かかる時間帯が続く。
+  world.serverDelay = () => world.between(0, 2000);
+  let restarted = false;
+
+  const userActions = await chaos(
+    world,
+    [host, ...guests],
+    60_000,
+    (elapsed) => {
+      if (!restarted && elapsed >= 30_000) {
+        restarted = true;
+        world.server.restart();
+      }
+    },
+  );
+  world.serverDelay = () => 1;
+
+  assert.ok(restarted);
+  await assertQuietAndInSync(world, before, userActions);
+  assert.equal(world.server.members.size, GUESTS + 1);
+  assert.equal(host.session.isHost, true);
 });
 
 test("100 人: サーバーの処理が遅い間に操作が重なっても、揃う", async (t) => {
