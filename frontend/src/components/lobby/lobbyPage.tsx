@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { Loader } from "@/components/loader/Loader";
+import { BgGlow } from "@/components/ui/BgGlow";
 import { resolveRoomForMetadata } from "@/infrastructure/lobby";
 import { LOBBY_SERVICE_NAME, type RoomLink, roomLinkPath } from "@/lib/links";
 import { OPEN_GRAPH_BASE } from "@/lib/metadata";
 import { OG_SIZE, ROOM_OG_ALT } from "@/lib/og/card";
 
+import { LobbyNotice, LobbyStage } from "./LobbyNotice";
 import { LobbyView } from "./LobbyView";
 
 /**
@@ -62,15 +63,18 @@ export async function lobbyMetadata(
 
 export function LobbyPage({ link }: { link: RoomLink }): React.JSX.Element {
   return (
-    // LobbyView が useSearchParams を使うので Suspense が要る。
-    <Suspense
-      fallback={
-        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-          <Loader />
-        </div>
-      }
-    >
-      <LobbyView link={link} />
-    </Suspense>
+    <>
+      <BgGlow />
+      {/* LobbyView が useSearchParams を使うので Suspense が要る。 */}
+      <Suspense
+        fallback={
+          <LobbyStage>
+            <LobbyNotice state="checking" />
+          </LobbyStage>
+        }
+      >
+        <LobbyView link={link} />
+      </Suspense>
+    </>
   );
 }

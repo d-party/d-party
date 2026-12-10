@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 
 import { ExtensionField } from "@/components/lobby/extension";
 import { LegacyProbeView } from "@/components/lobby/LegacyProbeView";
-import { Loader } from "@/components/loader/Loader";
+import { LobbyNotice, LobbyStage } from "@/components/lobby/LobbyNotice";
+import { BgGlow } from "@/components/ui/BgGlow";
 
 /**
  * 古い版の拡張機能を見分ける確認ページ（`?service=dmm-tv&room=<room_id>`）。
@@ -23,12 +24,15 @@ export const metadata: Metadata = {
 
 export default function LegacyProbePage(): React.JSX.Element {
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
-      <ExtensionField />
-      {/* LegacyProbeView が useSearchParams を使うので Suspense が要る。 */}
-      <Suspense fallback={<Loader />}>
-        <LegacyProbeView />
-      </Suspense>
-    </div>
+    <>
+      <BgGlow />
+      <LobbyStage>
+        <ExtensionField />
+        {/* LegacyProbeView が useSearchParams を使うので Suspense が要る。 */}
+        <Suspense fallback={<LobbyNotice state="checking" />}>
+          <LegacyProbeView />
+        </Suspense>
+      </LobbyStage>
+    </>
   );
 }

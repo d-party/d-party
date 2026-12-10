@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import { StatsDashboard } from "@/components/stats/StatsDashboard";
+import { BgGlow } from "@/components/ui/BgGlow";
+import { PageHead } from "@/components/ui/PageHead";
 import { pageMetadata } from "@/lib/metadata";
 import { loadStats } from "@/lib/stats";
 
@@ -30,14 +32,21 @@ export default async function StatsPage({
   const period = resolveDays(days);
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-12">
-      <header className="mb-10 text-center">
-        <h1 className="text-3xl font-bold tracking-tight">統計情報</h1>
-        <p className="mt-2 text-sm text-muted-foreground">直近 1 年間</p>
-      </header>
+    <>
+      <BgGlow />
+      <PageHead
+        kicker="直近 1 年間"
+        title="統計情報"
+        lead={
+          <>
+            <span className="nw">d-party</span> の利用統計。直近 1
+            年間のユーザー数・ルーム数・リアクション数の推移と、時間帯・曜日ごとの平均利用者数を公開しています。
+          </>
+        }
+      />
 
       {/* await しない。ページの枠を先に返し、統計は届いたところで流し込む。 */}
       <StatsDashboard stats={loadStats(period)} />
-    </section>
+    </>
   );
 }

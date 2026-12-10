@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
   Clock,
@@ -12,7 +11,6 @@ import {
 } from "lucide-react";
 
 import { docPath } from "@/components/docs/chapters";
-import { Loader } from "@/components/loader/Loader";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { TimerView } from "@/components/timer/TimerView";
 import { type Room, resolveRoom } from "@/infrastructure/lobby";
@@ -31,7 +29,12 @@ import {
   MIN_EXTENSION_VERSION,
   readExtensionField,
 } from "./extension";
-import { LobbyNotice, PRIMARY_ACTION, SECONDARY_ACTION } from "./LobbyNotice";
+import {
+  LobbyNotice,
+  type LobbyNoticeProps,
+  LobbyStage,
+  phrases,
+} from "./LobbyNotice";
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 30;
@@ -47,26 +50,22 @@ const NOTICE_FADE_MS = 2000;
  * 未インストールなので、id で開くロビーへ移って確かめる。
  */
 type Extension =
-  | "pending"
-  | "supported"
-  | "outdated"
-  | "disabled"
-  | "missing"
-  | "unmarked";
+  "pending" | "supported" | "outdated" | "disabled" | "missing" | "unmarked";
 
 type RoomState =
   | { status: "loading" }
   | { status: "found"; room: Room }
   | { status: "missing" };
 
-const LOADER_TEXT: Record<Extension, string> = {
-  pending: "ルームに接続しています",
-  unmarked: "ルームに接続しています",
+/** 確かめている間の文言（文節に分けてある。題にするときは文節で改行する）。 */
+const LOADER_TEXT: Record<Extension, readonly string[]> = {
+  pending: ["ルームに", "接続しています"],
+  unmarked: ["ルームに", "接続しています"],
   // ルーム情報の到着を待っている間だけ出る。届いていればすぐ移動する。
-  supported: "ルーム情報を取得しています",
-  outdated: "拡張機能のバージョンが対応していません",
-  disabled: "d-party の設定で無効になっています",
-  missing: "拡張機能がインストールされていません",
+  supported: ["ルーム情報を", "取得しています"],
+  outdated: ["拡張機能の", "バージョンが", "対応していません"],
+  disabled: ["d-party の", "設定で", "無効になっています"],
+  missing: ["拡張機能が", "インストールされていません"],
 };
 
 export interface LobbyViewProps {
@@ -223,119 +222,112 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
           ? "choose"
           : "checking";
 
-  return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
-      <ExtensionField ref={fieldRef} />
+  let notice: LobbyNoticeProps;
+  if (phase === "not-found") {
+    notice = {
+      state: "notfound",
+      title: phrases("ルームが", "見つかりませんでした"),
+      text: "リンクが正しいか、ルームがまだ有効かをご確認ください。",
+    };
+  } else if (phase === "disabled") {
+    notice = {
+      state: "disabled",
+      title: (
+        <>
+          <span className="nw">d-party</span> の<wbr />
+          設定で <span className="nw">{serviceName}</span> での
+          <wbr />
+          利用は
+          <wbr />
+          無効に
+          <wbr />
+          なっています
+        </>
+      ),
+      text: "有効にしてから、もう一度このリンクを開いてください。",
+      how: (
+        <>
+          ツールバーの <span className="nw">d-party</span>{" "}
+          のアイコンから設定を開き、「<span className="nw">d-party</span>{" "}
+          の有効化」の「<span className="nw">{serviceName}</span>{" "}
+          で有効にする」をオンにします。
+        </>
+      ),
+      actions: (
+        <>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="btn btn-pri"
+          >
+            <RotateCw aria-hidden="true" strokeWidth={2.2} />
+            もう一度開く
+          </button>
+          <a href={`${docPath("settings")}#enable`} className="btn btn-sec">
+            <BookOpen aria-hidden="true" strokeWidth={2.1} />
+            設定のしかた
+          </a>
+        </>
+      ),
+    };
+  } else if (phase === "choose") {
+    notice = {
+      state: extension === "outdated" ? "outdated" : "missing",
+      title:
+        extension === "outdated"
+          ? phrases("拡張機能が", "最新では", "ありません")
+          : phrases("拡張機能が", "見つかりませんでした"),
+      text: timer ? (
+        "拡張機能なしでも、タイマーで再生状況を見られます。"
+      ) : (
+        <>
+          <span className="nw">{serviceName}</span> で同時視聴するには{" "}
+          <span className="nw">d-party</span> 拡張機能が必要です。
+        </>
+      ),
+      actions: (
+        <>
+          {timer && (
+            <>
+              <a href={timerPath(link)} className="btn btn-pri">
+                <Clock aria-hidden="true" strokeWidth={2.2} />
+                タイマーを見る
+              </a>
+              <button
+                type="button"
+                onClick={() => openTimerPopup(link)}
+                className="btn btn-sec"
+              >
+                <PictureInPicture2 aria-hidden="true" strokeWidth={2.1} />
+                ポップアップで開く
+              </button>
+            </>
+          )}
+          <a
+            href={CHROME_WEBSTORE_URL}
+            // タイマーが無ければ、これが唯一の選択肢になる。
+            className={timer ? "btn btn-sec" : "btn btn-pri"}
+          >
+            <Download aria-hidden="true" strokeWidth={2.2} />
+            {extension === "outdated" ? "アップデートする" : "インストールする"}
+          </a>
+        </>
+      ),
+    };
+  } else if (extension === "supported") {
+    // 拡張機能が入っていると分かった。ルーム情報を待つ間 · 移動する間は、看板でプレイヤーまで灯す。
+    notice = {
+      state: "supported",
+      title: phrases(...LOADER_TEXT[redirectUrl ? "pending" : "supported"]),
+    };
+  } else {
+    notice = { state: "checking", caption: LOADER_TEXT[extension].join("") };
+  }
 
-      <AnimatePresence mode="wait">
-        {phase === "checking" ? (
-          <motion.div
-            key="checking"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <Loader
-              caption={
-                redirectUrl ? LOADER_TEXT.pending : LOADER_TEXT[extension]
-              }
-            />
-          </motion.div>
-        ) : phase === "not-found" ? (
-          <motion.div
-            key="not-found"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-          >
-            <LobbyNotice title="ルームが見つかりませんでした">
-              リンクが正しいか、ルームがまだ有効かをご確認ください。
-            </LobbyNotice>
-          </motion.div>
-        ) : phase === "disabled" ? (
-          <motion.div
-            key="disabled"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-          >
-            <LobbyNotice
-              title={`d-party の設定で ${serviceName} での利用は無効になっています`}
-              actions={
-                <>
-                  <button
-                    type="button"
-                    onClick={() => window.location.reload()}
-                    className={PRIMARY_ACTION}
-                  >
-                    <RotateCw className="size-4" aria-hidden />
-                    もう一度開く
-                  </button>
-                  <a
-                    href={`${docPath("settings")}#enable`}
-                    className={SECONDARY_ACTION}
-                  >
-                    <BookOpen className="size-4" aria-hidden />
-                    設定のしかた
-                  </a>
-                </>
-              }
-            >
-              <p>有効にしてから、もう一度このリンクを開いてください。</p>
-              <p className="mt-1 text-sm">
-                ツールバーの d-party のアイコンから設定を開き、「d-party
-                の有効化」の「{serviceName} で有効にする」をオンにします。
-              </p>
-            </LobbyNotice>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="choose"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.5 }}
-          >
-            <LobbyNotice
-              title={
-                extension === "outdated"
-                  ? "拡張機能が最新ではありません"
-                  : "拡張機能が見つかりませんでした"
-              }
-              actions={
-                <>
-                  {timer && (
-                    <>
-                      <a href={timerPath(link)} className={PRIMARY_ACTION}>
-                        <Clock className="size-4" aria-hidden /> タイマーを見る
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => openTimerPopup(link)}
-                        className={SECONDARY_ACTION}
-                      >
-                        <PictureInPicture2 className="size-4" aria-hidden />
-                        ポップアップで開く
-                      </button>
-                    </>
-                  )}
-                  <a
-                    href={CHROME_WEBSTORE_URL}
-                    // タイマーが無ければ、これが唯一の選択肢になる。
-                    className={timer ? SECONDARY_ACTION : PRIMARY_ACTION}
-                  >
-                    <Download className="size-4" aria-hidden />
-                    {extension === "outdated"
-                      ? "アップデートする"
-                      : "インストールする"}
-                  </a>
-                </>
-              }
-            >
-              {timer
-                ? "拡張機能なしでも、タイマーで再生状況を見られます。"
-                : `${serviceName} で同時視聴するには d-party 拡張機能が必要です。`}
-            </LobbyNotice>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+  return (
+    <LobbyStage>
+      <ExtensionField ref={fieldRef} />
+      <LobbyNotice {...notice} />
+    </LobbyStage>
   );
 }
