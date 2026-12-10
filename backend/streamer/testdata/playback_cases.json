@@ -2455,5 +2455,47 @@
    },
    "part_changed": true
   }
+ },
+ {
+  "name": "別の話からの新しい版の定期報告は、配らず題名も変えない",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話",
+   "changed": 1000000
+  },
+  "op": {
+   "kind": "sync",
+   "part_id": "2",
+   "time": 110.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": "第2話"
+  },
+  "now": 1010000,
+  "is_host": true,
+  "one_way": false,
+  "expect": {
+   "status": "rejected",
+   "reason": "part_mismatch",
+   "state": {
+    "rev": 5,
+    "part_id": "1",
+    "time": 100.0,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1000000,
+    "title": "第1話",
+    "changed": 1000000
+   },
+   "part_changed": false
+  }
  }
 ]

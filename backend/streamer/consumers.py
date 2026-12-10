@@ -576,6 +576,9 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         if self._room is not None:
             return
         request = CreateRequest.model_validate(payload)
+        # 作った人のプレイヤーの状態は、送られた時点のもの。ルームを作る処理（DB への書き込みなど）の
+        # 後の時刻をタイムラインの起点にすると、その時間の分だけルームが作った人より遅れる。
+        arrived = await repository.server_time() if request.option else None
         room = await repository.create_room(
             self.service,
             # 受信時はサービスの中で最も長い上限で切っているので、このサービスの上限へ切る。
@@ -591,7 +594,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         )
         await self._enter(room, user)
         logger.info("room created", extra=self._log_fields(user, event="room_created"))
-        state, now_ms = await self._start_playback(room, user, request)
+        state, now_ms = await self._start_playback(room, user, request, arrived)
         await self._reply(
             Create(
                 room_id=room.room_id,
@@ -607,7 +610,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await self._reply(self._setting)
 
     async def _start_playback(
-        self, room: Room, user: Member, request: CreateRequest
+        self, room: Room, user: Member, request: CreateRequest, arrived: int | None
     ) -> tuple[PlaybackState | None, int]:
         """作った人のプレイヤーの状態から、ルームのタイムラインを始める。
 
@@ -620,7 +623,11 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             room,
             user,
             playback_operation(
-                "create", option, at=request.at, base_rev=0, title=request.title
+                "create",
+                option,
+                at=request.at if request.at is not None else arrived,
+                base_rev=0,
+                title=request.title,
             ),
             one_way=False,
         )

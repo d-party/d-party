@@ -4,6 +4,7 @@
 ものだけを配る。規則そのものは ``test_playback.py``、ここは consumer を通した流れを確かめる。
 """
 
+import asyncio
 from dataclasses import replace
 
 import pytest
@@ -132,8 +133,10 @@ async def test_create_with_the_player_state_starts_the_timeline():
         "time": 12.5,
         "paused": False,
         "rate": 1.0,
-        "at": created["server_time"],
+        "at": state["at"],
     }
+    # 起点は create が届いた時刻（ルームを作り終えた応答の時刻より前）。
+    assert created["server_time"] - 5000 < state["at"] <= created["server_time"]
     await _close(host)
 
 
@@ -567,6 +570,26 @@ async def test_the_stored_episode_is_left_alone_while_there_is_no_timeline():
     await repository.follow_part(room)
 
     assert await _stored_part_id(created["room_id"]) == "1"
+    await _close(host)
+
+
+async def test_the_timeline_starts_when_the_create_arrived_not_when_the_room_was_ready(
+    monkeypatch,
+):
+    """作った人の状態は送った時点のもの。ルームを作る処理に掛かった時間の分だけ遅らせない。"""
+    add_user = repository.add_user
+
+    async def slow_add_user(*args, **kwargs):
+        # DB の書き込みが遅い（Raspberry Pi の上の PostgreSQL）。
+        await asyncio.sleep(0.4)
+        return await add_user(*args, **kwargs)
+
+    monkeypatch.setattr(repository, "add_user", slow_add_user)
+    host = await _connect()
+
+    created = await _create(host)
+
+    assert created["server_time"] - created["state"]["at"] >= 400
     await _close(host)
 
 

@@ -13,6 +13,8 @@ import { FakeServer } from "./fakeServer.mjs";
 const START = 1_700_000_000_000;
 /** 利用者の操作のあと、ブラウザが「操作の直後」とみなす時間（Chrome の transient activation）。 */
 const ACTIVATION_MS = 5000;
+/** サーバーの close フレームが届いてから閉じ終わる（onclose）まで。その間は CLOSING で、送ると投げる。 */
+const CLOSE_HANDSHAKE_MS = 150;
 
 /** 再現できる乱数（mulberry32）。 */
 function prng(seed) {
@@ -154,8 +156,12 @@ class FakeSocket {
       closeFromServer: (code) => {
         this.schedule(connection.inbound, this.delay(this.down), () => {
           if (!connection.alive) return;
-          connection.alive = false;
-          handlers.onClose(code);
+          connection.closing = true;
+          setTimeout(() => {
+            if (!connection.alive) return;
+            connection.alive = false;
+            handlers.onClose(code);
+          }, CLOSE_HANDSHAKE_MS);
         });
       },
     };
@@ -173,7 +179,9 @@ class FakeSocket {
 
   send(message) {
     const connection = this.connection;
-    if (!connection?.alive) throw new Error("socket not writable");
+    if (!connection?.alive || connection.closing) {
+      throw new Error("socket not writable");
+    }
     this.sentCount += 1;
     const copy = clone(message);
     const delay = this.delay(this.up) + this.world.serverDelay();

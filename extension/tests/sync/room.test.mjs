@@ -279,6 +279,24 @@ test("Pod の入れ替えで全員が切れても、何も送らずに同じ位�
   assert.equal(world.server.countSent("sync_request"), 0);
 });
 
+test("閉じかけの接続へ操作を送っても、「通信が終了」とは出さずに再接続する", async (t) => {
+  const { world, guests } = await room(t);
+  const [guest] = guests;
+
+  world.server.restart();
+  // サーバーの close フレームが届き、閉じ終わるまでの隙間に操作した。
+  while (!guest.socket.connection?.closing) await world.advance(5);
+  guest.player.userPause();
+  await world.advance(30_000);
+
+  assert.ok(
+    !guest.notices.some((notice) => notice.includes("通信が終了")),
+    guest.notices.join(" / "),
+  );
+  assert.equal(guest.statuses.at(-1), "connected");
+  assert.deepEqual(world.outOfSync(), []);
+});
+
 test("切れている間にルームが進んでいても、戻ったらそこへ合わせる", async (t) => {
   const { world, guests } = await room(t);
 

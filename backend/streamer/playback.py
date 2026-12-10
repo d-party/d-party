@@ -243,6 +243,9 @@ def _heartbeat(
         return _begin(op, at, is_host=True)
     if op.legacy:
         return _legacy_heartbeat(state, op, at, now_ms)
+    # 話の切り替えの途中（ページの題名や URL が先に変わった）の報告。題名を別の話のものにしない。
+    if op.part_id != state.part_id:
+        return Outcome(Status.REJECTED, state, "part_mismatch")
     # 見ていた rev が古いなら、行き違った操作より前の状態の報告。
     if (op.base_rev or 0) < state.rev:
         return Outcome(Status.REJECTED, state, "stale")

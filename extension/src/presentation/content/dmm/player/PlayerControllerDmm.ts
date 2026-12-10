@@ -4,6 +4,7 @@ import type { PlayerOption } from "@/domain/protocol";
 import { reloadToFollow } from "../../dom/followReload";
 import { getParam } from "../../dom/utils";
 import { PLAYBACK_PATH } from "../paths";
+import { EpisodeVideoTracker } from "./episodeVideo";
 
 /**
  * DMM TV のプレイヤーを駆動する {@link PlayerController}。主プレイヤーは標準の video
@@ -118,6 +119,8 @@ export class PlayerControllerDmm implements PlayerController {
   private readonly deps: PlayerControllerDmmDeps;
   // こちらでミュートしたか。利用者が自分で切った音は戻さない。
   private mutedForAutoplay = false;
+  // 話の切り替えの途中で、前の話の video を次の話のものとして読まない。
+  private readonly episodeVideo = new EpisodeVideoTracker<HTMLVideoElement>();
 
   constructor(deps: PlayerControllerDmmDeps) {
     this.deps = deps;
@@ -130,15 +133,23 @@ export class PlayerControllerDmm implements PlayerController {
   read(): PlayerSnapshot | null {
     const v = this.video();
     if (!v) return null;
+    const partId = dmmPartId();
+    // 前の話の映像なら、次の話の映像はまだ読み込めていない。
+    const stale = this.episodeVideo.isStale(
+      partId,
+      v,
+      v.currentSrc,
+      performance.now(),
+    );
     return {
-      partId: dmmPartId(),
+      partId,
       time: v.currentTime,
       duration: v.duration,
       paused: v.paused,
       rate: v.playbackRate,
-      ready: v.readyState >= READY_STATE_CURRENT_DATA,
+      ready: !stale && v.readyState >= READY_STATE_CURRENT_DATA,
       seeking: v.seeking,
-      ended: v.ended || v.duration === v.currentTime,
+      ended: !stale && (v.ended || v.duration === v.currentTime),
     };
   }
 

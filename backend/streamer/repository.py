@@ -194,6 +194,12 @@ def apply_operation(
 
 
 @_redis_only
+def server_time() -> int:
+    """サーバー時刻（ms）。タイムラインと同じ時計。"""
+    return presence.server_time()
+
+
+@_redis_only
 def read_playback(room: Room) -> tuple[Playback | None, int]:
     """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていなければ状態は ``None``。"""
     return presence.read_playback(room.room_id)

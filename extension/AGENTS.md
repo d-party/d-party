@@ -298,7 +298,10 @@ content script は役割の分かる属性だけを頼りにする。セレク�
 
 - エピソードは `season/content` を `part_id` に載せる（backend の `Service.to_meta` が分解して `Room.meta` に持つ）。
 - 話の切り替え（「次のエピソード」・エピソード選択）は SPA の遷移で、URL と video 要素が置き換わる。
-  `syncWithDom` が video のイベント・操作ボタン・サイドバーの配置・話数名を付け直す。
+  `syncWithDom` が video のイベント・操作ボタン・サイドバーの配置・話数名を付け直す。URL が先に変わり、
+  video 要素も `currentSrc` も前のままの間は、前の話の映像なので「読み込めていない」として読む
+  （`player/episodeVideo.ts`。前の話の位置を次の話のものとしてルームへ知らせない。同じ要素 · 同じ src の
+  まま次の話を流すプレイヤーだったときのため、10 秒たったら信じる）。
   ルームの話が手元と違ったら、その話へ移る（`SyncEngine` の `navigating`。上の「再生の同期」）。移るのは
   ページ自身のルーター（`PlayerControllerDmm.navigate` → `spaNavigate` → background の `chrome.scripting`、
   MAIN world で `window.next.router.push`）で、接続とホストの権限を保つ。ルーターが無いときだけ、ゲストは

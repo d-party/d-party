@@ -103,6 +103,7 @@ function heartbeat(state, op, at, nowMs, isHost) {
   if (!isHost) return rejected(state, "not_host");
   if (state === null) return begin(op, at, true);
   if (legacy(op)) return legacyHeartbeat(state, op, at, nowMs);
+  if (op.part_id !== state.part_id) return rejected(state, "part_mismatch");
   if ((op.base_rev || 0) < state.rev) return rejected(state, "stale");
   return relay(state, op);
 }

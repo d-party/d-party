@@ -440,6 +440,11 @@ def _millis(redis_time: tuple[int, int]) -> int:
     return seconds * 1000 + micros // 1000
 
 
+def server_time() -> int:
+    """サーバー時刻（ms。Redis の ``TIME``。タイムラインと同じ時計）。"""
+    return _millis(_client().time())
+
+
 def read_playback(room_id: object) -> tuple[Playback | None, int]:
     """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていないルームの状態は ``None``。
 

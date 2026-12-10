@@ -523,7 +523,7 @@ export class RoomSession {
   /** エンジンが決めた操作を送る。プレイヤーの状態は、送る瞬間のものを載せる。 */
   private sendOperation(operation: OutgoingOperation): boolean {
     if (!this.joined || !this._inRoom) return false;
-    this.send({
+    return this.send({
       action: "video_operation",
       operation: operation.kind,
       option: this.deps.player.getOption(),
@@ -536,8 +536,6 @@ export class RoomSession {
         : { from_part_id: operation.fromPartId }),
       request_id: now(),
     });
-    // 送れなかったら（ソケットが閉じていた）send が _inRoom を落とす。
-    return this._inRoom;
   }
 
   /**
@@ -651,21 +649,21 @@ export class RoomSession {
     }
   }
 
-  private send(message: OutgoingMessage): void {
+  /** 送れたら true。 */
+  private send(message: OutgoingMessage): boolean {
     // 入室が受理される前（最初の接続と再接続の試行中）に送れるのは create / join / leave だけ。
     // 接続中（CONNECTING）の送信は client が溜めて join より先に流すので、ここで止めないと
     // 再接続の間の操作が未入室の接続からサーバーへ届く（サーバーは捨てる）。
-    if (!this.joined && !SENDABLE_BEFORE_JOIN.has(message.action)) return;
+    if (!this.joined && !SENDABLE_BEFORE_JOIN.has(message.action)) return false;
+    if (!this._inRoom) return false;
     try {
-      if (this._inRoom) this.deps.client.send(message);
+      this.deps.client.send(message);
+      return true;
     } catch {
-      this.deps.notifier.alert(SERVER_DISCONNECTED);
-      this.deps.sidebar.addHistory({
-        direction: "system",
-        icon: "error",
-        label: SERVER_DISCONNECTED,
-      });
-      this._inRoom = false;
+      // 接続が閉じかけている（サーバーの入れ替えで 1012 が届いた直後など）。続けて届く onClose が
+      // 再接続するか、戻れないことを知らせる。ここで「通信が終了」と出すと、すぐ後の「再接続して
+      // います」と食い違う（ping · 定期報告 · 合わせ直しの操作は、その隙間にも送られる）。
+      return false;
     }
   }
 
