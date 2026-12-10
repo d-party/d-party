@@ -48,9 +48,16 @@ export type PlayerEvent =
   | "canplay"
   | "timeupdate";
 
-/** `video_operation` の `operation`。`sync` はホストの定期報告。 */
+/** `video_operation` の `operation`。`ended` は最後まで再生し終えた、`sync` はホストの定期報告。 */
 export type OperationKind =
-  "playing" | "pause" | "seek" | "ratechange" | "loaded" | "sync" | NavHint;
+  | "playing"
+  | "pause"
+  | "seek"
+  | "ratechange"
+  | "ended"
+  | "loaded"
+  | "sync"
+  | NavHint;
 
 export interface OutgoingOperation {
   kind: OperationKind;
@@ -139,15 +146,21 @@ const STATE_REQUEST_INTERVAL_MS = 5000;
 
 /** 動画の終わりの手前（秒）。ここより先へはシークしない。 */
 const END_MARGIN = 0.5;
+/** ルームが動画の終わりで止まったとき、終わりまでこの秒数以内なら、止めずに再生し切る。 */
+const RUN_OUT = 3;
 /** シークにかかる時間の見込みの上限（秒）。 */
 const MAX_LEAD = 3;
 /**
- * 利用者の操作を伴わない変化（自動再生 · OS のメディアキー · サイト側の一時停止）を送れる回数。
- * 続けて `BUDGET` 回まで、その後は `BUDGET_REFILL_MS` に 1 回。プレイヤーが当てた状態に逆らい
- * 続けても、ルームへ流れる量はここで頭打ちになる。
+ * 利用者の操作と分からない変化（自動再生 · サイト側の一時停止。PiP の窓のボタンやメディアキーも、
+ * ページには利用者の操作と伝わらないことがある）を送れる量。`BUDGET` まで溜まり、
+ * `BUDGET_REFILL_MS` に 1 ずつ戻る。こちらが当てた直後（`AFTER_COMMAND_MS`）の変化は、当てた状態に
+ * プレイヤーが逆らっているのかもしれないので 2 つ分に数える（続けて 4 回、その後は 10 秒に 1 回）。
+ * それ以外は 1 つ分（続けて 8 回、その後は 5 秒に 1 回）。プレイヤーが逆らい続けても · 勝手に
+ * 切り替わり続けても、ルームへ流れる量はここで頭打ちになる。
  */
-const BUDGET = 4;
-const BUDGET_REFILL_MS = 10_000;
+const BUDGET = 8;
+const BUDGET_REFILL_MS = 5000;
+const AFTER_COMMAND_MS = 10_000;
 
 type Phase =
   // 入室していない。
@@ -167,6 +180,7 @@ interface Observed {
   partId: string;
   paused: boolean;
   rate: number;
+  ended: boolean;
   /** シークしていないときに最後に見た位置と、その時刻（単調な時計）。 */
   time: number;
   at: number;
@@ -288,6 +302,7 @@ export class SyncEngine {
 
   private tokens = BUDGET;
   private tokensAt = 0;
+  private lastCommandAt = Number.NEGATIVE_INFINITY;
   private lastStateRequestAt = Number.NEGATIVE_INFINITY;
 
   constructor(deps: SyncEngineDeps) {
@@ -432,7 +447,6 @@ export class SyncEngine {
 
   playerEvent(event: PlayerEvent): void {
     if (this.phase === "idle") return;
-    if (event === "loadeddata") this.awaitingLoad = false;
     this.evaluate(event);
   }
 
@@ -640,6 +654,8 @@ export class SyncEngine {
       // プレイヤーが自分で起こす再生やシークを、利用者の操作として送らない。
       this.enterSettling(now, "reload");
     }
+    // 話が変わったのを初めて見た周の `loadeddata` も、新しい話のもの（`trackPart` の後に見る）。
+    if (event === "loadeddata") this.awaitingLoad = false;
     if (event === "emptied") this.readySince = null;
     // シーク中は、移った先の映像をまだ持たないことがある（Chrome は readyState を下げる）。
     // 読み込み直しではないので、シークの前の判断のままにする（合わせ直しの間隔も戻さない）。
@@ -759,8 +775,12 @@ export class SyncEngine {
     event?: PlayerEvent,
   ): void {
     const observed = this.observed;
-    if (!observed || !this.target || snapshot.ended) return;
+    if (!observed || !this.target) return;
     if (snapshot.partId !== this.target.part_id) return;
+    if (snapshot.ended) {
+      this.reportEnded(snapshot, now, observed);
+      return;
+    }
 
     if (
       snapshot.paused !== observed.paused &&
@@ -785,6 +805,21 @@ export class SyncEngine {
 
     if (event === "seeking") this.noteSeek(snapshot, now, observed);
     this.flushSeek(snapshot, now);
+  }
+
+  /**
+   * 最後まで再生し終えた。サーバーは動画の長さを知らないので、知らせてタイムラインを終わりで
+   * 止めてもらう（タイムラインも終わりに来ているときだけ成立する。最初の 1 人の分で止まる）。
+   * 止まって終わるのは操作ではないので、`pause` としては送らない。
+   */
+  private reportEnded(
+    snapshot: PlayerSnapshot,
+    now: number,
+    observed: Observed,
+  ): void {
+    if (observed.ended || this.deps.blocked()) return;
+    if (this.reference(now)?.paused !== false) return;
+    this.emit("ended", snapshot, now, { silent: true });
   }
 
   /** `seeking` が、利用者のシークかどうかを見る。 */
@@ -856,18 +891,21 @@ export class SyncEngine {
       this.deps.events.onBlocked();
       return false;
     }
-    if (!this.deps.userActive() && !this.takeToken(now)) return false;
+    if (!this.deps.userActive()) {
+      const cost = now - this.lastCommandAt < AFTER_COMMAND_MS ? 2 : 1;
+      if (!this.takeTokens(now, cost)) return false;
+    }
     return this.emit(kind, snapshot, now) !== null;
   }
 
-  private takeToken(now: number): boolean {
+  private takeTokens(now: number, cost: number): boolean {
     const refilled = Math.floor((now - this.tokensAt) / BUDGET_REFILL_MS);
     if (refilled > 0) {
       this.tokens = Math.min(BUDGET, this.tokens + refilled);
       this.tokensAt += refilled * BUDGET_REFILL_MS;
     }
-    if (this.tokens <= 0) return false;
-    this.tokens -= 1;
+    if (this.tokens < cost) return false;
+    this.tokens -= cost;
     return true;
   }
 
@@ -902,6 +940,9 @@ export class SyncEngine {
     const { player } = this.deps;
     // 別の話の位置を、今の動画に当てない。
     if (!target || snapshot.partId !== target.part_id) return false;
+    // ルームは動画の終わりで止まった（先に見終えた人がいる）。こちらもすぐ見終えるので、止めずに
+    // 再生し切る（止めると、ページが次の話へ自動で進まなくなる）。
+    if (runningOut(snapshot, target)) return true;
     let inSync = true;
 
     if (!sameRate(snapshot.rate, target.rate)) {
@@ -909,6 +950,7 @@ export class SyncEngine {
       if (now >= this.nextRateAt) {
         this.nextRateAt = now + RETRY_MS;
         this.commandedRate = { value: target.rate, at: now };
+        this.lastCommandAt = now;
         player.setRate(target.rate);
       }
     }
@@ -922,6 +964,7 @@ export class SyncEngine {
           now + Math.min(RETRY_MS * 2 ** this.toggleAttempts, MAX_BACKOFF_MS);
         this.toggleAttempts += 1;
         this.commandedPaused = { value: target.paused, at: now };
+        this.lastCommandAt = now;
         if (target.paused) player.pause();
         else player.play();
       }
@@ -964,13 +1007,17 @@ export class SyncEngine {
     const end = Number.isFinite(snapshot.duration)
       ? snapshot.duration - END_MARGIN
       : Number.POSITIVE_INFINITY;
-    // ルームはこの動画の終わりより先にいる。次の話へ移るのを待つ。再生し終えた人も、ルームが
-    // 手前へ戻ったらそこへシークする（その後に、再生 / 停止が合う）。
-    if (expected > end) return true;
-
     const tolerance = target.paused
       ? DRIFT_TOLERANCE_PAUSED
       : DRIFT_TOLERANCE_PLAYING;
+    if (expected > end) {
+      // ルームはこの動画の終わりより先にいる。次の話へ移るのを待つ。再生し終えた人も、ルームが
+      // 手前へ戻ったらそこへシークする（その後に、再生 / 停止が合う）。
+      if (!target.paused) return true;
+      // 終わりで止まっている。終わりの手前より先へはシークしないので、そこまで来ていれば合っている。
+      if (snapshot.time >= end - tolerance) return true;
+      expected = Math.max(end, 0);
+    }
     if (Math.abs(snapshot.time - expected) <= tolerance) {
       this.driftSince = null;
       this.inSyncSince ??= now;
@@ -993,6 +1040,7 @@ export class SyncEngine {
     this.seekAttempts += 1;
     this.driftSince = null;
     this.commandedSeek = { value: to, at: now, seen: false };
+    this.lastCommandAt = now;
     this.seekProbe =
       lead > 0 || (!target.paused && !snapshot.paused)
         ? { to, lead: this.lead, rev: target.rev, startedAt: now, doneAt: null }
@@ -1109,8 +1157,20 @@ export class SyncEngine {
     this.seekDirty = false;
     this.lastSeekEmitAt = Number.NEGATIVE_INFINITY;
     this.tokens = BUDGET;
+    this.lastCommandAt = Number.NEGATIVE_INFINITY;
     this.lastStateRequestAt = Number.NEGATIVE_INFINITY;
   }
+}
+
+/** 終わりで止まったルームに、再生したまま追い付くところか。 */
+function runningOut(snapshot: PlayerSnapshot, target: PlaybackState): boolean {
+  return (
+    target.paused &&
+    !snapshot.paused &&
+    Number.isFinite(snapshot.duration) &&
+    target.time >= snapshot.duration - END_MARGIN &&
+    snapshot.time >= snapshot.duration - RUN_OUT
+  );
 }
 
 /** 再生を頼んでも始まらない（自動再生の制限など）まま、止まっているか。 */
@@ -1134,6 +1194,7 @@ function observe(
     partId: snapshot.partId,
     paused: snapshot.paused,
     rate: snapshot.rate,
+    ended: snapshot.ended,
     time: keep ? previous.time : snapshot.time,
     at: keep ? previous.at : now,
   };

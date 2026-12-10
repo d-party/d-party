@@ -220,6 +220,27 @@ test("100 人: 最後まで再生して全員が次の話へ進んでも、1 回
   assert.deepEqual(world.server.throttled, []);
 });
 
+test("100 人: 全員が見終えたら、タイムラインは終わりで 1 回だけ止まる", async (t) => {
+  // 見終えても次の話へ進まない動画（最終話など）。
+  const { world } = await bigRoom(t, { player: { duration: 100 } });
+
+  // 60 秒から再生を始めたので、約 40 秒後に終わる。
+  await world.advance(60_000);
+
+  assert.equal(world.server.state.paused, true);
+  assert.ok(Math.abs(world.server.state.time - 100) < 0.01);
+  assertLinear(world, "ended", 1);
+  // 100 人が続けて見終えても、止める操作として配られるのは最初の 1 人の分だけ。
+  assert.equal(world.server.countSent("video_operation", "pause"), 0);
+  // 全員が自分で最後まで再生し切っている（手前で止められた人がいない）。
+  const cut = world.clients.filter((client) => !client.player.ended);
+  assert.deepEqual(
+    cut.map((client) => `${client.name} ${client.player.currentTime()}`),
+    [],
+  );
+  assert.deepEqual(world.server.throttled, []);
+});
+
 test("100 人: 読み込みが詰まる人が何人いても、ルームは巻き込まれない", async (t) => {
   const { world, guests } = await bigRoom(t);
   const before = world.operations().length;

@@ -389,6 +389,31 @@ async def test_an_operation_from_another_episode_does_not_touch_the_room():
     await _close(host, guest)
 
 
+async def test_the_first_to_finish_the_video_stops_the_timeline_at_its_end():
+    """サーバーは動画の長さを知らない。見終えた人の ``ended`` で、タイムラインを終わりで止める。"""
+    host, created, [guest, other] = await _room(guests=2)
+    # サーバーの時計でいまの位置（作ってから数十 ms しか経っていない）の少し先で、動画が終わった。
+    finished = {**PAUSED, "time": 12.9}
+
+    await _operate(guest, "ended", finished, op_id="e1", base_rev=1)
+    result = await guest.receive_json_from()
+    await _operate(other, "ended", finished, op_id="e2", base_rev=1)
+    late = await _recv_until(other, "op_result")
+
+    assert result["status"] == "applied"
+    assert result["state"]["paused"] is True
+    assert result["state"]["time"] == 12.9
+    # サーバーだけが使う値（状態が変わったサーバー時刻）は配らない。
+    assert set(result["state"]) == set(created["state"])
+    stopped = await _recv_until(host, "video_operation")
+    assert stopped["operation"] == "ended"
+    assert stopped["option"]["paused"] == "True"
+    # 続けて見終えた人の分は、もう止まっているので配らない。
+    assert late["status"] == "noop"
+    assert await host.receive_nothing()
+    await _close(host, guest, other)
+
+
 async def test_an_old_guest_on_another_episode_is_relayed_without_moving_the_room():
     """旧版の DMM TV はゲストが話を変えると、``loaded`` に続けて自分の位置（``seek``）を送る。
 

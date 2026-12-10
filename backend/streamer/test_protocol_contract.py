@@ -94,12 +94,21 @@ def test_the_extension_sends_only_seeks_the_server_would_not_drop():
     assert _ts_number(playback_ts, "SEEK_DETECT_PAUSED") > playback.SEEK_NOOP_PAUSED
 
 
+def test_an_in_sync_viewer_finishing_the_video_stops_the_timeline():
+    """合っている人（ずれは合わせ直しの幅まで）が見終えた知らせを、サーバーが「まだ早い」と捨てない。"""
+    playback_ts = (REPO_ROOT / "extension/src/domain/playback.ts").read_text()
+
+    assert _ts_number(playback_ts, "DRIFT_TOLERANCE_PLAYING") < playback.END_TOLERANCE
+
+
 def test_the_fake_server_of_the_extension_tests_uses_the_same_numbers():
     """拡張機能のテストは、サーバーの規則を写した偽のサーバーで動く。数字がずれたら意味が無い。"""
     fake = (REPO_ROOT / "extension/tests/sync/fakeServer.mjs").read_text()
 
     for name in (
         "ADOPT_TOLERANCE",
+        "END_TOLERANCE",
+        "MAX_TIME",
         "SEEK_NOOP_PLAYING",
         "SEEK_NOOP_PAUSED",
         "LEGACY_SYNC_TOLERANCE",

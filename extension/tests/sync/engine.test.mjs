@@ -306,10 +306,11 @@ test("利用者のシークは送る。シークバーを動かし続けても�
   assert.equal(ctx.kinds().length, seeks);
 });
 
-test("利用者の操作を伴わない変化は、続けて 4 回までしか送らない", async () => {
+test("利用者の操作と分からない変化は、続けて 8 回までしか送らない", async () => {
+  // 自動再生 · サイト側の一時停止 · PiP の窓のボタンやメディアキー（ページには操作と伝わらない）。
   const ctx = setup();
 
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     ctx.video.paused = !ctx.video.paused;
     ctx.engine.playerEvent(ctx.video.paused ? "pause" : "playing");
     if (ctx.sent.length > i)
@@ -322,17 +323,39 @@ test("利用者の操作を伴わない変化は、続けて 4 回までしか�
     ctx.now += 100;
   }
 
-  assert.equal(ctx.sent.length, 4);
+  assert.equal(ctx.sent.length, 8);
 
-  // 10 秒たつと 1 回分が戻る。
+  // 時間がたつと、また送れる。
   await ctx.advance(10_500);
   ctx.commands.length = 0;
   ctx.video.paused = !ctx.video.paused;
   ctx.engine.playerEvent("pause");
-  assert.equal(ctx.sent.length, 5);
+  assert.equal(ctx.sent.length, 9);
 });
 
-test("最後まで再生して止まったのは、操作として送らない", async () => {
+test("当てた状態にプレイヤーが逆らい続けても、送るのは続けて 4 回まで", async () => {
+  const ctx = setup();
+
+  for (let round = 0; round < 8; round += 1) {
+    // ほかの人の操作が届き、エンジンが当てる。プレイヤーは従った直後に、自分で元へ戻す。
+    const paused = !ctx.video.paused;
+    ctx.engine.remoteState(ctx.state({ rev: ctx.engine.rev + 1, paused }));
+    ctx.video.paused = paused;
+    ctx.engine.playerEvent(paused ? "pause" : "playing");
+    const before = ctx.sent.length;
+    ctx.video.paused = !paused;
+    ctx.engine.playerEvent(paused ? "playing" : "pause");
+    if (ctx.sent.length > before) ctx.ackLast();
+    // 送れなかった分は、エンジンがもう一度当てる。ここではプレイヤーが従う。
+    else ctx.video.paused = paused;
+    ctx.commands.length = 0;
+    ctx.now += 100;
+  }
+
+  assert.equal(ctx.sent.length, 4);
+});
+
+test("最後まで再生して止まったら、pause ではなく ended を 1 回だけ送る", async () => {
   const ctx = setup({ player: { time: 1439 } });
 
   ctx.video.time = 1440;
@@ -340,11 +363,72 @@ test("最後まで再生して止まったのは、操作として送らない",
   ctx.video.ended = true;
   ctx.engine.playerEvent("pause");
   ctx.engine.playerEvent("ended");
+  assert.deepEqual(ctx.kinds(), ["ended"]);
+  // タイムラインは終わりで止まる。
+  ctx.ackLast();
   await ctx.advance(10_000);
 
-  assert.deepEqual(ctx.kinds(), []);
-  // タイムラインは再生中のままだが、終わった動画を頭から再生させない。
+  assert.deepEqual(ctx.kinds(), ["ended"]);
+  // 止まって終わるのは操作ではないので、「停止」と通知しない。
+  assert.deepEqual(ctx.applied, []);
   assert.deepEqual(ctx.commands, []);
+});
+
+test("先に見終えた人の ended が成立しなければ、ルームの位置へ戻って再生を続ける", async () => {
+  const ctx = setup({ player: { time: 1400 } });
+
+  // 手元だけ 40 秒先へ進んでいて、見終えた。ルームはまだ 1400 秒にいる。
+  ctx.video.time = 1440;
+  ctx.video.paused = true;
+  ctx.video.ended = true;
+  ctx.engine.playerEvent("ended");
+  assert.deepEqual(ctx.kinds(), ["ended"]);
+  ctx.engine.ack("op1", "noop", "", ctx.state({ time: 1400, paused: false }));
+  await ctx.advance(500);
+
+  assert.match(ctx.commands[0], /^seek:140\d\./);
+  ctx.video.time = 1401;
+  ctx.video.ended = false;
+  await ctx.advance(250);
+  assert.equal(ctx.commands[1], "play");
+  assert.deepEqual(ctx.kinds(), ["ended"]);
+});
+
+test("ルームが動画の終わりで止まっても、もうすぐ見終える人は止めない", async () => {
+  const ctx = setup({ player: { time: 1439 } });
+
+  // 少し先を進んでいた人が見終えて、タイムラインが終わりで止まった。
+  ctx.engine.remoteState(ctx.state({ rev: 2, time: 1440, paused: true }));
+  await ctx.advance(500);
+  // 止めも戻しもしない（止めると、ページが次の話へ自動で進まなくなる）。
+  assert.deepEqual(ctx.commands, []);
+
+  ctx.video.time = 1440;
+  ctx.video.paused = true;
+  ctx.video.ended = true;
+  ctx.engine.playerEvent("pause");
+  ctx.engine.playerEvent("ended");
+  await ctx.advance(2000);
+
+  assert.deepEqual(ctx.commands, []);
+  assert.deepEqual(ctx.kinds(), []);
+});
+
+test("終わりで止まっているルームに後から入った人は、終わりの手前へ 1 回だけシークする", async () => {
+  const ctx = setup({
+    player: { time: 0, paused: true },
+    target: { time: 1440, paused: true },
+    settle: true,
+  });
+
+  await ctx.advance(500);
+  assert.deepEqual(ctx.commands, ["seek:1439.5"]);
+  ctx.video.time = 1439.5;
+  await ctx.advance(60_000);
+
+  // 再生は始めない。終わりの手前より先へはシークしないので、そこで合っている。
+  assert.deepEqual(ctx.commands, ["seek:1439.5"]);
+  assert.deepEqual(ctx.kinds(), []);
 });
 
 test("最後まで再生し終えた人も、ルームが手前へ戻ったら付いていく", async () => {
@@ -755,6 +839,23 @@ test("手元で話を変えたら、読み込みを待って loaded を 1 回送
   ctx.engine.playerEvent("playing");
   await ctx.advance(500);
   assert.deepEqual(ctx.kinds(), ["loaded"]);
+});
+
+test("話が変わったのを初めて見るのが loadeddata のときも、すぐに loaded を送る", async () => {
+  const ctx = setup();
+
+  // DMM TV: 古い video が消えてから新しい video が差し込まれるまで、プレイヤーが無い。
+  ctx.gone = true;
+  await ctx.advance(500);
+  ctx.gone = false;
+  ctx.video.partId = "2";
+  ctx.video.paused = true;
+  ctx.video.time = 0;
+  ctx.engine.playerEvent("loadeddata");
+
+  // 読み込みが終わったと分かっているので、様子見の 3 秒を待たない。
+  assert.deepEqual(ctx.kinds(), ["loaded"]);
+  assert.equal(ctx.sent[0].fromPartId, "1");
 });
 
 test("自分の loaded でルームが移ったら、待つ間に進んだ分を知らせる", async () => {

@@ -22,6 +22,10 @@ ADOPT_TOLERANCE = 1.0
 # 拡張機能が「自分のシーク」とみなす閾値（``SEEK_DETECT_*``）より小さくする。
 SEEK_NOOP_PLAYING = 0.5
 SEEK_NOOP_PAUSED = 0.05
+# 動画を最後まで再生し終えた報告（``ended``）で、タイムラインをその終わりで止める範囲（秒）。
+# タイムラインが終わりのここまで手前に来ていれば止める。先に行きすぎた人の報告では止めない
+# （ほかの人が見終える前に止めてしまう）。
+END_TOLERANCE = 1.0
 # 旧版のホストのハートビートが、タイムラインからこれ以上ずれていたら合わせ直す（秒）。
 LEGACY_SYNC_TOLERANCE = 0.5
 # 状態が変わった直後の旧版のハートビートは、変わる前に送られたものかもしれないので捨てる（ms）。
@@ -64,6 +68,9 @@ class Playback:
     rate: float
     at: int
     title: str = ""
+    # ``rev`` が最後に進んだサーバー時刻（ms）。``at`` は操作した人が状態を採った時刻の見積もりで、
+    # 届くのが遅れた操作では何秒も前になる。配信には載せない。
+    changed: int = 0
 
     def position(self, now_ms: int) -> float:
         """``now_ms`` の時点の位置（秒）。``at`` より前なら ``time`` のまま。"""
@@ -131,6 +138,20 @@ def _sample_time(op: Operation, now_ms: int) -> int:
     return min(max(op.at, now_ms - MAX_SAMPLE_AGE_MS), now_ms + MAX_SAMPLE_AHEAD_MS)
 
 
+def _catch_up(state: Playback | None, op: Operation, at: int) -> tuple[Operation, int]:
+    """今の状態より前に採られた操作（届くのが遅れた）を、状態の時刻まで進める。
+
+    基準の時刻を今の状態より前へ戻すと、その間に再生していなかった分だけ全員の位置が先へ飛ぶ。
+    再生中に採った位置は、進めた時間の分だけ先にする。
+    """
+    if state is None or at >= state.at:
+        return op, at
+    if op.paused:
+        return op, state.at
+    elapsed = (state.at - at) / 1000 * op.rate
+    return replace(op, time=clean_time(op.time + elapsed)), state.at
+
+
 def _title(state: Playback | None, op: Operation) -> str:
     return op.title or (state.title if state else "")
 
@@ -168,9 +189,18 @@ def decide(
     one_way: bool = False,
 ) -> Outcome:
     """``op`` を ``state`` へ当てた結果。``now_ms`` はサーバー時刻。"""
+    outcome = _decide(state, op, now_ms, is_host=is_host, one_way=one_way)
+    if outcome.status is Status.APPLIED and outcome.state is not None:
+        return replace(outcome, state=replace(outcome.state, changed=now_ms))
+    return outcome
+
+
+def _decide(
+    state: Playback | None, op: Operation, now_ms: int, *, is_host: bool, one_way: bool
+) -> Outcome:
     if one_way and not is_host:
         return Outcome(Status.REJECTED, state, "one_way")
-    at = _sample_time(op, now_ms)
+    op, at = _catch_up(state, op, _sample_time(op, now_ms))
     if op.kind in NAV_HINTS:
         return _hint(state, op)
     if op.kind == "sync":
@@ -179,7 +209,7 @@ def decide(
         return _begin(op, at, is_host=is_host)
     if op.part_id != state.part_id:
         return _change_part(state, op, at, is_host=is_host)
-    return _within_part(state, op, at)
+    return _within_part(state, op, at, now_ms)
 
 
 def _begin(op: Operation, at: int, *, is_host: bool) -> Outcome:
@@ -230,7 +260,7 @@ def _legacy_heartbeat(state: Playback, op: Operation, at: int, now_ms: int) -> O
     )
     if same:
         return _relay(state, op)
-    if now_ms - state.at < LEGACY_SYNC_QUIET_MS:
+    if now_ms - state.changed < LEGACY_SYNC_QUIET_MS:
         return Outcome(Status.REJECTED, state, "stale")
     return _applied(_full(state, op, at), part_changed=op.part_id != state.part_id)
 
@@ -254,10 +284,14 @@ def _change_part(state: Playback, op: Operation, at: int, *, is_host: bool) -> O
     return _applied(_full(state, op, at), part_changed=True)
 
 
-def _within_part(state: Playback, op: Operation, at: int) -> Outcome:
+def _within_part(state: Playback, op: Operation, at: int, now_ms: int) -> Outcome:
     """ルームと同じ話での操作。操作の種類が表す項目だけを変える。
 
     変わらなければ ``NOOP``（当てた操作の反響として届いたものは、ここで止まる）。
+
+    止まっていたルームを再生へ戻すときだけは、操作した人が状態を採った時刻ではなく、届いた時刻から
+    タイムラインを進める。採った時刻から進めると、送り主の回線やサーバーの処理が遅れた分だけ、
+    ほかの全員がまだ見ていない所を飛ばす（届いた時刻からなら、遅れた本人が少し戻るだけで済む）。
     """
     change = _CHANGES.get(op.kind)
     if change is None:
@@ -270,8 +304,15 @@ def _within_part(state: Playback, op: Operation, at: int) -> Outcome:
     fields = change(state, op, state.position(at))
     if fields is None:
         return Outcome(Status.NOOP, state)
+    resumed = state.paused and fields.get("paused") is False
     return _applied(
-        replace(state, rev=state.rev + 1, at=at, title=_title(state, op), **fields)
+        replace(
+            state,
+            rev=state.rev + 1,
+            at=now_ms if resumed else at,
+            title=_title(state, op),
+            **fields,
+        )
     )
 
 
@@ -290,6 +331,17 @@ def _seek(state: Playback, op: Operation, position: float) -> dict | None:
     return {"time": op.time}
 
 
+def _ended(state: Playback, op: Operation, position: float) -> dict | None:
+    """動画を最後まで再生し終えた。タイムラインも終わり（``op.time``）に来ていたら、そこで止める。
+
+    サーバーは動画の長さを知らない。止めないと、タイムラインは再生中のまま終わりを越えて進み、
+    後から入った人が 1 人だけ再生を始める · タイマー画面が数え続ける。
+    """
+    if state.paused or position < op.time - END_TOLERANCE:
+        return None
+    return {"paused": True, "time": op.time}
+
+
 def _rate(state: Playback, op: Operation, position: float) -> dict | None:
     if math.isclose(op.rate, state.rate):
         return None
@@ -298,4 +350,10 @@ def _rate(state: Playback, op: Operation, position: float) -> dict | None:
 
 
 # 操作の種類 → 変える項目（変わらなければ None）。
-_CHANGES = {"playing": _toggle, "pause": _toggle, "seek": _seek, "ratechange": _rate}
+_CHANGES = {
+    "playing": _toggle,
+    "pause": _toggle,
+    "seek": _seek,
+    "ratechange": _rate,
+    "ended": _ended,
+}

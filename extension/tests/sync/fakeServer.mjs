@@ -11,6 +11,8 @@
 // --- playback.py の写し -------------------------------------------------------
 
 const ADOPT_TOLERANCE = 1.0;
+const END_TOLERANCE = 1.0;
+const MAX_TIME = 604_800;
 const SEEK_NOOP_PLAYING = 0.5;
 const SEEK_NOOP_PAUSED = 0.05;
 const LEGACY_SYNC_TOLERANCE = 0.5;
@@ -48,6 +50,14 @@ function sampleTime(op, nowMs) {
   );
 }
 
+function catchUp(state, op, at) {
+  if (state === null || at >= state.at) return [op, at];
+  if (op.paused) return [op, state.at];
+  const elapsed = ((state.at - at) / 1000) * op.rate;
+  const time = Math.min(Math.max(op.time + elapsed, 0), MAX_TIME);
+  return [{ ...op, time }, state.at];
+}
+
 function full(state, op, at) {
   return {
     rev: (state ? state.rev : 0) + 1,
@@ -57,6 +67,7 @@ function full(state, op, at) {
     rate: op.rate,
     at,
     title: titleOf(state, op),
+    changed: state ? state.changed : 0,
   };
 }
 
@@ -86,7 +97,9 @@ function legacyHeartbeat(state, op, at, nowMs) {
     close(op.rate, state.rate) &&
     Math.abs(op.time - position(state, at)) <= LEGACY_SYNC_TOLERANCE;
   if (same) return relay(state, op);
-  if (nowMs - state.at < LEGACY_SYNC_QUIET_MS) return rejected(state, "stale");
+  if (nowMs - state.changed < LEGACY_SYNC_QUIET_MS) {
+    return rejected(state, "stale");
+  }
   return applied(full(state, op, at), op.part_id !== state.part_id);
 }
 
@@ -121,6 +134,12 @@ const CHANGES = {
     if (close(op.rate, state.rate)) return null;
     return { rate: op.rate, time: position(state, at) };
   },
+  ended(state, op, at) {
+    if (state.paused || position(state, at) < op.time - END_TOLERANCE) {
+      return null;
+    }
+    return { paused: true, time: op.time };
+  },
 };
 
 function toggle(state, op, at) {
@@ -131,7 +150,7 @@ function toggle(state, op, at) {
   return { paused, time: near ? op.time : current };
 }
 
-function withinPart(state, op, at) {
+function withinPart(state, op, at, nowMs) {
   const change = CHANGES[op.kind];
   if (change === undefined) {
     if (op.kind === "loaded") return outcome("noop", state);
@@ -140,24 +159,31 @@ function withinPart(state, op, at) {
   }
   const fields = change(state, op, at);
   if (fields === null) return outcome("noop", state);
+  const resumed = state.paused && fields.paused === false;
   return applied({
     ...state,
     rev: state.rev + 1,
-    at,
+    at: resumed ? nowMs : at,
     title: titleOf(state, op),
     ...fields,
   });
 }
 
 /** `playback.decide` の写し。 */
-export function decide(state, op, nowMs, { isHost, oneWay = false }) {
+export function decide(state, op, nowMs, options) {
+  const result = decideUnstamped(state, op, nowMs, options);
+  if (result.status !== "applied" || result.state === null) return result;
+  return { ...result, state: { ...result.state, changed: nowMs } };
+}
+
+function decideUnstamped(state, sent, nowMs, { isHost, oneWay = false }) {
   if (oneWay && !isHost) return rejected(state, "one_way");
-  const at = sampleTime(op, nowMs);
+  const [op, at] = catchUp(state, sent, sampleTime(sent, nowMs));
   if (NAV_HINTS.has(op.kind)) return hint(state, op);
   if (op.kind === "sync") return heartbeat(state, op, at, nowMs, isHost);
   if (state === null) return begin(op, at, isHost);
   if (op.part_id !== state.part_id) return changePart(state, op, at, isHost);
-  return withinPart(state, op, at);
+  return withinPart(state, op, at, nowMs);
 }
 
 // --- consumers.py のうち同期に関わる部分 --------------------------------------

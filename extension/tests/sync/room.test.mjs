@@ -435,6 +435,41 @@ test("最後まで再生して全員が同時に次の話へ進んでも、ル�
   }
 });
 
+test("全員が最後まで見終えたら、タイムラインは終わりで止まり、後から入った人は再生を始めない", async (t) => {
+  // 最終話など、見終えても次の話へ進まない動画。
+  const player = { duration: 60 };
+  const { world, host, guests } = await room(t, {
+    guests: 3,
+    host: { player },
+    guest: { player, net: { up: 120, down: 120 } },
+  });
+
+  // 30 秒から再生を始めたので、約 30 秒後に終わる。
+  await world.advance(40_000);
+
+  // サーバーは動画の長さを知らない。見終えた人の知らせで、タイムラインが終わりで止まる。
+  assert.equal(world.server.state.paused, true);
+  assert.ok(Math.abs(world.server.state.time - 60) < 0.01);
+  // 止まるのは 1 回だけ（最初に成立した 1 人の分が、ほかの 3 人へ配られる）。
+  assert.equal(world.server.countSent("video_operation", "ended"), 3);
+  // 誰も手前で止められていない（止めると、ページが次の話へ自動で進まなくなる）。
+  for (const client of [host, ...guests]) {
+    assert.equal(client.player.ended, true, client.name);
+    assert.ok(!client.player.commands.includes("pause"), client.name);
+    assert.ok(!client.notices.some((notice) => notice.includes("停止")));
+  }
+
+  const late = world.client("late", { player });
+  late.join();
+  await world.advance(15_000);
+
+  const snapshot = late.player.read();
+  assert.equal(snapshot.paused, true);
+  assert.ok(snapshot.time >= 59.4, `${snapshot.time}`);
+  assert.ok(!late.player.commands.includes("play"));
+  assert.deepEqual(late.operations(), []);
+});
+
 test("2 人が同時に別々の話を選んだら、先に届いた方へ全員が揃う", async (t) => {
   const { world, host, guests } = await room(t, {
     guests: 3,
