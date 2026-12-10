@@ -64,7 +64,7 @@ Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`�
   新しい版に `aarch64` の配布物があることを確かめる
   （`curl -fsS https://pypi.org/pypi/<pkg>/<版>/json | jq -r '.urls[].filename'`）。
   無ければ本番イメージのビルドが落ちうる。その旨を報告に書く。
-- **`release.yml` · `maintenance.yml` · `storybook-deploy.yml` は PR の CI では走らない。**
+- **`release.yml` · `storybook-deploy.yml` は PR の CI では走らない。**
   これらが使う action を上げたら、差分を読んで確かめるしかない。最初の実行はリリース
   （SKILL.md §6）になる。落ちたら skill `release` の §6。
 - devcontainer の変更は、コンテナを作り直すまで効かない。報告でユーザーに伝える。

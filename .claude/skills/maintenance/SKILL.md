@@ -235,17 +235,15 @@ GATES_LOG_DIR=<W>/final .claude/skills/maintenance/scripts/gates.sh
 - 今回の保守より前にマージされた拡張機能の変更（次が空でない）:
   `git log --oneline "<前回タグ>..$(cat <W>/start-sha)" -- extension/src extension/public packages/ui/src`
 
-**起動の直前に確かめる。** `release.yml` は起動した時点の main をタグ付けする。週次の
-`maintenance.yml` も main へマージし、リリースを起動する。
+**起動の直前に確かめる。** `release.yml` は起動した時点の main をタグ付けする。
 
 ```bash
 git fetch origin && [ "$(git rev-parse origin/main)" = "$(cat <W>/verified-sha)" ] && echo same
-for w in maintenance.yml release.yml; do    # 0 が 2 行出ること
-  gh run list -R d-party/d-party --workflow "$w" --limit 5 --json status -q '[.[] | select(.status != "completed")] | length'
-done
+gh run list -R d-party/d-party --workflow release.yml --limit 5 --json status \
+  -q '[.[] | select(.status != "completed")] | length'    # 0 が出ること
 ```
 
-main が動いていたら §5 からやり直す。どちらかが実行中なら、終わるのを待って §5 からやり直す。
+main が動いていたら §5 からやり直す。実行中の run があれば、終わるのを待って §5 からやり直す。
 
 通ったら Skill ツールで `release` を呼び、§2 以降（事前チェック · 起動 · 完了確認 · リリースノートへの追記）を行う。
 run の id は `<W>/release-run` に置き、`gh run watch` ではなく
@@ -290,10 +288,3 @@ git status --porcelain            # next build が tsconfig.json を書き換え
 `gates.sh` が postgres を起動していたら（表に `backend: start postgres` がある）、
 `docker compose stop postgres` で止める。スタックを起動していたら `docker compose stop`。
 `<W>` と `/tmp/depdiff-*` を消す。
-
-## 無人実行
-
-この skill は対話セッション用。`.github/workflows/maintenance.yml` の週次実行は
-`dependabot-review-and-merge` を「非対話モード」で呼んで判定だけをさせ、マージは
-`.github/scripts/dependabot-merge.sh`、リリースは `release` の「非対話モード」の規則を
-実装した `.github/scripts/weekly-release.sh` が行う（`publish` は `false`）。patch 固定と自動公開は無人実行には適用しない。
