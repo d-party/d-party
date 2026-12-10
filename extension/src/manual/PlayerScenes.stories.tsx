@@ -30,7 +30,14 @@ import {
   SidebarStore,
   sidebarWidth,
 } from "@/presentation/content/party/react/sidebarStore";
-import { Toast, ToastBody, ToastClose, ToastIcon, ToastViewport, type ToastVariant } from "@d-party/ui";
+import {
+  Toast,
+  ToastBody,
+  ToastClose,
+  ToastIcon,
+  ToastViewport,
+  type ToastVariant,
+} from "@d-party/ui";
 
 import "../../public/css/player.css";
 
@@ -51,7 +58,12 @@ import {
 } from "./fixtures";
 
 type ToastSpec = { variant: ToastVariant; message: string };
-type ReactionSpec = { id: string; userName: string; mode: ReactionDisplayMode; delay: number };
+type ReactionSpec = {
+  id: string;
+  userName: string;
+  mode: ReactionDisplayMode;
+  delay: number;
+};
 
 const EXTRA = ["2604", "1f44f", "2615"];
 
@@ -105,7 +117,6 @@ function PlayerScene({
         anchor: spaceRef.current,
         settings,
         handlers: {
-          onSync: () => undefined,
           onReaction: (id) =>
             reactionStore.push({ id, userName: "さくら", mode: "normal" }),
           onEffect: (id) => {
@@ -152,7 +163,9 @@ function PlayerScene({
           <div className="mx-4 h-1 rounded bg-white/25">
             <div
               className="h-full rounded bg-white/90"
-              style={{ width: `${(toSec(time) / toSec(EPISODE_LENGTH)) * 100}%` }}
+              style={{
+                width: `${(toSec(time) / toSec(EPISODE_LENGTH)) * 100}%`,
+              }}
             />
           </div>
           <div className="flex h-[50px] items-center px-2 text-white/80">
@@ -176,13 +189,18 @@ function PlayerScene({
             <Btn>
               <MdSpeed />
             </Btn>
-            <div ref={fsRef} className="fullscreen mainButton flex h-[50px] w-[44px] items-center justify-center">
+            <div
+              ref={fsRef}
+              className="fullscreen mainButton flex h-[50px] w-[44px] items-center justify-center"
+            >
               <MdFullscreen className="size-[26px] text-white/60" />
             </div>
           </div>
         </div>
       </div>
-      <div style={{ width, flex: "0 0 auto", height: "100%", overflow: "hidden" }}>
+      <div
+        style={{ width, flex: "0 0 auto", height: "100%", overflow: "hidden" }}
+      >
         {store && (
           <Sidebar
             store={store}
@@ -237,7 +255,11 @@ function hostRoom(): SidebarStore {
 
 function addHostHistory(store: SidebarStore): void {
   atClock(T("21:00:05"), () =>
-    store.addHistory({ direction: "system", icon: "party", label: "ルームを作成しました" }),
+    store.addHistory({
+      direction: "system",
+      icon: "party",
+      label: "ルームを作成しました",
+    }),
   );
   atClock(T("21:01:40"), () =>
     store.addHistory({
@@ -277,52 +299,6 @@ function addHostHistory(store: SidebarStore): void {
       user: TAKESHI.user_name,
       userIcon: TAKESHI.user_icon,
     }),
-  );
-  atClock(T("21:11:47"), () =>
-    store.addHistory({
-      direction: "received",
-      icon: "skip",
-      label: "スキップ",
-      user: YUUKI.user_name,
-      userIcon: YUUKI.user_icon,
-    }),
-  );
-  atClock(T("21:12:20"), () =>
-    store.addHistory({
-      direction: "received",
-      icon: "rate",
-      label: "×1.25 倍速",
-      user: YUUKI.user_name,
-      userIcon: YUUKI.user_icon,
-    }),
-  );
-}
-
-/** ゲスト（たけし）の履歴。参加した 21:01:40 より後の出来事だけが残る。 */
-function addGuestHistory(store: SidebarStore): void {
-  atClock(T("21:02:15"), () =>
-    store.addHistory({
-      direction: "system",
-      icon: "join",
-      label: "『ゆうき』さんが入室",
-      user: YUUKI.user_name,
-      userIcon: YUUKI.user_icon,
-    }),
-  );
-  atClock(T("21:03:02"), () =>
-    store.addHistory({
-      direction: "received",
-      icon: "play",
-      label: "再生",
-      user: SAKURA.user_name,
-      userIcon: SAKURA.user_icon,
-    }),
-  );
-  atClock(T("21:08:30"), () =>
-    store.addHistory({ direction: "sent", icon: "pause", label: "停止" }),
-  );
-  atClock(T("21:09:05"), () =>
-    store.addHistory({ direction: "sent", icon: "play", label: "再生" }),
   );
   atClock(T("21:11:47"), () =>
     store.addHistory({
@@ -385,7 +361,11 @@ export const Created: Story = {
     store.setSelfUserId(SAKURA.user_id);
     store.updateUsers([SAKURA]);
     atClock(T("21:00:05"), () =>
-      store.addHistory({ direction: "system", icon: "party", label: "ルームを作成しました" }),
+      store.addHistory({
+        direction: "system",
+        icon: "party",
+        label: "ルームを作成しました",
+      }),
     );
     return (
       <PlayerScene
@@ -556,38 +536,6 @@ export const Collapsed: Story = {
   },
 };
 
-/** 手動シンク。 */
-export const Synced: Story = {
-  render: () => {
-    const store = new SidebarStore();
-    store.setMode("join");
-    store.setJoined(true);
-    store.setConnectionStatus("connected");
-    store.setShareLink(SHARE_URL);
-    store.setShareTitle(SHARE_TITLE);
-    store.setSelfUserId(TAKESHI.user_id);
-    store.updateUsers(USERS);
-    addGuestHistory(store);
-    // 08:42（21:12:21 ごろ）から 1.25 倍速で 30 秒ほどたったところ。
-    atClock(T("21:12:51"), () =>
-      store.addHistory({
-        direction: "system",
-        icon: "sync",
-        label: "再生状況をホストにシンクしました",
-      }),
-    );
-    store.setActiveTab("history");
-    return (
-      <PlayerScene
-        store={store}
-        time="09:20"
-        playing
-        toasts={[{ variant: "info", message: "再生状況をホストにシンク" }]}
-      />
-    );
-  },
-};
-
 /** 一方通行モードのゲスト（たけし）。 */
 export const OneWayGuest: Story = {
   render: () => {
@@ -599,9 +547,13 @@ export const OneWayGuest: Story = {
     store.setShareTitle(SHARE_TITLE);
     store.setSelfUserId(TAKESHI.user_id);
     store.updateUsers(USERS);
-    store.setRoomSettings({ oneWay: true, ownerLeaveDelete: false, disableReaction: false });
+    store.setRoomSettings({
+      oneWay: true,
+      ownerLeaveDelete: false,
+      disableReaction: false,
+    });
     store.setActiveTab("control");
-    // シンクの 30 秒ほどあと、オーナーが一方通行モードをオンにした直後。
+    // 08:42（21:12:21 ごろ）から 1.25 倍速で 1 分ほどたったところ。オーナーが一方通行モードをオンにした直後。
     return (
       <PlayerScene
         store={store}
@@ -621,7 +573,11 @@ export const OwnerControl: Story = {
   render: () => {
     const store = hostRoom();
     // 21:13 ごろにオンにした一方通行モードのまま、最後まで見終わったところ。
-    store.setRoomSettings({ oneWay: true, ownerLeaveDelete: false, disableReaction: false });
+    store.setRoomSettings({
+      oneWay: true,
+      ownerLeaveDelete: false,
+      disableReaction: false,
+    });
     store.setActiveTab("control");
     return <PlayerScene store={store} time="23:40" />;
   },
@@ -682,14 +638,20 @@ export const Failed: Story = {
 export const Badges: Story = {
   render: () => (
     <div className="flex flex-col gap-2 bg-background p-4 [&_[role=status]>span:last-child]:ml-1.5 [&_[role=status]>span:last-child]:max-w-[8rem] [&_[role=status]>span:last-child]:opacity-100">
-      {(["idle", "connected", "failed", "maintenance"] as const).map((status) => (
-        <BadgeRow key={status} status={status} />
-      ))}
+      {(["idle", "connected", "failed", "maintenance"] as const).map(
+        (status) => (
+          <BadgeRow key={status} status={status} />
+        ),
+      )}
     </div>
   ),
 };
 
-function BadgeRow({ status }: { status: "idle" | "connected" | "failed" | "maintenance" }) {
+function BadgeRow({
+  status,
+}: {
+  status: "idle" | "connected" | "failed" | "maintenance";
+}) {
   const store = new SidebarStore();
   store.setMode("join");
   store.setJoined(true);

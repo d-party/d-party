@@ -119,9 +119,18 @@ const FOLLOW_RETRY_MS = 30_000;
 const HINT_GUARD_MS = 10_000;
 /** 再生 / 停止 · 速度を当て直す間隔（倍々に延ばす）。 */
 const RETRY_MS = 1000;
+/**
+ * 再生 / 停止の当て直しの間隔の上限。自動再生を止められた人には何度頼んでも通らず、dアニメストアでは
+ * 頼むたびにプレイヤーのボタンを押すことになるので、長めに空ける（利用者が ▶ を押せば、その場で合う）。
+ */
+const MAX_BACKOFF_MS = 30_000;
 /** シークで合わせ直したあと、次に試すまでの間隔（倍々に延ばす）。 */
 const SEEK_COOLDOWN_MS = 2000;
-const MAX_BACKOFF_MS = 30_000;
+/**
+ * シークの間隔の上限。回線の詰まりが直った後も、ずれたまま待つのはここまで（利用者が自分で
+ * シークして直そうとすると、ルーム全員を動かしてしまう。合わせ直しを今すぐ試させるボタンは無い）。
+ */
+const SEEK_MAX_BACKOFF_MS = 10_000;
 /** この間ずっと合っていたら、シークの間隔を元に戻す。 */
 const STABLE_MS = 5000;
 /** ずれがこの時間続いたら合わせ直す（一瞬の読み違いでシークしない）。 */
@@ -360,17 +369,10 @@ export class SyncEngine {
     this.phase = "idle";
   }
 
-  /**
-   * サーバーから再生状態が届いた（配信 · 問い合わせの応答）。`force` は利用者が「シンク」を
-   * 押したとき。間隔を空けて待っていた合わせ直しを、すぐに試す。
-   */
-  remoteState(state: PlaybackState, options: { force?: boolean } = {}): void {
+  /** サーバーから再生状態が届いた（配信 · 問い合わせの応答）。 */
+  remoteState(state: PlaybackState): void {
     if (this.phase === "idle") return;
     this.adopt(state);
-    if (options.force) {
-      this.resetBackoff();
-      if (this.nav) this.nav.restartAt = this.deps.mono();
-    }
     this.evaluate();
   }
 
@@ -939,6 +941,13 @@ export class SyncEngine {
     if (this.deps.blocked()) {
       // 送らない。結果待ちが無いので、この後の合わせ直しが手元を基準へ戻す。
       this.deps.events.onBlocked();
+      if (kind === "seek" && this.deps.userActive()) {
+        // 利用者が動かした分は、合わせ直しの失敗ではない。間隔を空けずにすぐ戻す（何度か触ると、
+        // ルームと違う場面に取り残される）。再生 / 停止は戻さない（逆らうプレイヤーと連打になる）。
+        this.seekAttempts = 0;
+        this.nextSeekAt = 0;
+        this.driftSince = Number.NEGATIVE_INFINITY;
+      }
       return false;
     }
     if (!this.deps.userActive()) {
@@ -1106,7 +1115,8 @@ export class SyncEngine {
     const lead = target.paused || snapshot.paused ? 0 : this.lead * target.rate;
     const to = Math.min(Math.max(expected + lead, 0), Math.max(end, 0));
     this.nextSeekAt =
-      now + Math.min(SEEK_COOLDOWN_MS * 2 ** this.seekAttempts, MAX_BACKOFF_MS);
+      now +
+      Math.min(SEEK_COOLDOWN_MS * 2 ** this.seekAttempts, SEEK_MAX_BACKOFF_MS);
     this.seekAttempts += 1;
     this.driftSince = null;
     this.commandedSeek = { value: to, at: now, seen: false };

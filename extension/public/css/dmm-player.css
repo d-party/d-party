@@ -5,7 +5,7 @@
  */
 
 /*
- * シンクとリアクションのボタン（#d-party-player-controls）。player.css は DMM に入れないので、
+ * リアクションとエフェクトのボタン（#d-party-player-controls）。player.css は DMM に入れないので、
  * 要る分だけここに持つ。差し込み先がブロックの中でも横に並ぶよう、ホストを flex にする。
  */
 #d-party-player-controls {
@@ -53,19 +53,6 @@
     color: #6380ad;
 }
 
-#d-party-player-controls .sync_button:hover {
-    animation: dparty-dmm-sync-spin 1.5s linear infinite;
-}
-
-@keyframes dparty-dmm-sync-spin {
-    from {
-        transform: rotate(0deg);
-    }
-
-    to {
-        transform: rotate(360deg);
-    }
-}
 /*
  * エフェクトのボタンと、押すと開く一覧（PlayerControls.tsx の EffectMenu）。一覧は popover（top layer）で、
  * 位置は JS が決める。ページの button の見た目を引き継がないよう、要る値はすべて書く。

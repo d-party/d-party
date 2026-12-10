@@ -12,7 +12,6 @@ export type HistoryIcon =
   | "rate"
   | "join"
   | "leave"
-  | "sync"
   | "host"
   | "party"
   | "info"

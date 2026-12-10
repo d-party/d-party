@@ -253,9 +253,6 @@ function addControlButtons(): void {
     anchor: space,
     settings: contentSettings,
     handlers: {
-      onSync: () => {
-        if (session.inRoom) session.requestSync();
-      },
       onReaction: (type) => {
         if (!session.inRoom) return;
         reactions.play(type, {

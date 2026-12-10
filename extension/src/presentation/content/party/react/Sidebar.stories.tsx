@@ -165,11 +165,6 @@ export const HistoryTab: Story = {
     });
     store.addHistory({
       direction: "system",
-      icon: "sync",
-      label: "再生状況をホストにシンクしました",
-    });
-    store.addHistory({
-      direction: "system",
       icon: "join",
       label: "『はなこ』さんが入室",
       user: "はなこ",
