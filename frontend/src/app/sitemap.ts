@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   ...DOC_CHAPTERS.map((chapter) => docPath(chapter.slug)),
   "/qa",
   "/stats",
+  "/donate",
   "/privacy",
 ];
 

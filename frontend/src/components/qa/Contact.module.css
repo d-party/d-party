@@ -1,0 +1,95 @@
+/* Q&A の問い合わせ（横長のカード: アイコン · 名前と行き先 · 矢印）。 */
+.lead {
+  word-break: auto-phrase;
+}
+.grid {
+  margin-top: 40px;
+}
+.card {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 20px;
+  padding: 26px 24px 26px 26px;
+}
+.body {
+  min-width: 0;
+}
+.card :global(.card-title) {
+  margin: 0;
+}
+.url {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+.go {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  color: var(--c);
+  transition:
+    border-color 0.25s ease,
+    background-color 0.25s ease;
+}
+.go svg {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.25s ease;
+}
+.card:hover .go {
+  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+.card:hover .go svg {
+  transform: translate(2px, -2px);
+}
+.more {
+  margin: 26px 0 0;
+  font-size: 15px;
+  color: var(--mute);
+}
+.more a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgb(251 44 54 / 70%);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  transition: text-decoration-color 0.2s ease;
+}
+.more a:hover {
+  text-decoration-color: var(--red);
+}
+
+@media (max-width: 640px) {
+  .grid {
+    margin-top: 30px;
+  }
+  .card {
+    grid-template-columns: 46px minmax(0, 1fr) 44px;
+    gap: 14px;
+    padding: 20px 16px 20px 18px;
+  }
+  .card :global(.card-ico) {
+    width: 46px;
+    height: 46px;
+  }
+  .card :global(.card-title) {
+    font-size: 18px;
+  }
+  .url {
+    font-size: 12.5px;
+  }
+  .more {
+    font-size: 14.5px;
+  }
+}

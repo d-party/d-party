@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FaRegHand } from "react-icons/fa6";
+import { SkipBack } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { cn } from "@d-party/ui";
+
+import { BgGlow } from "@/components/ui/BgGlow";
+
+import styles from "./not-found.module.css";
 
 export const metadata: Metadata = {
   title: "404 Not Found",
@@ -10,15 +14,39 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
+/** 404。大きな数字と文言と「ホームに戻る」だけを、中央に置く。 */
 export default function NotFound(): React.JSX.Element {
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-      <FaRegHand className="text-muted-foreground" size={96} aria-hidden />
-      <p className="text-2xl font-bold">404 Not Found</p>
-      <p className="text-muted-foreground">このページは存在していません</p>
-      <Button asChild variant="secondary" className="mt-2">
-        <Link href="/">ホームに戻る</Link>
-      </Button>
-    </div>
+    <>
+      {/* ページが短いので、背景の光はページの高さで切る。 */}
+      <BgGlow className="bottom-0 h-auto max-h-[960px]" />
+      <div className={cn("wrap", styles.nf)}>
+        <h1
+          className={cn(styles.title, "enter")}
+          aria-label="404 Not Found"
+          style={{ animationDelay: "0.1s" }}
+        >
+          <span className={styles.code} aria-hidden="true">
+            404
+          </span>
+          <span className={styles.en}>Not Found</span>
+        </h1>
+        <p
+          className={cn(styles.text, "enter")}
+          style={{ animationDelay: "0.22s" }}
+        >
+          このページは存在していません
+        </p>
+        <div
+          className={cn("btn-row", styles.actions, "enter")}
+          style={{ animationDelay: "0.32s" }}
+        >
+          <Link className={cn("btn btn-pri", styles.home)} href="/">
+            <SkipBack aria-hidden="true" strokeWidth={2.1} />
+            ホームに戻る
+          </Link>
+        </div>
+      </div>
+    </>
   );
 }

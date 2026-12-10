@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { Faq, type FaqEntry } from "@/components/qa/Faq";
+import { Contact } from "@/components/qa/Contact";
+import { Faq, PrayIcon, type FaqEntry } from "@/components/qa/Faq";
+import { BgGlow } from "@/components/ui/BgGlow";
+import { PageHead } from "@/components/ui/PageHead";
 import {
   D_ANIME_STORE_URL,
   DMM_TV_URL,
@@ -19,16 +22,46 @@ export const metadata: Metadata = pageMetadata({
     "d-party のよくある質問と回答。料金、対応サービスとブラウザ、dアニメストア・DMM TV の契約、同時視聴できる人数、うまく同期しないときの対処法などをまとめています。",
 });
 
+/** 外のサイトへのリンク（新しいタブ）。見た目は回答の本文（`.prose a`）が付ける。 */
+function Ext({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener">
+      {children}
+    </a>
+  );
+}
+
+/** 途中で折り返さない語（サービスの名前）。 */
+function Nw({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <span className="nw">{children}</span>;
+}
+
 const ENTRIES: FaqEntry[] = [
   {
     question: "d-party は無料ですか？",
-    answer:
-      "はい、完全無料・広告なしで使えます。別途必要なのは、観るサービス（dアニメストア・DMM TV）の利用料のみで、d-party に課金はありません。",
+    answer: (
+      <p>
+        はい、完全無料・広告なしで使えます。別途必要なのは、観るサービス（
+        <Nw>dアニメストア</Nw>・<Nw>DMM TV</Nw>
+        ）の利用料のみで、d-party に課金はありません。
+      </p>
+    ),
   },
   {
     question: "どの動画配信サービスで使えますか？",
-    answer:
-      "dアニメストアと DMM TV で使えます。どちらも作品の再生ページで、再生の同期・リアクション・サイドバーが使えます。拡張機能なしで再生状況を見られるタイマー画面と、「別タブで動画を開く」やピクチャーインピクチャーのボタンなどの便利機能は、いまのところ dアニメストアだけです。",
+    answer: (
+      <p>
+        <Nw>dアニメストア</Nw>と <Nw>DMM TV</Nw>{" "}
+        で使えます。どちらも作品の再生ページで、再生の同期・リアクション・サイドバーが使えます。拡張機能なしで再生状況を見られるタイマー画面と、「別タブで動画を開く」やピクチャーインピクチャーのボタンなどの便利機能は、いまのところ{" "}
+        <Nw>dアニメストア</Nw>だけです。
+      </p>
+    ),
   },
   {
     question: "なぜ無料なの？",
@@ -43,28 +76,15 @@ const ENTRIES: FaqEntry[] = [
   {
     question: "dアニメストア・DMM TV の契約は必要ですか？",
     answer: (
-      <>
-        必要です。動画は各自のブラウザで再生するので、参加者それぞれが観るサービスを利用できる必要があります。dアニメストアは本家本元の{" "}
-        <a
-          href={D_ANIME_STORE_URL}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          dアニメストア
-        </a>
-        のアカウントが必要で、「dアニメストア for Prime
-        Video」や「dアニメストア ニコニコ支店」では利用できません。DMM TV は{" "}
-        <a
-          href={DMM_TV_URL}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          DMM TV
-        </a>{" "}
+      <p>
+        必要です。動画は各自のブラウザで再生するので、参加者それぞれが観るサービスを利用できる必要があります。
+        <Nw>dアニメストア</Nw>は本家本元の{" "}
+        <Ext href={D_ANIME_STORE_URL}>dアニメストア</Ext>
+        のアカウントが必要で、「dアニメストア for Prime Video」や「dアニメストア
+        ニコニコ支店」では利用できません。
+        <Nw>DMM TV</Nw> は <Ext href={DMM_TV_URL}>DMM TV</Ext>{" "}
         で、その作品を視聴できる状態にしておいてください。
-      </>
+      </p>
     ),
   },
   {
@@ -89,23 +109,19 @@ const ENTRIES: FaqEntry[] = [
   },
   {
     question: "ルームのリンクは SNS などで公開してもよいですか？",
-    answer:
-      "大丈夫です！もちろん、知らない人が入ってくる可能性があります。",
+    answer: "大丈夫です！もちろん、知らない人が入ってくる可能性があります。",
   },
   {
     question: "招待された人もインストールが必要ですか？",
     answer: (
-      <>
-        必要です。リンクを開くと自動的にプレイヤーが開くため、参加者も事前に d-party
-        をインストールしておく必要があります。手順は{" "}
-        <Link
-          href="/docs/getting-started"
-          className="text-primary underline-offset-4 hover:underline"
-        >
+      <p>
+        必要です。リンクを開くと自動的にプレイヤーが開くため、参加者も事前に
+        d-party をインストールしておく必要があります。手順は{" "}
+        <Link href="/docs/getting-started">
           利用マニュアルの「はじめる準備」
         </Link>{" "}
         をご覧ください。
-      </>
+      </p>
     ),
   },
   {
@@ -116,32 +132,20 @@ const ENTRIES: FaqEntry[] = [
   {
     question: "不具合の報告や要望はどこへ送ればいい？",
     answer: (
-      <>
-        <a
-          href={FEEDBACK_FORM_URL}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          ご意見フォーム
-        </a>{" "}
-        または{" "}
-        <a
-          href={GITHUB_ISSUES_URL}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          GitHub
-        </a>{" "}
-        までお寄せください。
-      </>
+      <p>
+        <Ext href={FEEDBACK_FORM_URL}>ご意見フォーム</Ext> または{" "}
+        <Ext href={GITHUB_ISSUES_URL}>GitHub</Ext> までお寄せください。
+      </p>
     ),
   },
   {
     question: "配信で使ってよい？",
-    answer:
-      "大歓迎です。ただし、大量のユーザーがアクセスする場合に同期ずれなどが発生するかもしれません。バグったら申し訳ない🙏",
+    answer: (
+      <p>
+        大歓迎です。ただし、大量のユーザーがアクセスする場合に同期ずれなどが発生するかもしれません。バグったら申し訳ない
+        <PrayIcon />
+      </p>
+    ),
   },
   {
     question: "どういう仕組みなの？",
@@ -155,16 +159,8 @@ const ENTRIES: FaqEntry[] = [
         <p>
           基本的にユーザーの認証情報などにはアクセスしていません。また、表示名以上の個人にまつわる情報を保存しないようにしています。万が一攻撃者がサーバーに対してアクセスしたとしても、大した情報を取得できないように構築しています。
         </p>
-        <p className="mt-3">
-          全てのコードは{" "}
-          <a
-            href={GITHUB_ORG_URL}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            公開しています
-          </a>
+        <p>
+          全てのコードは <Ext href={GITHUB_ORG_URL}>公開しています</Ext>
           ので、どうしても気になればレビューしてみてください。
         </p>
       </>
@@ -177,7 +173,7 @@ const ENTRIES: FaqEntry[] = [
         <p>
           チャット機能を実装するためには、電気通信事業法に基づく届け出が必要なためです。また、保有する情報の機密性が格段に上がるため、昨今の情勢を鑑みて実装の予定はありません。
         </p>
-        <p className="mt-3">
+        <p>
           申し訳ありませんがリアクション機能や外部のチャットサービスをご活用ください。
         </p>
       </>
@@ -186,41 +182,42 @@ const ENTRIES: FaqEntry[] = [
   {
     question: "寄付を受け付けている？",
     answer: (
-      <>
-        はい、{" "}
-        <a
-          href={GITHUB_SPONSORS_URL}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="text-primary underline-offset-4 hover:underline"
-        >
-          GitHub Sponsors
-        </a>{" "}
+      <p>
+        はい、 <Ext href={GITHUB_SPONSORS_URL}>GitHub Sponsors</Ext>{" "}
         で受け付けています。いただいた支援はサーバーの運用費などに大切に使わせていただきます。
-      </>
+      </p>
     ),
   },
 ];
 
 export default function QaPage(): React.JSX.Element {
   return (
-    <section className="mx-auto max-w-3xl px-4 py-12">
-      <header className="mb-10 text-center">
-        <h1 className="text-3xl font-bold tracking-tight">Q&amp;A</h1>
-        <p className="mt-3 text-muted-foreground">よくある質問と回答</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          詳しい操作方法やトラブルの対処は{" "}
-          <Link
-            href="/docs"
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            利用マニュアル
-          </Link>{" "}
-          をご覧ください。
-        </p>
-      </header>
+    <>
+      <BgGlow />
+      {/* Q&A はシークバーのような飾りを付けないので、ページの頭の罫（再生バー）も出さない。 */}
+      <PageHead
+        kicker="よくある質問と回答"
+        title="Q&A"
+        rule={false}
+        lead={
+          <>
+            詳しい操作方法やトラブルの対処は{" "}
+            <Link
+              href="/docs"
+              className="font-bold whitespace-nowrap text-ink underline decoration-red/70 decoration-[1.5px] underline-offset-[5px] transition-colors hover:text-white hover:decoration-red"
+            >
+              利用マニュアル
+            </Link>{" "}
+            をご覧ください。
+          </>
+        }
+      />
 
-      <Faq entries={ENTRIES} />
-    </section>
+      <section aria-label="よくある質問と回答">
+        <Faq entries={ENTRIES} />
+      </section>
+
+      <Contact />
+    </>
   );
 }
