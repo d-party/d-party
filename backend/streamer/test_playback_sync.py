@@ -4,6 +4,8 @@
 ものだけを配る。規則そのものは ``test_playback.py``、ここは consumer を通した流れを確かめる。
 """
 
+from dataclasses import replace
+
 import pytest
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
@@ -12,6 +14,7 @@ from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .format import OP_ID_MAX_LENGTH
 from .models import Room
+from .playback import Playback
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -412,6 +415,57 @@ async def test_the_first_to_finish_the_video_stops_the_timeline_at_its_end():
     assert late["status"] == "noop"
     assert await host.receive_nothing()
     await _close(host, guest, other)
+
+
+async def _old_host_room():
+    """旧版のホスト（``base_rev`` を送らない）と、新しい版のゲストのルーム。"""
+    host = await _connect()
+    created = await _create(host)
+    guest = await _connect()
+    await _join(guest, created["room_id"])
+    await _drain(host)
+    return host, created, guest
+
+
+async def test_an_old_host_still_on_the_previous_episode_does_not_pull_the_room_back():
+    """新しい版のゲストが先に見終えて次の話へ移した後、まだ前の話にいる旧版のホストの報告が届く。"""
+    host, created, guest = await _old_host_room()
+    await _operate(
+        guest,
+        "loaded",
+        {**PLAYING, "part_id": "2", "time": 0.0},
+        op_id="g1",
+        base_rev=1,
+        from_part_id="1",
+    )
+    moved = await _recv_until(guest, "op_result")
+    assert moved["state"]["part_id"] == "2"
+    await _drain(host)
+
+    # 前の話の終わり際の、定期報告と停止（状態が変わってから 2 秒より後に届いたものとする）。
+    _age_the_last_change(created["room_id"])
+    await _operate(host, "sync", {**PLAYING, "time": 1430.0})
+    await _operate(host, "pause", {**PAUSED, "time": 1431.0})
+    await _drain(guest)
+
+    assert await _stored_part_id(created["room_id"]) == "2"
+    state, _ = presence.read_playback(created["room_id"])
+    assert (state.part_id, state.rev) == ("2", moved["state"]["rev"])
+
+    # 旧版のホストも次の話を読み込んだ。同じ話なので、ルームは動かない。
+    await _operate(host, "loaded", {**PAUSED, "part_id": "2", "time": 0.0})
+    await host.send_json_to({"action": "user_list", "request_id": 3})
+    await _recv_until(host, "user_list")
+    assert presence.read_playback(created["room_id"])[0].rev == moved["state"]["rev"]
+    await _close(host, guest)
+
+
+def _age_the_last_change(room_id: str) -> None:
+    """状態が変わった時刻（``changed``）を、旧版のハートビートを捨てる窓より前へずらす。"""
+    key = presence._playback(room_id)
+    state = Playback.loads(presence._client().get(key))
+    assert state is not None
+    presence._client().set(key, replace(state, changed=0).dumps())
 
 
 async def test_an_old_guest_on_another_episode_is_relayed_without_moving_the_room():

@@ -909,6 +909,34 @@ test("同じ話のまま映像が読み込み直されたら、落ち着くま�
   assert.ok(ctx.commands.includes("play"));
 });
 
+test("再生状態の無いルームでホストになったら、定期報告でタイムラインを始めてもらう", async () => {
+  // 旧版のホストがルームを作り、最初の報告を送る前に抜けた。こちらへホストが移ってきた。
+  const ctx = setup({ start: false });
+  ctx.host = true;
+  ctx.engine.start(null, { settle: false });
+  ctx.active = true;
+  ctx.video.paused = true;
+  ctx.engine.playerEvent("pause");
+  // 基準が無いので、手元の操作は送れない。
+  assert.deepEqual(ctx.kinds(), []);
+
+  ctx.engine.heartbeat();
+  assert.deepEqual(ctx.kinds(), ["sync"]);
+  assert.equal(ctx.sent[0].baseRev, 0);
+  assert.ok(ctx.sent[0].opId);
+  // 結果を待つ間は送り直さない。
+  ctx.engine.heartbeat();
+  assert.equal(ctx.sent.length, 1);
+
+  ctx.engine.ack(ctx.sent[0].opId, "applied", "", ctx.state({ rev: 1 }));
+  assert.equal(ctx.engine.rev, 1);
+  // 通知は出さない。ここからは、手元の操作を送れる。
+  assert.deepEqual(ctx.applied, []);
+  ctx.video.paused = false;
+  ctx.engine.playerEvent("playing");
+  assert.deepEqual(ctx.kinds(), ["sync", "playing"]);
+});
+
 test("ホストの定期報告は、通常の状態で結果待ちが無いときだけ送る", async () => {
   const ctx = setup();
   ctx.host = true;

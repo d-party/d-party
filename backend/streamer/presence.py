@@ -122,8 +122,10 @@ def _away_entry(room_id: object, user_id: object) -> str:
     return f"{room_id}:{user_id}"
 
 
-def _watching[T](key: str, attempt: Callable[[redis.client.Pipeline], T]) -> T:
-    """``key`` を WATCH して ``attempt`` を走らせ、その間に ``key`` が変わったらやり直す。
+def _watching[T](
+    keys: str | tuple[str, ...], attempt: Callable[[redis.client.Pipeline], T]
+) -> T:
+    """``keys`` を WATCH して ``attempt`` を走らせ、その間にどれかが変わったらやり直す。
 
     ``attempt`` は読んでから ``pipe.multi()`` で書き込みを積む（EXEC はここで行う）。
     何も書かずに終えるなら ``multi()`` を呼ばずに返す。
@@ -131,7 +133,7 @@ def _watching[T](key: str, attempt: Callable[[redis.client.Pipeline], T]) -> T:
     with _client().pipeline() as pipe:
         while True:
             try:
-                pipe.watch(key)
+                pipe.watch(*((keys,) if isinstance(keys, str) else keys))
                 result = attempt(pipe)
                 pipe.execute()
             except redis.WatchError:
@@ -477,7 +479,9 @@ def update_playback(
             pipe.set(key, outcome.state.dumps(), ex=ROOM_TTL_SECONDS)
         return outcome, now, is_host
 
-    return _watching(key, attempt)
+    # ``meta`` も見張る。初めての操作（``:playback`` がまだ無い）の途中でルームが閉じられたとき、
+    # 無いキーの DEL では WATCH が外れず、閉じたルームの再生状態だけが 72 時間残る。
+    return _watching((key, _meta(room_id)), attempt)
 
 
 def close_room(room_id: object) -> None:

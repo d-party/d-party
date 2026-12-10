@@ -465,6 +465,21 @@ def test_update_playback_retries_when_another_operation_gets_in_first():
     assert presence.read_playback(room_id)[0] == _playing(8)
 
 
+def test_update_playback_does_not_leave_a_state_behind_a_room_closed_meanwhile():
+    """初めての操作を判定している間にルームが閉じられたら、閉じたルームに再生状態を書かない。"""
+    room_id = _room()
+
+    def step(state, now_ms, is_host):
+        # 判定している間に、別の接続がルームを閉じた（まだ無い :playback の DEL は何も変えない）。
+        presence.close_room(room_id)
+        return Outcome(Status.APPLIED, _playing(), store=True)
+
+    with pytest.raises(RoomLostError):
+        presence.update_playback(room_id, uuid.uuid4(), step)
+
+    assert not presence._client().exists(presence._playback(room_id))
+
+
 def test_update_playback_in_a_lost_room_raises():
     with pytest.raises(RoomLostError):
         presence.update_playback(

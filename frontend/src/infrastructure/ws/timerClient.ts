@@ -5,6 +5,16 @@
 
 const MAX_RETRIES = 5;
 const RETRY_DELAY_MS = 2000;
+/**
+ * 話を移す操作（backend の `streamer/playback.py` の `NAV_HINTS`。`test_protocol_contract.py` が比べる）。
+ * 状態は変えずに、押した人の値のまま配られる。
+ */
+const NAV_HINTS: ReadonlySet<string> = new Set([
+  "next",
+  "prev",
+  "next_thumbnail",
+  "prev_thumbnail",
+]);
 
 /** `video_operation.option` を画面で使う形に直したもの。 */
 export interface TimerPlayback {
@@ -98,6 +108,9 @@ export class TimerSpectatorClient {
           }
           break;
         case "video_operation": {
+          // 話を移す操作（「次の話」など）は、押した人の位置と題名のまま配られる。押した人は
+          // ルームと別の話にいることもある（続けて押した 2 回目）ので、ルームの再生状態として読まない。
+          if (NAV_HINTS.has(String(msg.operation))) break;
           const playback = toPlayback(msg.option);
           if (playback) {
             this.handlers.onPlayback(playback, String(msg.title ?? ""));

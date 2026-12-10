@@ -1317,7 +1317,7 @@
   }
  },
  {
-  "name": "旧版のホストが別の話にいたらルームも移す",
+  "name": "別の話にいる旧版のホストの定期報告では、ルームを移さない",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -1343,19 +1343,19 @@
   "is_host": true,
   "one_way": false,
   "expect": {
-   "status": "applied",
+   "status": "relay",
    "reason": "",
    "state": {
-    "rev": 6,
-    "part_id": "2",
-    "time": 3.0,
+    "rev": 5,
+    "part_id": "1",
+    "time": 100.0,
     "paused": false,
     "rate": 1.0,
-    "at": 1010000,
-    "title": "第2話",
-    "changed": 1010000
+    "at": 1000000,
+    "title": "第1話",
+    "changed": 1000000
    },
-   "part_changed": true
+   "part_changed": false
   }
  },
  {
@@ -1611,7 +1611,7 @@
   }
  },
  {
-  "name": "旧版のホストの操作は別の話でもルームを移す",
+  "name": "別の話にいる旧版のホストの操作は、状態を変えずに配る",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -1637,19 +1637,19 @@
   "is_host": true,
   "one_way": false,
   "expect": {
-   "status": "applied",
+   "status": "relay",
    "reason": "",
    "state": {
-    "rev": 6,
-    "part_id": "2",
-    "time": 7.0,
+    "rev": 5,
+    "part_id": "1",
+    "time": 100.0,
     "paused": false,
     "rate": 1.0,
-    "at": 1010000,
+    "at": 1000000,
     "title": "第1話",
-    "changed": 1010000
+    "changed": 1000000
    },
-   "part_changed": true
+   "part_changed": false
   }
  },
  {
@@ -2379,6 +2379,81 @@
     "changed": 1010000
    },
    "part_changed": false
+  }
+ },
+ {
+  "name": "旧版のホストの loaded は、別の話へルームを移す",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話",
+   "changed": 1000000
+  },
+  "op": {
+   "kind": "loaded",
+   "part_id": "2",
+   "time": 0.0,
+   "paused": true,
+   "rate": 1.0,
+   "at": null,
+   "base_rev": null,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": true,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "2",
+    "time": 0.0,
+    "paused": true,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話",
+    "changed": 1010000
+   },
+   "part_changed": true
+  }
+ },
+ {
+  "name": "状態が無いルームでは、新しい版のホストの定期報告でも始める",
+  "state": null,
+  "op": {
+   "kind": "sync",
+   "part_id": "1",
+   "time": 12.5,
+   "paused": false,
+   "rate": 1.0,
+   "at": null,
+   "base_rev": 0,
+   "from_part_id": null,
+   "title": "第1話"
+  },
+  "now": 1010000,
+  "is_host": true,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 1,
+    "part_id": "1",
+    "time": 12.5,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話",
+    "changed": 1010000
+   },
+   "part_changed": true
   }
  }
 ]

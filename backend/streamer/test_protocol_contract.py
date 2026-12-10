@@ -86,6 +86,14 @@ def test_nav_hints_match_the_extension():
     assert set(re.findall(r'"(\w+)"', names)) == playback.NAV_HINTS
 
 
+def test_the_timer_skips_the_same_nav_hints():
+    """タイマー画面は、話を移す操作の配信を再生状態として読まない（押した人の値のまま配られる）。"""
+    timer = (REPO_ROOT / "frontend/src/infrastructure/ws/timerClient.ts").read_text()
+    (names,) = re.findall(r"NAV_HINTS[^=]*= new Set\(\[(.*?)\]", timer, flags=re.DOTALL)
+
+    assert set(re.findall(r'"(\w+)"', names)) == playback.NAV_HINTS
+
+
 def test_the_extension_sends_only_seeks_the_server_would_not_drop():
     """手元の操作とみなす幅が、サーバーが「同じ」として捨てる幅より狭いと、捨てられる操作を送り続ける。"""
     playback_ts = (REPO_ROOT / "extension/src/domain/playback.ts").read_text()

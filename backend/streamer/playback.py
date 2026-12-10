@@ -261,6 +261,11 @@ def _legacy_heartbeat(state: Playback, op: Operation, at: int, now_ms: int) -> O
         and math.isclose(op.rate, state.rate)
         and abs(op.time - state.position(at)) <= LEGACY_SYNC_TOLERANCE
     )
+    if op.part_id != state.part_id:
+        # 別の話からの報告ではルームを移さない（旧版のホストが話を移すのは ``loaded`` だけ。下の
+        # ``_change_part``）。新しい版の人の ``loaded`` で先に移ったルームを、まだ前の話にいる
+        # 旧版のホストが引き戻さない。旧版のゲストは、これまでどおり送り主の値に合わせる。
+        return Outcome(Status.RELAY, state)
     if same:
         return _relay(state, op)
     if now_ms - state.changed < LEGACY_SYNC_QUIET_MS:
@@ -275,11 +280,13 @@ def _change_part(state: Playback, op: Operation, at: int, *, is_host: bool) -> O
     移った · 遅れて前の話から自動で進んだ、といった操作でルームを引き戻さない。
     """
     if op.legacy:
-        # 旧版は移る前の話を送らないので、ルームを移すのはこれまでどおりホストだけ。ゲストの操作は
-        # 状態を変えずに配る（旧版の DMM TV は ``loaded`` を見て追従し、話を変えた本人が続けて送る
-        # 位置にも合わせる。ホストが移ればルームも移る）。新しい版は ``rev`` の進まない配信では
-        # 動かない。題名は変えない（ルームはまだ前の話にいる）。
-        if is_host:
+        # 旧版は移る前の話を送らないので、ルームを移すのはこれまでどおりホストだけで、それも
+        # 話を読み込んだ知らせ（``loaded``）だけ。旧版のホストは話が変わると必ず ``loaded`` を送る。
+        # それ以外（まだ前の話にいるホストの操作 · 定期報告）で移すと、新しい版の人の ``loaded`` で
+        # 先に移ったルームを引き戻す。それ以外の操作は状態を変えずに配る（旧版の DMM TV は
+        # ``loaded`` を見て追従し、話を変えた本人が続けて送る位置にも合わせる）。新しい版は
+        # ``rev`` の進まない配信では動かない。題名は変えない（ルームはまだ前の話にいる）。
+        if is_host and op.kind == "loaded":
             return _applied(_full(state, op, at), part_changed=True)
         return Outcome(Status.RELAY, state)
     if op.kind != "loaded" or op.from_part_id != state.part_id:

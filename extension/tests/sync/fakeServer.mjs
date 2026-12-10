@@ -86,6 +86,7 @@ function begin(op, at, isHost) {
 const hint = (state) => outcome("relay", state);
 
 function legacyHeartbeat(state, op, at, nowMs) {
+  if (op.part_id !== state.part_id) return outcome("relay", state);
   const same =
     op.part_id === state.part_id &&
     op.paused === state.paused &&
@@ -108,7 +109,8 @@ function heartbeat(state, op, at, nowMs, isHost) {
 
 function changePart(state, op, at, isHost) {
   if (legacy(op)) {
-    if (isHost) return applied(full(state, op, at), true);
+    if (isHost && op.kind === "loaded")
+      return applied(full(state, op, at), true);
     return outcome("relay", state);
   }
   if (op.kind !== "loaded" || op.from_part_id !== state.part_id) {
