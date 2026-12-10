@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { LineIcon } from "@/components/ui/icons";
 import { GITHUB_ORG_URL } from "@/lib/links";
 
 import styles from "./Footer.module.css";
@@ -36,18 +37,10 @@ export function Footer(): React.JSX.Element {
               rel="noreferrer noopener"
             >
               GitHub
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
+              <LineIcon>
                 <path d="M8 16 16 8" />
                 <path d="M9 8h7v7" />
-              </svg>
+              </LineIcon>
             </a>
           </nav>
         </div>

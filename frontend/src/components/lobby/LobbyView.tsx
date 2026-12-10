@@ -30,10 +30,13 @@ import {
   readExtensionField,
 } from "./extension";
 import {
+  EXTENSION_TITLE,
+  extensionRequiredText,
   LobbyNotice,
   type LobbyNoticeProps,
   LobbyStage,
   phrases,
+  ROOM_NOT_FOUND,
 } from "./LobbyNotice";
 
 const POLL_INTERVAL_MS = 1000;
@@ -224,11 +227,7 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
 
   let notice: LobbyNoticeProps;
   if (phase === "not-found") {
-    notice = {
-      state: "notfound",
-      title: phrases("ルームが", "見つかりませんでした"),
-      text: "リンクが正しいか、ルームがまだ有効かをご確認ください。",
-    };
+    notice = ROOM_NOT_FOUND;
   } else if (phase === "disabled") {
     notice = {
       state: "disabled",
@@ -273,18 +272,10 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
   } else if (phase === "choose") {
     notice = {
       state: extension === "outdated" ? "outdated" : "missing",
-      title:
-        extension === "outdated"
-          ? phrases("拡張機能が", "最新では", "ありません")
-          : phrases("拡張機能が", "見つかりませんでした"),
-      text: timer ? (
-        "拡張機能なしでも、タイマーで再生状況を見られます。"
-      ) : (
-        <>
-          <span className="nw">{serviceName}</span> で同時視聴するには{" "}
-          <span className="nw">d-party</span> 拡張機能が必要です。
-        </>
-      ),
+      title: EXTENSION_TITLE[extension === "outdated" ? "outdated" : "missing"],
+      text: timer
+        ? "拡張機能なしでも、タイマーで再生状況を見られます。"
+        : extensionRequiredText(serviceName),
       actions: (
         <>
           {timer && (

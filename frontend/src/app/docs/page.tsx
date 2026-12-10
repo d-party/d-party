@@ -10,12 +10,15 @@ import {
   type DocSlug,
   docPath,
 } from "@/components/docs/chapters";
-import { DocFigure, DocLink, Ui } from "@/components/docs/DocsContent";
+import { DocFigure, Ui } from "@/components/docs/DocsContent";
 import styles from "@/components/docs/DocsIndex.module.css";
 import { Reveal } from "@/components/motion/Reveal";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { Callout } from "@/components/ui/Callout";
+import { PageRule } from "@/components/ui/PageHead";
 import { Prose } from "@/components/ui/Prose";
+import { TextLink } from "@/components/ui/TextLink";
+import { pad2 } from "@/lib/format";
 import {
   CHROME_WEBSTORE_URL,
   D_ANIME_STORE_URL,
@@ -44,11 +47,11 @@ const FLOW: {
     title: "PC のブラウザと動画配信サービスを用意する",
     text: (
       <>
-        PC 版の <DocLink href={GOOGLE_CHROME_URL}>Google Chrome</DocLink> か{" "}
-        <DocLink href={MICROSOFT_EDGE_URL}>Microsoft Edge</DocLink>{" "}
+        PC 版の <TextLink href={GOOGLE_CHROME_URL}>Google Chrome</TextLink> か{" "}
+        <TextLink href={MICROSOFT_EDGE_URL}>Microsoft Edge</TextLink>{" "}
         を使います（スマートフォンでは使えません）。本家の{" "}
-        <DocLink href={D_ANIME_STORE_URL}>dアニメストア</DocLink> か{" "}
-        <DocLink href={DMM_TV_URL}>DMM TV</DocLink>{" "}
+        <TextLink href={D_ANIME_STORE_URL}>dアニメストア</TextLink> か{" "}
+        <TextLink href={DMM_TV_URL}>DMM TV</TextLink>{" "}
         を契約し、ログインしておきます。一緒に見る人も全員、同じサービスが必要です。
       </>
     ),
@@ -140,13 +143,7 @@ export default function DocsIndexPage(): React.JSX.Element {
         </div>
       </div>
       <div className="wrap">
-        <div
-          className="page-rule enter-fade"
-          aria-hidden="true"
-          style={{ animationDelay: "0.4s" }}
-        >
-          <i />
-        </div>
+        <PageRule />
       </div>
 
       <section id="flow" className="wrap sec" aria-labelledby="flow-title">
@@ -161,7 +158,7 @@ export default function DocsIndexPage(): React.JSX.Element {
             {FLOW.map((step, i) => (
               <Reveal as="li" key={step.title} className={styles.flowStep}>
                 <span className={styles.flowNode} aria-hidden="true">
-                  {String(i + 1).padStart(2, "0")}
+                  {pad2(i + 1)}
                 </span>
                 <h3 className={styles.flowTitle}>{step.title}</h3>
                 <p className={styles.flowText}>{step.text}</p>
@@ -228,7 +225,7 @@ export default function DocsIndexPage(): React.JSX.Element {
               </Callout>
               <p>
                 取得する情報・保存期間・権限の詳細は{" "}
-                <DocLink href="/privacy">プライバシーポリシー</DocLink>{" "}
+                <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
                 をご覧ください。
               </p>
             </Prose>

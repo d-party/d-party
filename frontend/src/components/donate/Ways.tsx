@@ -4,9 +4,9 @@ import { ArrowUpRight, Clock, Gift, Heart } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
-import { pauseWhenOffscreen } from "@/components/motion/loop";
+import { pauseWhenOffscreen } from "@/components/motion/offscreen";
 
-import styles from "./donate.module.css";
+import styles from "./Donate.module.css";
 
 /** GitHub のマーク（単色の白）。lucide-react はブランドのアイコンを持たないので、ここに持つ。 */
 function GitHubMark(): React.JSX.Element {

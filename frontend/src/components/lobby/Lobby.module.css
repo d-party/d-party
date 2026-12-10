@@ -361,7 +361,7 @@
 /* 無効: 届くが、拡張機能の点は電源の札を付けて灰色 */
 .sig[data-state="disabled"] .ndExt {
   border-color: rgb(255 255 255 / 18%);
-  color: #8b8b93;
+  color: var(--dim);
 }
 /* 古い版 · 無効: 拡張機能までは赤く進み、その先は破線 */
 .sig:is([data-state="outdated"], [data-state="disabled"]) .seg1 .segFill {
@@ -404,7 +404,7 @@
   background: transparent;
   border-style: dashed;
   border-color: rgb(255 255 255 / 30%);
-  color: #a1a1a1;
+  color: var(--mute);
   box-shadow: none;
 }
 .sig[data-state="notfound"] .ndRoom::before {

@@ -5,6 +5,7 @@ import { Contact } from "@/components/qa/Contact";
 import { Faq, PrayIcon, type FaqEntry } from "@/components/qa/Faq";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { PageHead } from "@/components/ui/PageHead";
+import { TextLink } from "@/components/ui/TextLink";
 import {
   D_ANIME_STORE_URL,
   DMM_TV_URL,
@@ -21,21 +22,6 @@ export const metadata: Metadata = pageMetadata({
   description:
     "d-party のよくある質問と回答。料金、対応サービスとブラウザ、dアニメストア・DMM TV の契約、同時視聴できる人数、うまく同期しないときの対処法などをまとめています。",
 });
-
-/** 外のサイトへのリンク（新しいタブ）。見た目は回答の本文（`.prose a`）が付ける。 */
-function Ext({
-  href,
-  children,
-}: {
-  href: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <a href={href} target="_blank" rel="noreferrer noopener">
-      {children}
-    </a>
-  );
-}
 
 /** 途中で折り返さない語（サービスの名前）。 */
 function Nw({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -79,10 +65,10 @@ const ENTRIES: FaqEntry[] = [
       <p>
         必要です。動画は各自のブラウザで再生するので、参加者それぞれが観るサービスを利用できる必要があります。
         <Nw>dアニメストア</Nw>は本家本元の{" "}
-        <Ext href={D_ANIME_STORE_URL}>dアニメストア</Ext>
+        <TextLink href={D_ANIME_STORE_URL}>dアニメストア</TextLink>
         のアカウントが必要で、「dアニメストア for Prime Video」や「dアニメストア
         ニコニコ支店」では利用できません。
-        <Nw>DMM TV</Nw> は <Ext href={DMM_TV_URL}>DMM TV</Ext>{" "}
+        <Nw>DMM TV</Nw> は <TextLink href={DMM_TV_URL}>DMM TV</TextLink>{" "}
         で、その作品を視聴できる状態にしておいてください。
       </p>
     ),
@@ -133,8 +119,9 @@ const ENTRIES: FaqEntry[] = [
     question: "不具合の報告や要望はどこへ送ればいい？",
     answer: (
       <p>
-        <Ext href={FEEDBACK_FORM_URL}>ご意見フォーム</Ext> または{" "}
-        <Ext href={GITHUB_ISSUES_URL}>GitHub</Ext> までお寄せください。
+        <TextLink href={FEEDBACK_FORM_URL}>ご意見フォーム</TextLink> または{" "}
+        <TextLink href={GITHUB_ISSUES_URL}>GitHub</TextLink>{" "}
+        までお寄せください。
       </p>
     ),
   },
@@ -160,7 +147,8 @@ const ENTRIES: FaqEntry[] = [
           基本的にユーザーの認証情報などにはアクセスしていません。また、表示名以上の個人にまつわる情報を保存しないようにしています。万が一攻撃者がサーバーに対してアクセスしたとしても、大した情報を取得できないように構築しています。
         </p>
         <p>
-          全てのコードは <Ext href={GITHUB_ORG_URL}>公開しています</Ext>
+          全てのコードは{" "}
+          <TextLink href={GITHUB_ORG_URL}>公開しています</TextLink>
           ので、どうしても気になればレビューしてみてください。
         </p>
       </>
@@ -183,7 +171,7 @@ const ENTRIES: FaqEntry[] = [
     question: "寄付を受け付けている？",
     answer: (
       <p>
-        はい、 <Ext href={GITHUB_SPONSORS_URL}>GitHub Sponsors</Ext>{" "}
+        はい、 <TextLink href={GITHUB_SPONSORS_URL}>GitHub Sponsors</TextLink>{" "}
         で受け付けています。いただいた支援はサーバーの運用費などに大切に使わせていただきます。
       </p>
     ),

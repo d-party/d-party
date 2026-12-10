@@ -39,8 +39,8 @@
   padding: 0 16px;
   box-sizing: border-box;
   border-radius: 10px;
-  background: #fafafa;
-  color: #0d0e13;
+  background: var(--ink);
+  color: var(--bg);
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;

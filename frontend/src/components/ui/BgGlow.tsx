@@ -2,7 +2,7 @@
 
 import { cn } from "@d-party/ui";
 
-import { pauseWhenOffscreen } from "@/components/motion/loop";
+import { pauseWhenOffscreen } from "@/components/motion/offscreen";
 
 import styles from "./BgGlow.module.css";
 

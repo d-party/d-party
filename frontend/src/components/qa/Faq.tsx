@@ -4,6 +4,7 @@ import { cn } from "@d-party/ui";
 
 import { Reveal } from "@/components/motion/Reveal";
 import { Prose } from "@/components/ui/Prose";
+import { pad2 } from "@/lib/format";
 
 import styles from "./Faq.module.css";
 
@@ -51,7 +52,7 @@ function FaqItem({
   index: number;
   open: boolean;
 }): React.JSX.Element {
-  const no = String(index + 1).padStart(2, "0");
+  const no = pad2(index + 1);
   return (
     // details / summary なので、スクリプトが無くても開閉でき、ページ内検索でも開く。
     <details className={styles.qa} id={`q${no}`} open={open}>

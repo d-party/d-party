@@ -14,7 +14,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  color: #8b8b93;
+  color: var(--dim);
 }
 .date time {
   font-family: var(--mono);
@@ -84,7 +84,7 @@
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.04em;
-  color: #8b8b93;
+  color: var(--dim);
 }
 .tocIn {
   position: relative;
@@ -155,7 +155,7 @@
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
-  color: #8b8b93;
+  color: var(--dim);
   transition: color 0.2s ease;
 }
 .tocList a:hover {
@@ -163,10 +163,10 @@
   background: rgb(255 255 255 / 4.5%);
 }
 .tocList a:hover .tocNo {
-  color: #c8c8cc;
+  color: var(--body);
 }
 .tocList a.past {
-  color: #c8c8cc;
+  color: var(--body);
 }
 .tocList a[aria-current] {
   color: #fff;
@@ -334,15 +334,15 @@
     linear-gradient(
       45deg,
       transparent 42%,
-      #8b8b93 42%,
-      #8b8b93 58%,
+      var(--dim) 42%,
+      var(--dim) 58%,
       transparent 58%
     ),
     linear-gradient(
       -45deg,
       transparent 42%,
-      #8b8b93 42%,
-      #8b8b93 58%,
+      var(--dim) 42%,
+      var(--dim) 58%,
       transparent 58%
     );
 }
@@ -408,7 +408,7 @@
   width: 18px;
   height: 18px;
   margin-top: 3px;
-  color: #8b8b93;
+  color: var(--dim);
 }
 
 @media (max-width: 1020px) {

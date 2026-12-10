@@ -4,19 +4,13 @@ import { useId, useState, useSyncExternalStore } from "react";
 
 import { cn } from "@d-party/ui";
 
-import { pauseWhenOffscreen } from "@/components/motion/loop";
+import { pauseWhenOffscreen } from "@/components/motion/offscreen";
 
-import {
-  LIQUID_COLORS,
-  type LiquidColor,
-  PourArt,
-  PourSmall,
-  ToastArt,
-  ToastSmall,
-  TowerArt,
-  TowerSmall,
-} from "./art";
+import { LIQUID_COLORS, type LiquidColor } from "./artParts";
 import styles from "./Loader.module.css";
+import { PourArt, PourSmall } from "./PourArt";
+import { ToastArt, ToastSmall } from "./ToastArt";
+import { TowerArt, TowerSmall } from "./TowerArt";
 
 /**
  * サイトの読み込み中の表示（パーティーのグラス）。表示のたびに「乾杯 · 注ぐ · シャンパンタワー」から
@@ -40,7 +34,7 @@ import styles from "./Loader.module.css";
  * - `variant` · `still` は見本用（Storybook）。ふつうは渡さない。
  */
 export type LoaderVariant = "toast" | "pour" | "tower";
-export type LoaderSize = "lg" | "md" | "sm";
+type LoaderSize = "lg" | "md" | "sm";
 
 const VARIANTS: readonly LoaderVariant[] = ["toast", "pour", "tower"];
 

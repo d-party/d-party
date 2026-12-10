@@ -1,80 +1,49 @@
+import { Loop } from "@/components/motion/Loop";
 import { Reveal } from "@/components/motion/Reveal";
 import { Card, type CardColor } from "@/components/ui/Card";
+import { HeartIcon, LineIcon, SyncIcon } from "@/components/ui/icons";
+import { pad2 } from "@/lib/format";
 
-import { HeartIcon, SyncIcon } from "./icons";
-import { Loop } from "./Loop";
 import styles from "./Features.module.css";
 
 const ICON_STROKE = 1.9;
 
 function ShieldIcon(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={ICON_STROKE}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <LineIcon strokeWidth={ICON_STROKE}>
       <path d="M12 3 5 6v5.2c0 4.4 3 8.1 7 9.8 4-1.7 7-5.4 7-9.8V6l-7-3Z" />
       <rect x="9.2" y="10.6" width="5.6" height="4.6" rx="1" />
       <path d="M10.4 10.6V9.4a1.6 1.6 0 0 1 3.2 0v1.2" />
-    </svg>
+    </LineIcon>
   );
 }
 
 function TagIcon(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={ICON_STROKE}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <LineIcon strokeWidth={ICON_STROKE}>
       <path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.3 7.3a1 1 0 0 1-1.4 0Z" />
       <circle cx="8" cy="8" r="1.4" />
-    </svg>
+    </LineIcon>
   );
 }
 
 function UpdateIcon(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={ICON_STROKE}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <LineIcon strokeWidth={ICON_STROKE}>
       <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1L20.5 8.5" />
       <path d="M20.5 3.5v5h-5" />
       <path d="M12 8v4.5l3 2" />
-    </svg>
+    </LineIcon>
   );
 }
 
 function OpenIcon(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={ICON_STROKE}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <LineIcon strokeWidth={ICON_STROKE}>
       <path d="M14 4h6v6" />
       <path d="M20 4l-8.5 8.5" />
       <path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" />
-    </svg>
+    </LineIcon>
   );
 }
 
@@ -156,7 +125,7 @@ export function Features(): React.JSX.Element {
               <Card
                 color={color}
                 icon={icon}
-                no={String(i + 1).padStart(2, "0")}
+                no={pad2(i + 1)}
                 title={title}
                 className={styles.card}
               >

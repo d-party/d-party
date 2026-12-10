@@ -464,7 +464,7 @@
   fill: var(--red);
 }
 .avgSvg rect.isHot {
-  fill: #fafafa;
+  fill: var(--ink);
 }
 .peakDot {
   position: absolute;

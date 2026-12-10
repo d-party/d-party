@@ -2,16 +2,22 @@
 
 import { cn } from "@d-party/ui";
 
-import { pauseWhenOffscreen } from "@/components/motion/loop";
+import { pauseWhenOffscreen } from "@/components/motion/offscreen";
+import {
+  LineIcon,
+  PauseIcon,
+  PersonIcon,
+  PlayIcon,
+  SyncPaths,
+} from "@/components/ui/icons";
 
-import { PauseIcon, PersonIcon, PlayIcon } from "./icons";
+import styles from "./SyncSign.module.css";
 import { runSyncClock } from "./syncClock";
-import styles from "./Sync.module.css";
 
 /**
  * トップの看板「同期の連鎖」。3 台のプレイヤー（人の印は色だけ。名前は出さない）。
  *
- * 12 秒の筋書き（`Sync.module.css` の `bar-*` · `st-*`）: 2 台目で一時停止を押す → 2 台目が先に止まる →
+ * 12 秒の筋書き（`SyncSign.module.css` の `bar-*` · `st-*`）: 2 台目で一時停止を押す → 2 台目が先に止まる →
  * パルスが d-party（ハブ）を通り、近い 3 台目（+0.24 秒）· 1 台目（+0.30 秒）の順に止まる → 再生も同じ順 →
  * スキップ（10 秒戻し）で 3 本のバーが一緒に飛ぶ → 3 台目が一度遅れ（時刻が薄い橙）、d-party（赤）が引き戻す。
  *
@@ -44,18 +50,10 @@ function PlayPause(): React.JSX.Element {
 
 function SkipGlyph(): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <LineIcon>
       <path d="m4 6 6 6-6 6" />
       <path d="m12 6 6 6-6 6" />
-    </svg>
+    </LineIcon>
   );
 }
 
@@ -229,18 +227,6 @@ export function SyncStage({
         </span>
       </div>
     </div>
-  );
-}
-
-/** ハブの中の同期の印（SVG の中に置くので、`<svg>` を持たない形）。 */
-function SyncPaths(): React.JSX.Element {
-  return (
-    <>
-      <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" />
-      <path d="M4 4v4h4" />
-      <path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" />
-      <path d="M20 20v-4h-4" />
-    </>
   );
 }
 

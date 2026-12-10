@@ -1,12 +1,20 @@
 "use client";
 
-import { Suspense, use, useCallback } from "react";
+import { Suspense, use } from "react";
 
-import { INSTALL_COUNT } from "@/lib/site";
 import { Skeleton } from "@d-party/ui";
 
-import { DownloadIcon, HeartIcon } from "./icons";
-import type { HeroTotals } from "./loadTotals";
+import { countUp } from "@/components/motion/countUp";
+import {
+  DownloadIcon,
+  EnterIcon,
+  HeartIcon,
+  RoomIcon,
+} from "@/components/ui/icons";
+import { formatCount } from "@/lib/format";
+import { INSTALL_COUNT } from "@/lib/site";
+import type { HeroTotals } from "@/lib/stats";
+
 import styles from "./HeroStats.module.css";
 
 /**
@@ -15,7 +23,7 @@ import styles from "./HeroStats.module.css";
  * - ルーム作成 · 入室 · リアクションは統計 API（直近 365 日）。ページがサーバーで取り始めた Promise を
  *   `use()` で読み、届くまではスケルトン。取れなければ数を「—」にする（インストール数は出す）。
  * - インストール数は `lib/site.ts` の固定値。
- * - 画面に入ると 0 から数え上がる（動きを減らす設定では最初から最終の値）。
+ * - 画面に入ると 0 から数え上がる（動きを減らす設定 · すでに見えているときは最初から最終の値）。
  */
 export function HeroStats({
   totals,
@@ -35,44 +43,6 @@ function LoadedMeters({
   totals: Promise<HeroTotals | null>;
 }): React.JSX.Element {
   return <Meters totals={use(totals)} />;
-}
-
-const format = new Intl.NumberFormat("ja-JP").format;
-
-function RoomIcon(): React.JSX.Element {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 21h16" />
-      <path d="M6 21V4.5a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 4.5V21" />
-      <path d="M14.5 12h.01" />
-    </svg>
-  );
-}
-
-function EnterIcon(): React.JSX.Element {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10" />
-      <path d="M14 8l4 4-4 4" />
-      <path d="M18 12H9" />
-    </svg>
-  );
 }
 
 /** `totals` が `undefined` の間は読み込み中（スケルトン）、`null` は取れなかった。 */
@@ -130,12 +100,8 @@ function Meters({
   );
 }
 
-/** 数え上げの長さ（ミリ秒）。終わりにゆっくりになる（easeOutQuart）。 */
-const COUNT_MS = 1700;
-
 /**
- * 画面に入ってから `wait` ミリ秒後に、0 から `value` まで数え上がる数字。
- * マークアップ（サーバーの HTML）は最初から最終の値なので、スクリプトが動かなくても正しい数が見える。
+ * 画面に入ってから `wait` ミリ秒後に、0 から `value` まで数え上がる数字（`components/motion/countUp.ts`）。
  * 数えている途中の値は読み上げない（読み上げは最終の値の 1 つだけ）。
  */
 function CountUp({
@@ -145,47 +111,18 @@ function CountUp({
   value: number;
   wait: number;
 }): React.JSX.Element {
-  const attach = useCallback(
-    (el: HTMLSpanElement | null) => {
-      if (!el) return;
-      // React が持つテキストノードを書き換える（ノードを差し替えない）。
-      const text = el.firstChild;
-      if (!(text instanceof Text)) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
-      let frame = 0;
-      const final = format(value);
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((entry) => entry.isIntersecting)) return;
-          observer.disconnect();
-          const start = performance.now() + wait;
-          text.data = "0";
-          const step = (now: number): void => {
-            const k = Math.min(1, Math.max(0, (now - start) / COUNT_MS));
-            text.data = format(Math.round(value * (1 - Math.pow(1 - k, 4))));
-            if (k < 1) frame = requestAnimationFrame(step);
-          };
-          frame = requestAnimationFrame(step);
-        },
-        { rootMargin: "0px 0px -10% 0px" },
-      );
-      observer.observe(el);
-      return () => {
-        observer.disconnect();
-        cancelAnimationFrame(frame);
-        text.data = final;
-      };
-    },
-    [value, wait],
-  );
   return (
     <>
-      <span ref={attach} className={`${styles.num} num`} aria-hidden="true">
-        {format(value)}
+      <span
+        ref={countUp}
+        className={`${styles.num} num`}
+        data-count={value}
+        data-wait={wait}
+        aria-hidden="true"
+      >
+        {formatCount(value)}
       </span>
-      <span className="sr-only">{format(value)}</span>
+      <span className="sr-only">{formatCount(value)}</span>
     </>
   );
 }

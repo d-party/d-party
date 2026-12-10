@@ -1,9 +1,9 @@
 "use client";
 
-import { pauseWhenOffscreen } from "@/components/motion/loop";
+import { pauseWhenOffscreen } from "./offscreen";
 
 /**
- * ループする CSS の動きを持つ飾りの入れ物（画面外では止まる。`components/motion/loop.ts`）。
+ * ループする CSS の動きを持つ飾りの入れ物（画面外では止まる。`components/motion/offscreen.ts`）。
  * サーバーコンポーネントから ref を渡せないので、この client の部品で包む。飾りなので `aria-hidden`。
  */
 export function Loop({

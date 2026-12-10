@@ -1,14 +1,11 @@
 import type { Metadata } from "next";
-
 import { PartyPopper } from "lucide-react";
 
 import { docPath } from "@/components/docs/chapters";
+import { DocArticle, DocSection } from "@/components/docs/DocArticle";
 import {
   DefinitionList,
-  DocArticle,
   DocFigure,
-  DocLink,
-  DocSection,
   DocSubheading,
   InlineIcon,
   Step,
@@ -17,6 +14,7 @@ import {
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
 import { Callout } from "@/components/ui/Callout";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = docMetadata("invite");
 
@@ -28,9 +26,11 @@ export default function InvitePage(): React.JSX.Element {
     >
       <DocSection id="share" title="招待リンクを送る（ルームを作った人）">
         <p>
-          ルームを作ると、サイドバーの <Ui>シェア</Ui> タブに招待リンクが表示されます。リンクは{" "}
+          ルームを作ると、サイドバーの <Ui>シェア</Ui>{" "}
+          タブに招待リンクが表示されます。リンクは{" "}
           <code>https://d-party.net/room?code=…</code>{" "}
-          の形で、ルームごとにランダムに作られます。dアニメストアのルームも DMM TV のルームも同じ形です。
+          の形で、ルームごとにランダムに作られます。dアニメストアのルームも DMM
+          TV のルームも同じ形です。
         </p>
         <DefinitionList
           items={[
@@ -53,8 +53,11 @@ export default function InvitePage(): React.JSX.Element {
               term: "タイマーのみのURL",
               description: (
                 <>
-                  開くと、拡張機能がなくても再生中の作品名と再生位置だけを見られる URL が表示されます（
-                  <DocLink href="#timer">タイマー画面</DocLink>）。dアニメストアのルームだけで、DMM TV のルームでは表示されません。
+                  開くと、拡張機能がなくても再生中の作品名と再生位置だけを見られる
+                  URL が表示されます（
+                  <TextLink href="#timer">タイマー画面</TextLink>
+                  ）。dアニメストアのルームだけで、DMM TV
+                  のルームでは表示されません。
                 </>
               ),
             },
@@ -68,7 +71,10 @@ export default function InvitePage(): React.JSX.Element {
         />
         <Callout kind="note" title="リンクの安全性">
           <p>
-            招待リンクは推測できないランダムな文字列で、ルームが終わると使えなくなります。リンクにはルームの ID 以外の個人情報は含まれません。ただし、リンクを知っている人はだれでも参加できるので、SNS で公開すると知らない人が入ってくることがあります。
+            招待リンクは推測できないランダムな文字列で、ルームが終わると使えなくなります。リンクにはルームの
+            ID
+            以外の個人情報は含まれません。ただし、リンクを知っている人はだれでも参加できるので、SNS
+            で公開すると知らない人が入ってくることがあります。
           </p>
         </Callout>
       </DocSection>
@@ -77,18 +83,23 @@ export default function InvitePage(): React.JSX.Element {
         <Steps>
           <Step title="PC の Chrome / Edge でリンクを開く">
             <p>
-              リンクを開くと d-party のページが表示され、「ルームに接続しています」と出ます。この間に拡張機能が入っているか、バージョンが対応しているかを確かめています。
+              リンクを開くと d-party
+              のページが表示され、「ルームに接続しています」と出ます。この間に拡張機能が入っているか、バージョンが対応しているかを確かめています。
             </p>
           </Step>
           <Step title="プレイヤーへ自動で移動する">
             <p>
-              確認できると、ルームで見ている話のプレイヤー（dアニメストアか DMM TV の再生ページ）へ自動で移動し、ルームに参加します。「ルームに参加」と通知され、再生位置・速度・再生中かどうかがすぐにルームの再生状況に合わせられます。
+              確認できると、ルームで見ている話のプレイヤー（dアニメストアか DMM
+              TV
+              の再生ページ）へ自動で移動し、ルームに参加します。「ルームに参加」と通知され、再生位置・速度・再生中かどうかがすぐにルームの再生状況に合わせられます。
             </p>
           </Step>
           <Step title="あとはホストと一緒に視聴する">
             <p>
-              ルームにいる人には「『たけし』さんが参加 <InlineIcon icon={PartyPopper} label="クラッカー" />」のように通知されます。画面の見方は{" "}
-              <DocLink href={docPath("room")}>ルームの画面</DocLink> へ。
+              ルームにいる人には「『たけし』さんが参加{" "}
+              <InlineIcon icon={PartyPopper} label="クラッカー" />
+              」のように通知されます。画面の見方は{" "}
+              <TextLink href={docPath("room")}>ルームの画面</TextLink> へ。
             </p>
           </Step>
         </Steps>
@@ -109,14 +120,17 @@ export default function InvitePage(): React.JSX.Element {
         />
         <Callout kind="warn" title="dアニメストア・DMM TV にログインしておく">
           <p>
-            移動先は、ルームを作った人が見ているサービス（dアニメストアか DMM TV）のプレイヤーです。ログインしていない・契約していない場合は動画を再生できません。参加する前にログインしておきましょう。
+            移動先は、ルームを作った人が見ているサービス（dアニメストアか DMM
+            TV）のプレイヤーです。ログインしていない・契約していない場合は動画を再生できません。参加する前にログインしておきましょう。
           </p>
         </Callout>
       </DocSection>
 
       <DocSection id="no-extension" title="拡張機能が見つからないとき">
         <p>
-          リンクを開いても拡張機能から応答がない場合（入っていない、無効になっている、スマートフォンで開いた など）は、約 30 秒後に「拡張機能が見つかりませんでした」と表示され、次の選択肢が出ます。拡張機能が古い場合は、数秒で「拡張機能が最新ではありません」と表示されます。
+          リンクを開いても拡張機能から応答がない場合（入っていない、無効になっている、スマートフォンで開いた
+          など）は、約 30
+          秒後に「拡張機能が見つかりませんでした」と表示され、次の選択肢が出ます。拡張機能が古い場合は、数秒で「拡張機能が最新ではありません」と表示されます。
         </p>
         <DocFigure
           name="lobby-no-extension"
@@ -142,20 +156,29 @@ export default function InvitePage(): React.JSX.Element {
           ]}
         />
         <p>
-          DMM TV のルームの招待リンクでは、タイマー画面がないので <Ui>インストールする / アップデートする</Ui>{" "}
-          だけが出ます。
+          DMM TV のルームの招待リンクでは、タイマー画面がないので{" "}
+          <Ui>インストールする / アップデートする</Ui> だけが出ます。
         </p>
         <p>
           リンクが間違っているか、ルームがすでに終わっている場合は「ルームが見つかりませんでした」と表示されます（
-          <DocLink href={`${docPath("troubleshooting")}#room-not-found`}>対処</DocLink>）。
+          <TextLink href={`${docPath("troubleshooting")}#room-not-found`}>
+            対処
+          </TextLink>
+          ）。
         </p>
       </DocSection>
 
-      <DocSection id="timer" title="タイマー画面（拡張機能なしで再生位置を見る）">
+      <DocSection
+        id="timer"
+        title="タイマー画面（拡張機能なしで再生位置を見る）"
+      >
         <p>
-          タイマー画面は、拡張機能を入れられない人や、別の端末で dアニメストアを見ている人のための画面です。いまのところ dアニメストアのルームだけで使えます。ルームの今の作品名・再生位置・再生中かどうかを表示します。開くには、招待リンクの末尾に{" "}
+          タイマー画面は、拡張機能を入れられない人や、別の端末で
+          dアニメストアを見ている人のための画面です。いまのところ
+          dアニメストアのルームだけで使えます。ルームの今の作品名・再生位置・再生中かどうかを表示します。開くには、招待リンクの末尾に{" "}
           <code>&amp;timer=true</code>{" "}
-          が付いた「タイマーのみのURL」を使うか、上の画面で <Ui>タイマーを見る</Ui> を押します。
+          が付いた「タイマーのみのURL」を使うか、上の画面で{" "}
+          <Ui>タイマーを見る</Ui> を押します。
         </p>
         <DocFigure
           name="timer"
@@ -164,7 +187,8 @@ export default function InvitePage(): React.JSX.Element {
         />
         <DocSubheading>ポップアップ表示</DocSubheading>
         <p>
-          <Ui>別窓（ポップアップ）で開く</Ui> を押すと、タイマーだけの小さなウィンドウが開きます。別のアプリやテレビで動画を流しながら、手元で位置を合わせたいときに便利です。
+          <Ui>別窓（ポップアップ）で開く</Ui>{" "}
+          を押すと、タイマーだけの小さなウィンドウが開きます。別のアプリやテレビで動画を流しながら、手元で位置を合わせたいときに便利です。
         </p>
         <DocFigure
           name="timer-popup"
@@ -176,9 +200,7 @@ export default function InvitePage(): React.JSX.Element {
           <li>
             タイマー画面は見るだけです。再生の操作やリアクションはできず、参加者の一覧や人数にも数えられません。
           </li>
-          <li>
-            開くとすぐに、ルームの今の再生位置が表示されます。
-          </li>
+          <li>開くとすぐに、ルームの今の再生位置が表示されます。</li>
           <li>
             ルームが削除されたときや、通信が切れてつなぎ直せなかったときは「配信が終了しました」と表示されます。参加者が全員退室したときは終了が知らされず、再生中だった場合は「同期中」のまま時間が進み続けます。表示がおかしいと思ったらページを開き直してください（終わったルームなら「ルームが見つかりませんでした」になります）。
           </li>

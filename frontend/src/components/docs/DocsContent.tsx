@@ -1,187 +1,18 @@
-import { Children, isValidElement } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
-import { Reveal } from "@/components/motion/Reveal";
-import { BgGlow } from "@/components/ui/BgGlow";
-import { Prose } from "@/components/ui/Prose";
-
-import { CHAPTER_ART, chapterNo } from "./chapterArt";
-import {
-  DOC_CHAPTERS,
-  DOCS_PATH,
-  type DocSlug,
-  docPath,
-  findChapter,
-} from "./chapters";
 import styles from "./DocsArticle.module.css";
-import { DocsNav, type DocSectionLink } from "./DocsNav";
-import { DocsReader } from "./DocsReader";
+import type { DocSectionLink } from "./DocsNav";
 import { DOC_IMAGES, type DocImageName } from "./images";
 
 /**
- * 利用マニュアルの本文の部品。章のページは `DocArticle` の中に `DocSection` を並べ、節の中は素の要素
- * （`p` · `ul` · `strong` · `code`。形は `globals.css` の `.prose`）とここの部品で書く。
- * 注記は `@/components/ui/Callout`。見た目は `DocsArticle.module.css`。
+ * 利用マニュアルの本文の部品。章のページは `DocArticle`（`./DocArticle`）の中に `DocSection` を並べ、
+ * 節の中は素の要素（`p` · `ul` · `strong` · `code`。形は `globals.css` の `.prose`）とここの部品で書く。
+ * 注記は `@/components/ui/Callout`、文の中のリンクは `@/components/ui/TextLink`。見た目は
+ * `DocsArticle.module.css`。
  */
-
-/** `DocArticle` の直下に並ぶ `DocSection` から、節の一覧を作る（左の章の一覧に出す）。 */
-function sectionsOf(children: React.ReactNode): DocSectionLink[] {
-  return Children.toArray(children).flatMap((child) =>
-    isValidElement<DocSectionProps>(child) && child.type === DocSection
-      ? [{ id: child.props.id, title: child.props.title }]
-      : [],
-  );
-}
-
-/**
- * 章のページの外枠。左に章の一覧（`DocsNav`）、右に章の頭（番号 · タイトル · サムネイル · リード文）·
- * 本文 · 前後の章へのリンク。節（`DocSection`）は直下に置く。
- */
-export function DocArticle({
-  slug,
-  lead,
-  children,
-}: {
-  slug: DocSlug;
-  lead: React.ReactNode;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  const chapter = findChapter(slug);
-  const { icon: Icon, color } = CHAPTER_ART[slug];
-  return (
-    <>
-      <BgGlow />
-      <DocsReader className={cn("wrap", styles.da)}>
-        <DocsNav current={chapter.index} sections={sectionsOf(children)} />
-        <article className={styles.art}>
-          <div className={cn("page-head", styles.head)}>
-            <div className={styles.top}>
-              <div>
-                <p className="kicker enter" style={{ animationDelay: "0.1s" }}>
-                  利用マニュアル · {chapter.index + 1} / {DOC_CHAPTERS.length}
-                </p>
-                <h1
-                  className="page-title enter"
-                  style={{ animationDelay: "0.18s" }}
-                >
-                  {chapter.title}
-                </h1>
-              </div>
-              <span
-                className={cn(styles.thumb, `c-${color}`, "enter")}
-                style={{ animationDelay: "0.3s" }}
-                aria-hidden="true"
-              >
-                <Icon strokeWidth={1.7} />
-                <span className={styles.badge}>{chapterNo(chapter.index)}</span>
-                <span className={styles.prog}>
-                  <i data-read="x" />
-                </span>
-              </span>
-            </div>
-            <p className="page-lead enter" style={{ animationDelay: "0.28s" }}>
-              {lead}
-            </p>
-            <div
-              className="page-rule enter-fade"
-              aria-hidden="true"
-              style={{ animationDelay: "0.4s" }}
-            >
-              <i />
-            </div>
-          </div>
-          <Prose className={styles.body} data-read-body="">
-            {children}
-          </Prose>
-          <DocPager index={chapter.index} />
-        </article>
-      </DocsReader>
-    </>
-  );
-}
-
-function DocPager({ index }: { index: number }): React.JSX.Element {
-  const prev = index > 0 ? DOC_CHAPTERS[index - 1] : null;
-  const next = index < DOC_CHAPTERS.length - 1 ? DOC_CHAPTERS[index + 1] : null;
-  const seg = (
-    <span className={styles.pgSeg} aria-hidden="true">
-      <i />
-    </span>
-  );
-  return (
-    <nav className={styles.pager} aria-label="前後の章">
-      <Link
-        className={cn(styles.pg, styles.pgPrev)}
-        href={prev ? docPath(prev.slug) : DOCS_PATH}
-      >
-        <span className={styles.pgK}>
-          <ChevronLeft aria-hidden="true" />
-          {prev ? "前の章" : "目次"}
-        </span>
-        <span className={styles.pgT}>
-          {prev && (
-            <span className={cn(styles.pgNo, "num")}>
-              {chapterNo(index - 1)}
-            </span>
-          )}
-          {prev ? prev.title : "利用マニュアル"}
-        </span>
-        {seg}
-      </Link>
-      <Link
-        className={cn(styles.pg, styles.pgNext)}
-        href={next ? docPath(next.slug) : DOCS_PATH}
-      >
-        <span className={styles.pgK}>
-          {next ? "次の章" : "目次へ戻る"}
-          <ChevronRight aria-hidden="true" />
-        </span>
-        <span className={styles.pgT}>
-          {next && (
-            <span className={cn(styles.pgNo, "num")}>
-              {chapterNo(index + 1)}
-            </span>
-          )}
-          {next ? next.title : "利用マニュアル"}
-        </span>
-        {seg}
-      </Link>
-    </nav>
-  );
-}
-
-type DocSectionProps = {
-  id: string;
-  title: string;
-  children: React.ReactNode;
-};
-
-/** 章の中の節。`id` はアンカーになり、左の章の一覧の「この章の節」にも出る。 */
-export function DocSection({
-  id,
-  title,
-  children,
-}: DocSectionProps): React.JSX.Element {
-  return (
-    <Reveal
-      as="section"
-      id={id}
-      className={styles.sec}
-      aria-labelledby={`${id}-t`}
-    >
-      <h2 id={`${id}-t`}>
-        <a className={styles.ha} href={`#${id}`}>
-          {title}
-        </a>
-      </h2>
-      {children}
-    </Reveal>
-  );
-}
 
 export function DocSubheading({
   children,
@@ -359,25 +190,6 @@ export function Kbd({
   children: React.ReactNode;
 }): React.JSX.Element {
   return <kbd className={styles.kbd}>{children}</kbd>;
-}
-
-/** 文の中のリンク。外のサイトは新しいタブで開く。色と下線は、置かれた所（`.prose` など）が決める。 */
-export function DocLink({
-  href,
-  children,
-}: {
-  href: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  if (href.startsWith("http")) {
-    return (
-      <a href={href} target="_blank" rel="noreferrer noopener">
-        {children}
-      </a>
-    );
-  }
-  if (href.startsWith("#")) return <a href={href}>{children}</a>;
-  return <Link href={href}>{children}</Link>;
 }
 
 /**

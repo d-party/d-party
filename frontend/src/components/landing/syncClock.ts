@@ -1,17 +1,18 @@
+import { whileOnscreen } from "@/components/motion/offscreen";
+import { pad2 } from "@/lib/format";
+
 /**
  * 看板の時計。各画面の時刻を、その画面の再生バーの位置（CSS アニメーションが動かす `transform`）から読む。
  * そろっていれば同じ値になり、遅れた画面だけが遅れた値を出す。
  *
  * バーの中央（50%）= 12:00。1 周で進む量（37.848%）= スキップで戻る量 = 10 秒にとるので、時刻はほぼ
- * 1 秒に 1 ずつ進む（`Sync.module.css` の `bar-*` の値と組みになっている）。
+ * 1 秒に 1 ずつ進む（`SyncSign.module.css` の `bar-*` の値と組みになっている）。
  *
  * 入れ物の中の `[data-sync]`（入れ物そのものでもよい）ごとに、`[data-src]`（読むバー）と
  * `[data-tc]`（書く時刻）を 1 つずつ持たせる。
  */
 
 const SECONDS_PER_PERCENT = 10 / 37.848;
-
-const pad = (n: number): string => String(n).padStart(2, "0");
 
 type Clock = { fill: HTMLElement; out: Text };
 
@@ -27,7 +28,7 @@ function readTime(fill: HTMLElement): string | null {
   }
   const percent = Math.min(100, Math.max(0, 100 + (tx / width) * 100));
   const seconds = Math.floor(720 + (percent - 50) * SECONDS_PER_PERCENT + 1e-6);
-  return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
+  return `${pad2(Math.floor(seconds / 60))}:${pad2(seconds % 60)}`;
 }
 
 function clocksIn(root: HTMLElement): Clock[] {
@@ -52,25 +53,18 @@ export function runSyncClock(root: HTMLElement): () => void {
   }
   const clocks = clocksIn(root);
   if (clocks.length === 0) return () => {};
-  let timer: ReturnType<typeof setInterval> | undefined;
   const tick = (): void => {
     for (const clock of clocks) {
       const text = readTime(clock.fill);
       if (text && clock.out.data !== text) clock.out.data = text;
     }
   };
-  const observer = new IntersectionObserver((entries) => {
-    const visible = entries.at(-1)?.isIntersecting ?? false;
-    if (visible && !timer) timer = setInterval(tick, 100);
-    if (!visible && timer) {
-      clearInterval(timer);
-      timer = undefined;
-    }
+  const stop = whileOnscreen(root, () => {
+    const timer = setInterval(tick, 100);
+    return () => clearInterval(timer);
   });
-  observer.observe(root);
   return () => {
-    observer.disconnect();
-    clearInterval(timer);
+    stop();
     for (const clock of clocks) clock.out.data = "12:00";
   };
 }

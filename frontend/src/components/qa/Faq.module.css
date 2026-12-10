@@ -101,7 +101,7 @@
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: #8b8b93;
+  color: var(--dim);
   transition:
     color 0.25s ease,
     border-color 0.25s ease,
@@ -141,7 +141,7 @@
   transition: transform 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 .s:hover .no {
-  color: #c8c8cc;
+  color: var(--body);
   border-color: rgb(255 255 255 / 24%);
 }
 .s:hover .ico {

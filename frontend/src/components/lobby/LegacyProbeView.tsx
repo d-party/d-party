@@ -13,7 +13,12 @@ import {
 } from "@/lib/links";
 
 import { MIN_EXTENSION_VERSION, readExtensionField } from "./extension";
-import { LobbyNotice, phrases } from "./LobbyNotice";
+import {
+  EXTENSION_TITLE,
+  extensionRequiredText,
+  LobbyNotice,
+  ROOM_NOT_FOUND,
+} from "./LobbyNotice";
 
 const POLL_INTERVAL_MS = 1000;
 // ロビーで数秒待ってから来るので、合わせて約 30 秒で「見つからない」にする。
@@ -76,13 +81,7 @@ export function LegacyProbeView(): React.JSX.Element {
 
   // 舞台（LobbyStage）と `.chrome_extension_field` はページ（server component）が描く。
   if (verdict === "invalid" || !service) {
-    return (
-      <LobbyNotice
-        state="notfound"
-        title={phrases("ルームが", "見つかりませんでした")}
-        text="リンクが正しいか、ルームがまだ有効かをご確認ください。"
-      />
-    );
+    return <LobbyNotice {...ROOM_NOT_FOUND} />;
   }
 
   const serviceName = LOBBY_SERVICE_NAME[service];
@@ -92,7 +91,7 @@ export function LegacyProbeView(): React.JSX.Element {
   return verdict === "legacy" ? (
     <LobbyNotice
       state="outdated"
-      title={phrases("拡張機能が", "最新では", "ありません")}
+      title={EXTENSION_TITLE.outdated}
       text={
         <>
           <span className="nw">{serviceName}</span> での同時視聴には{" "}
@@ -111,13 +110,8 @@ export function LegacyProbeView(): React.JSX.Element {
   ) : (
     <LobbyNotice
       state="missing"
-      title={phrases("拡張機能が", "見つかりませんでした")}
-      text={
-        <>
-          <span className="nw">{serviceName}</span> で同時視聴するには{" "}
-          <span className="nw">d-party</span> 拡張機能が必要です。
-        </>
-      }
+      title={EXTENSION_TITLE.missing}
+      text={extensionRequiredText(serviceName)}
       actions={
         <a href={CHROME_WEBSTORE_URL} className="btn btn-pri">
           <Download aria-hidden="true" strokeWidth={2.2} />

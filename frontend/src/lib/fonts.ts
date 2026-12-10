@@ -11,13 +11,13 @@ import { JetBrains_Mono, Zen_Kaku_Gothic_New } from "next/font/google";
  *
  * 統計の絵文字（Noto Color Emoji）は使うページだけで読むので、ここではなく `lib/emojiFont.ts`。
  */
-export const zenKakuGothicNew = Zen_Kaku_Gothic_New({
+const zenKakuGothicNew = Zen_Kaku_Gothic_New({
   weight: ["400", "500", "700", "900"],
   subsets: ["latin"],
   variable: "--font-zen-kaku",
 });
 
-export const jetBrainsMono = JetBrains_Mono({
+const jetBrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
 });

@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 import { Reveal } from "@/components/motion/Reveal";
+import { ArrowIcon } from "@/components/ui/icons";
 
-import { HowtoPlayer } from "./HowtoPlayer";
-import { ArrowIcon } from "./icons";
+import { HowToPlayer } from "./HowToPlayer";
 
 /** 「使い方はかんたん」（動画のシークバーのチャプターの形）と、利用マニュアルへのリンク。 */
 export function HowTo(): React.JSX.Element {
@@ -16,7 +16,7 @@ export function HowTo(): React.JSX.Element {
         </h2>
       </Reveal>
       <Reveal>
-        <HowtoPlayer />
+        <HowToPlayer />
       </Reveal>
       <Reveal className="mt-[22px]">
         <Link className="more" href="/docs">

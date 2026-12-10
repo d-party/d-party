@@ -11,6 +11,8 @@ import Link from "next/link";
 
 import { cn } from "@d-party/ui";
 
+import styles from "@/components/donate/Donate.module.css";
+import { Ways } from "@/components/donate/Ways";
 import { Reveal } from "@/components/motion/Reveal";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { PageHead } from "@/components/ui/PageHead";
@@ -21,9 +23,6 @@ import {
   GITHUB_SPONSORS_URL,
 } from "@/lib/links";
 import { pageMetadata } from "@/lib/metadata";
-
-import { Ways } from "./Ways";
-import styles from "./donate.module.css";
 
 export const metadata: Metadata = pageMetadata({
   path: "/donate",

@@ -10,11 +10,11 @@ import type {
   WeekdayAverage,
 } from "@/infrastructure/api/generated/model";
 
-import { runOnView } from "./motion";
+import { runOnView } from "./runOnView";
 import styles from "./Stats.module.css";
 
 /** 平均のグラフの 1 本。`label` は x 軸、`title` はなぞったときとピークの表示に出す。 */
-export type AverageBar = { label: string; title: string; average: number };
+type AverageBar = { label: string; title: string; average: number };
 
 const formatAverage = (value: number): string =>
   value.toLocaleString("ja-JP", { maximumFractionDigits: 2 });

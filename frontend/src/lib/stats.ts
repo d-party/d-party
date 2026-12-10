@@ -98,7 +98,7 @@ async function fetchStats(days: number): Promise<StatsData> {
 }
 
 /**
- * 直近 `days` 日の統計。取れなければ `null`（画面はエラーの文言を出す）。
+ * 直近 `days` 日の統計（統計のページ）。取れなければ `null`（画面はエラーの文言を出す）。
  *
  * ページ（サーバーコンポーネント）が await せずに呼び、Promise のまま
  * `StatsDashboard` へ渡す。サーバーでは `BACKEND_INTERNAL_ORIGIN` から取る。
@@ -109,6 +109,61 @@ export async function loadStats(days: number): Promise<StatsData | null> {
     return await fetchStats(days);
   } catch (error) {
     console.error("failed to load stats", error);
+    return null;
+  }
+}
+
+/** トップの実績のうち、統計 API から取る 3 つ（直近 365 日。API の上限）。 */
+export type HeroTotals = {
+  /** ルーム作成数。 */
+  rooms: number;
+  /** 入室数（同じ人が入り直すと 2 と数える）。 */
+  entries: number;
+  /** リアクション数。 */
+  reactions: number;
+};
+
+/** API が数える期間の上限（日）。 */
+const TOTALS_DAYS = 365;
+
+/**
+ * トップの 1 回の取得の上限。トップは実績のパネルだけが Suspense で待つので、backend が応答しないときに
+ * スケルトンを長く出し続けないよう、統計のページ（10 秒）より短くする。
+ */
+const TOTALS_TIMEOUT_MS = 5_000;
+
+/**
+ * トップの実績を取り直す間隔（秒）。トップは表示のたびに描くので、そのたびに backend を叩かないよう、
+ * 取れた応答（200）を Next のデータキャッシュに置く。backend の統計のキャッシュ
+ * （`STATS_CACHE_SECONDS`。既定 300 秒）と同じ長さ。
+ */
+const TOTALS_REVALIDATE_SECONDS = 300;
+
+/**
+ * トップの実績（ルーム作成 · 入室 · リアクションの数）。取れなければ `null`（画面は数を「—」にする）。
+ *
+ * 統計のページの `loadStats` は 10 本の API を取るので、トップでは要る 3 本だけを取る。
+ * ページ（サーバーコンポーネント）が await せずに呼び、Promise のまま `HeroStats` へ渡す。
+ */
+export async function loadTotals(): Promise<HeroTotals | null> {
+  try {
+    const init = {
+      signal: AbortSignal.timeout(TOTALS_TIMEOUT_MS),
+      next: { revalidate: TOTALS_REVALIDATE_SECONDS },
+    };
+    const days = TOTALS_DAYS;
+    const [rooms, entries, reactions] = await Promise.all([
+      statsRoomAllCount({ days }, init),
+      statsUserAllCount({ days }, init),
+      statsReactionAllCount({ days }, init),
+    ]);
+    return {
+      rooms: okData(rooms).data.count,
+      entries: okData(entries).data.count,
+      reactions: okData(reactions).data.count,
+    };
+  } catch (error) {
+    console.error("failed to load totals", error);
     return null;
   }
 }

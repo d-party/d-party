@@ -5,8 +5,9 @@ import { useMemo, useState } from "react";
 import { cn } from "@d-party/ui";
 
 import { Loader } from "@/components/loader/Loader";
+import { formatCount } from "@/lib/format";
 
-import { runOnView } from "./motion";
+import { runOnView } from "./runOnView";
 import styles from "./Stats.module.css";
 
 /** 1 日分（ユーザーとルームを同じ日にそろえたもの）。`day` は `YYYY-MM-DD`。 */
@@ -27,8 +28,6 @@ const LANES: readonly Lane[] = [
 
 /** なぞっている日と、値の札の位置（カードの左上から）。 */
 type Scrub = { i: number; left: number; top: number };
-
-const format = (value: number): string => value.toLocaleString("ja-JP");
 
 /** 1 日 = 幅 10（棒 8 · すき間 2）、高さ 1000 が最大。`preserveAspectRatio="none"` で枠に伸ばす。 */
 function barsPath(values: number[], max: number): string {
@@ -127,7 +126,7 @@ export function DailyChart({
               />
             ) : empty ? null : (
               <p className={styles.laneMax}>
-                最大 <span className="num">{format(lane.max)}</span>
+                最大 <span className="num">{formatCount(lane.max)}</span>
               </p>
             )}
           </div>
@@ -140,7 +139,7 @@ export function DailyChart({
               aria-label={
                 loading
                   ? undefined
-                  : `${first} から ${last} までの${lane.title}の棒グラフ。最大 ${format(lane.max)}`
+                  : `${first} から ${last} までの${lane.title}の棒グラフ。最大 ${formatCount(lane.max)}`
               }
             >
               {!loading && (
@@ -219,7 +218,7 @@ export function DailyChart({
             <span key={lane.key} className={styles.roV}>
               <span className={styles.roKey} />
               <span>
-                <span className="num">{format(lane.values[scrub.i])}</span>{" "}
+                <span className="num">{formatCount(lane.values[scrub.i])}</span>{" "}
                 {lane.unit}
               </span>
             </span>

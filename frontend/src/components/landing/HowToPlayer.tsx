@@ -4,8 +4,11 @@ import { useCallback, useRef, useState } from "react";
 
 import { cn } from "@d-party/ui";
 
-import { PauseIcon, PlayIcon, SyncIcon } from "./icons";
-import styles from "./HowtoPlayer.module.css";
+import { whileOnscreen } from "@/components/motion/offscreen";
+import { LineIcon, PauseIcon, PlayIcon, SyncIcon } from "@/components/ui/icons";
+import { pad2 } from "@/lib/format";
+
+import styles from "./HowToPlayer.module.css";
 
 /** 1 チャプターの長さ（秒）。4 チャプターで 24 秒。 */
 const LEN = 6;
@@ -15,16 +18,7 @@ const TAIL = 1.6;
 function Art({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <span className={styles.art} aria-hidden="true">
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {children}
-      </svg>
+      <LineIcon strokeWidth={1.5}>{children}</LineIcon>
     </span>
   );
 }
@@ -91,8 +85,6 @@ const STEPS: { title: string; text: React.ReactNode; art: React.ReactNode }[] =
 
 const TOTAL = STEPS.length * LEN;
 
-const pad = (n: number): string => String(n).padStart(2, "0");
-
 /**
  * 「使い方はかんたん」の動画のプレイヤー。1 本のシークバーが 4 つのチャプターに分かれ、再生ヘッドが
  * 1 から 4 へ進む（1 チャプター 6 秒）。いまのチャプターの説明を出し、hover / キーボードのフォーカスを
@@ -102,7 +94,7 @@ const pad = (n: number): string => String(n).padStart(2, "0");
  * - スクリプトが動く前（と動かないとき）は、4 枚の説明が縦に並ぶ（`@media (scripting: enabled)`）。
  * - 再生ヘッドの位置は、横のバー（PC）でも縦のバー（スマホ）でも、バーの実際の位置から測って置く。
  */
-export function HowtoPlayer(): React.JSX.Element {
+export function HowToPlayer(): React.JSX.Element {
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [peek, setPeek] = useState(-1);
@@ -161,8 +153,8 @@ export function HowtoPlayer(): React.JSX.Element {
       }
     };
 
-    let frame = 0;
     let last = 0;
+    let frame = 0;
     const step = (now: number): void => {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
@@ -174,18 +166,11 @@ export function HowtoPlayer(): React.JSX.Element {
       frame = requestAnimationFrame(step);
     };
     // 画面に入っている間だけ回す。
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries.at(-1)?.isIntersecting ?? false;
-      if (visible && !frame) {
-        last = performance.now();
-        frame = requestAnimationFrame(step);
-      }
-      if (!visible && frame) {
-        cancelAnimationFrame(frame);
-        frame = 0;
-      }
+    const stop = whileOnscreen(vp, () => {
+      last = performance.now();
+      frame = requestAnimationFrame(step);
+      return () => cancelAnimationFrame(frame);
     });
-    observer.observe(vp);
 
     s.paint = paint;
     s.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -193,8 +178,7 @@ export function HowtoPlayer(): React.JSX.Element {
     setPlaying(s.playing);
     paint();
     return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
+      stop();
       s.paint = () => {};
     };
   }, []);
@@ -227,8 +211,8 @@ export function HowtoPlayer(): React.JSX.Element {
             >
               <div className={styles.txt}>
                 <p className={styles.no}>
-                  {pad(i + 1)}
-                  <span> / {pad(STEPS.length)}</span>
+                  {pad2(i + 1)}
+                  <span> / {pad2(STEPS.length)}</span>
                 </p>
                 <h3 className={styles.title}>{title}</h3>
                 <p className={styles.desc}>{text}</p>
@@ -278,7 +262,7 @@ export function HowtoPlayer(): React.JSX.Element {
                 </span>
               </span>
               <span className={styles.lab}>
-                <span className="num">{pad(i + 1)}</span>
+                <span className="num">{pad2(i + 1)}</span>
                 <span>{title}</span>
               </span>
             </button>
@@ -286,7 +270,7 @@ export function HowtoPlayer(): React.JSX.Element {
           <span className={styles.head} data-head="" aria-hidden="true" />
         </div>
         <p className={styles.time} aria-hidden="true">
-          <span>00:{pad(sec)}</span> <span>/ 00:{pad(TOTAL)}</span>
+          <span>00:{pad2(sec)}</span> <span>/ 00:{pad2(TOTAL)}</span>
         </p>
       </div>
     </div>

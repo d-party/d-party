@@ -3,8 +3,7 @@ import { BookOpen, ChevronDown, List } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
-import { chapterNo } from "./chapterArt";
-import { DOC_CHAPTERS, DOCS_PATH, docPath } from "./chapters";
+import { chapterNo, DOC_CHAPTERS, DOCS_PATH, docPath } from "./chapters";
 import styles from "./DocsArticle.module.css";
 
 /** 章の中の節（`DocSection` の `id` と `title`）。 */

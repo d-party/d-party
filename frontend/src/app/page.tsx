@@ -5,9 +5,9 @@ import { Features } from "@/components/landing/Features";
 import { FinalCta } from "@/components/landing/FinalCta";
 import { Hero } from "@/components/landing/Hero";
 import { HowTo } from "@/components/landing/HowTo";
-import { loadTotals } from "@/components/landing/loadTotals";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { pageMetadata } from "@/lib/metadata";
+import { loadTotals } from "@/lib/stats";
 
 export const metadata: Metadata = pageMetadata({
   path: "/",
@@ -18,7 +18,8 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default async function HomePage(): Promise<React.JSX.Element> {
-  // 実績の数は表示のたびに統計 API から取る（ビルド時の値で固めない。ビルドには backend が無い）。
+  // 実績の数はビルド時の値で固めない（ビルドには backend が無い）。表示のたびに描き、取得は
+  // `loadTotals` が 5 分キャッシュする。
   await connection();
 
   return (

@@ -6,11 +6,11 @@ import { ArrowRight } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
-import { pauseWhenOffscreen } from "@/components/motion/loop";
+import { pauseWhenOffscreen } from "@/components/motion/offscreen";
 import { Reveal } from "@/components/motion/Reveal";
+import { PauseIcon, PlayIcon } from "@/components/ui/icons";
 
-import { CHAPTER_ART, chapterNo } from "./chapterArt";
-import { DOC_CHAPTERS, docPath } from "./chapters";
+import { chapterNo, DOC_CHAPTERS, docPath } from "./chapters";
 import styles from "./DocsIndex.module.css";
 
 const LAST = DOC_CHAPTERS.length - 1;
@@ -80,23 +80,8 @@ export function ChapterReel(): React.JSX.Element {
           aria-label="章の自動送りを止める"
           onClick={() => setPaused((p) => !p)}
         >
-          <svg
-            className={styles.iPause}
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <rect x="6" y="5" width="4" height="14" rx="1" />
-            <rect x="14" y="5" width="4" height="14" rx="1" />
-          </svg>
-          <svg
-            className={styles.iPlay}
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2Z" />
-          </svg>
+          <PauseIcon className={styles.iPause} />
+          <PlayIcon className={styles.iPlay} />
         </button>
         <div className={styles.chapBar} aria-hidden="true">
           {DOC_CHAPTERS.map((chapter, i) => (
@@ -137,7 +122,7 @@ export function ChapterReel(): React.JSX.Element {
 
       <ol className={styles.chGrid}>
         {DOC_CHAPTERS.map((chapter, i) => {
-          const { icon: Icon, color } = CHAPTER_ART[chapter.slug];
+          const { icon: Icon, color } = chapter;
           return (
             <Reveal
               as="li"

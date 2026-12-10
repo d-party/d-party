@@ -6,6 +6,7 @@ import { Pause, PictureInPicture2, Play, Radio } from "lucide-react";
 import { Loader } from "@/components/loader/Loader";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { WEBSOCKET_ENDPOINT } from "@/infrastructure/env";
+import { pad2 } from "@/lib/format";
 import type { RoomLink } from "@/lib/links";
 import {
   TimerSpectatorClient,
@@ -25,8 +26,7 @@ function formatTime(totalSeconds: number): string {
   const hh = Math.floor(s / 3600);
   const mm = Math.floor((s % 3600) / 60);
   const ss = s % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return hh > 0 ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`;
+  return hh > 0 ? `${hh}:${pad2(mm)}:${pad2(ss)}` : `${pad2(mm)}:${pad2(ss)}`;
 }
 
 /**

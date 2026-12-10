@@ -5,17 +5,19 @@ import Link from "next/link";
 import { cn } from "@d-party/ui";
 
 import { Reveal } from "@/components/motion/Reveal";
+import styles from "@/components/privacy/Privacy.module.css";
+import { Toc, type TocItem } from "@/components/privacy/Toc";
 import { BgGlow } from "@/components/ui/BgGlow";
+import { PageRule } from "@/components/ui/PageHead";
 import { Prose } from "@/components/ui/Prose";
+import { Table } from "@/components/ui/Table";
+import { TextLink } from "@/components/ui/TextLink";
 import {
   GITHUB_ISSUES_URL,
   GITHUB_ORG_URL,
   GITHUB_REPO_URL,
 } from "@/lib/links";
 import { pageMetadata } from "@/lib/metadata";
-
-import { Toc, type TocItem } from "./Toc";
-import styles from "./privacy.module.css";
 
 export const metadata: Metadata = pageMetadata({
   path: "/privacy",
@@ -84,13 +86,7 @@ export default function PrivacyPage(): React.JSX.Element {
           TV」上で利用者同士が動画を同時視聴（ウォッチパーティー）するための機能を提供する、有志による非営利のオープンソースプロジェクトです。dアニメストア・DMM
           TV の公式サービスではありません。
         </p>
-        <div
-          className="page-rule enter-fade"
-          aria-hidden="true"
-          style={{ animationDelay: "0.4s" }}
-        >
-          <i />
-        </div>
+        <PageRule />
       </div>
 
       <div className={cn("wrap", styles.layout)}>
@@ -106,7 +102,7 @@ export default function PrivacyPage(): React.JSX.Element {
               </li>
               <li>
                 ソースコード:{" "}
-                <ExtLink href={GITHUB_ORG_URL}>github.com/d-party</ExtLink>
+                <TextLink href={GITHUB_ORG_URL}>github.com/d-party</TextLink>
               </li>
               <li>連絡先: 上記 GitHub Organization の各リポジトリの Issue</li>
             </ul>
@@ -436,7 +432,7 @@ export default function PrivacyPage(): React.JSX.Element {
             <p>
               本ポリシーは、必要に応じて改定されることがあります。改定後の内容は
               GitHub リポジトリの{" "}
-              <ExtLink href={SOURCE_URL}>PRIVACY.md</ExtLink>{" "}
+              <TextLink href={SOURCE_URL}>PRIVACY.md</TextLink>{" "}
               および本ページに掲載された時点で効力を生じます。重要な変更がある場合は、GitHub
               リリース等でお知らせします。
             </p>
@@ -446,13 +442,13 @@ export default function PrivacyPage(): React.JSX.Element {
             <ul>
               <li>
                 GitHub:{" "}
-                <ExtLink href={GITHUB_ORG_URL}>github.com/d-party</ExtLink>
+                <TextLink href={GITHUB_ORG_URL}>github.com/d-party</TextLink>
               </li>
               <li>
                 Issue:{" "}
-                <ExtLink href={GITHUB_ISSUES_URL}>
+                <TextLink href={GITHUB_ISSUES_URL}>
                   github.com/d-party/d-party/issues
-                </ExtLink>
+                </TextLink>
               </li>
             </ul>
           </Sec>
@@ -464,7 +460,7 @@ export default function PrivacyPage(): React.JSX.Element {
             <FileText aria-hidden="true" strokeWidth={1.9} />
             <span>
               本ポリシーの正本（マークダウン版）は{" "}
-              <ExtLink href={SOURCE_URL}>GitHub の PRIVACY.md</ExtLink>{" "}
+              <TextLink href={SOURCE_URL}>GitHub の PRIVACY.md</TextLink>{" "}
               で公開しています。
             </span>
           </p>
@@ -503,67 +499,5 @@ function H3({
     <h3>
       <span className={styles.hNo}>{no}</span> {children}
     </h3>
-  );
-}
-
-function ExtLink({
-  href,
-  children,
-}: {
-  href: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <a href={href} target="_blank" rel="noreferrer noopener">
-      {children}
-    </a>
-  );
-}
-
-/**
- * 表。狭い画面では、1 行を縦に積む（`.table-stack`。2 列目からのセルに列名が付く）。
- * 枠はキーボードでも横に動かせるよう、名前付きの region にしてフォーカスを受ける。
- */
-function Table({
-  label,
-  headers,
-  rows,
-  className,
-}: {
-  label: string;
-  headers: string[];
-  rows: React.ReactNode[][];
-  className?: string;
-}): React.JSX.Element {
-  return (
-    <div
-      className="table-wrap table-stack"
-      role="region"
-      aria-label={label}
-      tabIndex={0}
-    >
-      <table className={className}>
-        <thead>
-          <tr>
-            {headers.map((h) => (
-              <th key={h} scope="col">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j} data-label={j > 0 ? headers[j] : undefined}>
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }

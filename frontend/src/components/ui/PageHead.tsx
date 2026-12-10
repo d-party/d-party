@@ -47,15 +47,23 @@ export function PageHead({
         </p>
       )}
       {children}
-      {rule && (
-        <div
-          className="page-rule enter-fade"
-          aria-hidden="true"
-          style={{ animationDelay: "0.4s" }}
-        >
-          <i />
-        </div>
-      )}
+      {rule && <PageRule />}
+    </div>
+  );
+}
+
+/**
+ * ページの頭の終わりの罫（再生バー: 左に赤い区間と白い玉。読み込み時に左から入る）。`PageHead` が付ける。
+ * 頭の形が違うページ（利用マニュアルの目次 · 章、プライバシーポリシー）は、自分の頭の終わりにこれを置く。
+ */
+export function PageRule(): React.JSX.Element {
+  return (
+    <div
+      className="page-rule enter-fade"
+      aria-hidden="true"
+      style={{ animationDelay: "0.4s" }}
+    >
+      <i />
     </div>
   );
 }

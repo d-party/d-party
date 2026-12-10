@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 
 import { docPath } from "@/components/docs/chapters";
+import { DocArticle, DocSection } from "@/components/docs/DocArticle";
 import {
   DefinitionList,
-  DocArticle,
   DocFigure,
-  DocLink,
-  DocSection,
   Step,
   Steps,
   Ui,
 } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
 import { Callout } from "@/components/ui/Callout";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = docMetadata("leave");
 
@@ -24,15 +23,29 @@ export default function LeavePage(): React.JSX.Element {
     >
       <DocSection id="leave" title="ルームから退室する">
         <Steps>
-          <Step title={<>サイドバーの <Ui>操作</Ui> タブを開く</>} />
-          <Step title={<><Ui>退室する</Ui> を押す</>}>
+          <Step
+            title={
+              <>
+                サイドバーの <Ui>操作</Ui> タブを開く
+              </>
+            }
+          />
+          <Step
+            title={
+              <>
+                <Ui>退室する</Ui> を押す
+              </>
+            }
+          >
             <p>
               ルームから抜け、サイドバーが閉じます。ほかの参加者には「『たけし』さんが退室」と通知されます。動画はそのまま見続けられますが、ほかの人とは同期しなくなります。
             </p>
           </Step>
         </Steps>
         <p>
-          プレイヤーのタブを閉じたり、再読み込みしたり、別のページへ移動したりしたときも、自動的に退室したことになります。DMM TV では、再生ページから作品ページなどへ移ったときも退室します（「ルームから退室しました」と通知されます）。
+          プレイヤーのタブを閉じたり、再読み込みしたり、別のページへ移動したりしたときも、自動的に退室したことになります。DMM
+          TV
+          では、再生ページから作品ページなどへ移ったときも退室します（「ルームから退室しました」と通知されます）。
         </p>
         <Callout kind="tip" title="もう一度入りたいとき">
           <p>
@@ -47,14 +60,16 @@ export default function LeavePage(): React.JSX.Element {
         </p>
         <p>
           ルームの詳細設定で <Ui>オーナー退室時にルーム自動削除</Ui>{" "}
-          をオンにしている場合は、オーナーが退室した時点でルームが削除され、全員が退室になります。タブを閉じる・再読み込みするといった場合も同じです。通信が切れたときは、約 1 分のうちに自動でつなぎ直せなかった時点で削除されます。
+          をオンにしている場合は、オーナーが退室した時点でルームが削除され、全員が退室になります。タブを閉じる・再読み込みするといった場合も同じです。通信が切れたときは、約
+          1 分のうちに自動でつなぎ直せなかった時点で削除されます。
         </p>
       </DocSection>
 
       <DocSection id="delete" title="ルームを削除する（オーナーのみ）">
         <p>
           オーナーは <Ui>操作</Ui> タブの <Ui>ルームを削除（3秒長押し）</Ui>{" "}
-          でルームを終わらせられます。誤操作を防ぐため、ボタンを 3 秒間押し続けると削除されます（途中で離すと取り消し）。
+          でルームを終わらせられます。誤操作を防ぐため、ボタンを 3
+          秒間押し続けると削除されます（途中で離すと取り消し）。
         </p>
         <DocFigure
           name="sidebar-delete-hold"
@@ -63,8 +78,8 @@ export default function LeavePage(): React.JSX.Element {
           maxWidth={320}
         />
         <p>
-          削除すると、参加者全員に「ルームが削除されました」と通知され、サイドバーはルーム作成前の画面に戻ります。同じ話でもう一度ルームを作りたいときは、そのまま <Ui>ルームを作成</Ui>{" "}
-          を押せます（招待リンクは新しくなります）。
+          削除すると、参加者全員に「ルームが削除されました」と通知され、サイドバーはルーム作成前の画面に戻ります。同じ話でもう一度ルームを作りたいときは、そのまま{" "}
+          <Ui>ルームを作成</Ui> を押せます（招待リンクは新しくなります）。
         </p>
         <DocFigure
           name="player-deleted"
@@ -106,8 +121,10 @@ export default function LeavePage(): React.JSX.Element {
         />
         <p>
           ルームを閉じたあとのデータの扱いは{" "}
-          <DocLink href="/privacy">プライバシーポリシー</DocLink> の「データの保存期間」に書いています。困ったときは{" "}
-          <DocLink href={docPath("troubleshooting")}>困ったときは</DocLink> へ。
+          <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
+          の「データの保存期間」に書いています。困ったときは{" "}
+          <TextLink href={docPath("troubleshooting")}>困ったときは</TextLink>{" "}
+          へ。
         </p>
       </DocSection>
     </DocArticle>

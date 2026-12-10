@@ -13,8 +13,6 @@ export const GITHUB_ORG_URL = "https://github.com/d-party";
 
 export const GITHUB_REPO_URL = `${GITHUB_ORG_URL}/d-party`;
 
-export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
-
 export const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
 
 export const GITHUB_SPONSORS_URL = "https://github.com/sponsors/d-party";
@@ -53,8 +51,7 @@ export const LOBBY_HAS_TIMER: Record<LobbyService, boolean> = {
  *   対応する前の拡張機能はこのパスでしか動かない（manifest の対象）ので、残している。
  */
 export type RoomLink =
-  | { code: string }
-  | { roomId: string; service: LobbyService };
+  { code: string } | { roomId: string; service: LobbyService };
 
 /** ルームのコードで開くロビー。 */
 export const ROOM_PATH = "/room";
@@ -79,7 +76,8 @@ export function roomLinkPath(
   const query = new URLSearchParams(
     "code" in link ? { code: link.code, ...params } : params,
   ).toString();
-  const path = "code" in link ? ROOM_PATH : lobbyPath(link.roomId, link.service);
+  const path =
+    "code" in link ? ROOM_PATH : lobbyPath(link.roomId, link.service);
   return query ? `${path}?${query}` : path;
 }
 
@@ -96,5 +94,8 @@ export function legacyProbePath(roomId: string, service: LobbyService): string {
 
 /** タイマー画面。`popup` は `openTimerPopup` が開く小窓用。 */
 export function timerPath(link: RoomLink, { popup = false } = {}): string {
-  return roomLinkPath(link, { timer: "true", ...(popup ? { popup: "1" } : {}) });
+  return roomLinkPath(link, {
+    timer: "true",
+    ...(popup ? { popup: "1" } : {}),
+  });
 }

@@ -20,7 +20,7 @@ import { cn } from "@d-party/ui";
  * 本文は `<p>` で書く（何段でもよい）。題（`title`）は省ける。アイコンを場面に合わせて替えるときは
  * `icon`（lucide-react のアイコン）。
  */
-export type CalloutKind = "note" | "tip" | "warn";
+type CalloutKind = "note" | "tip" | "warn";
 
 const ICONS: Record<CalloutKind, LucideIcon> = {
   note: Info,

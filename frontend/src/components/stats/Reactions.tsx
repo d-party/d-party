@@ -2,11 +2,13 @@
 
 import { cn } from "@d-party/ui";
 
+import { countUp } from "@/components/motion/countUp";
 import { Reveal } from "@/components/motion/Reveal";
 import type { ReactionTypeCount } from "@/infrastructure/api/generated/model";
 import { notoColorEmoji } from "@/lib/emojiFont";
+import { formatCount } from "@/lib/format";
 
-import { countUp, runOnView } from "./motion";
+import { runOnView } from "./runOnView";
 import styles from "./Stats.module.css";
 
 /**
@@ -98,7 +100,7 @@ export function Reactions({
                   data-count={r.count}
                   data-wait={100 * (i + 1)}
                 >
-                  {r.count.toLocaleString("ja-JP")}
+                  {formatCount(r.count)}
                 </span>
               </li>
             );

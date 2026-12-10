@@ -5,7 +5,9 @@ import { ChevronDown, List } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
-import styles from "./privacy.module.css";
+import { pad2 } from "@/lib/format";
+
+import styles from "./Privacy.module.css";
 
 export type TocItem = {
   /** 節の要素の id（`<section id>`）。 */
@@ -15,8 +17,6 @@ export type TocItem = {
 
 /** 読んでいる節と、その行の位置（目次の枠の上からの px）· 赤い線の長さ（0〜1）。 */
 type Mark = { cur: number; y: number | null; fill: number };
-
-const two = (n: number): string => String(n).padStart(2, "0");
 
 /**
  * 目次。読んでいる節を追う。
@@ -110,7 +110,7 @@ export function Toc({ items }: { items: TocItem[] }): React.JSX.Element {
         <p className={styles.tocTop}>
           <span className={styles.tocLabel}>目次</span>
           <span className={styles.tocPos} aria-hidden="true">
-            {two(cur + 1)} / {items.length}
+            {pad2(cur + 1)} / {items.length}
           </span>
         </p>
         <div className={styles.tocIn} ref={watch}>
@@ -134,7 +134,7 @@ export function Toc({ items }: { items: TocItem[] }): React.JSX.Element {
                   className={i < cur ? styles.past : undefined}
                   aria-current={i === cur ? "location" : undefined}
                 >
-                  <span className={styles.tocNo}>{two(i + 1)}</span>
+                  <span className={styles.tocNo}>{pad2(i + 1)}</span>
                   <span>{title}</span>
                 </a>
               </li>
@@ -158,7 +158,7 @@ export function Toc({ items }: { items: TocItem[] }): React.JSX.Element {
             {items.map(({ id, title }, i) => (
               <li key={id}>
                 <a href={`#${id}`}>
-                  <span className={styles.tocNo}>{two(i + 1)}</span>
+                  <span className={styles.tocNo}>{pad2(i + 1)}</span>
                   <span>{title}</span>
                 </a>
               </li>

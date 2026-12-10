@@ -104,7 +104,7 @@
   place-items: center;
   font-size: 12.5px;
   font-weight: 700;
-  color: #8b8b93;
+  color: var(--dim);
   transition: color 0.2s ease;
 }
 .dnNo svg {
@@ -686,7 +686,7 @@
 .pgNo {
   font-size: 13px;
   font-weight: 700;
-  color: #8b8b93;
+  color: var(--dim);
   transition: color 0.25s ease;
 }
 .pg:hover .pgNo {

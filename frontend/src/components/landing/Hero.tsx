@@ -3,11 +3,11 @@ import Link from "next/link";
 import { cn } from "@d-party/ui";
 
 import { Logo } from "@/components/Logo";
-import { CHROME_WEBSTORE_URL } from "@/lib/links";
+import { ArrowIcon, CheckIcon } from "@/components/ui/icons";
+import type { HeroTotals } from "@/lib/stats";
 
 import { HeroStats } from "./HeroStats";
-import { ArrowIcon, CheckIcon, DownloadIcon } from "./icons";
-import type { HeroTotals } from "./loadTotals";
+import { InstallButton } from "./InstallButton";
 import { SyncMini, SyncStage } from "./SyncSign";
 import styles from "./Hero.module.css";
 
@@ -87,16 +87,7 @@ export function Hero({
           className={cn("btn-row", "enter", styles.btns)}
           style={{ animationDelay: "0.9s" }}
         >
-          <a
-            className={cn("btn", "btn-pri", styles.btn)}
-            href={CHROME_WEBSTORE_URL}
-            title="Chrome ウェブストア"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            <DownloadIcon />
-            今すぐインストール
-          </a>
+          <InstallButton className={styles.btn} />
           <Link className={cn("btn", "btn-sec", styles.btn)} href="/docs">
             使い方を見る
             <ArrowIcon />
