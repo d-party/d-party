@@ -68,20 +68,12 @@ const PLAYER_EVENTS: readonly PlayerEvent[] = [
   "timeupdate",
 ];
 
-const { store: sidebarStore, controller: sidebarController } = mountSidebar({
-  onCreateRoom: () => {
-    // ボタンは無効化しているが、サーバが応答しない間 · 拡張機能が古い間は念のためここでも止める。
-    const { connectionStatus, updateRequired } = sidebarStore.getSnapshot();
-    if (connectionStatus === "maintenance" || updateRequired) return;
-    addControlButtons();
-    bindPlayerEvents();
-    // タイトルは OGP 用。取れなければ空文字。
-    session.createRoom(
-      getParam("partId") ?? "",
-      episodeTitle(),
-      sidebarStore.getSnapshot().draftRoomSettings,
-    );
-  },
+const {
+  store: sidebarStore,
+  controller: sidebarController,
+  versionChecked,
+} = mountSidebar({
+  onCreateRoom: () => void createRoomIfAllowed(),
   onLeave: () => {
     if (!session.inRoom) return;
     session.leave();
@@ -102,6 +94,27 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
 
 // Keep toasts over the player, not under the sidebar.
 const notifier = new ReactNotifier(sidebarStore);
+
+/**
+ * サイドバーの「ルームを作成」。ボタンはメンテナンス中 · 拡張機能が古い間は無効にしているが、
+ * バージョン確認の応答より先に押されることがあるので、結果を待ってからここでも確かめる
+ * （待つのは確認の途中に押されたときだけ。応答が無ければ background が見切る）。
+ */
+async function createRoomIfAllowed(): Promise<void> {
+  await versionChecked();
+  const { connectionStatus, updateRequired } = sidebarStore.getSnapshot();
+  if (connectionStatus === "maintenance" || updateRequired) return;
+  // 待っている間に重ねて押されても、ルームを 2 つ作らない。
+  if (session.inRoom) return;
+  addControlButtons();
+  bindPlayerEvents();
+  // タイトルは OGP 用。取れなければ空文字。
+  session.createRoom(
+    getParam("partId") ?? "",
+    episodeTitle(),
+    sidebarStore.getSnapshot().draftRoomSettings,
+  );
+}
 
 const session: RoomSession = new RoomSession({
   client,

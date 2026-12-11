@@ -49,6 +49,12 @@ chrome.runtime.onMessage.addListener(
   },
 );
 
+/**
+ * バージョン確認の応答を待つ上限。作成ボタンが応答の前に押されたら結果を待つので、応答の無い
+ * backend で作成を止めたままにしない（見切ったら止めない側に倒す）。
+ */
+const VERSION_CHECK_TIMEOUT_MS = 5000;
+
 chrome.runtime.onMessage.addListener(
   (
     message: VersionCheckRequest,
@@ -56,7 +62,10 @@ chrome.runtime.onMessage.addListener(
     sendResponse: (response: VersionCheckResponse) => void,
   ) => {
     if (message?.type !== "versionCheck") return undefined;
-    versionCheck({ "extension-version": chrome.runtime.getManifest().version })
+    versionCheck(
+      { "extension-version": chrome.runtime.getManifest().version },
+      { signal: AbortSignal.timeout(VERSION_CHECK_TIMEOUT_MS) },
+    )
       .then((response) =>
         sendResponse({
           updateRequired: response.status === 200 && !response.data.is_possible,
