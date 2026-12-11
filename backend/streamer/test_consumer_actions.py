@@ -27,6 +27,7 @@ from .format import OPERATION_MAX_LENGTH
 from .models import (
     ANIME_STORE,
     PART_ID_MAX_LENGTH,
+    EffectType,
     ReactionType,
     Room,
 )
@@ -735,22 +736,44 @@ async def test_spectator_neither_keeps_the_room_open_nor_becomes_host():
     await spectator.disconnect()
 
 
-async def test_effect_is_broadcast_without_being_counted():
-    """エフェクトは配るだけ。リアクションの統計には足さない。"""
+@pytest.mark.parametrize("effect", list(EffectType))
+async def test_effect_is_broadcast_and_counted(effect):
+    """エフェクトは配り、種類ごとに数える（リアクションの統計には足さない）。"""
     host, created, [(guest, guest_user)] = await _room_with_guests("guest")
 
     await guest.send_json_to(
-        {"action": "effect", "effect_type": "fireworks", "request_id": 2}
+        {"action": "effect", "effect_type": effect.value, "request_id": 2}
     )
 
     assert await host.receive_json_from() == {
         "action": "effect",
-        "effect_type": "fireworks",
+        "effect_type": effect.value,
         "user": guest_user,
     }
     # 送信者の画面には拡張機能が自分で表示するので、送り返さない。
     assert await guest.receive_nothing()
+    assert presence.effect_counts(created["room_id"]) == {
+        (timezone.localdate(), effect.value): 1
+    }
     assert presence.reaction_counts(created["room_id"]) == {}
+    for communicator in (host, guest):
+        await communicator.disconnect()
+
+
+async def test_unknown_effect_is_broadcast_without_being_counted():
+    """知らない種類（拡張機能が先に足したもの）は配るが、統計には入れない。"""
+    host, created, [(guest, guest_user)] = await _room_with_guests("guest")
+
+    await guest.send_json_to(
+        {"action": "effect", "effect_type": "meteor", "request_id": 2}
+    )
+
+    assert await host.receive_json_from() == {
+        "action": "effect",
+        "effect_type": "meteor",
+        "user": guest_user,
+    }
+    assert presence.effect_counts(created["room_id"]) == {}
     for communicator in (host, guest):
         await communicator.disconnect()
 
@@ -769,7 +792,7 @@ async def test_invalid_effect_type_is_dropped(effect_type):
 
 
 async def test_effect_is_dropped_while_reactions_are_disabled():
-    host, _, [(guest, _)] = await _room_with_guests("guest")
+    host, created, [(guest, _)] = await _room_with_guests("guest")
     await host.send_json_to(
         {"action": "update_setting", "disable_reaction": True, "request_id": 2}
     )
@@ -781,5 +804,7 @@ async def test_effect_is_dropped_while_reactions_are_disabled():
     )
 
     assert await host.receive_nothing()
+    # 配らないものは数えない。
+    assert presence.effect_counts(created["room_id"]) == {}
     for communicator in (host, guest):
         await communicator.disconnect()

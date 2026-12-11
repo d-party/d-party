@@ -214,9 +214,11 @@ export default function ReactionsPage(): React.JSX.Element {
           </p>
         </Callout>
         <p>
-          送ったエフェクトの数は、種類ごとにポップアップの{" "}
+          送ったエフェクトの数は、種類ごとに設定タブの{" "}
           <TextLink href={`${docPath("settings")}#stats`}>実績</TextLink>{" "}
-          に記録されます。リアクション禁止のルームや接続が切れている間に押したものは数えません。
+          に記録されます（ポップアップの実績には出ません）。リアクション禁止のルームや接続が切れている間に押したものは数えません。d-party
+          全体で送られた数は <TextLink href="/stats">統計</TextLink>{" "}
+          のページで見られます。
         </p>
       </DocSection>
 

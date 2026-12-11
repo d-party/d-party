@@ -11,8 +11,10 @@ on:
       - "extension/src/domain/protocol.ts"
       - "extension/src/domain/playback.ts"
       - "extension/src/domain/reactions.ts"
+      - "extension/src/domain/effects.ts"
       - "extension/tests/sync/fakeServer.mjs"
       - "frontend/src/components/stats/Reactions.tsx"
+      - "frontend/src/components/stats/Effects.tsx"
       - "frontend/src/infrastructure/ws/timerClient.ts"
       - ".github/workflows/backend-ci.yml"
   pull_request:
@@ -22,8 +24,10 @@ on:
       - "extension/src/domain/protocol.ts"
       - "extension/src/domain/playback.ts"
       - "extension/src/domain/reactions.ts"
+      - "extension/src/domain/effects.ts"
       - "extension/tests/sync/fakeServer.mjs"
       - "frontend/src/components/stats/Reactions.tsx"
+      - "frontend/src/components/stats/Effects.tsx"
       - "frontend/src/infrastructure/ws/timerClient.ts"
       - ".github/workflows/backend-ci.yml"
   workflow_dispatch:

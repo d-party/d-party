@@ -101,3 +101,14 @@ def pending_reactions(room_id: object) -> int:
     """``room_id``（ルームの行でもよい）で数えている、まだ統計に入っていないリアクションの数。"""
     room_id = getattr(room_id, "room_id", room_id)
     return sum(presence.reaction_counts(room_id).values())
+
+
+def send_effect(room: Room, effect_type: str = "fireworks", day=None) -> None:
+    """``room`` で ``effect_type`` が送られたことにする（まだ統計には入らない）。"""
+    presence.count_effect(room.room_id, day or timezone.localdate(), effect_type)
+
+
+def pending_effects(room_id: object) -> int:
+    """``room_id``（ルームの行でもよい）で数えている、まだ統計に入っていないエフェクトの数。"""
+    room_id = getattr(room_id, "room_id", room_id)
+    return sum(presence.effect_counts(room_id).values())

@@ -16,6 +16,7 @@ import { totalEffects, totalReactions } from "@/domain/personalStats";
 import { REACTION_META, REACTION_TYPES } from "@/domain/reactions";
 import { cn } from "@d-party/ui";
 
+import type { PanelLayout } from "./tabs";
 import { usePersonalStats } from "./usePersonalStats";
 
 /** "1分未満" / "X分" under an hour, then whole hours ("X時間"); never days. */
@@ -114,7 +115,16 @@ function Breakdown({
   );
 }
 
-export function PersonalStatsPanel(): React.JSX.Element {
+export function PersonalStatsPanel({
+  layout = "popup",
+}: {
+  /**
+   * エフェクトの数（合計と内訳）は、横幅のある設定タブ（`page`）にだけ出す。ポップアップでは
+   * 縦に長くなりすぎるので出さない（数えるのはどちらでも続ける）。
+   */
+  layout?: PanelLayout;
+}): React.JSX.Element {
+  const showEffects = layout === "page";
   const { stats, reset } = usePersonalStats();
   const [confirming, setConfirming] = useState(false);
 
@@ -146,8 +156,9 @@ export function PersonalStatsPanel(): React.JSX.Element {
   return (
     <div className="space-y-3">
       {/*
-        ポップアップ（2 列）: ルーム 2 枚 / 送った数 2 枚 / 接続時間（横いっぱい）。
-        設定タブ（6 列）: ルーム 2 枚と接続時間 / 送った数 2 枚。送った数を order で後ろへ回す。
+        ポップアップ（2 列）: ルーム 2 枚 / リアクションと接続時間。
+        設定タブ（2 列）: ルーム 2 枚 / 送った数 2 枚 / 接続時間（横いっぱい）。
+        設定タブ（広いとき · 6 列）: ルーム 2 枚と接続時間 / 送った数 2 枚。送った数を order で後ろへ回す。
       */}
       <div className="grid grid-cols-2 gap-2 @lg:grid-cols-6 @lg:gap-3">
         <StatCard
@@ -168,17 +179,19 @@ export function PersonalStatsPanel(): React.JSX.Element {
           value={totalReactions(stats).toLocaleString()}
           className="@lg:order-1 @lg:col-span-3"
         />
-        <StatCard
-          icon={WandSparkles}
-          label="送ったエフェクト"
-          value={totalEffects(stats).toLocaleString()}
-          className="@lg:order-1 @lg:col-span-3"
-        />
+        {showEffects && (
+          <StatCard
+            icon={WandSparkles}
+            label="送ったエフェクト"
+            value={totalEffects(stats).toLocaleString()}
+            className="@lg:order-1 @lg:col-span-3"
+          />
+        )}
         <StatCard
           icon={Clock}
           label="接続時間"
           value={formatDuration(stats.connectionMs)}
-          className="col-span-2"
+          className={showEffects ? "col-span-2 @lg:col-span-2" : undefined}
         />
       </div>
 
@@ -188,11 +201,13 @@ export function PersonalStatsPanel(): React.JSX.Element {
           emptyText="まだリアクションを送っていません。"
           items={reactionItems}
         />
-        <Breakdown
-          title="エフェクト内訳"
-          emptyText="まだエフェクトを送っていません。"
-          items={effectItems}
-        />
+        {showEffects && (
+          <Breakdown
+            title="エフェクト内訳"
+            emptyText="まだエフェクトを送っていません。"
+            items={effectItems}
+          />
+        )}
       </div>
 
       <div className="flex items-center justify-between gap-2 px-1">

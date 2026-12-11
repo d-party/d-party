@@ -1,6 +1,7 @@
 import {
   statsActiveRoomPerDay,
   statsActiveUserPerDay,
+  statsEffectCount,
   statsHourlyAverageUser,
   statsReactionAllCount,
   statsReactionCount,
@@ -11,6 +12,7 @@ import {
   statsWeekdayAverageUser,
 } from "@/infrastructure/api/generated/d-party";
 import type {
+  EffectTypeCount,
   HourlyAverage,
   PerDayCount,
   ReactionTypeCount,
@@ -32,6 +34,7 @@ export type StatsData = {
   userSeries: Bar[];
   roomSeries: Bar[];
   reactions: ReactionTypeCount[];
+  effects: EffectTypeCount[];
   hourly: HourlyAverage[];
   weekday: WeekdayAverage[];
 };
@@ -67,6 +70,7 @@ async function fetchStats(days: number): Promise<StatsData> {
     userPerDay,
     roomPerDay,
     reactionByType,
+    effectByType,
     hourly,
     weekday,
   ] = await Promise.all([
@@ -78,6 +82,7 @@ async function fetchStats(days: number): Promise<StatsData> {
     statsActiveUserPerDay({ days }, init),
     statsActiveRoomPerDay({ days }, init),
     statsReactionCount({ days }, init),
+    statsEffectCount({ days }, init),
     statsHourlyAverageUser({ days }, init),
     statsWeekdayAverageUser({ days }, init),
   ]);
@@ -92,6 +97,7 @@ async function fetchStats(days: number): Promise<StatsData> {
     userSeries: toBars(okData(userPerDay).data),
     roomSeries: toBars(okData(roomPerDay).data),
     reactions: okData(reactionByType).data,
+    effects: okData(effectByType).data,
     hourly: okData(hourly).data,
     weekday: okData(weekday).data,
   };

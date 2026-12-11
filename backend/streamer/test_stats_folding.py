@@ -1,4 +1,4 @@
-"""Tests for adding a room's reaction counts to ``ReactionStat`` when it ends."""
+"""Tests for adding a room's reaction and effect counts to the daily stats when it ends."""
 
 import datetime
 
@@ -7,7 +7,14 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from . import repository
-from .factories import AnimeRoomFactory, DmmRoomFactory, pending_reactions, react
+from .factories import (
+    AnimeRoomFactory,
+    DmmRoomFactory,
+    pending_effects,
+    pending_reactions,
+    react,
+    send_effect,
+)
 from .models import ANIME_STORE, DMM_TV, DailyReactionStat
 from .reactions import add_reaction_counts
 
@@ -112,3 +119,51 @@ def test_the_first_count_of_a_slot_survives_a_concurrent_create(monkeypatch):
     add_reaction_counts(ANIME_STORE, {(day, "S"): 2})
 
     assert ANIME_STORE.reaction_stats.get(date=day, reaction_type="S").count == 6
+
+
+def test_closing_a_room_adds_its_effects_per_day_and_type():
+    """エフェクトもリアクションと同じく、ルームが終わると日次 × 種類の集計へ足される。"""
+    room = AnimeRoomFactory()
+    today = timezone.localdate()
+    yesterday = today - datetime.timedelta(days=1)
+    send_effect(room, "fireworks", yesterday)
+    send_effect(room, "fireworks", yesterday)
+    send_effect(room, "clap", today)
+    react(room, "S", today)
+
+    assert repository.close_room_now(room.room_id) is True
+
+    assert pending_effects(room) == 0
+    assert (
+        ANIME_STORE.effect_stats.get(date=yesterday, effect_type="fireworks").count == 2
+    )
+    assert ANIME_STORE.effect_stats.get(date=today, effect_type="clap").count == 1
+    # リアクションの集計とは混ざらない。
+    assert ANIME_STORE.reaction_stats.get(date=today, reaction_type="S").count == 1
+    assert ANIME_STORE.effect_stats.count() == 2
+
+
+def test_effects_of_a_dmm_room_go_to_the_dmm_stats():
+    day = timezone.localdate()
+    for service_room, effect_type in (
+        (DmmRoomFactory(), "party"),
+        (AnimeRoomFactory(), "party"),
+    ):
+        send_effect(service_room, effect_type, day)
+        repository.close_room_now(service_room.room_id)
+
+    assert DMM_TV.effect_stats.get(date=day, effect_type="party").count == 1
+    assert ANIME_STORE.effect_stats.get(date=day, effect_type="party").count == 1
+
+
+def test_a_room_closed_twice_counts_its_effects_once():
+    room = AnimeRoomFactory()
+    send_effect(room, "missile")
+    repository.close_room_now(room.room_id)
+    # 閉じた後に届いたエフェクト（配信と行き違い）は、数えない。
+    send_effect(room, "missile")
+
+    assert repository.close_room_now(room.room_id) is False
+
+    assert ANIME_STORE.effect_stats.get(effect_type="missile").count == 1
+    assert pending_effects(room) == 0

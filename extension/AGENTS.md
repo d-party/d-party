@@ -213,8 +213,10 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   受け手の側でもタブが固まらないようにする。
 - **エフェクト**（花火など、画面全体に出す演出）はリアクションの一種として扱う。専用の設定は、受け取った
   エフェクトを出すかどうかの「エフェクトを表示」（`hideEffect`）だけ。
-  種類の一覧は `domain/effects.ts` だけが持つ（backend は文字列として配るだけ）。WebSocket の action は
-  `effect`。
+  種類の一覧は `domain/effects.ts` が持つ（backend は文字列として配る）。backend の `EffectType`（公開サイトの
+  統計に数える種類）と公開サイトの統計の `Effects.tsx` はその写しで、backend の `test_protocol_contract.py` が
+  突き合わせる。種類を足すときは 3 つとも足す（backend に無い種類は配るが、統計には数えない）。WebSocket の
+  action は `effect`。
   - 送るのはコントロールバーの杖のボタン（`PlayerControls.tsx` の `EffectMenu`）から。「リアクションの
     ボタンを表示」をオフにすると一緒に消える。送った後 `EFFECT_COOLDOWN_MS`（5 秒）は選べず
     （backend の上限 `throttle.py` の `effect` と揃える）、その間は文字ではなく、ボタンのまわりと一覧の

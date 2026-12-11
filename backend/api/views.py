@@ -21,8 +21,15 @@ from announcements import versions
 from announcements.models import Announcement
 from streamer.codes import is_room_code
 from streamer.entries import entries_by_hour, entries_per_day, entries_total
-from streamer.models import ANIME_STORE, DMM_TV, ReactionType, Room, service_of
-from streamer.reactions import reaction_counts_by_type
+from streamer.models import (
+    ANIME_STORE,
+    DMM_TV,
+    EffectType,
+    ReactionType,
+    Room,
+    service_of,
+)
+from streamer.reactions import effect_counts_by_type, reaction_counts_by_type
 from streamer.repository import count_alive_users
 
 from .serializers import (
@@ -30,6 +37,7 @@ from .serializers import (
     AnnouncementSerializer,
     ApiMessageSerializer,
     CountResultSerializer,
+    EffectTypeCountResultSerializer,
     HourlyAverageResultSerializer,
     PerDayResultSerializer,
     ReactionTypeCountResultSerializer,
@@ -401,6 +409,23 @@ class ReactionAllCountAPI(_StatsView):
         return {"count": reaction_counts_by_type(since).total()}
 
     @_stats_schema("statsReactionAllCount", CountResultSerializer)
+    def get(self, request, format=None) -> Response:
+        return self.respond(request)
+
+
+class EffectCountAPI(_StatsView):
+    """Per-type effect counts."""
+
+    cache_key = "effect-count"
+
+    def produce(self, since):
+        counts = effect_counts_by_type(since)
+        return [
+            {"count": counts[value], "effect_type": value}
+            for value in EffectType.values
+        ]
+
+    @_stats_schema("statsEffectCount", EffectTypeCountResultSerializer)
     def get(self, request, format=None) -> Response:
         return self.respond(request)
 

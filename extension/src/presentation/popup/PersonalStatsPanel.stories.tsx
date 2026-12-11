@@ -10,12 +10,24 @@ import {
 import { PersonalStatsPanel } from "./PersonalStatsPanel";
 import { installChromeMock } from "./storybookChromeMock";
 
-/** `items` are the `chrome.storage.sync` items, stored as is. */
-function withStorage(items: Record<string, unknown>): Decorator {
+/**
+ * `items` are the `chrome.storage.sync` items, stored as is. `page` frames it like the
+ * settings tab (a wide `@container`) instead of the 360px popup.
+ */
+function withStorage(
+  items: Record<string, unknown>,
+  { page = false }: { page?: boolean } = {},
+): Decorator {
   return (Story) => {
     installChromeMock(items);
     return (
-      <div className="w-[360px] bg-background p-4 text-foreground">
+      <div
+        className={
+          page
+            ? "@container w-[760px] bg-background p-4 text-foreground"
+            : "w-[360px] bg-background p-4 text-foreground"
+        }
+      >
         <Story />
       </div>
     );
@@ -53,9 +65,15 @@ export default meta;
 
 type Story = StoryObj<typeof PersonalStatsPanel>;
 
-/** A returning user with plenty of accumulated activity. */
+/** A returning user with plenty of accumulated activity (popup: no effect counts). */
 export const Populated: Story = {
   decorators: [withStorage(statsToStorage(populated))],
+};
+
+/** The settings tab also shows the effect counts. */
+export const SettingsTab: Story = {
+  args: { layout: "page" },
+  decorators: [withStorage(statsToStorage(populated), { page: true })],
 };
 
 /**
@@ -63,11 +81,15 @@ export const Populated: Story = {
  * read as zero.
  */
 export const BeforeEffects: Story = {
+  args: { layout: "page" },
   decorators: [
-    withStorage({
-      [PERSONAL_STATS_STORAGE_KEY]:
-        statsToStorage(populated)[PERSONAL_STATS_STORAGE_KEY],
-    }),
+    withStorage(
+      {
+        [PERSONAL_STATS_STORAGE_KEY]:
+          statsToStorage(populated)[PERSONAL_STATS_STORAGE_KEY],
+      },
+      { page: true },
+    ),
   ],
 };
 
