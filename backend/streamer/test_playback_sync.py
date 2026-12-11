@@ -164,16 +164,18 @@ async def test_create_trusts_the_room_part_over_the_option():
     await _close(host)
 
 
-async def test_create_without_the_player_state_is_refused():
-    """状態の無いルームは作らない（前の版の拡張機能は ``option`` を送らない）。"""
+async def test_create_without_the_player_state_starts_without_a_timeline():
+    """``option`` を送らない（更新していない）拡張機能もルームを作れる。状態はまだ無い。"""
     host = await _connect()
 
     await host.send_json_to(
         {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
     )
+    created = await _recv_until(host, "create")
 
-    assert await host.receive_output() == {"type": "websocket.close", "code": 1008}
-    assert not await database_sync_to_async(Room.objects.exists)()
+    assert "state" not in created
+    assert isinstance(created["server_time"], int)
+    assert presence.read_playback(created["room_id"])[0] is None
     await _close(host)
 
 
@@ -667,19 +669,36 @@ async def test_a_room_without_a_timeline_tells_no_state():
     await _close(host, guest, late)
 
 
-async def test_a_room_without_a_timeline_refuses_operations():
-    """ホストの操作でもタイムラインを始めない（始めるのは ``create`` だけ）。"""
+async def test_a_room_without_a_timeline_refuses_guest_operations():
+    """別の話にいるかもしれないゲストの操作では、タイムラインを始めない。"""
     room, [host, guest] = await _room_without_a_timeline()
 
-    await _operate(host, "playing", PLAYING, op_id="h1", base_rev=0)
-    await _operate(host, "sync", PLAYING, op_id="h2", base_rev=0)
+    await _operate(guest, "playing", PLAYING, op_id="g1", base_rev=0)
 
-    for _ in range(2):
-        result = await host.receive_json_from()
-        assert (result["status"], result["reason"]) == ("rejected", "no_state")
-        assert result["state"] is None
-    assert await guest.receive_nothing()
+    result = await guest.receive_json_from()
+    assert (result["status"], result["reason"]) == ("rejected", "no_state")
+    assert result["state"] is None
+    assert await host.receive_nothing()
     assert presence.read_playback(room.room_id)[0] is None
+    await _close(host, guest)
+
+
+async def test_the_host_starts_the_timeline_of_a_room_without_one():
+    """状態の無いルームでは、ホストの最初の操作（定期報告でも）からタイムラインを始める。
+
+    更新していない拡張機能が作ったルーム · 前の版の backend が作ったルームのため。ルームの行の話も
+    ホストのいる話に合わせる。
+    """
+    room, [host, guest] = await _room_without_a_timeline()
+
+    # 更新していない拡張機能は op_id も base_rev も付けない。
+    await _operate(host, "sync", {**PLAYING, "part_id": "2"})
+
+    relayed = await _recv_until(guest, "video_operation")
+    assert relayed["state"]["rev"] == 1
+    assert relayed["state"]["part_id"] == "2"
+    assert presence.read_playback(room.room_id)[0].rev == 1
+    assert await _stored_part_id(str(room.room_id)) == "2"
     await _close(host, guest)
 
 

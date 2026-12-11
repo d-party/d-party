@@ -606,7 +606,12 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def _start_playback(
         self, room: Room, user: Member, request: CreateRequest, arrived: int
     ) -> tuple[PlaybackState | None, int]:
-        """作った人のプレイヤーの状態から、ルームのタイムラインを始める。"""
+        """作った人のプレイヤーの状態から、ルームのタイムラインを始める。
+
+        ``option`` を送らない（更新していない）拡張機能のルームは、状態を持たずに始まる。
+        """
+        if request.option is None:
+            return None, arrived
         option = request.option.model_copy(update={"part_id": room.part_id})
         outcome, now_ms = await repository.start_playback(
             room,

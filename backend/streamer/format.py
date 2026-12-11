@@ -216,8 +216,9 @@ class CreateRequest(BaseModel):
     user_name: UserName
     user_icon: UserIcon = DEFAULT_USER_ICON
     title: Title = ""
-    # 作った人のプレイヤーの状態。ルームのタイムラインをここから始める（状態の無いルームは作らない）。
-    option: Option
+    # 作った人のプレイヤーの状態。ルームのタイムラインをここから始める。無ければ（更新していない
+    # 拡張機能）、ホストの最初の操作か定期報告から始める（``playback.decide``）。
+    option: Option | None = None
     at: Millis = None
 
 

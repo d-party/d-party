@@ -199,8 +199,7 @@ def start_playback(
 ) -> tuple[Outcome, int]:
     """作ったばかりのルームのタイムラインを、作った人のプレイヤーの状態から始める。
 
-    ``(結果, サーバー時刻 ms)``。タイムラインを始めるのはここだけで、状態の無いルームへの操作は
-    ``decide`` が断る。
+    ``(結果, サーバー時刻 ms)``。状態の無いルームでは、``decide`` がホストの最初の操作から始める。
     """
 
     def step(state: Playback | None, now_ms: int, is_host: bool) -> Outcome:

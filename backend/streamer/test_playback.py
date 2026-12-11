@@ -128,7 +128,7 @@ def test_playback_written_by_the_previous_release_is_still_read():
 
 
 def test_create_starts_the_timeline_from_the_player_of_its_creator():
-    """タイムラインを始めるのは ``create`` だけ（``decide`` は状態の無いルームへの操作を断る）。"""
+    """タイムラインは ``create`` で始める。状態の無いルームでは、ホストの操作から始める。"""
     created = Operation(
         "create", "1", 12.5, paused=False, rate=1.25, at=2000, title="第1話"
     )
@@ -146,7 +146,12 @@ def test_create_starts_the_timeline_from_the_player_of_its_creator():
         at=1000 + MAX_SAMPLE_AHEAD_MS,
         title="第1話",
     )
-    assert decide(None, created, 1000, is_host=True).reason == "no_state"
+    from_host = decide(None, created, 1000, is_host=True)
+    assert from_host.status is Status.APPLIED
+    assert from_host.state == outcome.state
+    # ルームの行の話も、ホストのいる話に合わせる。
+    assert from_host.part_changed
+    assert decide(None, created, 1000, is_host=False).reason == "no_state"
 
 
 def test_create_without_a_sample_time_starts_when_it_arrived():

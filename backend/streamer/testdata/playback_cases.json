@@ -1064,7 +1064,7 @@
   }
  },
  {
-  "name": "状態が無いルームでは、ホストのハートビートも受け付けない",
+  "name": "状態が無いルームでは、ホストの定期報告からタイムラインを始める",
   "state": null,
   "op": {
    "kind": "sync",
@@ -1081,10 +1081,18 @@
   "is_host": true,
   "one_way": false,
   "expect": {
-   "status": "rejected",
-   "reason": "no_state",
-   "state": null,
-   "part_changed": false
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 1,
+    "part_id": "1",
+    "time": 30.0,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話"
+   },
+   "part_changed": true
   }
  },
  {
@@ -1408,7 +1416,7 @@
   }
  },
  {
-  "name": "状態が無いルームでは、ホストの操作も受け付けない",
+  "name": "状態が無いルームでは、ホストの操作からタイムラインを始める",
   "state": null,
   "op": {
    "kind": "playing",
@@ -1425,10 +1433,18 @@
   "is_host": true,
   "one_way": false,
   "expect": {
-   "status": "rejected",
-   "reason": "no_state",
-   "state": null,
-   "part_changed": false
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 1,
+    "part_id": "1",
+    "time": 12.5,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話"
+   },
+   "part_changed": true
   }
  },
  {

@@ -177,9 +177,11 @@ def _relay(state: Playback, op: Operation) -> Outcome:
 
 
 def begin(op: Operation, now_ms: int) -> Outcome:
-    """ルームのタイムラインを、作った人のプレイヤーの状態（``create`` の ``option``）から始める。
+    """ルームのタイムラインを、``op`` を送った人のプレイヤーの状態から始める。
 
-    タイムラインを始めるのはここだけ。状態の無いルームへの操作は、``decide`` が断る。
+    ふつうは ``create`` の ``option`` から始める。状態の無いルーム（``option`` を送らない、更新して
+    いない拡張機能が作った · 前の版の backend が作った）では、``decide`` がホストの最初の操作か
+    定期報告から始める。
     """
     return _applied(
         Playback(
@@ -208,14 +210,24 @@ def decide(
     if op.kind in NAV_HINTS:
         return _hint(state)
     if state is None:
-        # ``create`` がタイムラインを始めるので、ふつうは無い（前の版の backend が作ったルーム）。
-        return Outcome(Status.REJECTED, None, "no_state")
+        return _without_state(op, now_ms, is_host=is_host)
     op, at = _catch_up(state, op, _sample_time(op, now_ms))
     if op.kind == "sync":
         return _heartbeat(state, op, is_host=is_host)
     if op.part_id != state.part_id:
         return _change_part(state, op, at)
     return _within_part(state, op, at, now_ms)
+
+
+def _without_state(op: Operation, now_ms: int, *, is_host: bool) -> Outcome:
+    """状態の無いルームへの操作。``create`` がタイムラインを始めるので、ふつうは無い。
+
+    無ければホストのプレイヤー（最初の操作か定期報告）から始め、ルームの行の話もそれに合わせる。
+    ゲストの操作は断る（別の話にいるゲストがルームの話を決めない）。
+    """
+    if not is_host:
+        return Outcome(Status.REJECTED, None, "no_state")
+    return replace(begin(op, now_ms), part_changed=True)
 
 
 def _hint(state: Playback | None) -> Outcome:

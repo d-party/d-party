@@ -72,7 +72,7 @@ function relay(state, op) {
   return outcome("relay", { ...state, title: op.title }, { store: true });
 }
 
-/** `playback.begin` の写し。ルームのタイムラインを、作った人のプレイヤーの状態から始める。 */
+/** `playback.begin` の写し。ルームのタイムラインを、`op` を送った人のプレイヤーの状態から始める。 */
 function begin(op, nowMs) {
   return applied({
     rev: 1,
@@ -86,6 +86,12 @@ function begin(op, nowMs) {
 }
 
 const hint = (state) => outcome("relay", state);
+
+/** `playback._without_state` の写し。ホストの操作から始め、ゲストの操作は断る。 */
+function withoutState(op, nowMs, isHost) {
+  if (!isHost) return rejected(null, "no_state");
+  return { ...begin(op, nowMs), part_changed: true };
+}
 
 function heartbeat(state, op, isHost) {
   if (!isHost) return rejected(state, "not_host");
@@ -152,7 +158,7 @@ export function decide(state, sent, nowMs, { isHost, oneWay = false }) {
   if (oneWay && !isHost) return rejected(state, "one_way");
   if (NAV_HINTS.has(sent.kind)) return hint(state);
   // `create` がタイムラインを始めるので、ふつうは無い。
-  if (state === null) return rejected(null, "no_state");
+  if (state === null) return withoutState(sent, nowMs, isHost);
   const [op, at] = catchUp(state, sent, sampleTime(sent, nowMs));
   if (op.kind === "sync") return heartbeat(state, op, isHost);
   if (op.part_id !== state.part_id) return changePart(state, op, at);
@@ -361,17 +367,18 @@ export class FakeServer {
   }
 
   create(connection, message) {
-    // 作った人のプレイヤーの状態は必須（状態の無いルームは作らない）。無ければ検証エラーで閉じる。
-    if (!message.option) return connection.closeFromServer(1008);
     const member = this.enter(connection, message, true);
-    this.state = begin(
-      this.operationOf(
-        "create",
-        { ...message.option, part_id: message.part_id },
-        { at: message.at, title: message.title },
-      ),
-      this.now(),
-    ).state;
+    // `option` が無ければ（更新していない拡張機能）、状態を持たずに始まる。
+    this.state = message.option
+      ? begin(
+          this.operationOf(
+            "create",
+            { ...message.option, part_id: message.part_id },
+            { at: message.at, title: message.title },
+          ),
+          this.now(),
+        ).state
+      : null;
     this.reply(member, this.entered("create", member));
     this.reply(member, this.roomSetting());
   }
