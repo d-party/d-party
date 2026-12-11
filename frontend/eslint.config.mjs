@@ -34,4 +34,9 @@ export default tseslint.config(
       ],
     },
   },
+  // 手で走らせる Node の script（`node frontend/scripts/…`）。
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node } },
+  },
 );

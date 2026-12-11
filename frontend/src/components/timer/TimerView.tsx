@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { Pause, PictureInPicture2, Play, Radio } from "lucide-react";
 
+import { Loader } from "@/components/loader/Loader";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { WEBSOCKET_ENDPOINT } from "@/infrastructure/env";
+import { pad2 } from "@/lib/format";
 import type { RoomLink } from "@/lib/links";
 import {
   TimerSpectatorClient,
@@ -24,8 +26,7 @@ function formatTime(totalSeconds: number): string {
   const hh = Math.floor(s / 3600);
   const mm = Math.floor((s % 3600) / 60);
   const ss = s % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return hh > 0 ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`;
+  return hh > 0 ? `${hh}:${pad2(mm)}:${pad2(ss)}` : `${pad2(mm)}:${pad2(ss)}`;
 }
 
 /**
@@ -91,8 +92,10 @@ export function TimerView({
   if (status === "not-found") {
     return (
       <Centered popup={popup}>
-        <p className="text-lg font-medium">ルームが見つかりませんでした</p>
-        <p className="text-muted-foreground">
+        <p className="text-xl font-black sm:text-2xl">
+          ルームが見つかりませんでした
+        </p>
+        <p className="text-body">
           リンクが正しいか、ルームがまだ有効かをご確認ください。
         </p>
       </Centered>
@@ -102,44 +105,40 @@ export function TimerView({
   if (status === "ended") {
     return (
       <Centered popup={popup}>
-        <p className="text-lg font-medium">配信が終了しました</p>
-        <p className="text-muted-foreground">
-          ホストがルームを退出または削除しました。
-        </p>
+        <p className="text-xl font-black sm:text-2xl">配信が終了しました</p>
+        <p className="text-body">ホストがルームを退出または削除しました。</p>
       </Centered>
     );
   }
 
   return (
     <Centered popup={popup}>
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Radio
-          className={
-            status === "live"
-              ? "size-4 text-primary"
-              : "size-4 animate-pulse text-muted-foreground"
-          }
-          aria-hidden
-        />
+      <div className="flex items-center gap-2 text-sm font-bold text-mute">
+        {status === "live" ? (
+          <Radio className="size-4 text-red-ink" aria-hidden />
+        ) : (
+          // 点滅させない。つないでいる間は小さなローディング（動きを減らす設定では止まる）。
+          <Loader size="sm" label="" />
+        )}
         {status === "live" ? "同期中" : "接続しています"}
       </div>
 
-      <p className="max-w-xl text-balance text-lg font-medium">
+      <p className="max-w-xl text-lg font-bold text-balance text-ink">
         {liveTitle || initialTitle || "視聴中の作品"}
       </p>
 
       <div
-        className="font-mono text-6xl font-bold tabular-nums tracking-tight"
+        className="num text-6xl leading-none font-bold text-ink"
         role="timer"
         aria-live="off"
       >
         {position === null ? "--:--" : formatTime(position)}
       </div>
 
-      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-sm text-mute">
         {playing ? (
           <>
-            <Play className="size-4 text-primary" aria-hidden /> 再生中
+            <Play className="size-4 text-red-ink" aria-hidden /> 再生中
           </>
         ) : (
           <>
@@ -149,7 +148,7 @@ export function TimerView({
       </div>
 
       {anchor === null && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-mute">
           再生状況を待っています…（数秒で表示されます）
         </p>
       )}
@@ -159,9 +158,9 @@ export function TimerView({
         <button
           type="button"
           onClick={() => openTimerPopup(link)}
-          className="mt-2 inline-flex items-center justify-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="btn btn-sec btn-sm mt-3"
         >
-          <PictureInPicture2 className="size-4" aria-hidden />
+          <PictureInPicture2 aria-hidden />
           別窓（ポップアップ）で開く
         </button>
       )}
@@ -181,8 +180,8 @@ function Centered({
       className={
         popup
           ? // ポップアップ小窓では Header/Footer を覆って全面に表示する。
-            "fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-background px-4 text-center"
-          : "flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center"
+            "fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-background px-4 text-center"
+          : "wrap flex min-h-[60vh] flex-col items-center justify-center gap-4 pt-16 text-center"
       }
     >
       {children}

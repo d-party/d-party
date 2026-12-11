@@ -1,0 +1,71 @@
+/* トップの機能（Features.tsx）。デザインの Top の `.feat` を写したもの。カードは共通の Card。 */
+.feat {
+  position: relative;
+  /* 後ろの光（1100px）が狭い画面で横にはみ出さないように。縦は切らない。 */
+  overflow-x: clip;
+}
+/* 後ろのすみれの光（ゆっくり漂う。無限の動き 1 つ分。画面外では Loop が止める） */
+.glow {
+  position: absolute;
+  left: 50%;
+  top: 80px;
+  width: 1100px;
+  height: 720px;
+  margin-left: -550px;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    rgb(179 136 255 / 7%),
+    rgb(179 136 255 / 6.62%) 15%,
+    rgb(179 136 255 / 5.56%) 30%,
+    rgb(179 136 255 / 4.05%) 45%,
+    rgb(179 136 255 / 2.42%) 60%,
+    rgb(179 136 255 / 1.33%) 72%,
+    rgb(179 136 255 / 0.43%) 84%,
+    rgb(179 136 255 / 0.08%) 93%,
+    rgb(179 136 255 / 0%)
+  );
+  animation: glow-drift 22s ease-in-out infinite alternate;
+}
+@keyframes glow-drift {
+  from {
+    transform: translate(-90px, 0) scale(1);
+  }
+  to {
+    transform: translate(90px, 60px) scale(1.08);
+  }
+}
+.grid {
+  position: relative;
+  margin-top: 44px;
+}
+/* カードの角に、そのカードの色の光 */
+.card::after {
+  content: "";
+  position: absolute;
+  right: -80px;
+  top: -80px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--c) 18%, transparent),
+    color-mix(in srgb, var(--c) 0%, transparent)
+  );
+  opacity: 0.45;
+  transition:
+    opacity 0.4s ease,
+    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.card:global(.c-mono)::after {
+  opacity: 0.28;
+}
+.card:hover::after {
+  opacity: 1;
+  transform: scale(1.15);
+}
+.card :global(.card-text) {
+  word-break: auto-phrase;
+}

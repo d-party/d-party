@@ -3,11 +3,8 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { SITE_URL } from "@/infrastructure/env";
-import {
-  OPEN_GRAPH_BASE,
-  SITE_DESCRIPTION,
-  SITE_NAME,
-} from "@/lib/metadata";
+import { FONT_VARIABLES } from "@/lib/fonts";
+import { OPEN_GRAPH_BASE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/metadata";
 
 import "./globals.css";
 
@@ -53,10 +50,18 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
   return (
     // html は scroll-behavior: smooth。この属性が無いと遷移のたびに滑らかにスクロールする。
-    <html lang="ja" data-scroll-behavior="smooth">
-      <body className="flex min-h-dvh flex-col">
+    <html lang="ja" data-scroll-behavior="smooth" className={FONT_VARIABLES}>
+      {/* relative: ページが置く背景の光（BgGlow）の基準。ページの上端から敷く。 */}
+      <body className="relative flex min-h-dvh flex-col">
         <Header />
-        <main className="flex-1">{children}</main>
+        {/*
+          本文。ヘッダーの「本文へ移動」の行き先。ページは <main> を書かない。
+          横のはみ出し（飾りの光や看板）はここで切る。body で切ると viewport へ移り、iOS では画面より広い
+          要素があるとページごと横に広がる。clip は sticky（目次など）を壊さない（hidden は壊す）。
+        */}
+        <main id="main" className="flex-1 overflow-x-clip">
+          {children}
+        </main>
         <Footer />
       </body>
     </html>

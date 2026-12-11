@@ -3,28 +3,50 @@
 公開サイト（LP · 利用マニュアル（使い方） · Q&A · 統計 · ルームのロビー · タイマー）。
 
 - Next.js 16（App Router · Turbopack）· React 19 · TypeScript（strict）· Tailwind CSS v4 · shadcn/ui
-- primitive と `cn` は `@d-party/ui`。`Button` だけ `src/components/ui/button.tsx` に自前で持つ。
-  テーマトークン（`globals.css`）と orval の設定は拡張機能と揃えている。サービスのテーマカラー
-  （`bg-anime-store` など）は `@d-party/ui/service-colors.css` を拡張機能と共有する。
+- primitive と `cn` は `@d-party/ui`。サービスのテーマカラー（`bg-anime-store` など）は
+  `@d-party/ui/service-colors.css` を拡張機能と共有する。orval の設定は拡張機能と揃えている。
+- 見た目はダーク固定（拡張機能のサイドバーの黒）。色の名前（`--bg` · `--ink` · `--red` など）と、ページが
+  組み立てる共通の class（`.wrap` · `.sec` · `.kicker` · `.btn` · `.chip` · `.card` · `.prose` · `.callout` ·
+  `.table-wrap` · `.c-…`）は `src/app/globals.css` の頭に一覧がある。ボタンは `.btn .btn-pri` / `.btn-sec` の
+  class で書く（React の部品は持たない）。部品の見本は Storybook の `UI/Parts`。
+- ページだけの見た目は、その部品の隣の CSS Modules（`*.module.css`）か Tailwind の class に書く。
+  CSS Modules は `@keyframes` の名前もファイルごとに閉じる（`globals.css` のキーフレームは参照できない）ので、
+  モジュールの動きはモジュールの中にキーフレームを持つ。
 - REST クライアントは orval で生成（`../backend/openapi.json` → `src/infrastructure/api/generated/`）。
 - 接続先は `src/infrastructure/env.ts`（`NEXT_PUBLIC_*` で上書き、既定 `localhost`）。
   環境変数を読むのはこのファイルだけ。
 
 ```
 src/
-  app/                          ページ（/ · docs/* · stats · qa · privacy · room · anime-store/lobby/[roomId] · dmm-tv/lobby/[roomId] · not-found）
+  app/                          ページ（/ · docs/* · stats · qa · privacy · donate · room · anime-store/lobby/[roomId] · dmm-tv/lobby/[roomId] · not-found）
                                 + opengraph-image / twitter-image（`/room` の OGP 画像は route handler `room/og-image`）
+                                · globals.css（色の名前 · 共通の class · 共通の動き）· layout.tsx（Header · <main> · Footer · 書体）
   components/
-    landing/ layout/ motion/ qa/ stats/
-    docs/                       利用マニュアルの章立て（chapters.ts）· 本文の部品 · 画像の一覧（images.ts）
+    layout/                     Header · Footer（全ページ共通）
+    ui/                         ページの共通の部品: PageHead（ページの頭 · PageRule = 頭の終わりの再生バーの罫）· BgGlow（背景の光）·
+                                Card · Callout · Prose（読み物の本文）· Table · TextLink（文の中のリンク）· icons（使い回す線画のアイコン）·
+                                phrases（短い題を文節で区切る <wbr>。WebKit は word-break: auto-phrase を持たない）
+    motion/                     Reveal（スクロールで現れる）· offscreen（画面外でループを止める）· Loop（その入れ物）· countUp（数え上げ）
+    loader/                     Loader（読み込み中のパーティーのグラス。乾杯 · 注ぐ · シャンパンタワーから表示のたびに 1 つ）· 絵（*Art.tsx · artParts）
+    landing/                    トップ（Hero · HeroStats（実績）· SyncSign（看板「同期の連鎖」）· Features · HowTo（HowToPlayer）· FinalCta）
+    docs/                       利用マニュアルの章立て（chapters.ts）· 目次（ChapterReel）· 章の外枠（DocArticle · DocsNav · DocsReader）·
+                                本文の部品（DocsContent）· 画像の一覧（images.ts）
+    qa/ privacy/ donate/        Q&A（Faq · Contact）· プライバシーポリシーの目次（Toc）· 寄付の方法（Ways）
+    stats/                      StatsDashboard（TotalsPanel · DailyChart · AverageChart · Reactions。グラフは SVG）
     lobby/                      LobbyView（ロビーの client 部分）· lobbyPage（metadata と Suspense。各ページはこれをルームの指し方（`RoomLink`）付きで呼ぶだけ）
-                                · extension（拡張機能との契約）· LegacyProbeView（確認ページ）· LobbyNotice（進めないときの画面）
+                                · extension（拡張機能との契約）· LegacyProbeView（確認ページ）
+                                · LobbyNotice（ロビーと確認ページの画面。状態を受け、確かめている間はローディング、それ以外は
+                                  看板（LobbySignal）と題 · 文 · 手順 · ボタン）
     timer/                      TimerView · openTimerPopup
     og/                         OGP カード（OgCard · SiteOgImage · RoomOgImage）· roomImageResponse（ロビーの opengraph-image の本体）
   infrastructure/               env.ts · api/（orval）· ws/timerClient.ts
   lib/metadata.ts               pageMetadata() · サイト名などの共通値
   lib/links.ts                  外部リンク · ロビー / タイマーのパス
-  lib/stats.ts                  統計の取得（ページがサーバーで呼び、Promise のまま StatsDashboard へ渡す）
+  lib/stats.ts                  統計の取得（ページがサーバーで呼び、Promise のまま渡す）。統計のページの loadStats と、トップの実績の loadTotals
+  lib/site.ts                   手で更新する値（インストール数）
+  lib/fonts.ts                  書体（Zen Kaku Gothic New · JetBrains Mono。next/font/local）。統計の絵文字は lib/emojiFont.ts
+  fonts/                        書体のファイル（Google Fonts から scripts/fetch-fonts.mjs で取り込んだもの。SIL OFL 1.1）
+  lib/format.ts                 数と番号の書式（pad2 · formatCount）
   lib/og/                       カードのサイズ · フォント
 ```
 
@@ -42,6 +64,9 @@ pnpm storybook
   `use()` で読んで `<Suspense>` の fallback にスケルトンを出す（`/stats` の `loadStats` → `StatsDashboard`）。
   拒否された Promise はエラー境界まで飛ぶので、失敗は値（`null` など）で返して画面で分岐する。
   サーバーでの取得には `AbortSignal.timeout` を付ける（backend が応答しないと、その部分がいつまでも届かない）。
+- トップは実績のために表示のたびに描く（`connection()`。ビルドには backend が無いので、値を固めない）。
+  実績の取得（`lib/stats.ts` の `loadTotals`）は `next: { revalidate }` で Next のデータキャッシュに 5 分置き、
+  表示のたびに backend を叩かない（キャッシュするのは 200 の応答だけ）。
 - 汎用の hook 集（`react-use` など）は入れない。開閉のような状態は `useState` の関数形の更新で書く。
 
 `next.config.ts` の `agentRules: false` を外さない。外すと `next dev` がこのファイルへ英語のブロックを
@@ -56,6 +81,29 @@ pnpm storybook
 `X-Frame-Options: DENY` · `Content-Security-Policy: frame-ancestors 'none'` · `Permissions-Policy`）を付ける。
 ページを iframe に入れる用途を作るなら、ここを先に変える。script を縛る CSP はまだ無い（nonce が要る）。
 Frontend / Build のイメージの smoke が、ヘッダが付いていることを確かめる。
+
+## 書体
+
+- 本文は Zen Kaku Gothic New、数字 · 時刻は JetBrains Mono（`lib/fonts.ts`）。統計のリアクションの絵文字は
+  Noto Color Emoji（`lib/emojiFont.ts`。使うページだけが読む）。ファイルは `src/fonts/` に置いてあり
+  （Google Fonts から取り込んだもの。SIL OFL 1.1 · 各ディレクトリの `OFL.txt`）、ビルドが自前で配信する。
+  ビルドも実行時も Google Fonts へは取りに行かない。
+- `next/font/google` を使わないのは、和文の書体がグリフの範囲ごとのファイル（4 ウェイトで約 500 本）に
+  分かれていて、ビルドのたびに一度に取りに行き、キャッシュの無いビルド（`docker build`）では数本が接続に
+  失敗してビルドが落ちていたため。
+- 和文は Google Fonts と同じ分割のまま置く（ページは使う字の分だけ読む）。ラテン文字の分（`<太さ>/latin.woff2`）
+  は `next/font/local` で先読みし、残りは `src/fonts/zen-kaku-gothic-new/zen-kaku-gothic-new.css` の `@font-face`。
+  JetBrains Mono はラテン文字の分だけ、絵文字は統計の 5 つが入っている 1 本だけ。
+- 書体の版を上げる · 絵文字を足すときは `node frontend/scripts/fetch-fonts.mjs` で取り直す（css も書き直す）。
+
+## 動きと読み込み中の表示
+
+- 動きの約束は `globals.css` の「共通の動き」の頭: 最初の画面は `.enter` · `.enter-fade`（CSS だけ）、
+  スクロールで現れるものは `<Reveal>`、無限の動きは画面外で止める（`components/motion/offscreen.ts`。
+  ページあたり 6 個まで）、`prefers-reduced-motion` では全部止める。
+- 読み込み中は `<Loader>`（`components/loader/`）。どの絵にするか · 液の色は、描いた後にクライアントで引く
+  （サーバーの HTML とずれないように）。そのため、hydrate されない Suspense の fallback（ページを直接開いて、
+  中身がスクリプトより先に届く場合）では絵は出ず、同じ大きさの空きになる。
 
 ## ロビー `/room?code=<code>` · `/{anime-store,dmm-tv}/lobby/[roomId]` — 契約
 
@@ -132,8 +180,8 @@ probe のパスは古い版の manifest に合わせてあるので変えない�
     - `.github/workflows/frontend-build.yml` の「Check the pages render」
     - `.claude/skills/maintenance/scripts/gates.sh` の `expect_status /usage 307`
     - この節と、`extension/src/infrastructure/env.ts` の `DOCS_URL` のコメント
-- 章の並び・タイトル・説明は `components/docs/chapters.ts` の 1 か所。目次・前後リンク・メタデータ・
-  sitemap はここから作る。章を足すときは `app/docs/<slug>/page.tsx` と一緒にここへ足す。
+- 章の並び・タイトル・説明・サムネイルのアイコンと色は `components/docs/chapters.ts` の 1 か所。目次・前後リンク・
+  メタデータ・sitemap はここから作る。章を足すときは `app/docs/<slug>/page.tsx` と一緒にここへ足す。
 - 画像は `public/img/docs/*.webp`（WebP・2 倍解像度）で、寸法は `components/docs/images.ts` に持つ。
   スクリーンショットはすべて架空のデータ（作品「星降る町の喫茶店」第 3 話、参加者「さくら」（オーナー）
   「たけし」「ゆうき」、2026-11-27 21 時台の JST）で撮る。撮り直すときもこの設定に合わせる。

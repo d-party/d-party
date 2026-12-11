@@ -1,106 +1,150 @@
-"use client";
+import { Loop } from "@/components/motion/Loop";
+import { Reveal } from "@/components/motion/Reveal";
+import { Card, type CardColor } from "@/components/ui/Card";
+import { HeartIcon, LineIcon, SyncIcon } from "@/components/ui/icons";
+import { PHRASED_CLASS, phrases } from "@/components/ui/phrases";
+import { pad2 } from "@/lib/format";
 
-import { motion, type Variants } from "framer-motion";
-import {
-  Gift,
-  RefreshCw,
-  ShieldCheck,
-  Smile,
-  SquareArrowOutUpRight,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import styles from "./Features.module.css";
 
-type Feature = {
-  icon: LucideIcon;
+const ICON_STROKE = 1.9;
+
+function ShieldIcon(): React.JSX.Element {
+  return (
+    <LineIcon strokeWidth={ICON_STROKE}>
+      <path d="M12 3 5 6v5.2c0 4.4 3 8.1 7 9.8 4-1.7 7-5.4 7-9.8V6l-7-3Z" />
+      <rect x="9.2" y="10.6" width="5.6" height="4.6" rx="1" />
+      <path d="M10.4 10.6V9.4a1.6 1.6 0 0 1 3.2 0v1.2" />
+    </LineIcon>
+  );
+}
+
+function TagIcon(): React.JSX.Element {
+  return (
+    <LineIcon strokeWidth={ICON_STROKE}>
+      <path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.3 7.3a1 1 0 0 1-1.4 0Z" />
+      <circle cx="8" cy="8" r="1.4" />
+    </LineIcon>
+  );
+}
+
+function UpdateIcon(): React.JSX.Element {
+  return (
+    <LineIcon strokeWidth={ICON_STROKE}>
+      <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1L20.5 8.5" />
+      <path d="M20.5 3.5v5h-5" />
+      <path d="M12 8v4.5l3 2" />
+    </LineIcon>
+  );
+}
+
+function OpenIcon(): React.JSX.Element {
+  return (
+    <LineIcon strokeWidth={ICON_STROKE}>
+      <path d="M14 4h6v6" />
+      <path d="M20 4l-8.5 8.5" />
+      <path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" />
+    </LineIcon>
+  );
+}
+
+const FEATURES: {
   title: string;
-  description: string;
-};
-
-const FEATURES: Feature[] = [
+  color: CardColor;
+  icon: React.ReactNode;
+  text: React.ReactNode;
+}[] = [
   {
-    icon: RefreshCw,
     title: "再生を自動シンク",
-    description:
-      "ルーム参加者の再生・一時停止・シークを自動で同期。「せーの」の掛け声はもう必要ありません。",
+    color: "red",
+    icon: <SyncIcon strokeWidth={ICON_STROKE} />,
+    text: "ルーム参加者の再生・一時停止・シークを自動で同期。「せーの」の掛け声はもう必要ありません。",
   },
   {
-    icon: Smile,
     title: "リアクション",
-    description:
-      "視聴しながらリアクションを送り合って、離れていても同じ部屋にいるみたいに盛り上がれます。",
+    color: "fw",
+    icon: <HeartIcon strokeWidth={ICON_STROKE} />,
+    text: "視聴しながらリアクションを送り合って、離れていても同じ部屋にいるみたいに盛り上がれます。",
   },
   {
-    icon: ShieldCheck,
-    title: "安全なルームリンク",
-    description:
-      "招待リンクは完全にランダム生成。ルームから人がいなくなれば自動で失効し、第三者は参加できません。",
+    title: "セキュリティ",
+    color: "mono",
+    icon: <ShieldIcon />,
+    text: "ユーザーの個人情報を一切送信、保存しない設計です。",
   },
   {
-    icon: Gift,
     title: "完全無料・広告なし",
-    description:
-      "料金も広告も一切なし。dアニメストア・DMM TV を利用していれば、追加コストゼロで使えます。",
+    color: "mono",
+    icon: <TagIcon />,
+    text: (
+      <>
+        料金も広告も一切なし。<span className="nw">dアニメストア</span>・
+        <span className="nw">DMM TV</span>{" "}
+        を利用していれば、追加コストゼロで使えます。
+      </>
+    ),
   },
   {
-    icon: Zap,
     title: "自動アップデート",
-    description:
-      "インストールはすぐ完了し、再起動も不要。アップデートも自動なので常に最新の状態です。",
+    color: "mono",
+    icon: <UpdateIcon />,
+    text: "インストールはすぐ完了し、再起動も不要。アップデートも自動なので常に最新の状態です。",
   },
   {
-    icon: SquareArrowOutUpRight,
     title: "便利機能つき",
-    description:
-      "「別タブで動画を開く」など、dアニメストアをちょっと快適に使える機能も入っています。",
+    color: "mono",
+    icon: <OpenIcon />,
+    text: (
+      <>
+        「別タブで動画を開く」など、<span className="nw">dアニメストア</span>
+        をちょっと快適に使える機能も入っています。
+      </>
+    ),
   },
 ];
 
-const grid: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.08 } },
-};
-
-const card: Variants = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: "easeOut" } },
-};
-
+/** 機能（6 枚のカード。角に色の光。後ろにすみれの光がゆっくり漂う）。 */
 export function Features(): React.JSX.Element {
   return (
-    <section className="mx-auto max-w-5xl px-4 pb-16 pt-4">
-      <div className="mx-auto max-w-2xl text-center">
-        <h2 className="text-3xl font-bold tracking-tight">
-          dアニメストア・DMM TV を同時視聴で、もっと楽しく
-        </h2>
-        <p className="mt-3 text-muted-foreground">
-          d-partyは次のような機能を提供しています。
-        </p>
+    <section
+      id="features"
+      className={`sec ${styles.feat}`}
+      aria-labelledby="features-title"
+    >
+      <Loop className={styles.glow} />
+      <div className="wrap">
+        <Reveal className="sec-head">
+          <p className="kicker">機能</p>
+          <h2 id="features-title" className={`sec-title ${PHRASED_CLASS}`}>
+            {phrases(
+              "dアニメストア・",
+              "DMM\u00a0TV\u00a0を",
+              "同時視聴で、",
+              "もっと",
+              "楽しく",
+            )}
+          </h2>
+          <p className="sec-lead">
+            <span className="nw">d-party</span>
+            は次のような機能を提供しています。
+          </p>
+        </Reveal>
+        <ul className={`grid-3 ${styles.grid}`}>
+          {FEATURES.map(({ title, color, icon, text }, i) => (
+            <Reveal as="li" key={title} delay={i * 0.08}>
+              <Card
+                color={color}
+                icon={icon}
+                no={pad2(i + 1)}
+                title={title}
+                className={styles.card}
+              >
+                {text}
+              </Card>
+            </Reveal>
+          ))}
+        </ul>
       </div>
-
-      <motion.ul
-        variants={grid}
-        initial="hidden"
-        whileInView="show"
-        viewport={{ once: true, margin: "-80px" }}
-        className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        {FEATURES.map(({ icon: Icon, title, description }) => (
-          <motion.li
-            key={title}
-            variants={card}
-            className="group rounded-2xl border border-border bg-card p-6 transition-colors hover:border-primary/40"
-          >
-            <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105">
-              <Icon className="size-5" aria-hidden />
-            </div>
-            <h3 className="mt-4 text-lg font-semibold">{title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {description}
-            </p>
-          </motion.li>
-        ))}
-      </motion.ul>
     </section>
   );
 }

@@ -1,149 +1,75 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
-import {
-  BarChart3,
-  BookOpen,
-  Code2,
-  Download,
-  Heart,
-  HelpCircle,
-  Home,
-  Menu,
-  ScrollText,
-  X,
-} from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
 
-import { Logo } from "@/components/Logo";
-import {
-  CHROME_WEBSTORE_URL,
-  GITHUB_ORG_URL,
-  GITHUB_RELEASES_URL,
-  GITHUB_SPONSORS_URL,
-} from "@/lib/links";
 import { cn } from "@d-party/ui";
 
-type NavLink = {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  /** External links open in a new tab. */
-  external?: boolean;
-};
+import { Logo } from "@/components/Logo";
+import { DownloadIcon } from "@/components/ui/icons";
+import { CHROME_WEBSTORE_URL } from "@/lib/links";
 
-const NAV_LINKS: NavLink[] = [
-  { label: "ホーム", href: "/", icon: Home },
-  { label: "使い方", href: "/docs", icon: BookOpen },
-  { label: "Q&A", href: "/qa", icon: HelpCircle },
-  {
-    label: "ダウンロード",
-    href: CHROME_WEBSTORE_URL,
-    icon: Download,
-    external: true,
-  },
-  { label: "開発", href: GITHUB_ORG_URL, icon: Code2, external: true },
-  {
-    label: "リリースノート",
-    href: GITHUB_RELEASES_URL,
-    icon: ScrollText,
-    external: true,
-  },
-  {
-    label: "寄付",
-    href: GITHUB_SPONSORS_URL,
-    icon: Heart,
-    external: true,
-  },
-  { label: "統計", href: "/stats", icon: BarChart3 },
+import styles from "./Header.module.css";
+
+/**
+ * サイトのヘッダー（全ページ共通。`app/layout.tsx` が置く）。デザインの Shell の `.hdr` と同じ形。
+ *
+ * - いまのページのナビに `aria-current="page"`（白い太字 · 赤い下線）。プライバシーポリシー · ロビー ·
+ *   404 には付かない。
+ * - 640px 以下で「ホーム」を隠し（ロゴがホーム）、ダウンロードはアイコンだけ（名前は読み上げに残す）。
+ *   480px 以下でロゴの文字を隠す。
+ * - Tab の最初は「本文へ移動」（`<main id="main">` へ）。
+ */
+const NAV: { label: string; href: string; className?: string }[] = [
+  { label: "ホーム", href: "/", className: styles.home },
+  { label: "使い方", href: "/docs" },
+  { label: "Q&A", href: "/qa" },
+  { label: "統計", href: "/stats" },
+  { label: "寄付", href: "/donate" },
 ];
 
-function NavItem({ link }: { link: NavLink }): React.JSX.Element {
-  const Icon = link.icon;
-  const className =
-    "peer flex items-center justify-center rounded-md p-2 text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white";
-  const content = (
-    <>
-      <Icon className="size-5" aria-hidden />
-      <span className="sr-only">{link.label}</span>
-    </>
-  );
-
-  const tooltip = (
-    <span
-      role="tooltip"
-      className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-md bg-neutral-800 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-all duration-150 peer-hover:translate-y-0 peer-hover:opacity-100 peer-focus-visible:translate-y-0 peer-focus-visible:opacity-100"
-    >
-      {link.label}
-    </span>
-  );
-
-  return (
-    <div className="relative">
-      {link.external ? (
-        <a
-          className={className}
-          href={link.href}
-          aria-label={link.label}
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          {content}
-        </a>
-      ) : (
-        <Link className={className} href={link.href} aria-label={link.label}>
-          {content}
-        </Link>
-      )}
-      {tooltip}
-    </div>
-  );
+/** `href` が `pathname` のページ（とその下の章）か。 */
+function isCurrent(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function Header(): React.JSX.Element {
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname() ?? "";
 
   return (
-    <nav className="bg-neutral-900/50 text-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-0.5">
-        <Link href="/" className="inline-flex items-center" aria-label="d-party">
-          <Logo className="size-8" />
+    <header className={styles.hdr}>
+      <a className={styles.skip} href="#main">
+        本文へ移動
+      </a>
+      <div className={cn("wrap", styles.in)}>
+        <Link className={styles.brand} href="/" aria-label="d-party ホーム">
+          <Logo width={32} height={32} />
+          <span className={styles.brandText}>d-party</span>
         </Link>
-
-        <div className="flex items-center gap-1">
-          <ul className="hidden items-center gap-1 lg:flex">
-            {NAV_LINKS.map((link) => (
-              <li key={link.label}>
-                <NavItem link={link} />
-              </li>
-            ))}
-          </ul>
-
-          <button
-            type="button"
-            className="inline-flex items-center justify-center rounded p-2 text-neutral-300 hover:text-white lg:hidden"
-            aria-label="メニューを開閉"
-            aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
+        <nav className={styles.nav} aria-label="メイン">
+          {NAV.map(({ label, href, className }) => (
+            <Link
+              key={href}
+              className={className}
+              href={href}
+              aria-current={isCurrent(pathname, href) ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+          <a
+            className={styles.dl}
+            href={CHROME_WEBSTORE_URL}
+            title="Chrome ウェブストア"
+            target="_blank"
+            rel="noreferrer noopener"
           >
-            {open ? <X className="size-6" /> : <Menu className="size-6" />}
-          </button>
-        </div>
+            <DownloadIcon />
+            <span className={styles.dlText}>ダウンロード</span>
+          </a>
+        </nav>
       </div>
-
-      <ul
-        className={cn(
-          "flex-wrap gap-1 border-t border-neutral-800 px-4 pb-2 lg:hidden",
-          open ? "flex" : "hidden",
-        )}
-      >
-        {NAV_LINKS.map((link) => (
-          <li key={link.label}>
-            <NavItem link={link} />
-          </li>
-        ))}
-      </ul>
-    </nav>
+    </header>
   );
 }

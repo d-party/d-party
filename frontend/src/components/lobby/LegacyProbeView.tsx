@@ -13,7 +13,12 @@ import {
 } from "@/lib/links";
 
 import { MIN_EXTENSION_VERSION, readExtensionField } from "./extension";
-import { LobbyNotice, LobbySpinner, PRIMARY_ACTION } from "./LobbyNotice";
+import {
+  EXTENSION_TITLE,
+  extensionRequiredText,
+  LobbyNotice,
+  ROOM_NOT_FOUND,
+} from "./LobbyNotice";
 
 const POLL_INTERVAL_MS = 1000;
 // ロビーで数秒待ってから来るので、合わせて約 30 秒で「見つからない」にする。
@@ -74,50 +79,55 @@ export function LegacyProbeView(): React.JSX.Element {
     };
   }, [service, roomId]);
 
+  // 舞台（LobbyStage）と `.chrome_extension_field` はページ（server component）が描く。
   if (verdict === "invalid" || !service) {
-    return (
-      <LobbyNotice title="ルームが見つかりませんでした">
-        リンクが正しいか、ルームがまだ有効かをご確認ください。
-      </LobbyNotice>
-    );
+    return <LobbyNotice {...ROOM_NOT_FOUND} />;
   }
 
   const serviceName = LOBBY_SERVICE_NAME[service];
   if (verdict === "checking") {
-    return (
-      <div className="flex flex-col items-center gap-4">
-        <LobbySpinner />
-        <p className="text-lg text-muted-foreground">
-          拡張機能を確かめています
-        </p>
-      </div>
-    );
+    return <LobbyNotice state="checking" caption="拡張機能を確かめています" />;
   }
   return verdict === "legacy" ? (
     <LobbyNotice
-      title="拡張機能が最新ではありません"
+      state="outdated"
+      title={EXTENSION_TITLE.outdated}
+      text={
+        <>
+          <span className="nw">{serviceName}</span> での
+          <wbr />
+          同時視聴には{" "}
+          <span className="num nw">v{MIN_EXTENSION_VERSION[service]}</span>{" "}
+          以降の <span className="nw">d-party</span> が<wbr />
+          必要です。
+          <wbr />
+          アップデートしてから、
+          <wbr />
+          もう一度
+          <wbr />
+          招待リンクを
+          <wbr />
+          開いてください。
+        </>
+      }
       actions={
-        <a href={CHROME_WEBSTORE_URL} className={PRIMARY_ACTION}>
-          <Download className="size-4" aria-hidden />
+        <a href={CHROME_WEBSTORE_URL} className="btn btn-pri">
+          <Download aria-hidden="true" strokeWidth={2.2} />
           アップデートする
         </a>
       }
-    >
-      {serviceName} での同時視聴には v{MIN_EXTENSION_VERSION[service]} 以降の
-      d-party
-      が必要です。アップデートしてから、もう一度招待リンクを開いてください。
-    </LobbyNotice>
+    />
   ) : (
     <LobbyNotice
-      title="拡張機能が見つかりませんでした"
+      state="missing"
+      title={EXTENSION_TITLE.missing}
+      text={extensionRequiredText(serviceName)}
       actions={
-        <a href={CHROME_WEBSTORE_URL} className={PRIMARY_ACTION}>
-          <Download className="size-4" aria-hidden />
+        <a href={CHROME_WEBSTORE_URL} className="btn btn-pri">
+          <Download aria-hidden="true" strokeWidth={2.2} />
           インストールする
         </a>
       }
-    >
-      {serviceName} で同時視聴するには d-party 拡張機能が必要です。
-    </LobbyNotice>
+    />
   );
 }
