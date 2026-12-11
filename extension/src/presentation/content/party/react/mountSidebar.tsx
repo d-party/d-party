@@ -19,6 +19,12 @@ export type SidebarHandlers = Omit<SidebarProps, "store">;
 export interface MountedSidebar {
   store: SidebarStore;
   controller: SidebarController;
+  /**
+   * バージョン確認が終わったら解決する（結果は `store` の `updateRequired`）。確認はサイドバーを
+   * 初めて表示したときに始まるので、作成ボタンを押した時点では始まっている。応答の前に押された
+   * ときに、結果を待ってから作成するかを決めるためのもの。失敗しても reject しない。
+   */
+  versionChecked: () => Promise<void>;
 }
 
 /**
@@ -76,9 +82,9 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
     </PortalContainerContext>,
   );
 
-  scheduleBackendChecks(store);
+  const versionChecked = scheduleBackendChecks(store);
 
-  return { store, controller };
+  return { store, controller, versionChecked };
 }
 
 /** メンテナンス中に復旧を確かめ直す間隔。 */
@@ -94,20 +100,25 @@ const HEALTH_RECHECK_MS = 30_000;
  *
  * fetch は background に任せる。公開ページから localhost への fetch は Chrome の
  * Local Network Access で止められるが、host_permissions を持つ background は通る。
+ *
+ * 返す関数は、バージョン確認の終わりを待つ（まだ始まっていなければ、すぐ解決する）。
  */
-function scheduleBackendChecks(store: SidebarStore): void {
+function scheduleBackendChecks(store: SidebarStore): () => Promise<void> {
+  let versionCheck: Promise<void> | null = null;
   const unsubscribe = store.subscribe(() => {
     if (!store.getSnapshot().visible) return;
     unsubscribe();
     void checkHealth(store);
-    void checkVersion(store);
+    versionCheck = checkVersion(store);
   });
+  return () => versionCheck ?? Promise.resolve();
 }
 
 /**
  * 1 度だけ確かめる。版はページを開いている間は変わらない（拡張機能が更新されたら、
- * content script はページの読み込み直しで入れ替わる）。確かめられなかったときは止めない
- * （backend が落ちているなら、ヘルスチェックの方が止める）。
+ * content script はページの読み込み直しで入れ替わる）。確かめられなかったとき（応答が無い
+ * ときは background が `VERSION_CHECK_TIMEOUT_MS` で見切る）は止めない（backend が落ちている
+ * なら、ヘルスチェックの方が止める）。
  */
 async function checkVersion(store: SidebarStore): Promise<void> {
   const request: VersionCheckRequest = { type: "versionCheck" };
