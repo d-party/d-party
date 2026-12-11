@@ -1,7 +1,5 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-
 import { cn } from "@d-party/ui";
 
 import { pauseWhenOffscreen } from "@/components/motion/offscreen";
@@ -25,30 +23,7 @@ import { runSyncClock } from "./syncClock";
  *
  * 動きは CSS だけ。時刻は `runSyncClock` がバーの位置から読んで書く。画面外では全部止まる
  * （無限の動き 1 つ分）。動きを減らす設定では、3 台が 12:00 でそろった絵のまま止まる。
- * 舞台の右下の小さなボタンで、利用者が止められる（WCAG 2.2.2。止めると小さな看板も一緒に止まる）。
  */
-
-/** 看板を止めているか（舞台と小さな看板で共有する。ページを開き直すと動く）。 */
-let paused = false;
-const pausedListeners = new Set<() => void>();
-
-function subscribePaused(listener: () => void): () => void {
-  pausedListeners.add(listener);
-  return () => pausedListeners.delete(listener);
-}
-
-function setPaused(next: boolean): void {
-  paused = next;
-  pausedListeners.forEach((listener) => listener());
-}
-
-function usePaused(): boolean {
-  return useSyncExternalStore(
-    subscribePaused,
-    () => paused,
-    () => false,
-  );
-}
 
 /** 入れ物の ref: 画面外で CSS の動きを止め（`data-idle`）、時計を回す。 */
 function attachSign(el: HTMLElement | null): (() => void) | void {
@@ -163,59 +138,24 @@ function Pulse({
   );
 }
 
-/**
- * 3 台のプレイヤーの舞台と、動きを止めるボタン。`className` は置く所（グリッドの位置 · 余白）。
- * ボタンは絵（`role="img"`。中身は読まれない）の外に置く。
- */
+/** 3 台のプレイヤーの舞台。`className` は置く所（グリッドの位置 · 余白）。 */
 export function SyncStage({
   className,
 }: {
   className?: string;
 }): React.JSX.Element {
-  const stopped = usePaused();
   return (
     <div className={cn(styles.stageWrap, className)}>
-      <SignArt stopped={stopped} />
-      <HoldButton
-        stopped={stopped}
-        className="enter-fade"
-        style={{ animationDelay: "1.4s" }}
-      />
+      <SignArt />
     </div>
   );
 }
 
-/** 看板の動きを止める · 動かすボタン（舞台と小さな看板の両方に置く。押すとどちらも止まる）。 */
-function HoldButton({
-  stopped,
-  className,
-  style,
-}: {
-  stopped: boolean;
-  className?: string;
-  style?: React.CSSProperties;
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      className={cn(styles.hold, className)}
-      style={style}
-      aria-pressed={stopped}
-      aria-label="看板の動きを止める"
-      title={stopped ? "看板を動かす" : "看板の動きを止める"}
-      onClick={() => setPaused(!stopped)}
-    >
-      {stopped ? <PlayIcon /> : <PauseIcon />}
-    </button>
-  );
-}
-
-function SignArt({ stopped }: { stopped: boolean }): React.JSX.Element {
+function SignArt(): React.JSX.Element {
   return (
     <div
       ref={attachSign}
       className={styles.stageBox}
-      data-paused={stopped ? "" : undefined}
       role="img"
       aria-label="3 台のプレイヤー。1 台で一時停止すると、その操作が d-party を通って、届いた順にほかの 2 台も止まる。再生とスキップも同じようにそろい、遅れた 1 台は自動で引き戻される"
     >
@@ -301,7 +241,6 @@ function SignArt({ stopped }: { stopped: boolean }): React.JSX.Element {
 /**
  * 小さな看板（スマホ幅だけ。舞台が最初の画面に入らないので、3 本のバーがそろうのを見せる）。
  * 時刻は押す画面（2 本目）のもの。`className` は置く所（`.enter` など）。
- * 右端（時刻の横）に、舞台と同じ止めるボタンを置く（絵の外。最初の画面で動きを止められるように）。
  */
 export function SyncMini({
   className,
@@ -310,21 +249,18 @@ export function SyncMini({
   className?: string;
   style?: React.CSSProperties;
 }): React.JSX.Element {
-  const stopped = usePaused();
   return (
     <div className={cn(styles.miniWrap, className)} style={style}>
-      <MiniArt stopped={stopped} />
-      <HoldButton stopped={stopped} className={styles.miniHold} />
+      <MiniArt />
     </div>
   );
 }
 
-function MiniArt({ stopped }: { stopped: boolean }): React.JSX.Element {
+function MiniArt(): React.JSX.Element {
   return (
     <div
       ref={attachSign}
       className={styles.mini}
-      data-paused={stopped ? "" : undefined}
       data-sync=""
       aria-hidden="true"
     >

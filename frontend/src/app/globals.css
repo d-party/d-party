@@ -1037,20 +1037,13 @@
   transition: none;
 }
 
-/* 画面の外（`data-idle`）と、利用者が止めたもの（`data-paused`。トップの看板。1 回きりの登場の動きは
-   `SyncSign.module.css` が止めずに流す）。 */
+/* 画面の外（`data-idle`）では、中の動きを全部止める。 */
 [data-idle],
 [data-idle]::before,
 [data-idle]::after,
 [data-idle] *,
 [data-idle] *::before,
-[data-idle] *::after,
-[data-paused],
-[data-paused]::before,
-[data-paused]::after,
-[data-paused] *,
-[data-paused] *::before,
-[data-paused] *::after {
+[data-idle] *::after {
   animation-play-state: paused !important;
 }
 

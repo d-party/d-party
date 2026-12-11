@@ -14,50 +14,6 @@
   container-type: inline-size;
   width: 100%;
 }
-/* 動きを止める · 動かすボタン（舞台の右下の空き。控えめな丸）。 */
-.hold {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--mute);
-  font-family: inherit;
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-.hold::before {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: rgb(24 25 30 / 78%);
-  border: 1px solid var(--line-2);
-  transition:
-    background-color 0.2s ease,
-    transform 0.2s ease;
-}
-.hold:hover {
-  color: #fff;
-}
-.hold:hover::before {
-  background: rgb(36 38 43 / 92%);
-}
-.hold:active::before {
-  transform: scale(0.9);
-}
-.hold svg {
-  position: relative;
-  width: 14px;
-  height: 14px;
-}
 .stage {
   position: relative;
   aspect-ratio: 100 / 92;
@@ -1377,26 +1333,9 @@
     opacity: 1;
   }
 }
-/* 止めるボタン（`data-paused`。globals.css が中の動きを全部止める）が止めるのはループだけ。1 回きりの登場
-   （3 台 · 配線 · 中央の光。どれも始まりは透明）は、止めていても最後まで流す（スマホで小さな看板のボタンで
-   止めてから舞台までスクロールしても、絵が空にならない）。画面の外（`data-idle`）では、これまでどおり待つ。
-   `animation: none` で終わりの姿にすると、動かし直した時に登場がもう一度始まるので、止め方だけを戻す。 */
-.stageBox[data-paused]:not([data-idle]) .stage::before,
-.stageBox[data-paused]:not([data-idle]) .wires,
-.stageBox[data-paused]:not([data-idle]) .scr {
-  animation-play-state: running !important;
-}
-
 /* ===== 小さな看板（スマホ幅だけ。最初の画面で 3 台の位置がそろうのを見せる） ===== */
 .miniWrap {
   display: none;
-}
-/* 止めるボタンは、看板の右端（時刻の横）の中に置く。 */
-.miniHold {
-  top: 50%;
-  right: 4px;
-  bottom: auto;
-  margin-top: -22px;
 }
 .mini .pp {
   width: 22px;
@@ -1486,7 +1425,7 @@
     grid-template-columns: 22px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
-    padding: 10px 50px 10px 14px;
+    padding: 10px 14px;
     box-sizing: border-box;
     border-radius: 14px;
     background: rgb(24 25 30 / 86%);
@@ -1521,14 +1460,5 @@
   .who svg {
     width: 13px;
     height: 13px;
-  }
-}
-/* 動きを減らす設定では、看板はもとから止まっている。 */
-@media (prefers-reduced-motion: reduce) {
-  .hold {
-    display: none;
-  }
-  .mini {
-    padding-right: 14px;
   }
 }
