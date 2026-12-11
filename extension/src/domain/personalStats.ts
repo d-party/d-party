@@ -11,6 +11,10 @@ export const PERSONAL_STATS_STORAGE_KEY = "personal_stats";
  * from before effects were counted read `personal_stats` keeping only the fields
  * they know and write it back on every count, so on a synced device still running
  * one of them, counts kept inside it would be wiped. Do not rename.
+ *
+ * The value is `{ since, byType }`. `since` is copied from `personal_stats`: those
+ * versions reset only `personal_stats` (back to `since: null`), so counts whose
+ * `since` no longer matches belong to stats reset since then and read as zero.
  */
 export const PERSONAL_EFFECT_STATS_STORAGE_KEY = "personal_stats_effects";
 
@@ -80,12 +84,12 @@ function normalizeCounts<T extends string>(
 }
 
 /**
- * `value` is what `personal_stats` holds and `effects` what
- * `PERSONAL_EFFECT_STATS_STORAGE_KEY` holds. Missing or invalid fields become zero.
+ * `value` is what `personal_stats` holds and `effectsByType` the effect counts.
+ * Missing or invalid fields become zero.
  */
 export function normalizeStats(
   value: unknown,
-  effects?: unknown,
+  effectsByType?: unknown,
 ): PersonalStats {
   const v =
     value && typeof value === "object"
@@ -99,20 +103,35 @@ export function normalizeStats(
       REACTION_TYPES,
       zeroReactions,
     ),
-    effectsByType: normalizeCounts(effects, EFFECT_TYPES, zeroEffects),
+    effectsByType: normalizeCounts(effectsByType, EFFECT_TYPES, zeroEffects),
     connectionMs: count(v.connectionMs),
     since: typeof v.since === "number" && v.since > 0 ? v.since : null,
   };
 }
 
-/** Reads the stats from the `chrome.storage.sync` items under both keys. */
+/**
+ * Reads the stats from the `chrome.storage.sync` items under both keys. Effect
+ * counts count only while their `since` matches `personal_stats` (see
+ * `PERSONAL_EFFECT_STATS_STORAGE_KEY`).
+ */
 export function statsFromStorage(
   items: Record<string, unknown>,
 ): PersonalStats {
-  return normalizeStats(
-    items[PERSONAL_STATS_STORAGE_KEY],
-    items[PERSONAL_EFFECT_STATS_STORAGE_KEY],
-  );
+  const stats = normalizeStats(items[PERSONAL_STATS_STORAGE_KEY]);
+  const effects = items[PERSONAL_EFFECT_STATS_STORAGE_KEY];
+  if (
+    stats.since !== null &&
+    effects &&
+    typeof effects === "object" &&
+    (effects as Record<string, unknown>).since === stats.since
+  ) {
+    stats.effectsByType = normalizeCounts(
+      (effects as Record<string, unknown>).byType,
+      EFFECT_TYPES,
+      zeroEffects,
+    );
+  }
+  return stats;
 }
 
 /**
@@ -123,6 +142,9 @@ export function statsToStorage(stats: PersonalStats): Record<string, unknown> {
   const { effectsByType, ...rest } = stats;
   return {
     [PERSONAL_STATS_STORAGE_KEY]: rest,
-    [PERSONAL_EFFECT_STATS_STORAGE_KEY]: effectsByType,
+    [PERSONAL_EFFECT_STATS_STORAGE_KEY]: {
+      since: stats.since,
+      byType: effectsByType,
+    },
   };
 }

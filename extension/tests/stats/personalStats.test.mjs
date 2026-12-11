@@ -11,9 +11,14 @@ import {
 } from "../../src/domain/personalStats.ts";
 import { ChromePersonalStatsRepository } from "../../src/infrastructure/storage/ChromePersonalStatsRepository.ts";
 
-/** `chrome.storage.sync` の get / set だけを持つ偽物。`items` が保存されている中身。 */
+/**
+ * `chrome.storage.sync` の get / set だけを持つ偽物。`items` が保存されている中身で、`items.writes` に
+ * set のたびに書いたキーを残す。
+ */
 function fakeSyncStorage(t, initial) {
   const items = structuredClone(initial);
+  const writes = [];
+  Object.defineProperty(items, "writes", { value: writes, enumerable: false });
   const previousChrome = globalThis.chrome;
   globalThis.chrome = {
     storage: {
@@ -25,6 +30,7 @@ function fakeSyncStorage(t, initial) {
               .map((k) => [k, structuredClone(items[k])]),
           ),
         set: async (values) => {
+          writes.push(Object.keys(values).sort());
           Object.assign(items, structuredClone(values));
         },
       },
@@ -80,7 +86,11 @@ test("エフェクトの回数を別のキーに保存し、リセットする",
   assert.equal(stats.effectsByType.clap, 1);
   // personal_stats は旧版の知っている形のまま（エフェクトの数を持たない）。
   assert.equal("effectsByType" in items[PERSONAL_STATS_STORAGE_KEY], false);
-  assert.equal(items[PERSONAL_EFFECT_STATS_STORAGE_KEY].fireworks, 2);
+  assert.equal(items[PERSONAL_EFFECT_STATS_STORAGE_KEY].byType.fireworks, 2);
+  assert.equal(
+    items[PERSONAL_EFFECT_STATS_STORAGE_KEY].since,
+    items[PERSONAL_STATS_STORAGE_KEY].since,
+  );
 
   await repo.reset();
   const reset = await repo.getAll();
@@ -108,4 +118,51 @@ test("同期している別の端末の旧版が personal_stats を書き戻し�
   const stats = await repo.getAll();
   assert.equal(stats.reactionsByType.smile, 2);
   assert.equal(stats.effectsByType.missile, 1);
+});
+
+test("同期している別の端末の旧版がリセットしたら、エフェクトの数も 0 から数え直す", async (t) => {
+  const items = fakeSyncStorage(t, {});
+  const repo = new ChromePersonalStatsRepository();
+  await repo.incrementEffect("clap");
+  await repo.incrementEffect("clap");
+
+  // 旧版のリセットは personal_stats だけを空に戻す（since も null）。
+  items[PERSONAL_STATS_STORAGE_KEY] = {
+    roomsCreated: 0,
+    roomsJoined: 0,
+    reactionsByType: {
+      fav: 0,
+      thumbs_up: 0,
+      smile: 0,
+      cry: 0,
+      middle_finger: 0,
+    },
+    connectionMs: 0,
+    since: null,
+  };
+  assert.equal(totalEffects(await repo.getAll()), 0);
+
+  // その後に数えた分だけになる。
+  await repo.incrementEffect("party");
+  const stats = await repo.getAll();
+  assert.equal(stats.effectsByType.clap, 0);
+  assert.equal(stats.effectsByType.party, 1);
+  assert.notEqual(stats.since, null);
+});
+
+test("書くのは値が変わったキーだけ", async (t) => {
+  const items = fakeSyncStorage(t, {});
+  const repo = new ChromePersonalStatsRepository();
+
+  // 最初の 1 回は計測の開始（since）が両方のキーに入る。
+  await repo.incrementReaction("fav");
+  await repo.incrementEffect("missile");
+  await repo.incrementRoomsJoined();
+  await repo.addConnectionMs(1000);
+  assert.deepEqual(items.writes, [
+    [PERSONAL_EFFECT_STATS_STORAGE_KEY, PERSONAL_STATS_STORAGE_KEY].sort(),
+    [PERSONAL_EFFECT_STATS_STORAGE_KEY],
+    [PERSONAL_STATS_STORAGE_KEY],
+    [PERSONAL_STATS_STORAGE_KEY],
+  ]);
 });

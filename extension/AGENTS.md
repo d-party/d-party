@@ -239,6 +239,10 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   中ではなく別のキー `personal_stats_effects` に持つ。エフェクトを数える前の版は `personal_stats` を知っている
   項目だけで書き戻すので、同期している別の端末にその版が残っていると、中に入れた数が消えるため。項目を足すときも
   同じ理由で別のキーにする。どちらのキーも名前を変えない。
+  - `personal_stats_effects` は `{ since, byType }` で、`since` は `personal_stats` の写し。旧版のリセットは
+    `personal_stats` だけを戻す（`since` が null になる）ので、`since` が食い違ったエフェクトの数は 0 として読む。
+  - 書くのは値が変わったキーだけ（`ChromePersonalStatsRepository.mutate`）。同期はキーごとに最後の書き込みが
+    残るので、変わっていないキーを手元の古い写しで書き戻すと、別の端末で数えた分が消える。
 - React の hook は React 19 の使い方に合わせる。
   - `chrome.storage` のような外のストアは `useEffect` + `useState` で購読せず、
     `components/storageStore.ts` の `createStorageStore` を `useSyncExternalStore` で読む
@@ -283,7 +287,7 @@ pnpm build          # localhost（http / ws）向け → dist/
 pnpm build:prod     # d-party.net（https / wss）向け。manifest から localhost の権限を除く
 pnpm dev            # rspack --watch
 pnpm api:generate && pnpm typecheck && pnpm lint
-pnpm test           # 再生の同期のテスト（node --test。tests/sync/）
+pnpm test           # node --test（再生の同期 tests/sync/ · 個人の実績 tests/stats/）
 pnpm storybook      # :6006
 ```
 

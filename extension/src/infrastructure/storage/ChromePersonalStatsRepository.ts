@@ -36,12 +36,26 @@ export class ChromePersonalStatsRepository {
     return this.queue;
   }
 
+  /**
+   * Writes only the keys whose value changed. Rewriting an unchanged key would put
+   * this device's copy back over a newer one synced from another device (the
+   * sync keeps the last write of each key), losing counts made there.
+   */
   private mutate(fn: (stats: PersonalStats) => void): Promise<void> {
     return this.enqueue(async () => {
       const stats = await this.getAll();
+      const before = serialize(statsToStorage(stats));
       if (stats.since === null) stats.since = Date.now();
       fn(stats);
-      await chrome.storage.sync.set(statsToStorage(stats));
+      const after = statsToStorage(stats);
+      const changed = Object.fromEntries(
+        Object.entries(after).filter(
+          ([key, value]) => JSON.stringify(value) !== before[key],
+        ),
+      );
+      if (Object.keys(changed).length > 0) {
+        await chrome.storage.sync.set(changed);
+      }
     });
   }
 
@@ -75,4 +89,11 @@ export class ChromePersonalStatsRepository {
   onChange(listener: (stats: PersonalStats) => void): () => void {
     return onSyncKeysChanged(STORAGE_KEYS, () => this.getAll().then(listener));
   }
+}
+
+/** A snapshot of each item, taken before `fn` mutates the stats in place. */
+function serialize(items: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(items).map(([key, value]) => [key, JSON.stringify(value)]),
+  );
 }
