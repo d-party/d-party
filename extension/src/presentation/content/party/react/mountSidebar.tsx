@@ -20,11 +20,12 @@ export interface MountedSidebar {
   store: SidebarStore;
   controller: SidebarController;
   /**
-   * バージョン確認が終わったら解決する（結果は `store` の `updateRequired`）。確認はサイドバーを
-   * 初めて表示したときに始まるので、作成ボタンを押した時点では始まっている。応答の前に押された
-   * ときに、結果を待ってから作成するかを決めるためのもの。失敗しても reject しない。
+   * 最初のヘルスチェックとバージョン確認が終わったら解決する（結果は `store` の `connectionStatus` と
+   * `updateRequired`）。確認はサイドバーを初めて表示したときに始まるので、作成ボタンを押した時点では
+   * 始まっている。応答の前に押されたときに、結果を待ってから作成するかを決めるためのもの。
+   * 待つのは `BACKEND_CHECK_WAIT_MS` まで（過ぎたら止めない側に倒す）で、reject しない。
    */
-  versionChecked: () => Promise<void>;
+  backendChecked: () => Promise<void>;
 }
 
 /**
@@ -82,13 +83,19 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
     </PortalContainerContext>,
   );
 
-  const versionChecked = scheduleBackendChecks(store);
+  const backendChecked = scheduleBackendChecks(store);
 
-  return { store, controller, versionChecked };
+  return { store, controller, backendChecked };
 }
 
 /** メンテナンス中に復旧を確かめ直す間隔。 */
 const HEALTH_RECHECK_MS = 30_000;
+
+/**
+ * 作成ボタンが確認の応答より先に押されたとき、結果を待つ上限。応答の無い backend で作成を
+ * 止めたままにしない（background のバージョン確認の見切りと同じ 5 秒）。
+ */
+const BACKEND_CHECK_WAIT_MS = 5000;
 
 /**
  * 初回表示時に、ヘルスチェックと拡張機能のバージョン確認をする。
@@ -101,17 +108,27 @@ const HEALTH_RECHECK_MS = 30_000;
  * fetch は background に任せる。公開ページから localhost への fetch は Chrome の
  * Local Network Access で止められるが、host_permissions を持つ background は通る。
  *
- * 返す関数は、バージョン確認の終わりを待つ（まだ始まっていなければ、すぐ解決する）。
+ * 返す関数は、最初のヘルスチェックとバージョン確認の終わりを `BACKEND_CHECK_WAIT_MS` まで待つ
+ * （まだ始まっていなければ、すぐ解決する）。
  */
 function scheduleBackendChecks(store: SidebarStore): () => Promise<void> {
-  let versionCheck: Promise<void> | null = null;
+  let checks: Promise<unknown> | null = null;
   const unsubscribe = store.subscribe(() => {
     if (!store.getSnapshot().visible) return;
     unsubscribe();
-    void checkHealth(store);
-    versionCheck = checkVersion(store);
+    checks = Promise.all([checkHealth(store), checkVersion(store)]);
   });
-  return () => versionCheck ?? Promise.resolve();
+  return async () => {
+    if (checks === null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      checks,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, BACKEND_CHECK_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
 }
 
 /**
@@ -133,7 +150,10 @@ async function checkVersion(store: SidebarStore): Promise<void> {
   }
 }
 
-/** 通らない間は `maintenance` にして 30 秒ごとにやり直し、通ったら元へ戻す。 */
+/**
+ * 通らない間は `maintenance` にして 30 秒ごとにやり直し、通ったら元へ戻す。返す Promise は
+ * 1 回目の結果を出したら解決する（やり直しは待たない）。
+ */
 async function checkHealth(store: SidebarStore): Promise<void> {
   const healthy = await isBackendHealthy();
   const { connectionStatus } = store.getSnapshot();

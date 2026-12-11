@@ -2,6 +2,7 @@ import {
   CircleArrowUp,
   Crown,
   ExternalLink,
+  LoaderCircle,
   LogOut,
   PartyPopper,
   Plus,
@@ -87,6 +88,7 @@ export function CreatePanel({
   onCreateRoom,
   maintenance = false,
   updateRequired = false,
+  pending = false,
   draftSettings,
   onChangeDraftSettings,
 }: {
@@ -95,6 +97,8 @@ export function CreatePanel({
   maintenance?: boolean;
   /** 拡張機能が backend の求める版に届いていなければ作成させず、アップデートを促す。 */
   updateRequired?: boolean;
+  /** 押された後、確認の結果を待っている。重ねて押させない。 */
+  pending?: boolean;
   draftSettings: RoomSettingsValue;
   onChangeDraftSettings: (next: RoomSettingsValue) => void;
 }): React.JSX.Element {
@@ -151,8 +155,20 @@ export function CreatePanel({
             <TooltipContent>{disabledReason}</TooltipContent>
           </Tooltip>
         ) : (
-          <Button onClick={onCreateRoom} className="w-full">
-            ルームを作成
+          <Button
+            onClick={onCreateRoom}
+            disabled={pending}
+            aria-busy={pending}
+            className="w-full"
+          >
+            {pending ? (
+              <>
+                <LoaderCircle className="animate-spin" aria-hidden />
+                確認しています…
+              </>
+            ) : (
+              "ルームを作成"
+            )}
           </Button>
         )}
       </div>
