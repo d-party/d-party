@@ -7,7 +7,13 @@ from django.test import TransactionTestCase
 
 from . import presence
 from .consumers import AnimePartyConsumer
-from .factories import AnimeRoomFactory, enter, is_in_room, pending_reactions
+from .factories import (
+    CREATE_OPTION,
+    AnimeRoomFactory,
+    enter,
+    is_in_room,
+    pending_reactions,
+)
 from .models import ANIME_STORE, Room
 
 
@@ -34,6 +40,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await communicator.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": user_name1,
                 "user_icon": user_icon1,
                 "part_id": "123456",
@@ -115,6 +122,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await communicator1.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": user_name1,
                 "part_id": "123456",
                 "request_id": 100,
@@ -158,7 +166,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
                     "src": "blob:https://anime.dmkt-sp.jp/xxxxxxxxxxxxxxxxxxx",
                     "paused": "False",
                     "rate": "1",
-                    "part_id": "00000000",
+                    "part_id": "123456",
                 },
                 "request_id": 100,
             }
@@ -179,6 +187,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await host.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host_user",
                 "part_id": "123456",
                 "request_id": 100,
@@ -230,6 +239,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await host.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host_user",
                 "part_id": "123456",
                 "request_id": 100,
@@ -277,6 +287,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await host.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host_user",
                 "part_id": "123456",
                 "request_id": 100,
@@ -317,6 +328,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await host.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host_user",
                 "part_id": "123456",
                 "request_id": 100,
@@ -366,6 +378,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await host.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host_user",
                 "part_id": "123456",
                 "title": "第1話",
@@ -390,7 +403,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await host.send_json_to(
             {
                 "action": "video_operation",
-                "operation": "playing",
+                "operation": "loaded",
                 "title": "第2話",
                 "option": {
                     "time": "12",
@@ -399,11 +412,12 @@ class TestAnimePartyConsumer(TransactionTestCase):
                     "rate": "1",
                     "part_id": "222222",
                 },
+                "from_part_id": "123456",
                 "request_id": 100,
             }
         )
         vop = await self._recv_until(spectator, "video_operation")
-        assert vop["operation"] == "playing"
+        assert vop["operation"] == "loaded"
         assert vop["title"] == "第2話"
         assert vop["option"]["time"] == 12
 
@@ -430,7 +444,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
     @pytest.mark.django_db(transaction=True)
     @pytest.mark.asyncio
     async def test_spectate_survives_host_targeted_messages(self):
-        """sync_request（HostSend）等が飛んでも観覧者はクラッシュしないテスト。
+        """ホスト宛ての配信（HostSend。ホストの委譲で飛ぶ host_change）でも観覧者はクラッシュしないテスト。
 
         観覧者は参加者として入室しないため、host_send ハンドラがガードされていないと
         renew_state で AttributeError → 1011 close となる。後続の video_operation を
@@ -442,6 +456,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await host.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host_user",
                 "part_id": "123456",
                 "request_id": 100,
@@ -458,11 +473,26 @@ class TestAnimePartyConsumer(TransactionTestCase):
             {"action": "spectate", "room_id": room_id, "request_id": 100}
         )
         await self._recv_until(spectator, "spectate")
+        guest = WebsocketCommunicator(
+            AnimePartyConsumer.as_asgi(), "/anime-store/party/"
+        )
+        await guest.connect()
+        await guest.send_json_to(
+            {
+                "action": "join",
+                "user_name": "guest_user",
+                "room_id": room_id,
+                "request_id": 100,
+            }
+        )
+        await self._recv_until(guest, "room_setting")
 
-        # ホストが sync_request を投げる（HostSend が観覧者にも配送される）。
-        await host.send_json_to({"action": "sync_request", "request_id": 100})
-        # 直後に video_operation を送り、観覧者がまだ受信できる＝クラッシュしていない。
-        await host.send_json_to(
+        # ホストが抜けて委譲される（host_change の HostSend が観覧者にも配送される）。
+        await host.disconnect()
+        await self._recv_until(guest, "server_message")
+        await self._recv_until(spectator, "leave")
+        # 続けて video_operation を送り、観覧者がまだ受信できる＝クラッシュしていない。
+        await guest.send_json_to(
             {
                 "action": "video_operation",
                 "operation": "playing",
@@ -480,7 +510,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         assert vop["operation"] == "playing"
 
         await spectator.disconnect()
-        await host.disconnect()
+        await guest.disconnect()
 
     async def _recv_until(self, communicator, action):
         """指定 action のメッセージが来るまで読み進めて返す（順序に依存しない検証用）。
@@ -501,6 +531,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await communicator.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": user_name,
                 "part_id": "123456",
                 "request_id": 100,
@@ -829,6 +860,7 @@ class TestAnimePartyConsumer(TransactionTestCase):
         await communicator.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": user_name,
                 "part_id": "123456",
                 "request_id": 100,

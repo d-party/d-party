@@ -7,7 +7,13 @@ from django.db import IntegrityError
 from . import repository
 from .codes import is_room_code
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
-from .factories import AnimeRoomFactory, DmmRoomFactory, enter, stored_room
+from .factories import (
+    CREATE_OPTION,
+    AnimeRoomFactory,
+    DmmRoomFactory,
+    enter,
+    stored_room,
+)
 from .format import RoomSetting
 from .models import ANIME_STORE, DMM_TV, SERVICES, Room, service_of
 
@@ -126,7 +132,13 @@ async def test_the_other_services_endpoint_cannot_join_a_room():
     host = WebsocketCommunicator(AnimePartyConsumer.as_asgi(), "/anime-store/party/")
     await host.connect()
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     created = await host.receive_json_from()
     guest = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
@@ -153,7 +165,13 @@ async def test_create_and_join_tell_the_room_code():
     host = WebsocketCommunicator(AnimePartyConsumer.as_asgi(), "/anime-store/party/")
     await host.connect()
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     created = await host.receive_json_from()
     room = await stored_room(created["room_id"])

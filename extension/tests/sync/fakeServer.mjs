@@ -15,8 +15,6 @@ const END_TOLERANCE = 1.0;
 const MAX_TIME = 604_800;
 const SEEK_NOOP_PLAYING = 0.5;
 const SEEK_NOOP_PAUSED = 0.05;
-const LEGACY_SYNC_TOLERANCE = 0.5;
-const LEGACY_SYNC_QUIET_MS = 2000;
 const MAX_SAMPLE_AGE_MS = 10_000;
 const MAX_SAMPLE_AHEAD_MS = 500;
 const NAV_HINTS = new Set(["next", "prev", "next_thumbnail", "prev_thumbnail"]);
@@ -39,7 +37,6 @@ const outcome = (status, state, extra = {}) => ({
 const rejected = (state, reason) => outcome("rejected", state, { reason });
 const applied = (state, partChanged = false) =>
   outcome("applied", state, { store: true, part_changed: partChanged });
-const legacy = (op) => op.base_rev === null || op.base_rev === undefined;
 const titleOf = (state, op) => op.title || (state ? state.title : "");
 
 function sampleTime(op, nowMs) {
@@ -51,7 +48,7 @@ function sampleTime(op, nowMs) {
 }
 
 function catchUp(state, op, at) {
-  if (state === null || at >= state.at) return [op, at];
+  if (at >= state.at) return [op, at];
   if (op.paused) return [op, state.at];
   const elapsed = ((state.at - at) / 1000) * op.rate;
   const time = Math.min(Math.max(op.time + elapsed, 0), MAX_TIME);
@@ -67,53 +64,30 @@ function full(state, op, at) {
     rate: op.rate,
     at,
     title: titleOf(state, op),
-    changed: state ? state.changed : 0,
   };
 }
 
 function relay(state, op) {
-  if (state === null || !op.title || op.title === state.title) {
-    return outcome("relay", state);
-  }
+  if (!op.title || op.title === state.title) return outcome("relay", state);
   return outcome("relay", { ...state, title: op.title }, { store: true });
-}
-
-function begin(op, at, isHost) {
-  if (!isHost) return outcome("relay", null);
-  return applied(full(null, op, at), true);
 }
 
 const hint = (state) => outcome("relay", state);
 
-function legacyHeartbeat(state, op, at, nowMs) {
-  if (op.part_id !== state.part_id) return outcome("relay", state);
-  const same =
-    op.part_id === state.part_id &&
-    op.paused === state.paused &&
-    close(op.rate, state.rate) &&
-    Math.abs(op.time - position(state, at)) <= LEGACY_SYNC_TOLERANCE;
-  if (same) return relay(state, op);
-  if (nowMs - state.changed < LEGACY_SYNC_QUIET_MS) {
-    return rejected(state, "stale");
-  }
-  return applied(full(state, op, at));
+/** `playback._begin` の写し。状態の無いルームでは、ホストの操作からタイムラインを始める。 */
+function begin(op, nowMs, isHost) {
+  if (!isHost) return rejected(null, "no_state");
+  return applied(full(null, op, sampleTime(op, nowMs)), true);
 }
 
-function heartbeat(state, op, at, nowMs, isHost) {
+function heartbeat(state, op, isHost) {
   if (!isHost) return rejected(state, "not_host");
-  if (state === null) return begin(op, at, true);
-  if (legacy(op)) return legacyHeartbeat(state, op, at, nowMs);
   if (op.part_id !== state.part_id) return rejected(state, "part_mismatch");
-  if ((op.base_rev || 0) < state.rev) return rejected(state, "stale");
+  if (op.base_rev < state.rev) return rejected(state, "stale");
   return relay(state, op);
 }
 
-function changePart(state, op, at, isHost) {
-  if (legacy(op)) {
-    if (isHost && op.kind === "loaded")
-      return applied(full(state, op, at), true);
-    return outcome("relay", state);
-  }
+function changePart(state, op, at) {
   if (op.kind !== "loaded" || op.from_part_id !== state.part_id) {
     return rejected(state, "part_mismatch");
   }
@@ -152,7 +126,6 @@ function withinPart(state, op, at, nowMs) {
   const change = CHANGES[op.kind];
   if (change === undefined) {
     if (op.kind === "loaded") return outcome("noop", state);
-    if (legacy(op)) return relay(state, op);
     return rejected(state, "unknown_operation");
   }
   const fields = change(state, op, at);
@@ -168,19 +141,13 @@ function withinPart(state, op, at, nowMs) {
 }
 
 /** `playback.decide` の写し。 */
-export function decide(state, op, nowMs, options) {
-  const result = decideUnstamped(state, op, nowMs, options);
-  if (result.status !== "applied" || result.state === null) return result;
-  return { ...result, state: { ...result.state, changed: nowMs } };
-}
-
-function decideUnstamped(state, sent, nowMs, { isHost, oneWay = false }) {
+export function decide(state, sent, nowMs, { isHost, oneWay = false }) {
   if (oneWay && !isHost) return rejected(state, "one_way");
+  if (NAV_HINTS.has(sent.kind)) return hint(state);
+  if (state === null) return begin(sent, nowMs, isHost);
+  if (sent.kind === "sync") return heartbeat(state, sent, isHost);
   const [op, at] = catchUp(state, sent, sampleTime(sent, nowMs));
-  if (NAV_HINTS.has(op.kind)) return hint(state);
-  if (op.kind === "sync") return heartbeat(state, op, at, nowMs, isHost);
-  if (state === null) return begin(op, at, isHost);
-  if (op.part_id !== state.part_id) return changePart(state, op, at, isHost);
+  if (op.part_id !== state.part_id) return changePart(state, op, at);
   return withinPart(state, op, at, nowMs);
 }
 
@@ -387,22 +354,18 @@ export class FakeServer {
 
   create(connection, message) {
     const member = this.enter(connection, message, true);
+    // `option` が無ければ、状態を持たずに始まる（ホストの次の操作か定期報告から始まる）。
     if (message.option) {
-      const result = decide(
+      this.state = decide(
         null,
         this.operationOf(
           "create",
           { ...message.option, part_id: message.part_id },
-          {
-            at: message.at,
-            base_rev: 0,
-            title: message.title,
-          },
+          { at: message.at, title: message.title },
         ),
         this.now(),
         { isHost: true },
-      );
-      this.state = result.state;
+      ).state;
     }
     this.reply(member, this.entered("create", member));
     this.reply(member, this.roomSetting());
@@ -435,7 +398,11 @@ export class FakeServer {
       paused: option.paused === true || option.paused === "True",
       rate: Number.isFinite(rate) && rate > 0 && rate <= 16 ? rate : 1,
       at: fields.at ?? null,
-      base_rev: fields.base_rev ?? null,
+      // 無い · 読めない値は 0（どの状態よりも古い。format.py の `Revision`）。
+      base_rev:
+        Number.isInteger(fields.base_rev) && fields.base_rev >= 0
+          ? fields.base_rev
+          : 0,
       from_part_id: fields.from_part_id ?? null,
       title: fields.title ?? null,
     };
@@ -461,9 +428,8 @@ export class FakeServer {
       });
     }
     if (result.status !== "applied" && result.status !== "relay") return;
-    const asSent =
-      result.status === "relay" &&
-      (message.base_rev === undefined || NAV_HINTS.has(message.operation));
+    // 話を移す操作は送り主の値のまま配る（受け手が `option.part_id` で当てるかを決める）。
+    const asSent = NAV_HINTS.has(message.operation);
     this.broadcast(member, {
       action: "video_operation",
       room_id: this.roomId,

@@ -37,8 +37,7 @@ test("入室したゲストは、ホストに聞かずにルームの位置へ�
   assert.deepEqual(world.outOfSync(), []);
   assert.deepEqual(host.operations(), ["playing"]);
   for (const guest of guests) assert.deepEqual(guest.operations(), []);
-  // 入室のたびにホストへ問い合わせない（以前は sync_request → sync_response が人数分飛んだ）。
-  assert.equal(world.server.countSent("sync_request"), 0);
+  // 入室のたびに聞き直さない（join の応答に載る状態に合わせる）。
   assert.equal(world.server.countSent("sync_response"), 0);
 });
 
@@ -275,8 +274,8 @@ test("Pod の入れ替えで全員が切れても、何も送らずに同じ位�
     assert.ok(client.statuses.includes("reconnecting"));
     assert.equal(client.statuses.at(-1), "connected");
   }
-  // 戻った人はホストに聞かない。
-  assert.equal(world.server.countSent("sync_request"), 0);
+  // 戻った人は聞き直さない（join の応答に載る状態に合わせる）。
+  assert.equal(world.server.countSent("sync_response"), 0);
 });
 
 test("閉じかけの接続へ操作を送っても、「通信が終了」とは出さずに再接続する", async (t) => {

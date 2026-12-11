@@ -6,7 +6,7 @@ from channels.testing import WebsocketCommunicator
 
 from . import presence
 from .consumers import AnimePartyConsumer
-from .factories import AnimeRoomFactory
+from .factories import CREATE_OPTION, AnimeRoomFactory
 from .models import Room
 
 
@@ -28,7 +28,13 @@ def _counts() -> tuple[int, int]:
 @pytest.mark.django_db(transaction=True)
 async def test_second_create_is_ignored():
     communicator = await _connect()
-    create = {"action": "create", "user_name": "a", "part_id": "1", "request_id": 1}
+    create = {
+        "action": "create",
+        "option": CREATE_OPTION,
+        "user_name": "a",
+        "part_id": "1",
+        "request_id": 1,
+    }
     await communicator.send_json_to(create)
     for _ in range(3):  # create, user_list, room_setting
         await communicator.receive_json_from()

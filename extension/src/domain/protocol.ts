@@ -66,8 +66,11 @@ export interface CreateRoomMessage {
   part_id: string;
   /** OGP 用の作品名。作成時に一度だけ送る。 */
   title: string;
-  /** 作った人のプレイヤーの状態。ルームのタイムラインはここから始まる。 */
-  option?: PlayerOption;
+  /**
+   * 作った人のプレイヤーの状態。ルームのタイムラインはここから始まる（無ければ状態の無いルームになり、
+   * ホストの次の操作か定期報告から始まる）。
+   */
+  option: PlayerOption;
   /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
   at?: number;
   request_id: number;
@@ -94,8 +97,8 @@ export interface VideoOperationMessage {
   title?: string;
   /** 操作ごとの乱数。付けると、結果が `op_result` で自分にだけ返る。 */
   op_id?: string;
-  /** 送った時点で当て終えていた再生状態の `rev`。 */
-  base_rev?: number;
+  /** 送った時点で当て終えていた再生状態の `rev`。無ければサーバーは 0（どの状態よりも古い）として読む。 */
+  base_rev: number;
   /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
   at?: number;
   /** `loaded` で話を移したとき、移る前にいた話。ルームの話と同じときだけ、ルームが移る。 */
@@ -111,15 +114,9 @@ export interface PingMessage {
   request_id: number;
 }
 
+/** 今の再生状態を聞く。サーバーが本人へ `sync_response` で答える（ホストには聞かない）。 */
 export interface SyncRequestMessage {
   action: "sync_request";
-  request_id: number;
-}
-
-export interface SyncResponseMessage {
-  action: "sync_response";
-  to_user: User;
-  option: PlayerOption;
   request_id: number;
 }
 
@@ -174,7 +171,6 @@ export type OutgoingMessage =
   | VideoOperationMessage
   | PingMessage
   | SyncRequestMessage
-  | SyncResponseMessage
   | OperationNotificationMessage
   | LeaveMessage
   | UserListRequestMessage
@@ -195,7 +191,7 @@ export interface VideoOperationEvent {
   title?: string;
   /** 送り主が付けた操作の id。 */
   op_id?: string;
-  /** 操作を当てた後の再生状態。まだ無いルーム（旧版のホストが作った直後）では届かない。 */
+  /** 操作を当てた後の再生状態。状態の無いルームへ配られた「次の話」などには付かない。 */
   state?: PlaybackState;
 }
 
@@ -205,7 +201,7 @@ export interface OpResultEvent {
   op_id: string;
   /** `applied`: 受け付けた（状態を変えた · 配った）。`noop`: 今の状態と同じ。`rejected`: 受け付けない。 */
   status: "applied" | "noop" | "rejected";
-  /** `one_way` · `part_mismatch` · `not_host` · `stale` · `unknown_operation`。 */
+  /** `one_way` · `part_mismatch` · `not_host` · `stale` · `unknown_operation` · `no_state`。 */
   reason: string;
   state: PlaybackState | null;
 }
@@ -215,7 +211,7 @@ export interface PongEvent {
   client_time: number;
   /** サーバー時刻（ms）。 */
   server_time: number;
-  /** 今の再生状態の `rev`（まだ無ければ 0）。 */
+  /** 今の再生状態の `rev`（状態の無いルームでは 0）。 */
   rev: number;
 }
 
@@ -247,7 +243,8 @@ export interface JoinEvent {
 export interface ServerMessageEvent {
   action: "server_message";
   /** `failed_spectate` はタイマー画面（frontend）にだけ届く。 */
-  message_type: "failed_join" | "failed_spectate" | "host_change" | "room_deleted";
+  message_type:
+    "failed_join" | "failed_spectate" | "host_change" | "room_deleted";
 }
 
 export interface UserAddEvent {
@@ -265,16 +262,11 @@ export interface LeaveEvent {
   user: User;
 }
 
-export interface SyncRequestEvent {
-  action: "sync_request";
-  user: User;
-}
-
+/** `sync_request` への答え。サーバーが持つ再生状態から、聞いた本人へ直接返る（状態の無いルームでは返らない）。 */
 export interface SyncResponseEvent {
   action: "sync_response";
   option: SyncOption;
-  /** サーバーが再生状態から直接答えたときに付く。 */
-  state?: PlaybackState;
+  state: PlaybackState;
 }
 
 export interface OperationNotificationEvent {
@@ -317,7 +309,6 @@ export type IncomingMessage =
   | UserAddEvent
   | UserListEvent
   | LeaveEvent
-  | SyncRequestEvent
   | SyncResponseEvent
   | OperationNotificationEvent
   | ReactionEvent

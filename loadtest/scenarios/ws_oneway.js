@@ -43,16 +43,17 @@ export const options = {
     host_broadcast_ok: ['rate>0.95'],
     ws_connect_time: ['p(95)<1000'],
     broadcast_latency: ['p(95)<500'],
+    // 配られた ping が 1 つも無いと broadcast_latency は空のまま通るので、届いたことも見る。
+    broadcast_received: ['count>0'],
   },
 };
 
-// waitFor が指定時間内に解決したら true、タイムアウトしたら false を返す（例外にしない）。
+// waitFor が指定時間内に解決したらそのメッセージ、タイムアウトしたら null を返す（例外にしない）。
 async function received(participant, action, timeoutMs) {
   try {
-    await participant.waitFor(action, timeoutMs);
-    return true;
+    return await participant.waitFor(action, timeoutMs);
   } catch (_) {
-    return false;
+    return null;
   }
 }
 
@@ -89,15 +90,19 @@ async function runRoom() {
 
     const viewers = participants.slice(1);
 
-    // 3a) 挙動チェック: 非オーナー(viewer)の video_operation はブロックされる。
+    // 3a) 挙動チェック: 非オーナー(viewer)の video_operation はブロックされる。host へ届かず、
+    // viewer へ返る op_result が一方通行で断られたこと（one_way）を示す。届かないだけでは、
+    // ping が別の理由（noop など）で配られなかった場合と区別できない。
     const hostGotViewerOp = received(host, 'video_operation', 1200);
+    const viewerResult = received(viewers[0], 'op_result', 1200);
     viewers[0].send(videoPingMsg({ partId: PART_ID }));
-    oneWayEnforced.add((await hostGotViewerOp) === false);
+    const [leaked, result] = await Promise.all([hostGotViewerOp, viewerResult]);
+    oneWayEnforced.add(leaked === null && result !== null && result.reason === 'one_way');
 
     // 3b) 挙動チェック: host の video_operation は viewer へ届く。
     const viewerGotHostOp = received(viewers[0], 'video_operation', 1200);
     host.send(videoPingMsg({ partId: PART_ID }));
-    hostBroadcastOk.add(await viewerGotHostOp);
+    hostBroadcastOk.add((await viewerGotHostOp) !== null);
 
     // 4) 負荷フェーズ: host だけが定期 ping を送り、N-1 の viewer へ配信増幅する。
     const stop = every(PING_INTERVAL_MS, () => host.send(videoPingMsg({ partId: PART_ID })));

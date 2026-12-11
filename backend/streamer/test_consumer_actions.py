@@ -1,11 +1,10 @@
 """``AnimePartyConsumer`` のうち ``tests.py`` が触れていないアクションのテスト。
 
-sync_request / sync_response / operation_notification / user_list / leave と、
+sync_request / operation_notification / user_list / leave と、
 入室前のアクション・ホスト委譲・無人ルームの猶予つき削除を扱う。
 """
 
 import asyncio
-import uuid
 
 import pytest
 from channels.db import database_sync_to_async
@@ -15,6 +14,7 @@ from django.utils import timezone
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer
 from .factories import (
+    CREATE_OPTION,
     AnimeRoomFactory,
     anyone_in_any_room,
     enter,
@@ -68,7 +68,13 @@ async def _recv_until(communicator, action: str) -> dict:
 
 async def _create(communicator, user_name: str = "host") -> dict:
     await communicator.send_json_to(
-        {"action": "create", "user_name": user_name, "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": user_name,
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     created = await _recv_until(communicator, "create")
     await _drain(communicator)
@@ -113,11 +119,6 @@ def _is_alive(model, pk) -> bool:
     [
         {"action": "video_operation", "operation": "playing", "option": OPTION},
         {"action": "sync_request"},
-        {
-            "action": "sync_response",
-            "to_user": {"user_id": str(uuid.uuid4()), "user_name": "a"},
-            "option": OPTION,
-        },
         {"action": "operation_notification", "operation": "seeked"},
         {"action": "reaction", "reaction_type": "smile"},
         {"action": "user_list"},
@@ -192,27 +193,29 @@ async def test_leave_closes_the_connection_and_removes_the_user():
     await host.disconnect()
 
 
-async def test_sync_request_reaches_only_the_host():
-    host, _, [(asker, asker_user), (other, _)] = await _room_with_guests("a", "b")
+async def test_sync_request_in_a_room_without_a_timeline_gets_no_answer():
+    """状態の無いルームでは答えず、ホストにも回さない。"""
+    room = await database_sync_to_async(AnimeRoomFactory)()
+    host = await _connect()
+    await _join(host, str(room.room_id), "host")
+    asker = await _connect()
+    await _join(asker, str(room.room_id), "a")
+    await _drain(host)
 
     await asker.send_json_to({"action": "sync_request", "request_id": 2})
+    # 同じ接続のメッセージは順に処理されるので、応答が返れば上の処理は終わっている。
+    await asker.send_json_to({"action": "user_list", "request_id": 3})
 
-    request = await host.receive_json_from()
-    assert request["action"] == "sync_request"
-    assert request["user"]["user_id"] == asker_user["user_id"]
-    assert await other.receive_nothing()
+    assert (await asker.receive_json_from())["action"] == "user_list"
     assert await asker.receive_nothing()
-    for communicator in (host, asker, other):
+    assert await host.receive_nothing()
+    for communicator in (host, asker):
         await communicator.disconnect()
 
 
-async def test_sync_response_reaches_only_the_addressed_user():
-    host, created, [(asker, asker_user), (other, _)] = await _room_with_guests("a", "b")
-    spectator = await _connect()
-    await spectator.send_json_to(
-        {"action": "spectate", "room_id": created["room_id"], "request_id": 1}
-    )
-    await _recv_until(spectator, "spectate")
+async def test_sync_response_from_an_old_host_is_an_unknown_action():
+    """前の版のホストが ``sync_request`` に答える ``sync_response`` は、誰にも配らない。"""
+    host, _, [(asker, asker_user)] = await _room_with_guests("a")
 
     await host.send_json_to(
         {
@@ -223,77 +226,10 @@ async def test_sync_response_reaches_only_the_addressed_user():
         }
     )
 
-    response = await asker.receive_json_from()
-    assert response == {
-        "action": "sync_response",
-        # 拡張機能は Python の repr の文字列と比べる。
-        "option": {**OPTION, "paused": "False", "rate": "1"},
-    }
-    assert await other.receive_nothing()
-    assert await host.receive_nothing()
-    # 観覧の接続は参加者ではないので、宛先にならない。
-    assert await spectator.receive_nothing()
-    for communicator in (host, asker, other, spectator):
-        await communicator.disconnect()
-
-
-@pytest.mark.parametrize("one_way", [False, True], ids=["normal", "one_way"])
-async def test_sync_response_from_a_guest_is_dropped(one_way):
-    host, created, [(attacker, _), (victim, victim_user)] = await _room_with_guests(
-        "a", "b"
-    )
-    if one_way:
-        await host.send_json_to(
-            {"action": "update_setting", "one_way": True, "request_id": 2}
-        )
-        for communicator in (host, attacker, victim):
-            await _recv_until(communicator, "room_setting")
-
-    # ほかのゲスト宛ても、ホスト宛ても届かない。
-    for to_user in (victim_user, created["user"]):
-        await attacker.send_json_to(
-            {
-                "action": "sync_response",
-                "to_user": to_user,
-                "option": OPTION,
-                "request_id": 3,
-            }
-        )
-    # 同じ接続のメッセージは順に処理されるので、後から送ったリアクションが先に届けば、
-    # 上の sync_response は配られていない（時間で待つより確か）。
-    await attacker.send_json_to(
-        {"action": "reaction", "reaction_type": "smile", "request_id": 4}
-    )
-
-    for communicator in (victim, host):
-        assert (await communicator.receive_json_from())["action"] == "reaction"
-    for communicator in (host, attacker, victim):
-        await communicator.disconnect()
-
-
-async def test_sync_response_checks_the_stored_host_flag():
-    """接続が持っている is_host ではなく、在室情報の値で判定する（委譲は別の接続が書く）。"""
-    host, _, [(promoted, promoted_user), (asker, asker_user)] = await _room_with_guests(
-        "a", "b"
-    )
-    await host.disconnect()  # 最も早く入った promoted へ委譲される
-    assert (await _recv_until(promoted, "server_message"))["message_type"] == (
-        "host_change"
-    )
-    await _drain(promoted)
-    await _drain(asker)
-
-    await promoted.send_json_to(
-        {
-            "action": "sync_response",
-            "to_user": asker_user,
-            "option": OPTION,
-            "request_id": 2,
-        }
-    )
-
-    assert (await asker.receive_json_from())["action"] == "sync_response"
-    for communicator in (promoted, asker):
+    rejected = await host.receive_json_from()
+    assert (rejected["action"], rejected["response_status"]) == ("sync_response", 405)
+    assert await asker.receive_nothing()
+    for communicator in (host, asker):
         await communicator.disconnect()
 
 
@@ -320,28 +256,6 @@ async def test_operation_notification_from_a_guest_is_dropped_in_one_way():
     )
     assert (await other.receive_json_from())["action"] == "operation_notification"
     for communicator in (host, guest, other):
-        await communicator.disconnect()
-
-
-async def test_sync_response_from_a_promoted_host_is_delivered():
-    host, _, [(successor, _), (asker, asker_user)] = await _room_with_guests("a", "b")
-    await host.disconnect()
-    await _recv_until(successor, "server_message")  # host_change
-    await _drain(successor)
-    await _drain(asker)
-
-    await successor.send_json_to(
-        {
-            "action": "sync_response",
-            "to_user": asker_user,
-            "option": OPTION,
-            "request_id": 2,
-        }
-    )
-
-    response = await _recv_until(asker, "sync_response")
-    assert response["option"]["part_id"] == OPTION["part_id"]
-    for communicator in (successor, asker):
         await communicator.disconnect()
 
 
@@ -540,22 +454,24 @@ class TestVideoOperation:
     async def test_player_state_arrives_in_the_shape_the_extension_reads(self):
         """拡張機能は ``paused`` / ``rate`` を bool / number で送り、文字列で受け取る。"""
         host, created, [(guest, _)] = await _room_with_guests("guest")
-
-        await host.send_json_to(
-            {
-                "action": "video_operation",
-                "operation": "pause",
-                "title": "第2話",
-                "option": {
-                    "time": 754.25,
-                    "src": "blob:https://example/x",
-                    "paused": True,
-                    "rate": 1.5,
-                    "part_id": "1",
-                },
-                "request_id": 2,
-            }
-        )
+        option = {
+            "time": 754.25,
+            "src": "blob:https://example/x",
+            "paused": True,
+            "rate": 1.5,
+            "part_id": "1",
+        }
+        for operation in ("ratechange", "seek"):
+            await host.send_json_to(
+                {
+                    "action": "video_operation",
+                    "operation": operation,
+                    "title": "第2話",
+                    "option": option,
+                    "request_id": 2,
+                }
+            )
+        await _recv_until(guest, "video_operation")
 
         relayed = await guest.receive_json_from()
         # 再生状態（タイムライン）は test_playback_sync.py で確かめる。
@@ -563,7 +479,7 @@ class TestVideoOperation:
         assert relayed == {
             "action": "video_operation",
             "room_id": created["room_id"],
-            "operation": "pause",
+            "operation": "seek",
             "user": created["user"],
             "title": "第2話",
             "option": {
@@ -574,18 +490,22 @@ class TestVideoOperation:
                 "part_id": "1",
             },
         }
-        assert state["rev"] == 1
+        assert state["rev"] == 3
         assert await host.receive_nothing()
         for communicator in (host, guest):
             await communicator.disconnect()
 
     @staticmethod
-    async def _send_part_id(communicator, part_id: str) -> None:
+    async def _send_part_id(
+        communicator, part_id: str, operation: str = "loaded"
+    ) -> None:
+        """``loaded`` なら、ルームの話（``"1"``）から ``part_id`` へ移ったことにする。"""
         await communicator.send_json_to(
             {
                 "action": "video_operation",
-                "operation": "playing",
+                "operation": operation,
                 "option": {**OPTION, "part_id": part_id},
+                "from_part_id": "1",
                 "request_id": 2,
             }
         )
@@ -598,8 +518,8 @@ class TestVideoOperation:
     def _stored_part_id(room_id: str) -> str:
         return Room.objects.get(room_id=room_id).part_id
 
-    async def test_host_moving_to_another_episode_moves_the_room(self):
-        """あとから入る人（ロビーの転送先）は、ホストが今観ている話へ飛ぶ。"""
+    async def test_loading_another_episode_moves_the_room(self):
+        """あとから入る人（ロビーの転送先）は、ルームが今いる話へ飛ぶ。"""
         host, created, [(guest, _)] = await _room_with_guests("guest")
 
         await self._send_part_id(host, "22222222")
@@ -612,7 +532,7 @@ class TestVideoOperation:
     async def test_guest_on_another_episode_does_not_move_the_room(self):
         host, created, [(guest, _)] = await _room_with_guests("guest")
 
-        await self._send_part_id(guest, "33333333")
+        await self._send_part_id(guest, "33333333", "playing")
 
         assert await self._stored_part_id(created["room_id"]) == "1"
         for communicator in (host, guest):
@@ -709,7 +629,7 @@ class TestRoomSetting:
         await guest.send_json_to({"action": "sync_request", "request_id": 3})
 
         assert (await host.receive_json_from())["action"] == "reaction"
-        assert (await host.receive_json_from())["action"] == "sync_request"
+        assert (await guest.receive_json_from())["action"] == "sync_response"
         assert len(presence._client().keys("dparty:room:*:reactions")) == 1
         for communicator in (host, guest):
             await communicator.disconnect()

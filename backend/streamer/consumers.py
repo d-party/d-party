@@ -7,6 +7,7 @@ import logging
 import uuid
 from typing import ClassVar, Literal
 
+from channels.consumer import get_handler_name
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
 from pydantic import BaseModel, ValidationError
@@ -39,13 +40,10 @@ from .format import (
     SettingSend,
     SpectateAck,
     SpectateRequest,
-    SyncRequest,
     SyncResponse,
-    SyncResponseRequest,
     User,
     UserAdd,
     UserList,
-    UserSend,
     VideoOperation,
     VideoOperationRequest,
     playback_operation,
@@ -179,10 +177,9 @@ async def _group_send(
     envelope: type[BaseGroupSend] = GroupSend,
     *,
     sender: str = "",
-    **extra,
 ) -> None:
     """ルームへ配信する。``sender`` は送り主の接続（接続の外から配るなら空）。"""
-    message = envelope(response=response, sender_channel_name=sender, **extra)
+    message = envelope(response=response, sender_channel_name=sender)
     await get_channel_layer().group_send(
         _group_of(room), message.model_dump(mode="json")
     )
@@ -342,16 +339,13 @@ _RESULT_STATUS: dict[Status, Literal["applied", "noop", "rejected"]] = {
 def _wire_option(
     request: VideoOperationRequest, outcome: Outcome, now_ms: int
 ) -> Option:
-    """配信に載せる、これまでの形の再生状態（旧版の拡張機能とタイマー画面が読む）。
+    """配信に載せる、これまでの形の再生状態（タイマー画面が読む）。
 
-    状態を変えた操作と新しい版のハートビートは、タイムラインの今の位置を載せる。旧版の操作を
-    配るだけのとき（ハートビート · 話を移す操作）は、これまでどおり送り主の値をそのまま渡す。
+    状態を変えた操作とハートビートは、タイムラインの今の位置を載せる。話を移す操作（``NAV_HINTS``）は
+    送り主の値のまま渡す（受け手は ``option.part_id`` で、自分のいる話のものかを決める）。
     """
     state = outcome.state
-    as_sent = outcome.status is Status.RELAY and (
-        request.base_rev is None or request.operation in NAV_HINTS
-    )
-    if state is None or as_sent:
+    if state is None or request.operation in NAV_HINTS:
         return request.option
     return Option.from_playback(state, now_ms, request.option.src)
 
@@ -439,6 +433,20 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         # action ごとの流量の上限。超えたことは action ごとに 1 回だけ記録する。
         self._throttle = ActionThrottle()
         self._throttled_actions: set[str] = set()
+        # 受け口の無い配信の型。型ごとに 1 回だけ記録する。
+        self._unknown_envelopes: set[str] = set()
+
+    async def dispatch(self, message):
+        """受け口の無い配信は捨てる。
+
+        デプロイの途中は新旧の Pod が同じグループにいて、片方の版にしか無い型の配信（消した型 ·
+        足した型）が届く。Channels は受け口の無い型に例外を投げ、後始末（``disconnect``）なしに
+        接続を落とすので、ここで止める。
+        """
+        if getattr(self, get_handler_name(message), None) is None:
+            self._log_unknown_envelope(message["type"])
+            return
+        await super().dispatch(message)
 
     async def connect(self):
         ensure_sweeper()
@@ -612,12 +620,13 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def _start_playback(
         self, room: Room, user: Member, request: CreateRequest, arrived: int | None
     ) -> tuple[PlaybackState | None, int]:
-        """作った人のプレイヤーの状態から、ルームのタイムラインを始める。
+        """作った人のプレイヤーの状態（ホストの最初の操作）から、ルームのタイムラインを始める。
 
-        旧版は状態を送らないので、最初の操作かハートビートが届くまでタイムラインは無い。
+        ``option`` が無ければ状態を持たずに始まり、ホストの次の操作か定期報告から始まる。
         """
         if request.option is None:
-            return None, (await repository.read_playback(room))[1]
+            # 応答の ``server_time`` は時計の見積もりに使われるので、ルームを作り終えた今の時刻にする。
+            return None, await repository.server_time()
         option = request.option.model_copy(update={"part_id": room.part_id})
         outcome, now_ms = await repository.apply_operation(
             room,
@@ -626,7 +635,6 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 "create",
                 option,
                 at=request.at if request.at is not None else arrived,
-                base_rev=0,
                 title=request.title,
             ),
             one_way=False,
@@ -810,11 +818,12 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     @_member_action()
     async def sync_request(self, room, user):
-        """今の再生状態を返す。ホストには聞かず、サーバーが持つ状態から直接答える。"""
+        """今の再生状態を返す。ホストには聞かず、サーバーが持つ状態から直接答える。
+
+        状態の無いルームでは何も返さない。
+        """
         state, now_ms = await repository.read_playback(room)
         if state is None:
-            # まだ操作が届いていない（旧版のホストが作ったばかりのルーム）。ホストに聞く。
-            await self._broadcast(room, SyncRequest(user=_wire_user(user)), HostSend)
             return
         await self._reply(
             SyncResponse(
@@ -833,23 +842,6 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 server_time=now_ms,
                 rev=state.rev if state else 0,
             )
-        )
-
-    @_member_action(SyncResponseRequest)
-    async def sync_response(self, room, user, request: SyncResponseRequest):
-        """sync_request の送り主（``to_user``）へホストの再生状態を返す。
-
-        ホストだけが送れる。ゲストからも通すと、一方通行（``one_way``）のルームでも
-        宛先を選んで他人の再生を動かせてしまう。
-        """
-        await repository.refresh(user)
-        if not user.is_host:
-            return
-        await self._broadcast(
-            room,
-            SyncResponse(option=request.option),
-            UserSend,
-            to_user=request.to_user,
         )
 
     @_member_action(OperationNotificationRequest)
@@ -964,15 +956,6 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         if user.is_host:
             await self.send_json(data["response"])
 
-    async def user_send(self, data: dict):
-        if self._closing:
-            return
-        user = self._user
-        if user is None or self.channel_name == data["sender_channel_name"]:
-            return
-        if str(user.user_id) == str(data["to_user"]["user_id"]):
-            await self.send_json(data["response"])
-
     async def superseded(self, event: dict):
         """同じ参加者が別の接続で戻ってきた。退室の後始末をせずに、この接続だけを閉じる。"""
         room = self._room
@@ -994,9 +977,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         room: Room,
         response: ResponseBaseFormat,
         envelope: type[BaseGroupSend] = GroupSend,
-        **extra,
     ) -> None:
-        await _group_send(room, response, envelope, sender=self.channel_name, **extra)
+        await _group_send(room, response, envelope, sender=self.channel_name)
 
     async def _broadcast_user_list(self, room: Room) -> None:
         users = await repository.list_users(room)
@@ -1017,6 +999,22 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             extra=self._log_fields(
                 self._user, event="action_throttled", action=action_name
             ),
+        )
+
+    def _log_unknown_envelope(self, envelope_type: str) -> None:
+        """受け口の無い配信を捨てたことを、接続と型の組ごとに 1 回だけ記録する。"""
+        envelope_type = envelope_type[:MAX_LOGGED_ACTION_LENGTH]
+        if envelope_type in self._unknown_envelopes:
+            return
+        self._unknown_envelopes.add(envelope_type)
+        logger.warning(
+            "dropped %s messages without a handler",
+            envelope_type,
+            extra={
+                "event": "unknown_envelope",
+                "service": self.service.key,
+                "envelope": envelope_type,
+            },
         )
 
     def _log_fields(

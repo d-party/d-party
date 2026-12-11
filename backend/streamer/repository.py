@@ -201,7 +201,7 @@ def server_time() -> int:
 
 @_redis_only
 def read_playback(room: Room) -> tuple[Playback | None, int]:
-    """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていなければ状態は ``None``。"""
+    """``(再生状態, サーバー時刻 ms)``。状態の無いルームでは ``None``。"""
     return presence.read_playback(room.room_id)
 
 

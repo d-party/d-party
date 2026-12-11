@@ -953,7 +953,7 @@ test("再生状態がまだ無いルームでは、届くまで何も送らな�
   ctx.engine.playerEvent("pause");
   assert.deepEqual(ctx.kinds(), []);
 
-  // ホストの最初の定期報告で状態ができる。
+  // 状態が届いたら、それに合わせる。
   ctx.engine.remoteState(ctx.state({ rev: 1, paused: false }));
   assert.deepEqual(ctx.commands, ["play"]);
 });
@@ -976,7 +976,7 @@ test("同じ話のまま映像が読み込み直されたら、落ち着くま�
 });
 
 test("再生状態の無いルームでホストになったら、定期報告でタイムラインを始めてもらう", async () => {
-  // 旧版のホストがルームを作り、最初の報告を送る前に抜けた。こちらへホストが移ってきた。
+  // 更新していない拡張機能がルームを作り、最初の報告を送る前に抜けた。こちらへホストが移ってきた。
   const ctx = setup({ start: false });
   ctx.host = true;
   ctx.engine.start(null, { settle: false });

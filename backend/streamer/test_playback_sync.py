@@ -5,7 +5,6 @@
 """
 
 import asyncio
-from dataclasses import replace
 
 import pytest
 from channels.db import database_sync_to_async
@@ -13,9 +12,9 @@ from channels.testing import WebsocketCommunicator
 
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
+from .factories import AnimeRoomFactory
 from .format import OP_ID_MAX_LENGTH
 from .models import Room
-from .playback import Playback
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -51,7 +50,7 @@ async def _recv_until(communicator, action: str) -> dict:
 
 
 async def _create(communicator, **fields) -> dict:
-    """新しい版の ``create``。プレイヤーの状態を付けて、タイムラインを始める。"""
+    """``create``。プレイヤーの状態を付けて、タイムラインを始める。"""
     await communicator.send_json_to(
         {
             "action": "create",
@@ -118,6 +117,21 @@ def _stored_part_id(room_id: str) -> str:
     return Room.objects.get(room_id=room_id).part_id
 
 
+async def _room_without_a_timeline() -> tuple[Room, list]:
+    """再生状態の無いルーム（``option`` の無い ``create`` で作った）。
+
+    最初に入った人がホストになる。``(ルーム, [ホスト, ゲスト])``。
+    """
+    room = await database_sync_to_async(AnimeRoomFactory)(part_id="1")
+    members = []
+    for _ in range(2):
+        communicator = await _connect()
+        await _join(communicator, str(room.room_id))
+        members.append(communicator)
+    await _drain(members[0])
+    return room, members
+
+
 # --- 入室 -----------------------------------------------------------------------
 
 
@@ -150,18 +164,19 @@ async def test_create_trusts_the_room_part_over_the_option():
     await _close(host)
 
 
-async def test_create_without_the_player_state_has_no_timeline_yet():
-    """旧版の ``create``。最初の操作かハートビートが届くまで、再生状態は無い。"""
+async def test_create_without_the_player_state_starts_without_a_timeline():
+    """``option`` を送らない（更新していない）拡張機能もルームを作れる。状態はまだ無い。"""
     host = await _connect()
 
-    created = await _create(host, option=None)
-    guest = await _connect()
-    joined = await _join(guest, created["room_id"])
+    await host.send_json_to(
+        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+    )
+    created = await _recv_until(host, "create")
 
     assert "state" not in created
-    assert "state" not in joined
-    assert isinstance(joined["server_time"], int)
-    await _close(host, guest)
+    assert isinstance(created["server_time"], int)
+    assert presence.read_playback(created["room_id"])[0] is None
+    await _close(host)
 
 
 async def test_join_tells_the_current_state_without_asking_the_host():
@@ -216,7 +231,7 @@ async def test_an_operation_is_acknowledged_to_the_sender_and_sent_to_the_others
     assert relayed["operation"] == "pause"
     assert relayed["op_id"] == "h1"
     assert relayed["state"] == result["state"]
-    # これまでの形（旧版の拡張機能 · タイマー画面が読む）も同じ状態を表す。
+    # これまでの形（タイマー画面が読む）も同じ状態を表す。
     assert relayed["option"]["paused"] == "True"
     assert relayed["option"]["part_id"] == "1"
     assert await host.receive_nothing()
@@ -241,8 +256,8 @@ async def test_an_echo_of_the_current_state_is_not_sent_to_anyone():
     await _close(host, guest, other)
 
 
-async def test_an_echo_from_an_old_extension_is_not_sent_either():
-    """旧版は ``op_id`` を付けない。結果は返さず、反響も配らない。"""
+async def test_an_echo_without_an_op_id_is_not_sent_either():
+    """``op_id`` の無い操作には結果を返さない。反響も配らない。"""
     host, _, [guest] = await _room()
     await _operate(host, "pause", PAUSED)
     relayed = await _recv_until(guest, "video_operation")
@@ -409,7 +424,7 @@ async def test_the_first_to_finish_the_video_stops_the_timeline_at_its_end():
     assert result["status"] == "applied"
     assert result["state"]["paused"] is True
     assert result["state"]["time"] == 12.9
-    # サーバーだけが使う値（状態が変わったサーバー時刻）は配らない。
+    # 題名は state に載せない（``title`` で配る）。
     assert set(result["state"]) == set(created["state"])
     stopped = await _recv_until(host, "video_operation")
     assert stopped["operation"] == "ended"
@@ -420,76 +435,32 @@ async def test_the_first_to_finish_the_video_stops_the_timeline_at_its_end():
     await _close(host, guest, other)
 
 
-async def _old_host_room():
-    """旧版のホスト（``base_rev`` を送らない）と、新しい版のゲストのルーム。"""
-    host = await _connect()
-    created = await _create(host)
-    guest = await _connect()
-    await _join(guest, created["room_id"])
-    await _drain(host)
-    return host, created, guest
+@pytest.mark.parametrize(
+    ("operation", "option", "reason"),
+    [
+        ("sync", {**PLAYING, "time": 500.0}, "stale"),
+        ("loaded", {**PAUSED, "part_id": "2", "time": 0.0}, "part_mismatch"),
+        ("seek", {**PLAYING, "part_id": "2", "time": 720.0}, "part_mismatch"),
+        ("seeked", PLAYING, "unknown_operation"),
+    ],
+    ids=["heartbeat", "loaded", "another_episode", "unknown"],
+)
+async def test_an_operation_without_base_rev_is_refused_and_not_relayed(
+    operation, option, reason
+):
+    """``base_rev`` · ``from_part_id`` を送らない操作（前の版の拡張機能の形）は ``base_rev`` 0 として当てる。
 
-
-async def test_an_old_host_still_on_the_previous_episode_does_not_pull_the_room_back():
-    """新しい版のゲストが先に見終えて次の話へ移した後、まだ前の話にいる旧版のホストの報告が届く。"""
-    host, created, guest = await _old_host_room()
-    await _operate(
-        guest,
-        "loaded",
-        {**PLAYING, "part_id": "2", "time": 0.0},
-        op_id="g1",
-        base_rev=1,
-        from_part_id="1",
-    )
-    moved = await _recv_until(guest, "op_result")
-    assert moved["state"]["part_id"] == "2"
-    await _drain(host)
-
-    # 前の話の終わり際の、定期報告と停止（状態が変わってから 2 秒より後に届いたものとする）。
-    _age_the_last_change(created["room_id"])
-    await _operate(host, "sync", {**PLAYING, "time": 1430.0})
-    await _operate(host, "pause", {**PAUSED, "time": 1431.0})
-    await _drain(guest)
-
-    assert await _stored_part_id(created["room_id"]) == "2"
-    state, _ = presence.read_playback(created["room_id"])
-    assert (state.part_id, state.rev) == ("2", moved["state"]["rev"])
-
-    # 旧版のホストも次の話を読み込んだ。同じ話なので、ルームは動かない。
-    await _operate(host, "loaded", {**PAUSED, "part_id": "2", "time": 0.0})
-    await host.send_json_to({"action": "user_list", "request_id": 3})
-    await _recv_until(host, "user_list")
-    assert presence.read_playback(created["room_id"])[0].rev == moved["state"]["rev"]
-    await _close(host, guest)
-
-
-def _age_the_last_change(room_id: str) -> None:
-    """状態が変わった時刻（``changed``）を、旧版のハートビートを捨てる窓より前へずらす。"""
-    key = presence._playback(room_id)
-    state = Playback.loads(presence._client().get(key))
-    assert state is not None
-    presence._client().set(key, replace(state, changed=0).dumps())
-
-
-async def test_an_old_guest_on_another_episode_is_relayed_without_moving_the_room():
-    """旧版の DMM TV はゲストが話を変えると、``loaded`` に続けて自分の位置（``seek``）を送る。
-
-    旧版どうしはこれを見て追従するので、これまでどおり送り主の値のまま配る。ルームの状態は
-    ホストが移るまで動かさない（新しい版は ``rev`` の進まない配信では動かない）。
+    定期報告は行き違ったものとして、移る前の話の無い ``loaded`` · 別の話からの操作 · 知らない操作は
+    そのまま断り、誰にも配らない。ホストでもルームの話を移さない。
     """
     host, created, [guest] = await _room()
-    moved = {**PLAYING, "part_id": "2", "time": 720.0}
 
-    await _operate(guest, "loaded", {**moved, "time": 0.0})
-    await _operate(guest, "seek", moved)
+    await _operate(host, operation, option, op_id="h1")
 
-    loaded = await _recv_until(host, "video_operation")
-    seek = await _recv_until(host, "video_operation")
-    assert (loaded["operation"], seek["operation"]) == ("loaded", "seek")
-    assert seek["option"]["part_id"] == "2"
-    assert seek["option"]["time"] == 720.0
-    assert seek["state"]["part_id"] == "1"
-    assert seek["state"]["rev"] == created["state"]["rev"]
+    result = await host.receive_json_from()
+    assert (result["status"], result["reason"]) == ("rejected", reason)
+    assert result["state"] == created["state"]
+    assert await guest.receive_nothing()
     assert await _stored_part_id(created["room_id"]) == "1"
     await _close(host, guest)
 
@@ -561,16 +532,12 @@ async def test_the_stored_episode_follows_the_timeline_whatever_the_write_order(
 
 
 async def test_the_stored_episode_is_left_alone_while_there_is_no_timeline():
-    """旧版のホストが作ったばかりのルーム（再生状態がまだ無い）では、行の話を書き換えない。"""
-    host = await _connect()
-    created = await _create(host, option=None)
-    assert "state" not in created
-    room = await database_sync_to_async(Room.objects.get)(room_id=created["room_id"])
+    """状態の無いルームでは、行の話を書き換えない。"""
+    room = await database_sync_to_async(AnimeRoomFactory)(part_id="1")
 
     await repository.follow_part(room)
 
-    assert await _stored_part_id(created["room_id"]) == "1"
-    await _close(host)
+    assert await _stored_part_id(str(room.room_id)) == "1"
 
 
 async def test_the_timeline_starts_when_the_create_arrived_not_when_the_room_was_ready(
@@ -656,7 +623,7 @@ async def test_ping_returns_the_server_time_and_the_current_rev():
 @pytest.mark.parametrize("client_time", ["soon", None, True, [1], 1e400, 10**400])
 async def test_ping_with_an_unreadable_time_is_still_answered(client_time):
     host = await _connect()
-    await _create(host, option=None)
+    await _create(host)
 
     await host.send_json_to(
         {"action": "ping", "client_time": client_time, "request_id": 2}
@@ -664,7 +631,7 @@ async def test_ping_with_an_unreadable_time_is_still_answered(client_time):
 
     pong = await host.receive_json_from()
     assert pong["client_time"] == 0
-    assert pong["rev"] == 0
+    assert pong["rev"] == 1
     await _close(host)
 
 
@@ -686,19 +653,81 @@ async def test_a_spectator_is_told_the_current_playback():
     await _close(host, spectator)
 
 
+# --- 状態の無いルーム -------------------------------------------------------------
+
+
+async def test_a_room_without_a_timeline_tells_no_state():
+    room, [host, guest] = await _room_without_a_timeline()
+    late = await _connect()
+
+    joined = await _join(late, str(room.room_id))
+    await late.send_json_to({"action": "ping", "client_time": 1, "request_id": 2})
+
+    assert "state" not in joined
+    assert isinstance(joined["server_time"], int)
+    assert (await late.receive_json_from())["rev"] == 0
+    await _close(host, guest, late)
+
+
+async def test_a_room_without_a_timeline_refuses_guest_operations():
+    """別の話にいるかもしれないゲストの操作では、タイムラインを始めない。"""
+    room, [host, guest] = await _room_without_a_timeline()
+
+    await _operate(guest, "playing", PLAYING, op_id="g1", base_rev=0)
+
+    result = await guest.receive_json_from()
+    assert (result["status"], result["reason"]) == ("rejected", "no_state")
+    assert result["state"] is None
+    assert await host.receive_nothing()
+    assert presence.read_playback(room.room_id)[0] is None
+    await _close(host, guest)
+
+
+async def test_the_host_starts_the_timeline_of_a_room_without_one():
+    """状態の無いルームでは、ホストの最初の操作（定期報告でも）からタイムラインを始める。
+
+    ルームの行の話もホストのいる話に合わせる。
+    """
+    room, [host, guest] = await _room_without_a_timeline()
+
+    # 更新していない拡張機能は op_id も base_rev も付けない。
+    await _operate(host, "sync", {**PLAYING, "part_id": "2"})
+
+    relayed = await _recv_until(guest, "video_operation")
+    assert relayed["state"]["rev"] == 1
+    assert relayed["state"]["part_id"] == "2"
+    assert presence.read_playback(room.room_id)[0].rev == 1
+    assert await _stored_part_id(str(room.room_id)) == "2"
+    await _close(host, guest)
+
+
+async def test_a_room_without_a_timeline_still_passes_move_hints():
+    """「次の話」は状態が無くても配る（送り主の値のまま。当てるかは受け手が決める）。"""
+    room, [host, guest] = await _room_without_a_timeline()
+
+    await _operate(host, "next", PLAYING, op_id="h1", base_rev=0, title="第1話")
+
+    relayed = await guest.receive_json_from()
+    assert relayed["operation"] == "next"
+    assert relayed["option"]["time"] == 12.5
+    assert relayed["title"] == "第1話"
+    assert "state" not in relayed
+    await _close(host, guest)
+
+
 async def test_a_spectator_of_a_room_without_a_timeline_gets_no_playback():
-    host = await _connect()
-    created = await _create(host, option=None)
+    room, [host, guest] = await _room_without_a_timeline()
     spectator = await _connect()
 
     await spectator.send_json_to(
-        {"action": "spectate", "room_id": created["room_id"], "request_id": 1}
+        {"action": "spectate", "room_id": str(room.room_id), "request_id": 1}
     )
 
     ack = await _recv_until(spectator, "spectate")
     assert "option" not in ack
-    assert ack["title"] == "第1話"
-    await _close(host, spectator)
+    assert ack["part_id"] == "1"
+    assert ack["title"] == room.title
+    await _close(host, guest, spectator)
 
 
 # --- 入力 -----------------------------------------------------------------------

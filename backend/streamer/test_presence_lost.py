@@ -14,7 +14,7 @@ from channels.testing import WebsocketCommunicator
 
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer
-from .factories import stored_room
+from .factories import CREATE_OPTION, stored_room
 from .format import HostSend, ServerMessage
 from .models import ANIME_STORE, Room
 
@@ -55,7 +55,13 @@ async def _recv_until(communicator, action: str) -> dict:
 async def _room_with_guest():
     host = await _connect()
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     room_id = (await _recv_until(host, "create"))["room_id"]
     guest = await _connect()
@@ -168,7 +174,13 @@ async def test_a_lost_room_cannot_be_entered_and_is_closed(caplog, action, failu
     caplog.set_level(logging.INFO)
     host = await _connect()
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     room_id = (await _recv_until(host, "create"))["room_id"]
     await host.disconnect()  # 猶予の間、ルームは無人のまま残る。
@@ -204,7 +216,13 @@ async def test_a_superseded_delete_does_not_drop_the_newer_one():
     """予約し直された猶予つき削除を、古いタスクの後始末が消さない。"""
     host = await _connect()
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     room_id = (await _recv_until(host, "create"))["room_id"]
     consumers._schedule_room_delete(await stored_room(room_id), delay=0)
@@ -242,7 +260,13 @@ async def test_entering_a_lost_room_tells_those_still_connected(action):
 async def test_closing_a_room_twice_reports_the_second_as_not_closed():
     host = await _connect()
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     room_id = (await _recv_until(host, "create"))["room_id"]
     close = database_sync_to_async(repository.close_room_now)

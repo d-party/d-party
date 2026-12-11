@@ -17,10 +17,13 @@ dアニメストア・DMM TV の同時視聴サービスの **WebSocket（Channe
 - **シナリオ**（`LOADTEST_SCENARIO` で切替。既定 `ws_party.js`）:
   - [`scenarios/ws_party.js`](scenarios/ws_party.js)（既定）: `create` → guest が `join` → 各参加者が
     `video_operation`(ping)/`reaction` を生成 → `leave`。全員が送信元。
+    ping は止めたルームを毎回ちがう位置へ動かす `seek`。再生状態が変わるので全員へ配られる
+    （今の位置と同じ seek は配られない）。
   - [`scenarios/ws_oneway.js`](scenarios/ws_oneway.js): 一方通行(アクセラレーター)モード。host が
     詳細設定で `update_setting(one_way)` を送り、host のみが `video_operation` を配信、guest の操作は
     サーバでブロックされる。**配信者 1 + 視聴者多数**の配信型ルームの負荷プロファイル（送信元は host のみ）。
-    非オーナー操作が確実にブロックされること（`one_way_enforced`）も併せて検証する。
+    非オーナー操作が確実にブロックされること（`one_way_enforced`。host へ届かず、送った viewer へ返る
+    `op_result` が `one_way` で断られる）も併せて検証する。
   - [`scenarios/ws_timer.js`](scenarios/ws_timer.js): タイマー（観覧専用）。host のみが `video_operation`
     を配信し、`spectate` で参加した観覧者（在室者にならない読み取り専用）へ配信増幅する。
     **配信者 1 + タイマー視聴者多数**の負荷プロファイル。`spectate_success` で受理を検証。
@@ -34,7 +37,7 @@ dアニメストア・DMM TV の同時視聴サービスの **WebSocket（Channe
 | `ws_connect_time` | WS 接続確立時間 |
 | `create_time` / `join_time` | ルーム作成 / 参加の応答時間 |
 | `room_setup_success` | create＋全員 join まで到達できた割合 |
-| `broadcast_received` | 受信したブロードキャスト ping の総数 |
+| `broadcast_received` | 受信したブロードキャスト ping の総数（0 なら失敗。`broadcast_latency` は空でも通るため） |
 | `ws_errors` | 接続/プロトコルエラー数 |
 
 しきい値は [`scenarios/ws_party.js`](scenarios/ws_party.js) の `options.thresholds`。スケール試験では緩める。
@@ -75,13 +78,16 @@ LOADTEST_SCENARIO=ws_timer.js LOADTEST_ROOM_SIZE=4 \
 | `LOADTEST_VUS` | `1` | 同時ルーム数 |
 | `LOADTEST_ROOM_SIZE` | `3` | 1 ルームの参加者数（host 含む） |
 | `LOADTEST_DURATION` | `30s` | 試験全体の長さ |
-| `LOADTEST_PING_INTERVAL_MS` | `1000` | 各参加者の video_operation 間隔 |
+| `LOADTEST_PING_INTERVAL_MS` | `1000` | 各参加者の video_operation（ping の seek）間隔 |
 | `LOADTEST_REACTION_INTERVAL_MS` | `1500` | reaction 間隔 |
 | `LOADTEST_ROOM_LOAD_MS` | `8000` | 1 ルームの負荷フェーズ長 |
 | `LOADTEST_ORIGIN` | （空） | ハンドシェイクの `Origin`。`DEBUG=0` のスタックを叩くときに `https://<D_ANIME_STORE_DOMAIN>` を渡す |
 
 ## 既知の注意点（コードベース由来）
 
+- ping は再生状態を変える操作なので、1 回ごとに Redis の再生状態を WATCH して書き（`rev` が進む）、
+  同じルームの ping どうしはぶつかってやり直す。全員が 1 秒ごとにシークするのは実際の使われ方より重い。
+  `create` には `option` を付ける（無いと状態の無いルームになり、ゲストの ping は断られて配られない）。
 - `consumers.py` の `_pending_room_deletes` はプロセスごとの dict + asyncio.Task で、本番の gunicorn は複数
   ワーカー（Helm 既定 3）で動く。再参加が別ワーカーに着地すると猶予削除を cancel できないが、
   削除の直前に生存ユーザーを DB で確かめるので誤削除にはならない。プロセスが落ちると予約は消え、

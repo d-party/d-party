@@ -8,6 +8,10 @@ from . import presence
 from .models import ANIME_STORE, DEFAULT_USER_ICON, DMM_TV, Room
 from .presence import Member
 
+# ``create`` に付ける、作った人のプレイヤーの状態（ルームのタイムラインはここから始まる）。
+# 止まっているので、テストが送る ``playing`` は状態を変えて配られる。
+CREATE_OPTION = {"time": 0.0, "src": None, "paused": True, "rate": 1, "part_id": "1"}
+
 
 class _RoomFactory(factory.django.DjangoModelFactory):
     """ルームの行と一緒に、在室情報（Redis）にもルームを開く。

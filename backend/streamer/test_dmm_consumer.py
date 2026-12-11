@@ -13,7 +13,7 @@ from django.db.models import Sum
 from django.test import TransactionTestCase
 
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
-from .factories import is_in_any_room, pending_reactions
+from .factories import CREATE_OPTION, is_in_any_room, pending_reactions
 from .models import (
     DMM_PART_ID_MAX_LENGTH,
     DMM_TV,
@@ -48,6 +48,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
         await communicator.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host",
                 "user_icon": "FaCat",
                 "part_id": content_id,
@@ -76,6 +77,7 @@ class TestDmmPartyConsumer(TransactionTestCase):
         await communicator.send_json_to(
             {
                 "action": "create",
+                "option": CREATE_OPTION,
                 "user_name": "host",
                 "part_id": "c7tzzizzvhuj53zhmpf9aa2c0",
                 "request_id": 1,
@@ -152,7 +154,13 @@ async def test_dmm_host_video_operation_keeps_a_long_part_id():
     assert (await host.connect())[0]
     assert (await guest.connect())[0]
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "s/c", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "s/c",
+            "request_id": 1,
+        }
     )
     room_id = (await _receive_action(host, "create"))["room_id"]
     await guest.send_json_to(
@@ -167,7 +175,7 @@ async def test_dmm_host_video_operation_keeps_a_long_part_id():
     await host.send_json_to(
         {
             "action": "video_operation",
-            "operation": "seeked",
+            "operation": "loaded",
             "option": {
                 "time": 1,
                 "src": None,
@@ -175,6 +183,7 @@ async def test_dmm_host_video_operation_keeps_a_long_part_id():
                 "rate": "1",
                 "part_id": part_id,
             },
+            "from_part_id": "s/c",
             "request_id": 2,
         }
     )
@@ -191,7 +200,13 @@ async def _create_room(
 ) -> str:
     assert (await communicator.connect())[0]
     await communicator.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": part_id, "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": part_id,
+            "request_id": 1,
+        }
     )
     return (await _receive_action(communicator, "create"))["room_id"]
 
@@ -271,8 +286,8 @@ async def test_dmm_update_setting_is_stored_in_the_room():
 
 
 @pytest.mark.django_db(transaction=True)
-async def test_dmm_guest_video_operation_does_not_update_the_room_part_id():
-    """話の切り替えをルームへ反映するのはホストだけ。ゲストが別の話へ移っても room.part_id は変わらない。"""
+async def test_dmm_loaded_without_the_previous_episode_does_not_move_the_room():
+    """移る前の話（``from_part_id``）の無い ``loaded``（前の版の拡張機能の形）は、配らず話も変えない。"""
     host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
     room_id = await _create_room(host, part_id="season1/content1")
     guest = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
@@ -297,10 +312,11 @@ async def test_dmm_guest_video_operation_does_not_update_the_room_part_id():
             "request_id": 2,
         }
     )
-    relayed = await _receive_action(host, "video_operation")
+    # 同じ接続のメッセージは順に処理されるので、応答が返れば上の処理は終わっている。
+    await guest.send_json_to({"action": "user_list", "request_id": 3})
+    await _receive_action(guest, "user_list")
 
-    # 配信はされる（ホストはこれで追従を始める）が、ルームの話は変わらない。
-    assert relayed["option"]["part_id"] == "season1/content2"
+    assert await host.receive_nothing()
     assert await _dmm_part_id(room_id) == "season1/content1"
     await host.disconnect()
     await guest.disconnect()

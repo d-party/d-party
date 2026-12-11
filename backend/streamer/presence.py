@@ -446,7 +446,7 @@ def server_time() -> int:
 
 
 def read_playback(room_id: object) -> tuple[Playback | None, int]:
-    """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていないルームの状態は ``None``。
+    """``(再生状態, サーバー時刻 ms)``。状態の無いルームでは ``None``。
 
     時刻は Redis の ``TIME``。ワーカーや Pod の時計がずれていても、タイムラインの時刻は 1 つになる。
     """

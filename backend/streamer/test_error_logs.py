@@ -12,6 +12,7 @@ from .consumers import (
     AnimePartyConsumer,
     DmmPartyConsumer,
 )
+from .factories import CREATE_OPTION
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -129,7 +130,13 @@ async def test_an_unhandled_error_is_logged_with_its_traceback(monkeypatch, capl
     client = await _connect()
 
     await client.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
 
     assert await client.receive_output() == {

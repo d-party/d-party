@@ -45,7 +45,8 @@ def test_server_actions_match_format():
 
 
 def test_server_message_types_match_the_ones_the_backend_sends():
-    (union,) = re.findall(r"message_type: ([^;]+);", INCOMING_TS)
+    # prettier が型を折り返しても読めるよう、":" の後の空白（改行を含む）を許す。
+    (union,) = re.findall(r"message_type:\s*([^;]+);", INCOMING_TS)
     sent = set()
     for module in (consumers, close_expired_rooms):
         source = Path(module.__file__).read_text()
@@ -126,16 +127,17 @@ def test_the_fake_server_of_the_extension_tests_uses_the_same_numbers():
         "MAX_TIME",
         "SEEK_NOOP_PLAYING",
         "SEEK_NOOP_PAUSED",
-        "LEGACY_SYNC_TOLERANCE",
-        "LEGACY_SYNC_QUIET_MS",
         "MAX_SAMPLE_AGE_MS",
         "MAX_SAMPLE_AHEAD_MS",
     ):
         assert _ts_number(fake, name) == getattr(playback, name), name
 
     (rates,) = re.findall(r"const ACTION_RATES = \{(.*?)\n\};", fake, flags=re.DOTALL)
-    found = re.findall(r"(\w+): \{ burst: ([\d.]+), perSecond: ([\d.]+) \}", rates)
-    assert len(found) >= 4
+    found = re.findall(
+        r"(\w+):\s*\{\s*burst:\s*([\d.]+),\s*perSecond:\s*([\d.]+),?\s*\}", rates
+    )
+    # 読めない書き方の項目（数に ``_`` を入れた · キーの順が違う）を、比べずに飛ばさない。
+    assert len(found) == rates.count("burst:") >= 4
     for action, burst, per_second in found:
         rate = ACTION_RATES[action]
         assert (float(burst), float(per_second)) == (rate.burst, rate.per_second)

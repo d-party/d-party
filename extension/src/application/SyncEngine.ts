@@ -478,7 +478,7 @@ export class SyncEngine {
     const snapshot = this.deps.player.read();
     if (!snapshot) return;
     if (!this.target) {
-      // 再生状態がまだ無いルーム（旧版のホストが作って、最初の報告の前に抜けた）のホストになった。
+      // 再生状態の無いルーム（更新していない拡張機能が作り、最初の報告の前に抜けた）のホストになった。
       // 誰の操作も「基準と違う」と言えないので、このままでは誰も何も送らない。自分のプレイヤーから
       // タイムラインを始めてもらう（サーバーの `_begin`）。できた状態は結果で受け取る。
       this.emit("sync", snapshot, this.deps.mono(), { silent: true });

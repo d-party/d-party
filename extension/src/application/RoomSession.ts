@@ -6,7 +6,6 @@ import {
   type JoinEvent,
   type NavHint,
   type OutgoingMessage,
-  type User,
   isNavHint,
 } from "@/domain/protocol";
 import { isDefaultReaction } from "@/domain/reactions";
@@ -107,7 +106,7 @@ export class RoomSession {
   private intentionalTeardown = false;
   private _isHost = false;
   // ホストは自分の再生状態を定期的に報告する。サーバーはタイムラインの今の位置を全員へ配り、
-  // 配信を取りこぼした人 · タイマー画面 · 旧版の拡張機能がそれに合わせ直す。
+  // 配信を取りこぼした人 · タイマー画面がそれに合わせ直す。
   private heartbeatTimer: number | null = null;
   private static readonly HEARTBEAT_MS = 5000;
   // エンジンを進める間隔。プレイヤーとタイムラインを比べ、ずれていれば直す。
@@ -543,19 +542,6 @@ export class RoomSession {
   }
 
   /**
-   * 再生状態がまだ無いルーム（旧版の拡張機能が作った直後）では、サーバーが問い合わせを
-   * ホストへ回してくる。これまでどおり自分の状態を答える。
-   */
-  private sendSyncResponse(toUser: User): void {
-    this.send({
-      action: "sync_response",
-      to_user: toUser,
-      option: this.deps.player.getOption(),
-      request_id: now(),
-    });
-  }
-
-  /**
    * 自分の操作をサーバーが受け付けた。ほかの参加者へ通知し、設定に応じて自分にも出す。
    * 受け付けられた操作だけを通知するので、同じ状態への操作（反響）では通知が増えない。
    */
@@ -777,12 +763,9 @@ export class RoomSession {
           userIcon: message.user.user_icon,
         });
         break;
-      case "sync_request":
-        this.sendSyncResponse(message.user);
-        break;
       case "sync_response":
-        // サーバーが再生状態から答えたものだけを使う（`rev` が手元より新しければ当たる）。
-        // 旧版のホストが答えたものには `state` が無い。そのホストの次の定期報告で状態ができる。
+        // サーバーが持つ再生状態の答え（`rev` が手元より新しければ当たる）。前の版の backend は、
+        // 旧版のホストの答え（`state` が無い）も中継してくることがある（デプロイの途中だけ）。
         if (message.state) this.engine.remoteState(message.state);
         break;
       case "operation_notification":
