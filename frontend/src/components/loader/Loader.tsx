@@ -41,10 +41,15 @@ type LoaderSize = "lg" | "md" | "sm";
 
 const VARIANTS: readonly LoaderVariant[] = ["toast", "pour", "tower"];
 
-/** `list` から 1 つ。`avoid` を渡すとそれ以外から。 */
+/**
+ * `list` から 1 つ。`avoid` を渡すとそれ以外から。
+ * 見た目を選ぶだけだが、`Math.random()` は CodeQL（js/insecure-randomness）が安全でない乱数として
+ * 止めるので、`crypto.getRandomValues` で引く（偏りは 2^32 に対する候補の数ぶんで、見た目には出ない）。
+ */
 function pick<T>(list: readonly T[], avoid?: T): T {
   const options = avoid === undefined ? list : list.filter((x) => x !== avoid);
-  return options[Math.floor(Math.random() * options.length)];
+  const [n] = crypto.getRandomValues(new Uint32Array(1));
+  return options[n % options.length];
 }
 
 const noSubscribe = (): (() => void) => () => {};
