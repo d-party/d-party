@@ -11,7 +11,7 @@ from . import consumers, playback
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .format import ResponseBaseFormat
 from .management.commands import close_expired_rooms
-from .models import ReactionType
+from .models import EffectType, ReactionType
 from .throttle import ACTION_RATES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -45,7 +45,7 @@ def test_server_actions_match_format():
 
 
 def test_server_message_types_match_the_ones_the_backend_sends():
-    (union,) = re.findall(r"message_type: ([^;]+);", INCOMING_TS)
+    (union,) = re.findall(r"message_type:\s*([^;]+);", INCOMING_TS)
     sent = set()
     for module in (consumers, close_expired_rooms):
         source = Path(module.__file__).read_text()
@@ -70,6 +70,26 @@ def test_reaction_labels_match_the_stats_page():
 
     assert set(re.findall(r"^\s+(\w+): \{", meta, flags=re.MULTILINE)) == set(
         ReactionType.labels
+    )
+
+
+def test_effect_names_match_the_extension():
+    """統計に数えるエフェクトの種類は、拡張機能の一覧（``EFFECT_TYPES``）と同じ。"""
+    effects_ts = (REPO_ROOT / "extension/src/domain/effects.ts").read_text()
+    (names,) = re.findall(r"EFFECT_TYPES = \[(.*?)\]", effects_ts, flags=re.DOTALL)
+
+    assert set(re.findall(r'"(\w+)"', names)) == set(EffectType.values)
+
+
+def test_effect_names_match_the_stats_page():
+    """統計 API は ``effect_type`` に種類の値を返し、フロントはそれをキーに引く。"""
+    effects = (REPO_ROOT / "frontend/src/components/stats/Effects.tsx").read_text()
+    (meta,) = re.findall(
+        r"const EFFECT_META.*?= \{(.*?)\n\};", effects, flags=re.DOTALL
+    )
+
+    assert set(re.findall(r"^\s+(\w+): \{", meta, flags=re.MULTILINE)) == set(
+        EffectType.values
     )
 
 

@@ -10,8 +10,8 @@ It also closes the rooms whose presence (participants, host: Redis, see
 ``streamer/presence.py``) is gone, e.g. after Redis restarted: nobody can sync
 in them any more. Rooms younger than ``PRESENCE_GRACE`` are left alone.
 
-Closing a room is the same as a host delete: the room's reactions are folded
-into its service's reaction stats, the room is logically deleted, its presence
+Closing a room is the same as a host delete: the room's reactions and effects are
+folded into its service's stats, the room is logically deleted, its presence
 is removed, and ``room_deleted`` is pushed to whoever is still connected. Meant
 to run from cron; safe to run repeatedly and concurrently.
 

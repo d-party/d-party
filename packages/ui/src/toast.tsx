@@ -18,19 +18,25 @@ const toastVariants = cva(
         success:
           "border-emerald-500/30 bg-neutral-900/95 text-white ring-emerald-500/40",
         info: "border-sky-500/30 bg-neutral-900/95 text-white ring-sky-500/40",
-        alert:
-          "border-red-500/40 bg-neutral-900/95 text-white ring-red-500/50",
+        alert: "border-red-500/40 bg-neutral-900/95 text-white ring-red-500/50",
       },
     },
     defaultVariants: { variant: "info" },
   },
 );
 
-export type ToastVariant = NonNullable<VariantProps<typeof toastVariants>["variant"]>;
+export type ToastVariant = NonNullable<
+  VariantProps<typeof toastVariants>["variant"]
+>;
 
-export type ToastProps = React.ComponentProps<"div"> & VariantProps<typeof toastVariants>;
+export type ToastProps = React.ComponentProps<"div"> &
+  VariantProps<typeof toastVariants>;
 
-function Toast({ className, variant, ...props }: ToastProps): React.JSX.Element {
+function Toast({
+  className,
+  variant,
+  ...props
+}: ToastProps): React.JSX.Element {
   return (
     <div
       role="status"
@@ -104,4 +110,11 @@ function ToastViewport({
   );
 }
 
-export { Toast, ToastBody, ToastClose, ToastIcon, ToastViewport, toastVariants };
+export {
+  Toast,
+  ToastBody,
+  ToastClose,
+  ToastIcon,
+  ToastViewport,
+  toastVariants,
+};

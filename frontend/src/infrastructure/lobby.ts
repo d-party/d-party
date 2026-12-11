@@ -1,7 +1,4 @@
-import {
-  roomByCode,
-  roomById,
-} from "@/infrastructure/api/generated/d-party";
+import { roomByCode, roomById } from "@/infrastructure/api/generated/d-party";
 import type { Room } from "@/infrastructure/api/generated/model";
 import type { RoomLink } from "@/lib/links";
 

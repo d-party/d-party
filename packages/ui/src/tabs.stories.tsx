@@ -37,16 +37,28 @@ export const Default: Story = {
           <LogOut className="size-3.5" aria-hidden /> 操作
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="share" className="px-1 py-2 text-sm text-muted-foreground">
+      <TabsContent
+        value="share"
+        className="px-1 py-2 text-sm text-muted-foreground"
+      >
         パーティーリンクを共有して友達をルームに招待
       </TabsContent>
-      <TabsContent value="history" className="px-1 py-2 text-sm text-muted-foreground">
+      <TabsContent
+        value="history"
+        className="px-1 py-2 text-sm text-muted-foreground"
+      >
         まだ履歴はありません
       </TabsContent>
-      <TabsContent value="users" className="px-1 py-2 text-sm text-muted-foreground">
+      <TabsContent
+        value="users"
+        className="px-1 py-2 text-sm text-muted-foreground"
+      >
         参加者はいません
       </TabsContent>
-      <TabsContent value="control" className="px-1 py-2 text-sm text-muted-foreground">
+      <TabsContent
+        value="control"
+        className="px-1 py-2 text-sm text-muted-foreground"
+      >
         操作パネル
       </TabsContent>
     </Tabs>

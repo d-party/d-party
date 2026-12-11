@@ -19,10 +19,7 @@
     "page": "options.html",
     "open_in_tab": true
   },
-  "permissions": [
-    "storage",
-    "scripting"
-  ],
+  "permissions": ["storage", "scripting"],
   "host_permissions": [
     "https://animestore.docomo.ne.jp/*",
     "https://anime.dmkt-sp.jp/*",
@@ -37,13 +34,8 @@
         "https://animestore.docomo.ne.jp/animestore/sc_d_pc?*",
         "https://anime.dmkt-sp.jp/animestore/sc_d_pc?*"
       ],
-      "js": [
-        "js/content-party.js"
-      ],
-      "css": [
-        "css/player.css",
-        "css/style.css"
-      ]
+      "js": ["js/content-party.js"],
+      "css": ["css/player.css", "css/style.css"]
     },
     {
       "matches": [
@@ -54,12 +46,8 @@
         "https://animestore.docomo.ne.jp/animestore/sc_d_pc?*",
         "https://anime.dmkt-sp.jp/animestore/sc_d_pc?*"
       ],
-      "js": [
-        "js/content-store.js"
-      ],
-      "css": [
-        "css/style.css"
-      ]
+      "js": ["js/content-store.js"],
+      "css": ["css/style.css"]
     },
     {
       "matches": [
@@ -73,43 +61,26 @@
         "https://d-party.u-not.app/room?*",
         "http://localhost/room?*"
       ],
-      "js": [
-        "js/content-version.js"
-      ],
-      "css": [
-        "css/style.css"
-      ]
+      "js": ["js/content-version.js"],
+      "css": ["css/style.css"]
     },
     {
-      "matches": [
-        "https://tv.dmm.com/*"
-      ],
-      "js": [
-        "js/content-dmm.js"
-      ],
-      "css": [
-        "css/style.css",
-        "css/dmm-player.css"
-      ]
+      "matches": ["https://tv.dmm.com/*"],
+      "js": ["js/content-dmm.js"],
+      "css": ["css/style.css", "css/dmm-player.css"]
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": [
-        "js/sidebar-style.css"
-      ],
+      "resources": ["js/sidebar-style.css"],
       "matches": [
         "https://animestore.docomo.ne.jp/*",
         "https://anime.dmkt-sp.jp/*"
       ]
     },
     {
-      "resources": [
-        "js/sidebar-style.css"
-      ],
-      "matches": [
-        "https://tv.dmm.com/*"
-      ]
+      "resources": ["js/sidebar-style.css"],
+      "matches": ["https://tv.dmm.com/*"]
     }
   ]
 }

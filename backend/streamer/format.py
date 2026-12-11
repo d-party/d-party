@@ -321,7 +321,8 @@ class ReactionRequest(BaseModel):
 
 class EffectRequest(BaseModel):
     # 文字列でない・長すぎるものは配信しない（consumer が捨てる）。種類の一覧は拡張機能が持ち
-    # （``extension/src/domain/effects.ts``）、知らない種類は受け手が捨てる。
+    # （``extension/src/domain/effects.ts``）、知らない種類は受け手が捨てる。統計に数えるのは
+    # ``models.EffectType`` にある種類だけ。
     effect_type: Any = None
 
     @property

@@ -84,7 +84,10 @@ export function ReactionsPanel({
               className="group flex items-center gap-1 rounded-md border bg-muted/40 px-1.5 py-1 text-muted-foreground transition-colors hover:border-red-600/40 hover:text-foreground"
             >
               <ReactionIcon iconKey={r.reactIcon} className="size-4" />
-              <X className="size-3 text-muted-foreground group-hover:text-red-600" aria-hidden />
+              <X
+                className="size-3 text-muted-foreground group-hover:text-red-600"
+                aria-hidden
+              />
             </button>
           ))}
         </div>
@@ -98,7 +101,9 @@ export function ReactionsPanel({
         )
       ) : (
         <>
-          <h2 className="mt-4 mb-1 text-sm font-semibold">リアクションを選ぶ</h2>
+          <h2 className="mt-4 mb-1 text-sm font-semibold">
+            リアクションを選ぶ
+          </h2>
           <ReactionPicker selected={value} onToggle={toggle} />
         </>
       )}

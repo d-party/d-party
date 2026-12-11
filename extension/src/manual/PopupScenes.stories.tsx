@@ -4,15 +4,24 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { PopupApp } from "@/presentation/popup/PopupApp";
 import { installChromeMock } from "@/presentation/popup/storybookChromeMock";
 
-import { MANUAL_ANNOUNCEMENTS, SAKURA_STORAGE, announcementsOf } from "./fixtures";
+import {
+  MANUAL_ANNOUNCEMENTS,
+  SAKURA_STORAGE,
+  announcementsOf,
+} from "./fixtures";
 
 function withMock(initial: Record<string, unknown>): Decorator {
   return (Story) => {
     installChromeMock(initial);
-    const chromeMock = (globalThis as { chrome: { runtime: { getManifest: () => unknown } } }).chrome;
+    const chromeMock = (
+      globalThis as { chrome: { runtime: { getManifest: () => unknown } } }
+    ).chrome;
     chromeMock.runtime.getManifest = () => ({ version: "2.14.1" });
     return (
-      <div id="popup-frame" className="w-[360px] bg-background text-foreground shadow-xl">
+      <div
+        id="popup-frame"
+        className="w-[360px] bg-background text-foreground shadow-xl"
+      >
         <Story />
       </div>
     );

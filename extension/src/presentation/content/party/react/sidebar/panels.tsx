@@ -1,9 +1,19 @@
-import { Crown, LogOut, PartyPopper, Plus, Trash2 } from "lucide-react";
+import {
+  CircleArrowUp,
+  Crown,
+  ExternalLink,
+  LoaderCircle,
+  LogOut,
+  PartyPopper,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import type { RoomSettings as RoomSettingsValue } from "@/domain/roomSettings";
+import { DOCS_URL } from "@/infrastructure/env";
 import {
   Accordion,
   AccordionContent,
@@ -35,18 +45,69 @@ function OwnerBadge(): React.JSX.Element {
   );
 }
 
+/** 公開サイトの利用マニュアルの、拡張機能のアップデートのしかた。 */
+const UPDATE_HELP_URL = `${DOCS_URL}/troubleshooting#outdated`;
+
+/**
+ * 拡張機能が backend の求める版に届いていないときの案内。ルームを作成できない理由と、
+ * アップデートのしかた（マニュアル）を出す。
+ */
+function UpdateRequiredNotice(): React.JSX.Element {
+  return (
+    <div
+      role="alert"
+      className="flex gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-left text-xs leading-relaxed"
+    >
+      <CircleArrowUp
+        className="mt-px size-4 shrink-0 text-amber-700 dark:text-amber-400"
+        aria-hidden
+      />
+      <div className="min-w-0">
+        <p className="font-semibold text-amber-700 dark:text-amber-400">
+          拡張機能が最新ではありません
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          この版の d-party
+          ではルームを作成できません。最新版にアップデートしてから、このページを読み込み直してください。
+        </p>
+        <a
+          href={UPDATE_HELP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1.5 inline-flex items-center gap-1 rounded-sm font-medium text-primary underline decoration-primary/60 underline-offset-2 transition-colors hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          アップデートのしかた
+          <ExternalLink className="size-3" aria-hidden />
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export function CreatePanel({
   onCreateRoom,
   maintenance = false,
+  updateRequired = false,
+  pending = false,
   draftSettings,
   onChangeDraftSettings,
 }: {
   onCreateRoom: () => void;
   /** ヘルスチェックが通っていない間は作成させない。 */
   maintenance?: boolean;
+  /** 拡張機能が backend の求める版に届いていなければ作成させず、アップデートを促す。 */
+  updateRequired?: boolean;
+  /** 押された後、確認の結果を待っている。重ねて押させない。 */
+  pending?: boolean;
   draftSettings: RoomSettingsValue;
   onChangeDraftSettings: (next: RoomSettingsValue) => void;
 }): React.JSX.Element {
+  // アップデートは利用者が自分で直せるので、メンテナンスより先に知らせる。
+  const disabledReason = updateRequired
+    ? "拡張機能のアップデートが必要です"
+    : maintenance
+      ? "メンテナンス中です"
+      : null;
   return (
     // `m-auto` で、短いときは縦中央、伸びたら上からスクロールする。
     <div className="flex flex-1 flex-col overflow-y-auto p-6">
@@ -79,7 +140,9 @@ export function CreatePanel({
           </AccordionItem>
         </Accordion>
 
-        {maintenance ? (
+        {updateRequired && <UpdateRequiredNotice />}
+
+        {disabledReason ? (
           <Tooltip>
             {/* disabled のボタンは hover を拾わないので、外側の span をトリガにする。 */}
             <TooltipTrigger asChild>
@@ -89,11 +152,23 @@ export function CreatePanel({
                 </Button>
               </span>
             </TooltipTrigger>
-            <TooltipContent>メンテナンス中です</TooltipContent>
+            <TooltipContent>{disabledReason}</TooltipContent>
           </Tooltip>
         ) : (
-          <Button onClick={onCreateRoom} className="w-full">
-            ルームを作成
+          <Button
+            onClick={onCreateRoom}
+            disabled={pending}
+            aria-busy={pending}
+            className="w-full"
+          >
+            {pending ? (
+              <>
+                <LoaderCircle className="animate-spin" aria-hidden />
+                確認しています…
+              </>
+            ) : (
+              "ルームを作成"
+            )}
           </Button>
         )}
       </div>

@@ -74,7 +74,10 @@ function ToastItem({
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setLeaving(true), DEFAULT_DURATION_MS);
+    const timer = window.setTimeout(
+      () => setLeaving(true),
+      DEFAULT_DURATION_MS,
+    );
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -87,7 +90,9 @@ function ToastItem({
   return (
     <Toast
       variant={toast.variant}
-      className={leaving ? "translate-x-2 opacity-0" : "translate-x-0 opacity-100"}
+      className={
+        leaving ? "translate-x-2 opacity-0" : "translate-x-0 opacity-100"
+      }
     >
       <ToastIcon variant={toast.variant} />
       <ToastBody>{toast.message}</ToastBody>

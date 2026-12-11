@@ -1,0 +1,13 @@
+# prettier は走らせたディレクトリの ignore しか読まない（ルートの .gitignore は効かない）ので、
+# ビルド出力もここに書く。
+dist/
+storybook-static/
+
+# orval の生成物。CI が生成し直して差分を見るので、整形しない。
+src/infrastructure/api/generated/
+
+# リアクションの Lottie 素材（Google Noto Emoji）。1 行に詰めたまま置く。
+src/presentation/content/party/react/reactions/lottie/
+
+# Markdown は手で整える（長い日本語の表が桁揃えで横に広がり、インラインコードの `|` で列が崩れる）。
+*.md

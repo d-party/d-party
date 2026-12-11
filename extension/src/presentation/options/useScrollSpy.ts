@@ -50,7 +50,10 @@ export function useScrollSpy<T extends string>(
       if (Math.abs(goal - window.scrollY) >= 1) {
         scrollGoal.current = goal;
         window.clearTimeout(fallback.current);
-        fallback.current = window.setTimeout(endOwnScroll, SCROLL_END_FALLBACK_MS);
+        fallback.current = window.setTimeout(
+          endOwnScroll,
+          SCROLL_END_FALLBACK_MS,
+        );
       }
       target.scrollIntoView({ behavior, block: "start" });
     },
@@ -126,7 +129,8 @@ function idFromHash<T extends string>(ids: readonly T[]): T | undefined {
 
 function activeFromScroll<T extends string>(ids: readonly T[]): T {
   const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-  if (maxScroll > 1 && window.scrollY >= maxScroll - 1) return ids[ids.length - 1];
+  if (maxScroll > 1 && window.scrollY >= maxScroll - 1)
+    return ids[ids.length - 1];
   const line = window.innerHeight * ACTIVE_LINE_RATIO;
   let current = ids[0];
   for (const id of ids) {
@@ -138,7 +142,8 @@ function activeFromScroll<T extends string>(ids: readonly T[]): T {
 
 /** `scrollIntoView({ block: "start" })` で行き着くスクロール位置（`scroll-margin-top` と最下部を考える）。 */
 function scrollTopFor(target: HTMLElement): number {
-  const margin = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+  const margin =
+    Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
   const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
   const top = target.getBoundingClientRect().top + window.scrollY - margin;
   return Math.max(0, Math.min(maxScroll, top));

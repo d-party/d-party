@@ -1,6 +1,7 @@
 import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
 import type { PlayerEvent } from "@/application/SyncEngine";
+import type { EffectType } from "@/domain/effects";
 import type { NavHint } from "@/domain/protocol";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
@@ -33,6 +34,7 @@ const stats: StatsRecorder = {
   roomCreated: () => void statsRepo.incrementRoomsCreated(),
   roomJoined: () => void statsRepo.incrementRoomsJoined(),
   reactionSent: (type: ReactionType) => void statsRepo.incrementReaction(type),
+  effectSent: (type: EffectType) => void statsRepo.incrementEffect(type),
   connectionEnded: (durationMs: number) =>
     void statsRepo.addConnectionMs(durationMs),
 };
@@ -68,19 +70,12 @@ const PLAYER_EVENTS: readonly PlayerEvent[] = [
   "timeupdate",
 ];
 
-const { store: sidebarStore, controller: sidebarController } = mountSidebar({
-  onCreateRoom: () => {
-    // ボタンは無効化しているが、サーバが応答しない間は念のためここでも止める。
-    if (sidebarStore.getSnapshot().connectionStatus === "maintenance") return;
-    addControlButtons();
-    bindPlayerEvents();
-    // タイトルは OGP 用。取れなければ空文字。
-    session.createRoom(
-      getParam("partId") ?? "",
-      episodeTitle(),
-      sidebarStore.getSnapshot().draftRoomSettings,
-    );
-  },
+const {
+  store: sidebarStore,
+  controller: sidebarController,
+  backendChecked,
+} = mountSidebar({
+  onCreateRoom: () => void createRoomIfAllowed(),
   onLeave: () => {
     if (!session.inRoom) return;
     session.leave();
@@ -101,6 +96,32 @@ const { store: sidebarStore, controller: sidebarController } = mountSidebar({
 
 // Keep toasts over the player, not under the sidebar.
 const notifier = new ReactNotifier(sidebarStore);
+
+/**
+ * サイドバーの「ルームを作成」。ボタンはメンテナンス中 · 拡張機能が古い間は無効にしているが、
+ * ヘルスチェック · バージョン確認の応答より先に押されることがあるので、結果を待ってからここでも
+ * 確かめる（待つのは確認の途中に押されたときだけで、上限は 5 秒。待つ間はボタンを無効にする）。
+ */
+async function createRoomIfAllowed(): Promise<void> {
+  sidebarStore.setCreatePending(true);
+  try {
+    await backendChecked();
+  } finally {
+    sidebarStore.setCreatePending(false);
+  }
+  const { connectionStatus, updateRequired } = sidebarStore.getSnapshot();
+  if (connectionStatus === "maintenance" || updateRequired) return;
+  // 待っている間に重ねて押されても、ルームを 2 つ作らない。
+  if (session.inRoom) return;
+  addControlButtons();
+  bindPlayerEvents();
+  // タイトルは OGP 用。取れなければ空文字。
+  session.createRoom(
+    getParam("partId") ?? "",
+    episodeTitle(),
+    sidebarStore.getSnapshot().draftRoomSettings,
+  );
+}
 
 const session: RoomSession = new RoomSession({
   client,

@@ -4,6 +4,8 @@ import { requestAnnouncements } from "@/infrastructure/api/announcements";
 import type {
   HealthCheckRequest,
   HealthCheckResponse,
+  VersionCheckRequest,
+  VersionCheckResponse,
 } from "@/infrastructure/messages";
 import { applyTheme } from "@/styles/theme";
 import { PortalContainerContext } from "@d-party/ui";
@@ -17,6 +19,13 @@ export type SidebarHandlers = Omit<SidebarProps, "store">;
 export interface MountedSidebar {
   store: SidebarStore;
   controller: SidebarController;
+  /**
+   * 最初のヘルスチェックとバージョン確認が終わったら解決する（結果は `store` の `connectionStatus` と
+   * `updateRequired`）。確認はサイドバーを初めて表示したときに始まるので、作成ボタンを押した時点では
+   * 始まっている。応答の前に押されたときに、結果を待ってから作成するかを決めるためのもの。
+   * 待つのは `BACKEND_CHECK_WAIT_MS` まで（過ぎたら止めない側に倒す）で、reject しない。
+   */
+  backendChecked: () => Promise<void>;
 }
 
 /**
@@ -74,30 +83,77 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
     </PortalContainerContext>,
   );
 
-  scheduleHealthCheck(store);
+  const backendChecked = scheduleBackendChecks(store);
 
-  return { store, controller };
+  return { store, controller, backendChecked };
 }
 
 /** メンテナンス中に復旧を確かめ直す間隔。 */
 const HEALTH_RECHECK_MS = 30_000;
 
 /**
- * 初回表示時にヘルスチェックし、失敗したら `"maintenance"` にする。メンテナンス中は
- * 一定間隔で確かめ直し、通ったら `"idle"` に戻す（ルーム作成ボタンが再び押せる）。
+ * 作成ボタンが確認の応答より先に押されたとき、結果を待つ上限。応答の無い backend で作成を
+ * 止めたままにしない（background のバージョン確認の見切りと同じ 5 秒）。
+ */
+const BACKEND_CHECK_WAIT_MS = 5000;
+
+/**
+ * 初回表示時に、ヘルスチェックと拡張機能のバージョン確認をする。
+ *
+ * - ヘルスチェックが失敗したら `"maintenance"` にする。メンテナンス中は一定間隔で確かめ直し、
+ *   通ったら `"idle"` に戻す（ルーム作成ボタンが再び押せる）。
+ * - backend が求める版（`CHROME_EXTENSION_REQUIRED_VERSION`）に届いていなければ
+ *   `updateRequired` を立て、ルームを作らせずにアップデートを促す。
  *
  * fetch は background に任せる。公開ページから localhost への fetch は Chrome の
  * Local Network Access で止められるが、host_permissions を持つ background は通る。
+ *
+ * 返す関数は、最初のヘルスチェックとバージョン確認の終わりを `BACKEND_CHECK_WAIT_MS` まで待つ
+ * （まだ始まっていなければ、すぐ解決する）。
  */
-function scheduleHealthCheck(store: SidebarStore): void {
+function scheduleBackendChecks(store: SidebarStore): () => Promise<void> {
+  let checks: Promise<unknown> | null = null;
   const unsubscribe = store.subscribe(() => {
     if (!store.getSnapshot().visible) return;
     unsubscribe();
-    void checkHealth(store);
+    checks = Promise.all([checkHealth(store), checkVersion(store)]);
   });
+  return async () => {
+    if (checks === null) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      checks,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, BACKEND_CHECK_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
 }
 
-/** 通らない間は `maintenance` にして 30 秒ごとにやり直し、通ったら元へ戻す。 */
+/**
+ * 1 度だけ確かめる。版はページを開いている間は変わらない（拡張機能が更新されたら、
+ * content script はページの読み込み直しで入れ替わる）。確かめられなかったとき（応答が無い
+ * ときは background が `VERSION_CHECK_TIMEOUT_MS` で見切る）は止めない（backend が落ちている
+ * なら、ヘルスチェックの方が止める）。
+ */
+async function checkVersion(store: SidebarStore): Promise<void> {
+  const request: VersionCheckRequest = { type: "versionCheck" };
+  try {
+    const response = await chrome.runtime.sendMessage<
+      VersionCheckRequest,
+      VersionCheckResponse | undefined
+    >(request);
+    if (response?.updateRequired === true) store.setUpdateRequired(true);
+  } catch {
+    // background に届かない（拡張機能が更新・無効化された後の古い content script など）。
+  }
+}
+
+/**
+ * 通らない間は `maintenance` にして 30 秒ごとにやり直し、通ったら元へ戻す。返す Promise は
+ * 1 回目の結果を出したら解決する（やり直しは待たない）。
+ */
 async function checkHealth(store: SidebarStore): Promise<void> {
   const healthy = await isBackendHealthy();
   const { connectionStatus } = store.getSnapshot();

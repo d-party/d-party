@@ -9,48 +9,48 @@
  * 要る分だけここに持つ。差し込み先がブロックの中でも横に並ぶよう、ホストを flex にする。
  */
 #d-party-player-controls {
-    display: flex !important;
-    flex-flow: row nowrap;
-    align-items: center;
+  display: flex !important;
+  flex-flow: row nowrap;
+  align-items: center;
 }
 
 #d-party-player-controls .controll_button {
-    position: relative;
-    width: 44px;
-    height: 50px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+  position: relative;
+  width: 44px;
+  height: 50px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 #d-party-player-controls .buttonArea_icon {
-    color: #b2bac2;
-    font-size: 21px;
+  color: #b2bac2;
+  font-size: 21px;
 }
 
 #d-party-player-controls .controll_button:hover .buttonArea_icon {
-    color: rgb(239, 239, 239);
-    cursor: pointer;
+  color: rgb(239, 239, 239);
+  cursor: pointer;
 }
 
 #d-party-player-controls .fav_button:hover .buttonArea_icon {
-    color: rgb(255, 34, 71);
+  color: rgb(255, 34, 71);
 }
 
 #d-party-player-controls .middle_finger_button:hover .buttonArea_icon {
-    color: #f7c33c;
+  color: #f7c33c;
 }
 
 #d-party-player-controls .smile_button:hover .buttonArea_icon {
-    color: #f7c33c;
+  color: #f7c33c;
 }
 
 #d-party-player-controls .cry_button:hover .buttonArea_icon {
-    color: #3c6ef7;
+  color: #3c6ef7;
 }
 
 #d-party-player-controls .thumbs_button:hover .buttonArea_icon {
-    color: #6380ad;
+  color: #6380ad;
 }
 
 /*
@@ -86,7 +86,13 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   background: #1a1b20;
-  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    "Hiragino Sans",
+    "Noto Sans JP",
+    sans-serif;
   text-align: left;
   cursor: default;
 }

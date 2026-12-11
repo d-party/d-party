@@ -24,10 +24,10 @@ from . import presence
 from .codes import new_room_code
 from .entries import record_entry
 from .format import RoomSetting, User
-from .models import ReactionType, Room, Service, service_of
+from .models import EffectType, ReactionType, Room, Service, service_of
 from .playback import Operation, Outcome, Playback, Status, decide
 from .presence import Member
-from .reactions import add_reaction_counts
+from .reactions import add_effect_counts, add_reaction_counts
 from .util import is_valid_uuid
 
 logger = logging.getLogger(__name__)
@@ -267,22 +267,45 @@ def count_alive_users(service: Service | None = None) -> int:
 
 
 def close_room_now(room_id: object) -> bool:
-    """ルームのリアクションを統計へ足し、ルームを論理削除して、在室情報を消す。
+    """ルームのリアクション · エフェクトを統計へ足し、ルームを論理削除して、在室情報を消す。
 
     もう閉じられていたら ``False``（ホストの削除と猶予後の削除が重なったときなど）。
     管理コマンドからも呼ぶ（同期）。ログは呼び出し側が残す。
 
-    ルームの行をロックしてから数を読むので、終了が重なっても同じリアクションを 2 回足さない。
+    ルームの行をロックしてから数を読むので、終了が重なっても同じ分を 2 回足さない。
     途中で落ちたら統計への加算ごと巻き戻り、Redis の数は残る（次に閉じるときに足す）。
     """
     with transaction.atomic():
         rooms = Room.objects.alive().filter(room_id=room_id)
         locked = rooms.select_for_update().first()
         if locked is not None:
-            add_reaction_counts(service_of(locked), presence.reaction_counts(room_id))
+            service = service_of(locked)
+            add_reaction_counts(service, presence.reaction_counts(room_id))
+            _fold_effects(service, room_id)
             rooms.delete()
     presence.close_room(room_id)
     return locked is not None
+
+
+def _fold_effects(service: Service, room_id: object) -> None:
+    """ルームで数えたエフェクトを統計へ足す。足せなくてもルームは閉じる（その分の数は捨てる）。
+
+    本番の migrate は新しい Pod が動き出した後に走る（Helm の post-upgrade hook）ので、集計の
+    テーブル（``DailyEffectStat``）がまだ無い間にも閉じるルームはある（``_count_entry`` と同じ）。
+    """
+    try:
+        # 失敗しても、ルームを閉じる外側のトランザクションを壊さない。
+        with transaction.atomic():
+            add_effect_counts(service, presence.effect_counts(room_id))
+    except DatabaseError:
+        logger.exception(
+            "failed to fold effect counts",
+            extra={
+                "event": "effect_fold_failed",
+                "service": service.key,
+                "room_id": str(room_id),
+            },
+        )
 
 
 @database_sync_to_async
@@ -304,6 +327,12 @@ def count_reaction(room: Room, reaction_type: ReactionType) -> None:
     """押されたリアクションを数える。統計へ入るのはルームが終わったとき。"""
     # 日付は統計 API の期間の切り方と同じ settings の TIME_ZONE で切る。
     presence.count_reaction(room.room_id, timezone.localdate(), reaction_type.value)
+
+
+@_redis_only
+def count_effect(room: Room, effect_type: EffectType) -> None:
+    """送られたエフェクトを数える。統計へ入るのはルームが終わったとき。"""
+    presence.count_effect(room.room_id, timezone.localdate(), effect_type.value)
 
 
 @database_sync_to_async

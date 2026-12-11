@@ -247,7 +247,8 @@ export interface JoinEvent {
 export interface ServerMessageEvent {
   action: "server_message";
   /** `failed_spectate` はタイマー画面（frontend）にだけ届く。 */
-  message_type: "failed_join" | "failed_spectate" | "host_change" | "room_deleted";
+  message_type:
+    "failed_join" | "failed_spectate" | "host_change" | "room_deleted";
 }
 
 export interface UserAddEvent {

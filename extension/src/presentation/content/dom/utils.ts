@@ -1,5 +1,8 @@
 /** `name` goes into a regular expression, so every metacharacter is escaped. */
-export function getParam(name: string, url: string = window.location.href): string | null {
+export function getParam(
+  name: string,
+  url: string = window.location.href,
+): string | null {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const regex = new RegExp("[?&]" + escaped + "(=([^&#]*)|&|#|$)");
   const results = regex.exec(url);
@@ -12,10 +15,15 @@ export function getParam(name: string, url: string = window.location.href): stri
  * Resolve `value` against `base`; null unless it is http(s). Values from the
  * page's DOM are untrusted, and a `javascript:` URL would run in the page.
  */
-export function toHttpUrl(value: string, base: string = window.location.href): string | null {
+export function toHttpUrl(
+  value: string,
+  base: string = window.location.href,
+): string | null {
   try {
     const url = new URL(value, base);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.href
+      : null;
   } catch {
     return null;
   }

@@ -43,7 +43,9 @@ export function UserProfileSection({
         />
       ) : (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">表示名・アイコン</span>
+          <span className="text-xs text-muted-foreground">
+            表示名・アイコン
+          </span>
           <div className="flex items-center gap-2">
             <UserAvatar
               iconKey={settings.userIcon}
