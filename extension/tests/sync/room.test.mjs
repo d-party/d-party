@@ -31,19 +31,25 @@ async function room(
   return { world, host: owner, guests: joined };
 }
 
-test("エフェクトは送信できたときだけ個人の実績に数える", async (t) => {
+test("リアクションとエフェクトは送信できたときだけ個人の実績に数える", async (t) => {
   const { world, host } = await room(t, { guests: 0 });
 
   host.session.sendEffect("fireworks");
+  host.session.sendReaction("fav");
+  // エクストラリアクションは送るが、実績には数えない。
+  host.session.sendReaction("2604");
   assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
 
   const send = host.socket.send;
   host.socket.send = () => {
     throw new Error("socket closed");
   };
   host.session.sendEffect("party");
+  host.session.sendReaction("smile");
   host.socket.send = send;
   assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
 
   host.session.updateSetting({
     oneWay: false,
@@ -52,11 +58,15 @@ test("エフェクトは送信できたときだけ個人の実績に数える",
   });
   await world.advance(1000);
   host.session.sendEffect("clap");
+  host.session.sendReaction("cry");
   assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
 
   host.session.leave();
   host.session.sendEffect("party");
+  host.session.sendReaction("thumbs_up");
   assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
 });
 
 test("入室したゲストは、ホストに聞かずにルームの位置へ合わせる", async (t) => {

@@ -216,7 +216,7 @@ export default function ReactionsPage(): React.JSX.Element {
         <p>
           送ったエフェクトの数は、種類ごとにポップアップの{" "}
           <TextLink href={`${docPath("settings")}#stats`}>実績</TextLink>{" "}
-          に記録されます。リアクション禁止のルームで押したものは数えません。
+          に記録されます。リアクション禁止のルームや接続が切れている間に押したものは数えません。
         </p>
       </DocSection>
 
@@ -250,7 +250,7 @@ export default function ReactionsPage(): React.JSX.Element {
         <p>
           標準の 5 つのリアクションは、送った数がポップアップの{" "}
           <TextLink href={`${docPath("settings")}#stats`}>実績</TextLink>{" "}
-          に記録されます。エクストラリアクションと、リアクション禁止のルームで押したものは数えません。
+          に記録されます。エクストラリアクションと、リアクション禁止のルームや接続が切れている間に押したものは数えません。
         </p>
       </DocSection>
     </DocArticle>

@@ -3,16 +3,17 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import {
   PERSONAL_STATS_STORAGE_KEY,
   emptyStats,
+  statsToStorage,
   type PersonalStats,
 } from "@/domain/personalStats";
 
 import { PersonalStatsPanel } from "./PersonalStatsPanel";
 import { installChromeMock } from "./storybookChromeMock";
 
-/** `stats` is stored as is; the panel reads it through `normalizeStats`. */
-function withStats(stats: PersonalStats | Record<string, unknown>): Decorator {
+/** `items` are the `chrome.storage.sync` items, stored as is. */
+function withStorage(items: Record<string, unknown>): Decorator {
   return (Story) => {
-    installChromeMock({ [PERSONAL_STATS_STORAGE_KEY]: stats });
+    installChromeMock(items);
     return (
       <div className="w-[360px] bg-background p-4 text-foreground">
         <Story />
@@ -54,21 +55,23 @@ type Story = StoryObj<typeof PersonalStatsPanel>;
 
 /** A returning user with plenty of accumulated activity. */
 export const Populated: Story = {
-  decorators: [withStats(populated)],
+  decorators: [withStorage(statsToStorage(populated))],
 };
 
-/** Stats saved before effects were counted (no `effectsByType`): the effect counts read as zero. */
+/**
+ * Stats saved before effects were counted (only `personal_stats`): the effect counts
+ * read as zero.
+ */
 export const BeforeEffects: Story = {
   decorators: [
-    withStats(
-      Object.fromEntries(
-        Object.entries(populated).filter(([key]) => key !== "effectsByType"),
-      ),
-    ),
+    withStorage({
+      [PERSONAL_STATS_STORAGE_KEY]:
+        statsToStorage(populated)[PERSONAL_STATS_STORAGE_KEY],
+    }),
   ],
 };
 
 /** First run: nothing recorded yet. */
 export const Empty: Story = {
-  decorators: [withStats(emptyStats())],
+  decorators: [withStorage(statsToStorage(emptyStats()))],
 };

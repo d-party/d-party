@@ -1,21 +1,30 @@
 import type { EffectType } from "@/domain/effects";
 import {
+  PERSONAL_EFFECT_STATS_STORAGE_KEY,
   PERSONAL_STATS_STORAGE_KEY,
   emptyStats,
-  normalizeStats,
+  statsFromStorage,
+  statsToStorage,
   type PersonalStats,
 } from "@/domain/personalStats";
 import type { ReactionType } from "@/domain/reactions";
 
 import { onSyncKeysChanged } from "./onSyncKeysChanged";
 
-/** Read-modify-write, serialized through a promise chain so quick increments do not clobber each other. */
+const STORAGE_KEYS = [
+  PERSONAL_STATS_STORAGE_KEY,
+  PERSONAL_EFFECT_STATS_STORAGE_KEY,
+];
+
+/**
+ * Read-modify-write, serialized through a promise chain so quick increments do not clobber each other.
+ * The stats are stored under two keys (see `PERSONAL_EFFECT_STATS_STORAGE_KEY`), written together.
+ */
 export class ChromePersonalStatsRepository {
   private queue: Promise<void> = Promise.resolve();
 
   async getAll(): Promise<PersonalStats> {
-    const stored = await chrome.storage.sync.get([PERSONAL_STATS_STORAGE_KEY]);
-    return normalizeStats(stored[PERSONAL_STATS_STORAGE_KEY]);
+    return statsFromStorage(await chrome.storage.sync.get(STORAGE_KEYS));
   }
 
   /**
@@ -32,7 +41,7 @@ export class ChromePersonalStatsRepository {
       const stats = await this.getAll();
       if (stats.since === null) stats.since = Date.now();
       fn(stats);
-      await chrome.storage.sync.set({ [PERSONAL_STATS_STORAGE_KEY]: stats });
+      await chrome.storage.sync.set(statsToStorage(stats));
     });
   }
 
@@ -59,13 +68,11 @@ export class ChromePersonalStatsRepository {
 
   reset(): Promise<void> {
     return this.enqueue(() =>
-      chrome.storage.sync.set({ [PERSONAL_STATS_STORAGE_KEY]: emptyStats() }),
+      chrome.storage.sync.set(statsToStorage(emptyStats())),
     );
   }
 
   onChange(listener: (stats: PersonalStats) => void): () => void {
-    return onSyncKeysChanged([PERSONAL_STATS_STORAGE_KEY], () =>
-      this.getAll().then(listener),
-    );
+    return onSyncKeysChanged(STORAGE_KEYS, () => this.getAll().then(listener));
   }
 }

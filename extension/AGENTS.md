@@ -35,7 +35,7 @@ src/
                    持つ架空のページに実物の注入処理で当てたもの
 ```
 
-`tests/` は同期のテスト（`node --test`。下の「再生の同期」）。
+`tests/` は `node --test` のテスト。`sync/` は同期のテスト（下の「再生の同期」）、`stats/` は個人の実績の読み書き。
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
 `content-dmm` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
@@ -230,6 +230,12 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - 一覧の CSS は `public/css/player.css` と `dmm-player.css` に同じものを置く。違うのはアクセントの色
     （ボタンのホバー・待ち時間の輪）だけで、サービスのテーマカラー（dアニメストアはオレンジ、DMM TV は黄色）にする。
   - ポップアップと設定タブの「リアクション」には、種類の一覧だけを出す（押せない）。
+- 個人の実績（ポップアップと設定タブの「実績」。`domain/personalStats.ts`）は `chrome.storage.sync` にだけ持ち、
+  サーバーへは送らない。数えるのは、送れた（`RoomSession.send` が true）標準のリアクションとエフェクトだけ
+  （入室前 · 再接続中 · 送信の失敗 · リアクション禁止のルームでは数えない）。エフェクトの数は `personal_stats` の
+  中ではなく別のキー `personal_stats_effects` に持つ。エフェクトを数える前の版は `personal_stats` を知っている
+  項目だけで書き戻すので、同期している別の端末にその版が残っていると、中に入れた数が消えるため。項目を足すときも
+  同じ理由で別のキーにする。どちらのキーも名前を変えない。
 - React の hook は React 19 の使い方に合わせる。
   - `chrome.storage` のような外のストアは `useEffect` + `useState` で購読せず、
     `components/storageStore.ts` の `createStorageStore` を `useSyncExternalStore` で読む
