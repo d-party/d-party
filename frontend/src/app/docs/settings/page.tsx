@@ -270,7 +270,7 @@ export default function SettingsPage(): React.JSX.Element {
         </p>
         <DocFigure
           name="popup-stats"
-          alt="実績タブ。作成したルーム 8、参加したルーム 15、送ったリアクション 144、接続時間 26時間、リアクション内訳の棒グラフ"
+          alt="実績タブ。作成したルーム 8、参加したルーム 15、送ったリアクション 144、送ったエフェクト 42、接続時間 26時間、リアクション内訳とエフェクト内訳の棒グラフ"
           caption="実績タブ"
           maxWidth={360}
         />
@@ -285,6 +285,11 @@ export default function SettingsPage(): React.JSX.Element {
               term: "送ったリアクション",
               description:
                 "標準の 5 つのリアクションを送った回数と、その内訳。エクストラリアクションと、リアクション禁止のルームで押したものは数えません。",
+            },
+            {
+              term: "送ったエフェクト",
+              description:
+                "エフェクトを送った回数と、その内訳。対応版への更新後から数え始めます。リアクション禁止のルームで押したものは数えません。",
             },
             {
               term: "接続時間",

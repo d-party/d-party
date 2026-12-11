@@ -31,6 +31,34 @@ async function room(
   return { world, host: owner, guests: joined };
 }
 
+test("エフェクトは送信できたときだけ個人の実績に数える", async (t) => {
+  const { world, host } = await room(t, { guests: 0 });
+
+  host.session.sendEffect("fireworks");
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+
+  const send = host.socket.send;
+  host.socket.send = () => {
+    throw new Error("socket closed");
+  };
+  host.session.sendEffect("party");
+  host.socket.send = send;
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+
+  host.session.updateSetting({
+    oneWay: false,
+    ownerLeaveDelete: false,
+    disableReaction: true,
+  });
+  await world.advance(1000);
+  host.session.sendEffect("clap");
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+
+  host.session.leave();
+  host.session.sendEffect("party");
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+});
+
 test("入室したゲストは、ホストに聞かずにルームの位置へ合わせる", async (t) => {
   const { world, host, guests } = await room(t);
 

@@ -614,7 +614,11 @@ export class RoomSession {
     if (this.roomSettings.disableReaction) {
       return;
     }
-    this.send({ action: "effect", effect_type: effect, request_id: now() });
+    if (
+      this.send({ action: "effect", effect_type: effect, request_id: now() })
+    ) {
+      this.deps.stats.effectSent(effect);
+    }
   }
 
   /** 退室する。サイドバーを隠す・作成画面へ戻すのは呼び出し側。 */

@@ -5,12 +5,16 @@ import {
   RotateCcw,
   Smile,
   Sparkles,
+  WandSparkles,
 } from "lucide-react";
 import { useState } from "react";
 
+import { ReactionIcon } from "@/components/reactionIcons";
 import { Button } from "@/components/ui/button";
-import { totalReactions } from "@/domain/personalStats";
+import { EFFECTS } from "@/domain/effects";
+import { totalEffects, totalReactions } from "@/domain/personalStats";
 import { REACTION_META, REACTION_TYPES } from "@/domain/reactions";
+import { cn } from "@d-party/ui";
 
 import { usePersonalStats } from "./usePersonalStats";
 
@@ -33,13 +37,15 @@ function StatCard({
   icon: Icon,
   label,
   value,
+  className,
 }: {
   icon: LucideIcon;
   label: string;
   value: string;
+  className?: string;
 }): React.JSX.Element {
   return (
-    <div className="rounded-xl border bg-card p-3 shadow-sm">
+    <div className={cn("rounded-xl border bg-card p-3 shadow-sm", className)}>
       <div className="flex items-center gap-1.5 text-muted-foreground">
         <Icon className="size-3.5" aria-hidden />
         <p className="text-xs">{label}</p>
@@ -51,16 +57,86 @@ function StatCard({
   );
 }
 
+interface BreakdownItem {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  count: number;
+  /** アイコンだけでは分かりにくいものは、名前も並べて出す。 */
+  showLabel?: boolean;
+}
+
+/** 種類ごとの回数を、いちばん多いものを満たした棒で並べる。 */
+function Breakdown({
+  title,
+  emptyText,
+  items,
+}: {
+  title: string;
+  emptyText: string;
+  items: BreakdownItem[];
+}): React.JSX.Element {
+  const max = Math.max(1, ...items.map((item) => item.count));
+  const total = items.reduce((sum, item) => sum + item.count, 0);
+  return (
+    <section className="rounded-xl border bg-card p-4 shadow-sm">
+      <h2 className="mb-3 text-sm font-semibold">{title}</h2>
+      {total === 0 ? (
+        <p className="text-xs text-muted-foreground">{emptyText}</p>
+      ) : (
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li key={item.id} className="flex items-center gap-2">
+              <span
+                className="flex h-5 shrink-0 items-center gap-1.5 text-sm"
+                aria-label={item.showLabel ? undefined : item.label}
+                title={item.label}
+              >
+                {item.icon}
+                {item.showLabel && (
+                  <span className="w-16 truncate text-xs">{item.label}</span>
+                )}
+              </span>
+              <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                <span
+                  className="block h-full rounded-full bg-red-600 transition-all"
+                  style={{ width: `${(item.count / max) * 100}%` }}
+                />
+              </span>
+              <span className="w-8 shrink-0 text-right text-xs tabular-nums">
+                {item.count.toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function PersonalStatsPanel(): React.JSX.Element {
   const { stats, reset } = usePersonalStats();
   const [confirming, setConfirming] = useState(false);
 
-  const reactionTotal = totalReactions(stats);
-  const maxReaction = Math.max(
-    1,
-    ...REACTION_TYPES.map((t) => stats.reactionsByType[t]),
-  );
   const since = formatSince(stats.since);
+  const reactionItems: BreakdownItem[] = REACTION_TYPES.map((type) => ({
+    id: type,
+    label: REACTION_META[type].label,
+    icon: REACTION_META[type].emoji,
+    count: stats.reactionsByType[type],
+  }));
+  const effectItems: BreakdownItem[] = EFFECTS.map((effect) => ({
+    id: effect.id,
+    label: effect.label,
+    icon: (
+      // 色はダーク前提の固定色（プレイヤーの一覧・リアクションのタブと同じ）。
+      <span style={{ color: effect.color }}>
+        <ReactionIcon iconKey={effect.reactIcon} className="size-3.5" />
+      </span>
+    ),
+    count: stats.effectsByType[effect.id],
+    showLabel: true,
+  }));
 
   const doReset = async (): Promise<void> => {
     await reset();
@@ -69,64 +145,55 @@ export function PersonalStatsPanel(): React.JSX.Element {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4 @lg:gap-3">
+      {/*
+        ポップアップ（2 列）: ルーム 2 枚 / 送った数 2 枚 / 接続時間（横いっぱい）。
+        設定タブ（6 列）: ルーム 2 枚と接続時間 / 送った数 2 枚。送った数を order で後ろへ回す。
+      */}
+      <div className="grid grid-cols-2 gap-2 @lg:grid-cols-6 @lg:gap-3">
         <StatCard
           icon={Sparkles}
           label="作成したルーム"
           value={stats.roomsCreated.toLocaleString()}
+          className="@lg:col-span-2"
         />
         <StatCard
           icon={DoorOpen}
           label="参加したルーム"
           value={stats.roomsJoined.toLocaleString()}
+          className="@lg:col-span-2"
         />
         <StatCard
           icon={Smile}
           label="送ったリアクション"
-          value={reactionTotal.toLocaleString()}
+          value={totalReactions(stats).toLocaleString()}
+          className="@lg:order-1 @lg:col-span-3"
+        />
+        <StatCard
+          icon={WandSparkles}
+          label="送ったエフェクト"
+          value={totalEffects(stats).toLocaleString()}
+          className="@lg:order-1 @lg:col-span-3"
         />
         <StatCard
           icon={Clock}
           label="接続時間"
           value={formatDuration(stats.connectionMs)}
+          className="col-span-2"
         />
       </div>
 
-      <section className="rounded-xl border bg-card p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-semibold">リアクション内訳</h2>
-        {reactionTotal === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            まだリアクションを送っていません。
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {REACTION_TYPES.map((type) => {
-              const count = stats.reactionsByType[type];
-              const meta = REACTION_META[type];
-              return (
-                <li key={type} className="flex items-center gap-2">
-                  <span
-                    className="shrink-0 text-sm"
-                    aria-label={meta.label}
-                    title={meta.label}
-                  >
-                    {meta.emoji}
-                  </span>
-                  <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                    <span
-                      className="block h-full rounded-full bg-red-600 transition-all"
-                      style={{ width: `${(count / maxReaction) * 100}%` }}
-                    />
-                  </span>
-                  <span className="w-8 shrink-0 text-right text-xs tabular-nums">
-                    {count.toLocaleString()}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <div className="space-y-3 @lg:grid @lg:grid-cols-2 @lg:gap-3 @lg:space-y-0">
+        <Breakdown
+          title="リアクション内訳"
+          emptyText="まだリアクションを送っていません。"
+          items={reactionItems}
+        />
+        <Breakdown
+          title="エフェクト内訳"
+          emptyText="まだエフェクトを送っていません。"
+          items={effectItems}
+        />
+      </div>
 
       <div className="flex items-center justify-between gap-2 px-1">
         <p className="text-[11px] text-muted-foreground">

@@ -47,6 +47,13 @@ export const SAKURA_STORAGE = {
       cry: 12,
       middle_finger: 2,
     },
+    effectsByType: {
+      fireworks: 9,
+      clap: 14,
+      party: 5,
+      cracker: 11,
+      missile: 3,
+    },
     connectionMs: 26 * 60 * 60 * 1000 + 15 * 60 * 1000,
     since: new Date("2026-04-03T20:00:00+09:00").getTime(),
   },

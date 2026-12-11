@@ -104,7 +104,7 @@ export const DOC_IMAGES = {
   "popup-stats": {
     src: "/img/docs/popup-stats.webp",
     width: 720,
-    height: 1196,
+    height: 1776,
   },
   "popup-sync-settings": {
     src: "/img/docs/popup-sync-settings.webp",

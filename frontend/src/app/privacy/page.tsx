@@ -27,7 +27,7 @@ export const metadata: Metadata = pageMetadata({
     "d-party のプライバシーポリシー。取得する情報、利用目的、第三者提供、保存期間、および問い合わせ先を定めます。",
 });
 
-const UPDATED_AT = "2026-12-04";
+const UPDATED_AT = "2026-12-11";
 
 const SOURCE_URL = `${GITHUB_REPO_URL}/blob/main/extension/PRIVACY.md`;
 
@@ -140,7 +140,7 @@ export default function PrivacyPage(): React.JSX.Element {
                 ],
                 [
                   "個人の利用統計",
-                  "作成・参加したルーム数、送信したリアクション数、接続時間の合計",
+                  "作成・参加したルーム数、送信したリアクション数・エフェクト数、接続時間の合計",
                   "ポップアップと設定タブでの表示（サーバには送信しません）",
                 ],
               ]}

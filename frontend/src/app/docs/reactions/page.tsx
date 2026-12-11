@@ -213,6 +213,11 @@ export default function ReactionsPage(): React.JSX.Element {
             がオンのルームでは、エフェクトもほかの人に送られず、自分の画面にだけ表示されます。
           </p>
         </Callout>
+        <p>
+          送ったエフェクトの数は、種類ごとにポップアップの{" "}
+          <TextLink href={`${docPath("settings")}#stats`}>実績</TextLink>{" "}
+          に記録されます。リアクション禁止のルームで押したものは数えません。
+        </p>
       </DocSection>
 
       <DocSection id="hide" title={["リアクションを", "表示しない"]}>

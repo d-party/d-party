@@ -9,7 +9,8 @@ import {
 import { PersonalStatsPanel } from "./PersonalStatsPanel";
 import { installChromeMock } from "./storybookChromeMock";
 
-function withStats(stats: PersonalStats): Decorator {
+/** `stats` is stored as is; the panel reads it through `normalizeStats`. */
+function withStats(stats: PersonalStats | Record<string, unknown>): Decorator {
   return (Story) => {
     installChromeMock({ [PERSONAL_STATS_STORAGE_KEY]: stats });
     return (
@@ -30,6 +31,13 @@ const populated: PersonalStats = {
     cry: 9,
     middle_finger: 3,
   },
+  effectsByType: {
+    fireworks: 7,
+    clap: 12,
+    party: 4,
+    cracker: 9,
+    missile: 2,
+  },
   connectionMs: (5 * 60 + 42) * 60 * 1000, // 5時間42分
   since: new Date("2026-01-15").getTime(),
 };
@@ -47,6 +55,17 @@ type Story = StoryObj<typeof PersonalStatsPanel>;
 /** A returning user with plenty of accumulated activity. */
 export const Populated: Story = {
   decorators: [withStats(populated)],
+};
+
+/** Stats saved before effects were counted (no `effectsByType`): the effect counts read as zero. */
+export const BeforeEffects: Story = {
+  decorators: [
+    withStats(
+      Object.fromEntries(
+        Object.entries(populated).filter(([key]) => key !== "effectsByType"),
+      ),
+    ),
+  ],
 };
 
 /** First run: nothing recorded yet. */

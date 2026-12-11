@@ -1,3 +1,4 @@
+import type { EffectType } from "@/domain/effects";
 import {
   PERSONAL_STATS_STORAGE_KEY,
   emptyStats,
@@ -45,6 +46,10 @@ export class ChromePersonalStatsRepository {
 
   incrementReaction(type: ReactionType): Promise<void> {
     return this.mutate((s) => (s.reactionsByType[type] += 1));
+  }
+
+  incrementEffect(type: EffectType): Promise<void> {
+    return this.mutate((s) => (s.effectsByType[type] += 1));
   }
 
   addConnectionMs(ms: number): Promise<void> {
