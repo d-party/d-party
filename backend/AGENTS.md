@@ -76,7 +76,10 @@ Helm が Service 名 `<release>-django` を渡す）。
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
   `host_delete` / `owner_left` / `empty` / `presence_lost`。管理コマンドが閉じたものは `stale` / `expired` / `presence_lost`）·
   `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
-  流量の上限で捨てた接続と action の組ごとに 1 回だけ）。載せるのは
+  流量の上限で捨てた接続と action の組ごとに 1 回だけ）· `unknown_envelope`（WARNING · `envelope`。
+  受け口の無い型のグループ配信を捨てた接続と型の組ごとに 1 回だけ。デプロイの途中は新旧の Pod が同じ
+  グループにいて、片方の版にしか無い型が届く。Channels の既定では接続が後始末なしに落ちるので、
+  `BasePartyConsumer.dispatch` で捨てる）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
   件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
   1 ルーム N 人で増幅するので記録しない。
@@ -290,13 +293,15 @@ Helm が Service 名 `<release>-django` を渡す）。
     前後しても、残るのは最新の話）。このサービスの話の id として長すぎる `part_id`（受信ではどのサービスでも
     収まる長さに切るだけ）の操作は、`decide` の前に `part_mismatch` で断る（`repository.apply_operation`。
     `Room.meta` に保存できず、タイムラインだけが移ってしまう）。
-  - `create` / `join` の応答に `state` と `server_time` を載せる。`create` は `option`（作った人のプレイヤーの
-    状態）からタイムラインを始める（`playback.begin`。起点は `create` が届いた時刻。ルームを作る DB の処理の
-    後の時刻にすると、その分だけ作った人より遅れる）。`option` が無ければ（更新していない拡張機能。バージョンの
-    確認はロビーでしか効かないので、プレイヤーのページからは作れてしまう）状態を持たずに始まり、ホストの最初の
-    操作か定期報告からタイムラインを始める（`playback._without_state`。前の版の backend が作ったルームも同じ）。
-    状態の無いルームへのゲストの操作は `no_state` で断る。定期報告は、ルームと同じ話のものだけを配る（話の切り替えの途中の報告で、題名を別の話の
-    ものにしない）。`spectate` の応答には `option`（今の位置）を載せる。
+  - `create` / `join` の応答に `state` と `server_time` を載せる。ルームは状態を持たずに作られ、ホストの最初の
+    操作がタイムラインを始める（`playback._begin`。ルームの行の話もそれに合わせる。状態の無いルームへの
+    ゲストの操作は `no_state` で断る）。最初の操作はふつう `create` の `option`（作った人のプレイヤーの状態）で、
+    起点は `create` が届いた時刻（ルームを作る DB の処理の後の時刻にすると、その分だけ作った人より遅れる）。
+    `option` の無い `create`（更新していない拡張機能。バージョンの確認はロビーでしか効かないので、プレイヤーの
+    ページからは作れてしまう）のルームは、ホストの次の操作か定期報告から始まる。その拡張機能は `base_rev` も
+    `from_part_id` も送らないので、始まった後の定期報告は `stale`、話の切り替えは `part_mismatch` で断られ、
+    同期するのは最初に話を移すまで。それ以上は対応しない（締め出す前提）。定期報告は、ルームと同じ話のものだけを
+    配る（話の切り替えの途中の報告で、題名を別の話のものにしない）。`spectate` の応答には `option`（今の位置）を載せる。
   - `sync_request` は、サーバーが持つ状態から本人へ直接答える（ホストには聞かない。ホストの接続が
     遅くても · いなくても答えられる）。状態の無いルームでは何も返さない。クライアントからの `sync_response`
     （前の版のホストが答えていたもの）は受け付けない（未知の action として 405 を返し、配らない）。

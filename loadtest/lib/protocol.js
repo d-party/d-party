@@ -15,8 +15,8 @@ function playerOption({ partId, time, src = null }) {
   return { time, src, paused: true, rate: 1, part_id: partId };
 }
 
-// `option` は必須（ルームの再生状態をここから始める）。止めた状態の 0 秒から始め、遅延計測の
-// seek（下の videoPingMsg）がそこから動かす。
+// `option` からルームの再生状態を始める（付けないと状態の無いルームになり、ゲストの ping が断られる）。
+// 止めた状態の 0 秒から始め、遅延計測の seek（下の videoPingMsg）がそこから動かす。
 export function createMsg({ partId, userName, title = '', userIcon = 'FaRegUser' }) {
   return {
     action: 'create',

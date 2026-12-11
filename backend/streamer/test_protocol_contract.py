@@ -133,8 +133,11 @@ def test_the_fake_server_of_the_extension_tests_uses_the_same_numbers():
         assert _ts_number(fake, name) == getattr(playback, name), name
 
     (rates,) = re.findall(r"const ACTION_RATES = \{(.*?)\n\};", fake, flags=re.DOTALL)
-    found = re.findall(r"(\w+): \{ burst: ([\d.]+), perSecond: ([\d.]+) \}", rates)
-    assert len(found) >= 4
+    found = re.findall(
+        r"(\w+):\s*\{\s*burst:\s*([\d.]+),\s*perSecond:\s*([\d.]+),?\s*\}", rates
+    )
+    # 読めない書き方の項目（数に ``_`` を入れた · キーの順が違う）を、比べずに飛ばさない。
+    assert len(found) == rates.count("burst:") >= 4
     for action, burst, per_second in found:
         rate = ACTION_RATES[action]
         assert (float(burst), float(per_second)) == (rate.burst, rate.per_second)

@@ -153,7 +153,7 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - **テスト**（`pnpm test`。`tests/sync/`）: `node --test` を Node の型の取り除き（type stripping）で直接
     走らせる（依存を足していない。`tests/register.mjs` が `@/` と拡張子の無い import を解決する）。
     `engine.test.mjs` は規則を 1 つずつ、`room.test.mjs` は本物の `RoomSession` を偽のサーバー
-    （`fakeServer.mjs`。backend の `playback.decide` · `begin` と consumer の同期の部分を写したもの。`backend/streamer/testdata/playback_cases.json`
+    （`fakeServer.mjs`。backend の `playback.decide` と consumer の同期の部分を写したもの。`backend/streamer/testdata/playback_cases.json`
     で同じ結果になることを確かめる）と偽のプレイヤー（反映の遅れ · シークにかかる時間 · 自動再生の制限 ·
     視聴履歴の位置へ飛ぶ · シーク中は今の位置の映像を持たない、を持つ）につないで動かす。`simulation.test.mjs` は 100 人（回線と端末の速さを
     ばらつかせる）で、操作がループしない · 配信が人数に比例する · 流量の上限に掛からない · サーバーが遅い ·

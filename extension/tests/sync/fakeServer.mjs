@@ -37,7 +37,7 @@ const outcome = (status, state, extra = {}) => ({
 const rejected = (state, reason) => outcome("rejected", state, { reason });
 const applied = (state, partChanged = false) =>
   outcome("applied", state, { store: true, part_changed: partChanged });
-const titleOf = (state, op) => op.title || state.title;
+const titleOf = (state, op) => op.title || (state ? state.title : "");
 
 function sampleTime(op, nowMs) {
   if (op.at === null || op.at === undefined) return nowMs;
@@ -57,7 +57,7 @@ function catchUp(state, op, at) {
 
 function full(state, op, at) {
   return {
-    rev: state.rev + 1,
+    rev: (state ? state.rev : 0) + 1,
     part_id: op.part_id,
     time: op.time,
     paused: op.paused,
@@ -72,31 +72,18 @@ function relay(state, op) {
   return outcome("relay", { ...state, title: op.title }, { store: true });
 }
 
-/** `playback.begin` の写し。ルームのタイムラインを、`op` を送った人のプレイヤーの状態から始める。 */
-function begin(op, nowMs) {
-  return applied({
-    rev: 1,
-    part_id: op.part_id,
-    time: op.time,
-    paused: op.paused,
-    rate: op.rate,
-    at: sampleTime(op, nowMs),
-    title: op.title || "",
-  });
-}
-
 const hint = (state) => outcome("relay", state);
 
-/** `playback._without_state` の写し。ホストの操作から始め、ゲストの操作は断る。 */
-function withoutState(op, nowMs, isHost) {
+/** `playback._begin` の写し。状態の無いルームでは、ホストの操作からタイムラインを始める。 */
+function begin(op, nowMs, isHost) {
   if (!isHost) return rejected(null, "no_state");
-  return { ...begin(op, nowMs), part_changed: true };
+  return applied(full(null, op, sampleTime(op, nowMs)), true);
 }
 
 function heartbeat(state, op, isHost) {
   if (!isHost) return rejected(state, "not_host");
   if (op.part_id !== state.part_id) return rejected(state, "part_mismatch");
-  if ((op.base_rev ?? 0) < state.rev) return rejected(state, "stale");
+  if (op.base_rev < state.rev) return rejected(state, "stale");
   return relay(state, op);
 }
 
@@ -157,10 +144,9 @@ function withinPart(state, op, at, nowMs) {
 export function decide(state, sent, nowMs, { isHost, oneWay = false }) {
   if (oneWay && !isHost) return rejected(state, "one_way");
   if (NAV_HINTS.has(sent.kind)) return hint(state);
-  // `create` がタイムラインを始めるので、ふつうは無い。
-  if (state === null) return withoutState(sent, nowMs, isHost);
+  if (state === null) return begin(sent, nowMs, isHost);
+  if (sent.kind === "sync") return heartbeat(state, sent, isHost);
   const [op, at] = catchUp(state, sent, sampleTime(sent, nowMs));
-  if (op.kind === "sync") return heartbeat(state, op, isHost);
   if (op.part_id !== state.part_id) return changePart(state, op, at);
   return withinPart(state, op, at, nowMs);
 }
@@ -368,17 +354,19 @@ export class FakeServer {
 
   create(connection, message) {
     const member = this.enter(connection, message, true);
-    // `option` が無ければ（更新していない拡張機能）、状態を持たずに始まる。
-    this.state = message.option
-      ? begin(
-          this.operationOf(
-            "create",
-            { ...message.option, part_id: message.part_id },
-            { at: message.at, title: message.title },
-          ),
-          this.now(),
-        ).state
-      : null;
+    // `option` が無ければ、状態を持たずに始まる（ホストの次の操作か定期報告から始まる）。
+    if (message.option) {
+      this.state = decide(
+        null,
+        this.operationOf(
+          "create",
+          { ...message.option, part_id: message.part_id },
+          { at: message.at, title: message.title },
+        ),
+        this.now(),
+        { isHost: true },
+      ).state;
+    }
     this.reply(member, this.entered("create", member));
     this.reply(member, this.roomSetting());
   }

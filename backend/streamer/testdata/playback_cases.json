@@ -1448,6 +1448,38 @@
   }
  },
  {
+  "name": "create の option から始めるタイムラインは、未来の採取時刻を収め、題名が無ければ空にする",
+  "state": null,
+  "op": {
+   "kind": "create",
+   "part_id": "1",
+   "time": 12.5,
+   "paused": false,
+   "rate": 1.25,
+   "at": 1012000,
+   "base_rev": 0,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": true,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 1,
+    "part_id": "1",
+    "time": 12.5,
+    "paused": false,
+    "rate": 1.25,
+    "at": 1010500,
+    "title": ""
+   },
+   "part_changed": true
+  }
+ },
+ {
   "name": "状態が無いルームでは、ゲストの操作も受け付けない",
   "state": null,
   "op": {

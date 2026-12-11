@@ -118,7 +118,7 @@ def _stored_part_id(room_id: str) -> str:
 
 
 async def _room_without_a_timeline() -> tuple[Room, list]:
-    """再生状態の無いルーム（前の版の backend が、``option`` の無い ``create`` で作った）。
+    """再生状態の無いルーム（``option`` の無い ``create`` で作った）。
 
     最初に入った人がホストになる。``(ルーム, [ホスト, ゲスト])``。
     """
@@ -532,7 +532,7 @@ async def test_the_stored_episode_follows_the_timeline_whatever_the_write_order(
 
 
 async def test_the_stored_episode_is_left_alone_while_there_is_no_timeline():
-    """状態の無いルーム（前の版の backend が作った）では、行の話を書き換えない。"""
+    """状態の無いルームでは、行の話を書き換えない。"""
     room = await database_sync_to_async(AnimeRoomFactory)(part_id="1")
 
     await repository.follow_part(room)
@@ -686,8 +686,7 @@ async def test_a_room_without_a_timeline_refuses_guest_operations():
 async def test_the_host_starts_the_timeline_of_a_room_without_one():
     """状態の無いルームでは、ホストの最初の操作（定期報告でも）からタイムラインを始める。
 
-    更新していない拡張機能が作ったルーム · 前の版の backend が作ったルームのため。ルームの行の話も
-    ホストのいる話に合わせる。
+    ルームの行の話もホストのいる話に合わせる。
     """
     room, [host, guest] = await _room_without_a_timeline()
 

@@ -68,7 +68,7 @@ export interface CreateRoomMessage {
   title: string;
   /**
    * 作った人のプレイヤーの状態。ルームのタイムラインはここから始まる（無ければ状態の無いルームになり、
-   * ホストの最初の操作か定期報告から始まる）。
+   * ホストの次の操作か定期報告から始まる）。
    */
   option: PlayerOption;
   /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
@@ -191,7 +191,7 @@ export interface VideoOperationEvent {
   title?: string;
   /** 送り主が付けた操作の id。 */
   op_id?: string;
-  /** 操作を当てた後の再生状態。状態の無いルーム（ふつうは無い）へ配られた「次の話」などには付かない。 */
+  /** 操作を当てた後の再生状態。状態の無いルームへ配られた「次の話」などには付かない。 */
   state?: PlaybackState;
 }
 

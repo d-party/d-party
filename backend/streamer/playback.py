@@ -79,6 +79,7 @@ class Playback:
         """``dumps`` した JSON を読む。知らないキーは捨てる。
 
         デプロイの途中は新旧の Pod が並び、前の版が書いた値（``changed`` など）が Redis に残る。
+        逆に前の版が書いた値には、後から足した項目が無い。項目を足すときは既定値を付ける。
         """
         if raw is None:
             return None
@@ -148,14 +149,14 @@ def _catch_up(state: Playback, op: Operation, at: int) -> tuple[Operation, int]:
     return replace(op, time=clean_time(op.time + elapsed)), state.at
 
 
-def _title(state: Playback, op: Operation) -> str:
-    return op.title or state.title
+def _title(state: Playback | None, op: Operation) -> str:
+    return op.title or (state.title if state else "")
 
 
-def _full(state: Playback, op: Operation, at: int) -> Playback:
+def _full(state: Playback | None, op: Operation, at: int) -> Playback:
     """操作した人のプレイヤーの状態を、そのままルームの状態にする。"""
     return Playback(
-        rev=state.rev + 1,
+        rev=(state.rev if state else 0) + 1,
         part_id=op.part_id,
         time=op.time,
         paused=op.paused,
@@ -176,26 +177,6 @@ def _relay(state: Playback, op: Operation) -> Outcome:
     return Outcome(Status.RELAY, replace(state, title=op.title), store=True)
 
 
-def begin(op: Operation, now_ms: int) -> Outcome:
-    """ルームのタイムラインを、``op`` を送った人のプレイヤーの状態から始める。
-
-    ふつうは ``create`` の ``option`` から始める。状態の無いルーム（``option`` を送らない、更新して
-    いない拡張機能が作った · 前の版の backend が作った）では、``decide`` がホストの最初の操作か
-    定期報告から始める。
-    """
-    return _applied(
-        Playback(
-            rev=1,
-            part_id=op.part_id,
-            time=op.time,
-            paused=op.paused,
-            rate=op.rate,
-            at=_sample_time(op, now_ms),
-            title=op.title or "",
-        )
-    )
-
-
 def decide(
     state: Playback | None,
     op: Operation,
@@ -210,24 +191,25 @@ def decide(
     if op.kind in NAV_HINTS:
         return _hint(state)
     if state is None:
-        return _without_state(op, now_ms, is_host=is_host)
-    op, at = _catch_up(state, op, _sample_time(op, now_ms))
+        return _begin(op, now_ms, is_host=is_host)
     if op.kind == "sync":
         return _heartbeat(state, op, is_host=is_host)
+    op, at = _catch_up(state, op, _sample_time(op, now_ms))
     if op.part_id != state.part_id:
         return _change_part(state, op, at)
     return _within_part(state, op, at, now_ms)
 
 
-def _without_state(op: Operation, now_ms: int, *, is_host: bool) -> Outcome:
-    """状態の無いルームへの操作。``create`` がタイムラインを始めるので、ふつうは無い。
+def _begin(op: Operation, now_ms: int, *, is_host: bool) -> Outcome:
+    """状態の無いルームへの操作。ホストのプレイヤーの状態からタイムラインを始める。
 
-    無ければホストのプレイヤー（最初の操作か定期報告）から始め、ルームの行の話もそれに合わせる。
-    ゲストの操作は断る（別の話にいるゲストがルームの話を決めない）。
+    どのルームも状態を持たずに作られ、ホストの最初の操作（ふつうは ``create`` の ``option``）が
+    タイムラインを始める。``create`` に ``option`` が無ければ、次の操作か定期報告から始まる。
+    ルームの行の話もそれに合わせる。ゲストの操作は断る（別の話にいるゲストがルームの話を決めない）。
     """
     if not is_host:
         return Outcome(Status.REJECTED, None, "no_state")
-    return replace(begin(op, now_ms), part_changed=True)
+    return _applied(_full(None, op, _sample_time(op, now_ms)), part_changed=True)
 
 
 def _hint(state: Playback | None) -> Outcome:

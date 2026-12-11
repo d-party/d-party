@@ -7,6 +7,7 @@ import logging
 import uuid
 from typing import ClassVar, Literal
 
+from channels.consumer import get_handler_name
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
 from pydantic import BaseModel, ValidationError
@@ -176,10 +177,9 @@ async def _group_send(
     envelope: type[BaseGroupSend] = GroupSend,
     *,
     sender: str = "",
-    **extra,
 ) -> None:
     """ルームへ配信する。``sender`` は送り主の接続（接続の外から配るなら空）。"""
-    message = envelope(response=response, sender_channel_name=sender, **extra)
+    message = envelope(response=response, sender_channel_name=sender)
     await get_channel_layer().group_send(
         _group_of(room), message.model_dump(mode="json")
     )
@@ -433,6 +433,20 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         # action ごとの流量の上限。超えたことは action ごとに 1 回だけ記録する。
         self._throttle = ActionThrottle()
         self._throttled_actions: set[str] = set()
+        # 受け口の無い配信の型。型ごとに 1 回だけ記録する。
+        self._unknown_envelopes: set[str] = set()
+
+    async def dispatch(self, message):
+        """受け口の無い配信は捨てる。
+
+        デプロイの途中は新旧の Pod が同じグループにいて、片方の版にしか無い型の配信（消した型 ·
+        足した型）が届く。Channels は受け口の無い型に例外を投げ、後始末（``disconnect``）なしに
+        接続を落とすので、ここで止める。
+        """
+        if getattr(self, get_handler_name(message), None) is None:
+            self._log_unknown_envelope(message["type"])
+            return
+        await super().dispatch(message)
 
     async def connect(self):
         ensure_sweeper()
@@ -572,7 +586,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         request = CreateRequest.model_validate(payload)
         # 作った人のプレイヤーの状態は、送られた時点のもの。ルームを作る処理（DB への書き込みなど）の
         # 後の時刻をタイムラインの起点にすると、その時間の分だけルームが作った人より遅れる。
-        arrived = await repository.server_time()
+        arrived = await repository.server_time() if request.option else None
         room = await repository.create_room(
             self.service,
             # 受信時はサービスの中で最も長い上限で切っているので、このサービスの上限へ切る。
@@ -604,17 +618,17 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await self._reply(self._setting)
 
     async def _start_playback(
-        self, room: Room, user: Member, request: CreateRequest, arrived: int
+        self, room: Room, user: Member, request: CreateRequest, arrived: int | None
     ) -> tuple[PlaybackState | None, int]:
-        """作った人のプレイヤーの状態から、ルームのタイムラインを始める。
+        """作った人のプレイヤーの状態（ホストの最初の操作）から、ルームのタイムラインを始める。
 
-        ``option`` を送らない（更新していない）拡張機能のルームは、状態を持たずに始まる。
+        ``option`` が無ければ状態を持たずに始まり、ホストの次の操作か定期報告から始まる。
         """
         if request.option is None:
             # 応答の ``server_time`` は時計の見積もりに使われるので、ルームを作り終えた今の時刻にする。
             return None, await repository.server_time()
         option = request.option.model_copy(update={"part_id": room.part_id})
-        outcome, now_ms = await repository.start_playback(
+        outcome, now_ms = await repository.apply_operation(
             room,
             user,
             playback_operation(
@@ -623,6 +637,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 at=request.at if request.at is not None else arrived,
                 title=request.title,
             ),
+            one_way=False,
         )
         return PlaybackState.of(outcome.state), now_ms
 
@@ -805,7 +820,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def sync_request(self, room, user):
         """今の再生状態を返す。ホストには聞かず、サーバーが持つ状態から直接答える。
 
-        状態の無いルーム（前の版の backend が作った）では何も返さない。
+        状態の無いルームでは何も返さない。
         """
         state, now_ms = await repository.read_playback(room)
         if state is None:
@@ -813,7 +828,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await self._reply(
             SyncResponse(
                 option=Option.from_playback(state, now_ms),
-                state=PlaybackState.model_validate(state, from_attributes=True),
+                state=PlaybackState.of(state),
             )
         )
 
@@ -941,14 +956,6 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         if user.is_host:
             await self.send_json(data["response"])
 
-    async def user_send(self, data: dict):
-        """前の版の Pod が送ってくる宛先付きの配信（旧版のホストの ``sync_response``）を捨てる。
-
-        デプロイの途中は新旧の Pod が同じグループにいる。受け口が無いと、Channels が
-        ``No handler`` で後始末なしに接続を落とす。旧版を締め出した後に、前の版の Pod が
-        残っていなくなったら消してよい。
-        """
-
     async def superseded(self, event: dict):
         """同じ参加者が別の接続で戻ってきた。退室の後始末をせずに、この接続だけを閉じる。"""
         room = self._room
@@ -970,9 +977,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         room: Room,
         response: ResponseBaseFormat,
         envelope: type[BaseGroupSend] = GroupSend,
-        **extra,
     ) -> None:
-        await _group_send(room, response, envelope, sender=self.channel_name, **extra)
+        await _group_send(room, response, envelope, sender=self.channel_name)
 
     async def _broadcast_user_list(self, room: Room) -> None:
         users = await repository.list_users(room)
@@ -993,6 +999,22 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             extra=self._log_fields(
                 self._user, event="action_throttled", action=action_name
             ),
+        )
+
+    def _log_unknown_envelope(self, envelope_type: str) -> None:
+        """受け口の無い配信を捨てたことを、接続と型の組ごとに 1 回だけ記録する。"""
+        envelope_type = envelope_type[:MAX_LOGGED_ACTION_LENGTH]
+        if envelope_type in self._unknown_envelopes:
+            return
+        self._unknown_envelopes.add(envelope_type)
+        logger.warning(
+            "dropped %s messages without a handler",
+            envelope_type,
+            extra={
+                "event": "unknown_envelope",
+                "service": self.service.key,
+                "envelope": envelope_type,
+            },
         )
 
     def _log_fields(

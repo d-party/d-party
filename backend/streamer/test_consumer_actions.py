@@ -194,7 +194,7 @@ async def test_leave_closes_the_connection_and_removes_the_user():
 
 
 async def test_sync_request_in_a_room_without_a_timeline_gets_no_answer():
-    """状態の無いルーム（前の版の backend が作った）では答えず、ホストにも回さない。"""
+    """状態の無いルームでは答えず、ホストにも回さない。"""
     room = await database_sync_to_async(AnimeRoomFactory)()
     host = await _connect()
     await _join(host, str(room.room_id), "host")

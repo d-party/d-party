@@ -10,8 +10,9 @@ as the ``ResponseBaseFormat`` base class.
 """
 
 import math
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, overload
 from uuid import UUID
+lazy from collections.abc import Callable
 
 from pydantic import (
     BaseModel,
@@ -22,6 +23,7 @@ from pydantic import (
     ValidationInfo,
     field_validator,
 )
+from pydantic_core import PydanticUseDefault
 
 from .models import (
     DEFAULT_USER_ICON,
@@ -122,6 +124,18 @@ class PlaybackState(BaseModel):
     rate: float
     at: int
 
+    @overload
+    @classmethod
+    def of(cls, playback: Playback) -> PlaybackState: ...
+
+    @overload
+    @classmethod
+    def of(cls, playback: None) -> None: ...
+
+    @overload
+    @classmethod
+    def of(cls, playback: Playback | None) -> PlaybackState | None: ...
+
     @classmethod
     def of(cls, playback: Playback | None) -> PlaybackState | None:
         if playback is None:
@@ -165,14 +179,14 @@ Operation = Annotated[str, _clipped(OPERATION_MAX_LENGTH)]
 ResumeToken = Annotated[str, _clipped(RESUME_TOKEN_MAX_LENGTH)]
 
 
-def _optional[T](read, default: T | None = None):
-    """読めない値（型が違う · 範囲外）を、検証エラーにせず「無い」（``default``）として扱う。"""
+def _optional[T](read: Callable[[object], T]) -> BeforeValidator:
+    """読めない値（型が違う · 範囲外）を、検証エラーにせず「無い」として扱う（項目の既定値になる）。"""
 
-    def convert(value: object) -> T | None:
+    def convert(value: object) -> T:
         try:
             return read(value)
         except TypeError, ValueError, OverflowError:
-            return default
+            raise PydanticUseDefault from None
 
     return BeforeValidator(convert)
 
@@ -203,8 +217,8 @@ def _read_part_id(value: object) -> str:
     return value[:PART_ID_RECEIVE_MAX_LENGTH]
 
 
-# 当て終えていた rev（0 以上の整数）。無い · 読めないものは 0（どの状態よりも古い）。
-Revision = Annotated[int, _optional(_read_count, default=0)]
+# 当て終えていた rev（0 以上の整数）。
+Revision = Annotated[int, _optional(_read_count)]
 # サーバー時刻（ms）。
 Millis = Annotated[int | None, _optional(_read_millis)]
 OpId = Annotated[str | None, _optional(_read_op_id)]
@@ -217,7 +231,7 @@ class CreateRequest(BaseModel):
     user_icon: UserIcon = DEFAULT_USER_ICON
     title: Title = ""
     # 作った人のプレイヤーの状態。ルームのタイムラインをここから始める。無ければ（更新していない
-    # 拡張機能）、ホストの最初の操作か定期報告から始める（``playback.decide``）。
+    # 拡張機能）、ホストの次の操作か定期報告から始める（``playback.decide``）。
     option: Option | None = None
     at: Millis = None
 
@@ -242,7 +256,8 @@ class VideoOperationRequest(BaseModel):
     title: Title | None = None
     # 送り主が操作の結果（``op_result``）を見分ける id。無ければ結果を返さない。
     op_id: OpId = None
-    # 送った時点で当て終えていた再生状態の rev。無ければ 0（行き違ったハートビートとして断られる）。
+    # 送った時点で当て終えていた再生状態の rev。無い · 読めなければ 0（どの状態よりも古い。
+    # 定期報告なら、行き違ったものとして断られる）。
     base_rev: Revision = 0
     # ``option`` を採った時刻の見積もり（サーバー時刻 ms）。
     at: Millis = None
@@ -472,11 +487,10 @@ class RoomSetting(ResponseBaseFormat):
 
 
 # --- channel layer の封筒 -------------------------------------------------------
-# ``type`` が consumer のハンドラ名になる。
+# ``type`` が consumer のハンドラ名になる。サブクラスごとに決める。
 
 
 class BaseGroupSend(BaseModel):
-    type: str
     sender_channel_name: str
     response: SerializeAsAny[ResponseBaseFormat]
 

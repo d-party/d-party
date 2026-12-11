@@ -140,10 +140,10 @@ async def _room_with_guest():
             "request_id": 1,
         }
     )
-    joined = await guest.receive_json_from()  # join
+    await guest.receive_json_from()  # join
     await _recv_all(guest, "user_list", "room_setting")
     await _recv_all(host, "user_add", "user_list")
-    return host, created, guest, joined["user"]
+    return host, created, guest
 
 
 async def _recv_all(communicator, *actions: str) -> None:
@@ -164,7 +164,7 @@ OVERSIZED_OPTION = {
 
 @pytest.mark.django_db(transaction=True)
 async def test_video_operation_clips_the_relayed_option():
-    host, created, guest, _ = await _room_with_guest()
+    host, created, guest = await _room_with_guest()
 
     await host.send_json_to(
         {
@@ -199,7 +199,7 @@ def test_a_received_part_id_is_clipped_to_what_any_service_can_hold():
 @pytest.mark.django_db(transaction=True)
 async def test_a_part_id_too_long_for_the_service_neither_moves_nor_reaches_anyone():
     """受信ではどのサービスでも収まる長さに切るだけ。このサービスの話の id としては受け付けない。"""
-    host, created, guest, _ = await _room_with_guest()
+    host, created, guest = await _room_with_guest()
 
     for fields in ({}, {"op_id": "x1", "base_rev": 0, "from_part_id": "1"}):
         await host.send_json_to(

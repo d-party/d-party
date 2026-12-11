@@ -4,6 +4,7 @@
 ``disconnect`` が呼ばれず、在室者の行が alive のまま残る（幽霊の参加者）。
 """
 
+import logging
 import uuid
 from types import SimpleNamespace
 
@@ -266,26 +267,45 @@ async def test_an_error_while_cleaning_up_is_logged_once(monkeypatch, caplog):
     await host.disconnect()
 
 
-async def test_a_user_send_from_a_previous_pod_is_dropped(monkeypatch):
-    """デプロイの途中に前の版の Pod が流す ``user_send`` は、受けて捨てる（落とさない）。"""
+async def test_envelopes_without_a_handler_are_dropped(monkeypatch, caplog):
+    """受け口の無い型の配信は、捨てて記録する（接続を落とさない）。
+
+    デプロイの途中は、前の版の Pod が消した型（``user_send`` など）を、次の版の Pod が足した型を
+    流してくる。記録は型ごとに 1 回だけ。受け口のある型は、これまでどおり受け口へ渡す。
+    """
+    caplog.set_level(logging.WARNING, logger="streamer.consumers")
     consumer = AnimePartyConsumer()
+    consumer.channel_name = "self"
     sent = []
 
     async def record(self, content, close=False):
         sent.append(content)
 
     monkeypatch.setattr(AnimePartyConsumer, "send_json", record)
+    dropped = {
+        "response": {"action": "sync_response"},
+        "sender_channel_name": "other",
+    }
 
-    await consumer.user_send(
+    await consumer.dispatch({"type": "user_send", **dropped})
+    await consumer.dispatch({"type": "user_send", **dropped})
+    await consumer.dispatch({"type": "x" * 100, **dropped})
+    assert sent == []
+    logged = [
+        r.envelope
+        for r in caplog.records
+        if getattr(r, "event", None) == "unknown_envelope"
+    ]
+    assert logged == ["user_send", "x" * 64]
+
+    await consumer.dispatch(
         {
-            "type": "user_send",
-            "response": {"action": "sync_response"},
+            "type": "room_send",
+            "response": {"action": "room_setting"},
             "sender_channel_name": "other",
-            "to_user": {"user_id": str(uuid.uuid4())},
         }
     )
-
-    assert sent == []
+    assert sent == [{"action": "room_setting"}]
 
 
 @pytest.mark.parametrize(
@@ -297,10 +317,9 @@ async def test_channel_messages_after_the_close_are_not_sent(handler, monkeypatc
     ほかの条件では送る状態（送り主は別・宛先はこの接続のホスト）にしておき、
     止めているのが ``_closing`` だけであることを確かめる。
     """
-    user_id = uuid.uuid4()
     consumer = AnimePartyConsumer()
     consumer.channel_name = "self"
-    consumer._user = SimpleNamespace(user_id=user_id, is_host=True)
+    consumer._user = SimpleNamespace(user_id=uuid.uuid4(), is_host=True)
     sent = []
 
     async def record(self, content, close=False):
