@@ -63,11 +63,9 @@ def test_reaction_names_match_the_extension():
 
 def test_reaction_labels_match_the_stats_page():
     """統計 API は ``reaction_type`` に label を返し、フロントはそれをキーに引く。"""
-    dashboard = (
-        REPO_ROOT / "frontend/src/components/stats/StatsDashboard.tsx"
-    ).read_text()
+    reactions = (REPO_ROOT / "frontend/src/components/stats/Reactions.tsx").read_text()
     (meta,) = re.findall(
-        r"const REACTION_META.*?= \{(.*?)\n\};", dashboard, flags=re.DOTALL
+        r"const REACTION_META.*?= \{(.*?)\n\};", reactions, flags=re.DOTALL
     )
 
     assert set(re.findall(r"^\s+(\w+): \{", meta, flags=re.MULTILINE)) == set(
