@@ -24,9 +24,19 @@ export interface EffectDef {
 /** 並びは表示順。 */
 export const EFFECTS: readonly EffectDef[] = [
   { id: "fireworks", label: "花火", reactIcon: "FaBurst", color: "#ff6b81" },
-  { id: "clap", label: "大拍手", reactIcon: "FaHandsClapping", color: "#ffd23f" },
+  {
+    id: "clap",
+    label: "大拍手",
+    reactIcon: "FaHandsClapping",
+    color: "#ffd23f",
+  },
   { id: "party", label: "パーティー", reactIcon: "FaMusic", color: "#b388ff" },
-  { id: "cracker", label: "クラッカー", reactIcon: "FaBullhorn", color: "#ff9f43" },
+  {
+    id: "cracker",
+    label: "クラッカー",
+    reactIcon: "FaBullhorn",
+    color: "#ff9f43",
+  },
   { id: "missile", label: "ミサイル", reactIcon: "FaRocket", color: "#7fc8f8" },
 ];
 

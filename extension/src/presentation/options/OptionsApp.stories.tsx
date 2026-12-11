@@ -6,9 +6,7 @@ import { installChromeMock } from "@/presentation/popup/storybookChromeMock";
 
 import { OptionsApp } from "./OptionsApp";
 
-function withChromeMock(
-  initial: Record<string, unknown> = {},
-): Decorator {
+function withChromeMock(initial: Record<string, unknown> = {}): Decorator {
   return (Story) => {
     installChromeMock(initial);
     return <Story />;

@@ -32,10 +32,7 @@ export function emptyStats(): PersonalStats {
 }
 
 export function totalReactions(stats: PersonalStats): number {
-  return REACTION_TYPES.reduce(
-    (sum, t) => sum + stats.reactionsByType[t],
-    0,
-  );
+  return REACTION_TYPES.reduce((sum, t) => sum + stats.reactionsByType[t], 0);
 }
 
 /** Missing or invalid fields become zero. */

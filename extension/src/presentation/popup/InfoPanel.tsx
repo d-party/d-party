@@ -72,8 +72,12 @@ export function InfoPanel(): React.JSX.Element {
                 aria-hidden
               />
               <span className="flex flex-col">
-                <span className="text-sm font-medium leading-tight">{label}</span>
-                <span className="text-xs text-muted-foreground">{description}</span>
+                <span className="text-sm font-medium leading-tight">
+                  {label}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {description}
+                </span>
               </span>
               <ExternalLink
                 className="ml-auto size-3.5 shrink-0 text-muted-foreground"
