@@ -118,6 +118,10 @@ export function Features(): React.JSX.Element {
             <span className="nw">dアニメストア</span>・
             <span className="nw">DMM TV</span> を同時視聴で、もっと楽しく
           </h2>
+          <p className="sec-lead">
+            <span className="nw">d-party</span>
+            は次のような機能を提供しています。
+          </p>
         </Reveal>
         <ul className={`grid-3 ${styles.grid}`}>
           {FEATURES.map(({ title, color, icon, text }, i) => (

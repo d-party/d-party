@@ -9,6 +9,7 @@ import styles from "@/components/privacy/Privacy.module.css";
 import { Toc, type TocItem } from "@/components/privacy/Toc";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { PageRule } from "@/components/ui/PageHead";
+import { phrases } from "@/components/ui/phrases";
 import { Prose } from "@/components/ui/Prose";
 import { Table } from "@/components/ui/Table";
 import { TextLink } from "@/components/ui/TextLink";
@@ -113,7 +114,9 @@ export default function PrivacyPage(): React.JSX.Element {
               本サービスは、サービスの提供に必要最小限の情報のみを取得します。
             </p>
 
-            <H3 no="2.1">本拡張機能がローカルに保存する情報</H3>
+            <H3 no="2.1">
+              {phrases("本拡張機能が", "ローカルに", "保存する", "情報")}
+            </H3>
             <p>
               以下の情報は、利用者のブラウザ内（<code>chrome.storage.sync</code>
               ）にのみ保存され、本サービスのサーバには送信されません。Chrome
@@ -147,7 +150,9 @@ export default function PrivacyPage(): React.JSX.Element {
               <code>chrome.storage.local</code> に保存します。
             </p>
 
-            <H3 no="2.2">ルーム参加時にサーバへ送信される情報</H3>
+            <H3 no="2.2">
+              {phrases("ルーム参加時に", "サーバへ", "送信される", "情報")}
+            </H3>
             <p>
               利用者が同時視聴ルームを作成・参加した際に、WebSocket
               経由でバックエンドへ以下の情報が送信され、必要な期間サーバに保存されます。
@@ -240,7 +245,7 @@ export default function PrivacyPage(): React.JSX.Element {
               </ul>
             </div>
 
-            <H3 no="2.3">自動的に取得される情報</H3>
+            <H3 no="2.3">{phrases("自動的に", "取得される", "情報")}</H3>
             <p>
               サーバ運用のため、Nginx
               のアクセスログ（アクセス日時・リクエスト先・ステータスコード等）を取得しますが、これは障害対応を目的とした記録であり、個人を特定する目的では利用しません。

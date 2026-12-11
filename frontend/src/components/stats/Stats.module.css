@@ -13,6 +13,47 @@
   display: grid;
   gap: 20px;
   margin-top: 44px;
+  animation: stats-clock 1.6s linear both;
+}
+
+/*
+ * 合計 · 日ごとのグラフ · 取れなかったときの文の登場（`.enter` と同じ、下から 22px · 0.85 秒で、
+ * .46 秒 · .54 秒 · .62 秒と少しずつ遅らせる）。`.enter` を段に付けると、統計が届いて読み込み中の枠と
+ * 差し替わったとき（Suspense の中は作り直しになる）に頭からやり直して、見えていた枠が一度消える。
+ * そこで時計（経った秒数）を Suspense の外の入れ物（`.stats`）に持たせ、段はその時刻から自分の姿を
+ * 決める（差し替わっても途中から続く）。動きを減らす設定では時計が止まり、初めの値（済んだ姿）になる。
+ */
+@property --stats-clock {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 9;
+}
+@keyframes stats-clock {
+  from {
+    --stats-clock: 0;
+  }
+  to {
+    --stats-clock: 1.6;
+  }
+}
+.rise {
+  /* 0 → 1 の進み具合と、終わりをゆるめた残り（easeOutQuart。`.enter` の曲線に近い） */
+  --rise-p: clamp(0, (var(--stats-clock) - var(--rise-delay)) / 0.85, 1);
+  --rise-r: calc(
+    (1 - var(--rise-p)) * (1 - var(--rise-p)) * (1 - var(--rise-p)) *
+      (1 - var(--rise-p))
+  );
+  opacity: calc(1 - var(--rise-r));
+  transform: translateY(calc(var(--rise-r) * 22px));
+}
+.rise1 {
+  --rise-delay: 0.46;
+}
+.rise2 {
+  --rise-delay: 0.54;
+}
+.rise3 {
+  --rise-delay: 0.62;
 }
 
 /* ===== 合計（左の板 = 累計 3 つ · 右の板 = 接続中 2 つ。数字は白でそろえる） ===== */

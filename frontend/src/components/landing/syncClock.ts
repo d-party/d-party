@@ -54,6 +54,8 @@ export function runSyncClock(root: HTMLElement): () => void {
   const clocks = clocksIn(root);
   if (clocks.length === 0) return () => {};
   const tick = (): void => {
+    // 止めている間（看板のボタン）は、バーも止まっているので読まない。
+    if (root.hasAttribute("data-paused")) return;
     for (const clock of clocks) {
       const text = readTime(clock.fill);
       if (text && clock.out.data !== text) clock.out.data = text;

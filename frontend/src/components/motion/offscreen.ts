@@ -7,6 +7,12 @@
  * - スクリプトで回す動き（`setInterval` · `requestAnimationFrame`）: `whileOnscreen` で、見えている間だけ回す。
  */
 
+/** いま `el` が画面（ビューポート）に少しでも入っているか。大きさの無い要素（`display: none`）は入っていない。 */
+export function inViewport(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  return r.width + r.height > 0 && r.top < window.innerHeight && r.bottom > 0;
+}
+
 /** `el` が画面に入る · 出るたびに `onChange` を呼ぶ。監視をやめる関数を返す。 */
 function watchOnscreen(
   el: Element,

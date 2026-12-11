@@ -1,5 +1,7 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+
 import { cn } from "@d-party/ui";
 
 import { pauseWhenOffscreen } from "@/components/motion/offscreen";
@@ -23,7 +25,30 @@ import { runSyncClock } from "./syncClock";
  *
  * 動きは CSS だけ。時刻は `runSyncClock` がバーの位置から読んで書く。画面外では全部止まる
  * （無限の動き 1 つ分）。動きを減らす設定では、3 台が 12:00 でそろった絵のまま止まる。
+ * 舞台の右下の小さなボタンで、利用者が止められる（WCAG 2.2.2。止めると小さな看板も一緒に止まる）。
  */
+
+/** 看板を止めているか（舞台と小さな看板で共有する。ページを開き直すと動く）。 */
+let paused = false;
+const pausedListeners = new Set<() => void>();
+
+function subscribePaused(listener: () => void): () => void {
+  pausedListeners.add(listener);
+  return () => pausedListeners.delete(listener);
+}
+
+function setPaused(next: boolean): void {
+  paused = next;
+  pausedListeners.forEach((listener) => listener());
+}
+
+function usePaused(): boolean {
+  return useSyncExternalStore(
+    subscribePaused,
+    () => paused,
+    () => false,
+  );
+}
 
 /** 入れ物の ref: 画面外で CSS の動きを止め（`data-idle`）、時計を回す。 */
 function attachSign(el: HTMLElement | null): (() => void) | void {
@@ -138,16 +163,40 @@ function Pulse({
   );
 }
 
-/** 3 台のプレイヤーの舞台。`className` は置く所（グリッドの位置 · 余白）。 */
+/**
+ * 3 台のプレイヤーの舞台と、動きを止めるボタン。`className` は置く所（グリッドの位置 · 余白）。
+ * ボタンは絵（`role="img"`。中身は読まれない）の外に置く。
+ */
 export function SyncStage({
   className,
 }: {
   className?: string;
 }): React.JSX.Element {
+  const stopped = usePaused();
+  return (
+    <div className={cn(styles.stageWrap, className)}>
+      <SignArt stopped={stopped} />
+      <button
+        type="button"
+        className={cn(styles.hold, "enter-fade")}
+        style={{ animationDelay: "1.4s" }}
+        aria-pressed={stopped}
+        aria-label="看板の動きを止める"
+        title={stopped ? "看板を動かす" : "看板の動きを止める"}
+        onClick={() => setPaused(!stopped)}
+      >
+        {stopped ? <PlayIcon /> : <PauseIcon />}
+      </button>
+    </div>
+  );
+}
+
+function SignArt({ stopped }: { stopped: boolean }): React.JSX.Element {
   return (
     <div
       ref={attachSign}
-      className={cn(styles.stageBox, className)}
+      className={styles.stageBox}
+      data-paused={stopped ? "" : undefined}
       role="img"
       aria-label="3 台のプレイヤー。1 台で一時停止すると、その操作が d-party を通って、届いた順にほかの 2 台も止まる。再生とスキップも同じようにそろい、遅れた 1 台は自動で引き戻される"
     >
@@ -241,10 +290,12 @@ export function SyncMini({
   className?: string;
   style?: React.CSSProperties;
 }): React.JSX.Element {
+  const stopped = usePaused();
   return (
     <div
       ref={attachSign}
       className={cn(styles.mini, className)}
+      data-paused={stopped ? "" : undefined}
       data-sync=""
       aria-hidden="true"
       style={style}

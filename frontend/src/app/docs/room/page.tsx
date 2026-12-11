@@ -36,6 +36,7 @@ export default function RoomPage(): React.JSX.Element {
       <DocSection id="layout" title="画面の全体">
         <DocFigure
           name="player-watching"
+          preload
           alt="視聴中のプレイヤー。右上に「『ゆうき』さんが×1.25 倍速」の通知、右側のサイドバーに操作の履歴、下のコントロールバーにリアクションとエフェクトのボタン"
           caption="視聴中の画面（ルームを作った「さくら」さんの画面）"
         />

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { Footer } from "./Footer";
 
-/** サイトのフッター。1 段目に名前とリンク、2 段目に「© d-party」と「powered by U-Not」。 */
+/** サイトのフッター。1 段目に名前とリンク、2 段目に「© 年 d-party · 版」と「powered by U-Not」。 */
 const meta: Meta<typeof Footer> = {
   title: "Layout/Footer",
   component: Footer,

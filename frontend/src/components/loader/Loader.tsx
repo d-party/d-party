@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore } from "react";
+import { useCallback, useId, useState, useSyncExternalStore } from "react";
 
 import { cn } from "@d-party/ui";
 
@@ -26,8 +26,11 @@ import { TowerArt, TowerSmall } from "./TowerArt";
  * ```
  *
  * - 読み上げ: 入れ物が `role="status"`。`caption` があればそれを、無ければ見えない「読み込み中」
- *   （`label`）を読む。caption が変わると読み上げ直す。ボタンの中（`sm`）は role を付けない（ボタンに
- *   `aria-busy` を付ける）。見えない文字は残るので、ボタンの名前の頭に「読み込み中」が付く。
+ *   （`label`）を読む。caption が変わると読み上げ直す。
+ * - ボタンの中（`sm`）: ボタンには `aria-busy="true"` を付ける。ボタンの中の役割は読み上げで無視される
+ *   （ボタンの中身は名前の文字としてだけ読まれる）ので、`role="status"` はボタンの外、ページに 1 つの
+ *   見えない入れ物（`announce`）に置き、出た時に `label` を書く（読み込みに入ったことが読まれる）。
+ *   見えない `label` はボタンの中にも残すので、ボタンの名前の頭に「読み込み中」が付く。
  * - どれを出すか · 液の色は、描いた後にクライアントで選ぶ（サーバーの HTML とずれないように）。それまでは
  *   同じ大きさの空き。
  * - 動きを減らす設定では、静止した絵がゆっくり明るさだけ変わる。画面外では止まる。
@@ -45,6 +48,34 @@ function pick<T>(list: readonly T[], avoid?: T): T {
 }
 
 const noSubscribe = (): (() => void) => () => {};
+
+/** ボタンの中のローディングの読み上げ先（ページに 1 つ。`role="status"` の見えない入れ物）。 */
+let announcer: HTMLElement | null = null;
+/** 出ているボタンの中のローディングの数（全部消えたら入れ物を空にする）。 */
+let announcing = 0;
+
+/**
+ * `text` を読み上げる（入れ物はボタンの外 · body の末尾）。入れ物を作った直後に書くと読まれないことが
+ * あるので、少し待ってから書く。片付けを返す。
+ */
+function announce(text: string): () => void {
+  if (!announcer) {
+    announcer = document.createElement("div");
+    announcer.setAttribute("role", "status");
+    announcer.className = "sr-only";
+    document.body.append(announcer);
+  }
+  const region = announcer;
+  announcing++;
+  const timer = window.setTimeout(() => {
+    region.textContent = text;
+  }, 150);
+  return () => {
+    window.clearTimeout(timer);
+    announcing--;
+    if (announcing === 0) region.textContent = "";
+  };
+}
 
 /** サーバーと hydrate の間は false、その後（とクライアントで初めて描くとき）は true。 */
 function useIsClient(): boolean {
@@ -108,9 +139,22 @@ export function Loader({
   }
 
   const inButton = size === "sm";
+  // ボタンの中では、出た時に 1 度だけ読み上げる（描き直しのたびに読み直さないよう、関数を固定する）。
+  const attach = useCallback(
+    (el: HTMLSpanElement | null) => {
+      if (!el) return;
+      const resume = pauseWhenOffscreen(el);
+      const quiet = inButton && label ? announce(label) : undefined;
+      return () => {
+        resume?.();
+        quiet?.();
+      };
+    },
+    [inButton, label],
+  );
   return (
     <span
-      ref={pauseWhenOffscreen}
+      ref={attach}
       role={inButton ? undefined : "status"}
       data-variant={shown ?? undefined}
       className={cn(

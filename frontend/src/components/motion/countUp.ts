@@ -1,7 +1,18 @@
 import { formatCount } from "@/lib/format";
 
+import { inViewport } from "./offscreen";
+
 /** 数え上げの長さ（ミリ秒）。終わりにゆっくりになる（easeOutQuart）。 */
 const COUNT_MS = 1700;
+
+/** 祖先の不透明度を掛け合わせた、いま見えている濃さ（0〜1）。 */
+function shownOpacity(el: HTMLElement): number {
+  let opacity = 1;
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    opacity *= Number(getComputedStyle(node).opacity);
+  }
+  return opacity;
+}
 
 /**
  * 見えたら 0 から `data-count` まで数え上げる（1.7 秒 · 終わりをゆるめる）。`data-wait`（ミリ秒）で
@@ -12,8 +23,10 @@ const COUNT_MS = 1700;
  * <p data-count={value} data-wait={500} ref={countUp}>{formatCount(value)}</p>
  * ```
  *
- * - すでに見えている数字（hydrate より先に描かれて、登場の動き `.enter` · `[data-reveal]` が済んだもの）は
- *   数え直さない（最終の値 → 0 → 数え上げ、と跳ねないように）。
+ * - すでに見えている数字は数え直さない（最終の値 → 0 → 数え上げ、と跳ねないように）。`<Reveal>` の中は
+ *   その Reveal が隠さずに見せるもの（画面に入っている。ref は子から先に付くので、Reveal がまだ決めて
+ *   いなければ Reveal と同じ規則で見る）、それ以外は hydrate より先に登場の動き（`.enter` など）が
+ *   済んで、祖先を合わせた不透明度が半分を超えているもの。
  * - 書き換えるのは React の持つテキストノードの値だけ（ノードを置き換えない）。
  * - 動きを減らす設定では数えない（最初から最終の値）。
  */
@@ -28,8 +41,13 @@ export function countUp(el: HTMLElement | null): (() => void) | void {
   ) {
     return;
   }
-  const host = el.closest<HTMLElement>(".enter, [data-reveal]") ?? el;
-  if (Number(getComputedStyle(host).opacity) > 0.5) return;
+  const reveal = el.closest<HTMLElement>("[data-reveal]");
+  if (reveal) {
+    const shown =
+      reveal.hasAttribute("data-in") ||
+      (!reveal.hasAttribute("data-out") && inViewport(reveal));
+    if (shown) return;
+  } else if (shownOpacity(el) > 0.5) return;
 
   const wait = Number(el.dataset.wait ?? 0);
   let frame = 0;

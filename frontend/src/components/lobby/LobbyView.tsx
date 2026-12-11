@@ -13,6 +13,7 @@ import {
 import { docPath } from "@/components/docs/chapters";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { TimerView } from "@/components/timer/TimerView";
+import { phrases } from "@/components/ui/phrases";
 import { type Room, resolveRoom } from "@/infrastructure/lobby";
 import {
   CHROME_WEBSTORE_URL,
@@ -35,7 +36,6 @@ import {
   LobbyNotice,
   type LobbyNoticeProps,
   LobbyStage,
-  phrases,
   ROOM_NOT_FOUND,
 } from "./LobbyNotice";
 
@@ -243,7 +243,13 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
           なっています
         </>
       ),
-      text: "有効にしてから、もう一度このリンクを開いてください。",
+      text: phrases(
+        "有効にしてから、",
+        "もう一度",
+        "この",
+        "リンクを",
+        "開いてください。",
+      ),
       how: (
         <>
           ツールバーの <span className="nw">d-party</span>{" "}
@@ -274,7 +280,12 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
       state: extension === "outdated" ? "outdated" : "missing",
       title: EXTENSION_TITLE[extension === "outdated" ? "outdated" : "missing"],
       text: timer
-        ? "拡張機能なしでも、タイマーで再生状況を見られます。"
+        ? phrases(
+            "拡張機能なしでも、",
+            "タイマーで",
+            "再生状況を",
+            "見られます。",
+          )
         : extensionRequiredText(serviceName),
       actions: (
         <>

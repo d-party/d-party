@@ -20,8 +20,11 @@
   border-radius: 18px;
   background: rgb(24 25 30 / 88%);
   border: 1px solid var(--line);
-  /* 質問へのリンク（#q05 など）で開いたとき、ヘッダーの下に少し余裕を持って止まる。 */
-  scroll-margin-top: 176px;
+  /*
+   * 質問へのリンク（#q05 など）で開いたとき、ヘッダーの下に少し余裕を持って止まる（画面の上から 176px。
+   * html の scroll-padding-top 84px に足す分）。
+   */
+  scroll-margin-top: 92px;
   transition:
     border-color 0.3s ease,
     background-color 0.3s ease,
@@ -107,14 +110,17 @@
     border-color 0.25s ease,
     background-color 0.25s ease;
 }
+/* 文節の区切り（<wbr>）と空白でだけ改行する（WebKit は auto-phrase を持たない）。入らなければ字で折る。 */
 .q {
   font-size: 17.5px;
   font-weight: 700;
   line-height: 1.6;
   color: var(--ink);
-  word-break: auto-phrase;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-break: strict;
 }
-/* 文節で折り返せないブラウザ（Safari · Firefox）では、行の長さをそろえて半端な折り返しを避ける。 */
+/* 文節で折り返せないブラウザ（Safari · Firefox）では、行の長さもそろえる。 */
 @supports not (word-break: auto-phrase) {
   .q {
     text-wrap: balance;
@@ -224,7 +230,7 @@
     margin-top: 50px;
   }
   .qa {
-    scroll-margin-top: 132px;
+    scroll-margin-top: 48px;
   }
   .qa::before {
     left: 16px;

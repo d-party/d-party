@@ -1,12 +1,12 @@
 "use client";
 
-import { Fragment } from "react";
 import { ToggleRight } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
 import { Loader } from "@/components/loader/Loader";
 import { Callout } from "@/components/ui/Callout";
+import { phrases } from "@/components/ui/phrases";
 
 import styles from "./Lobby.module.css";
 import { LobbySignal } from "./LobbySignal";
@@ -49,27 +49,18 @@ export type LobbyNoticeProps =
       actions?: React.ReactNode;
     };
 
-/**
- * 題を文節で区切る（区切りに `<wbr>` を入れる。題は区切りと空白でだけ改行する）。
- *
- * ```tsx
- * title={phrases("ルームが", "見つかりませんでした")}
- * ```
- */
-export function phrases(...parts: string[]): React.ReactNode {
-  return parts.map((part, i) => (
-    <Fragment key={i}>
-      {i > 0 && <wbr />}
-      {part}
-    </Fragment>
-  ));
-}
-
 /** ルームが無い（終わった · リンクが違う）。ロビーと確認ページで同じ。 */
 export const ROOM_NOT_FOUND = {
   state: "notfound",
   title: phrases("ルームが", "見つかりませんでした"),
-  text: "リンクが正しいか、ルームがまだ有効かをご確認ください。",
+  text: phrases(
+    "リンクが",
+    "正しいか、",
+    "ルームが",
+    "まだ",
+    "有効かを",
+    "ご確認ください。",
+  ),
 } as const satisfies LobbyNoticeProps;
 
 /** 拡張機能が使えないときの題（古い版 · 入っていない）。ロビーと確認ページで同じ。 */
@@ -82,8 +73,10 @@ export const EXTENSION_TITLE = {
 export function extensionRequiredText(serviceName: string): React.ReactNode {
   return (
     <>
-      <span className="nw">{serviceName}</span> で同時視聴するには{" "}
-      <span className="nw">d-party</span> 拡張機能が必要です。
+      <span className="nw">{serviceName}</span> で<wbr />
+      同時視聴するには <span className="nw">d-party</span> 拡張機能が
+      <wbr />
+      必要です。
     </>
   );
 }

@@ -101,8 +101,13 @@ export function DailyChart({
   return (
     <div
       ref={loading ? undefined : runOnView}
-      className={cn("card c-red enter", styles.chart, styles.daily)}
-      style={{ animationDelay: ".62s" }}
+      className={cn(
+        "card c-red",
+        styles.chart,
+        styles.daily,
+        styles.rise,
+        styles.rise3,
+      )}
       data-scrub={scrub ? "" : undefined}
       onPointerMove={move}
       onPointerDown={move}

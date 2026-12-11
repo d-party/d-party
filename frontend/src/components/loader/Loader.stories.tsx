@@ -69,7 +69,7 @@ export const Gallery: Story = {
   ),
 };
 
-/** ボタンを押した直後（20px · 白 1 色）。ボタンに aria-busy を付け、Loader は role を持たない。 */
+/** ボタンを押した直後（20px · 白 1 色）。ボタンに aria-busy を付ける。読み込みに入ったことは、Loader がボタンの外の見えない status に書いて読ませる。 */
 export const InButton: Story = {
   render: (args) => (
     <button type="button" className="btn btn-pri" aria-busy="true" disabled>

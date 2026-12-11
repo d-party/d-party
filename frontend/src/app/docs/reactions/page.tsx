@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { SmilePlus } from "lucide-react";
+// 標準の 5 つは、拡張機能のリアクションのボタン（extension/src/components/reactionIcons.tsx）と同じ
+// Font Awesome の絵にする（読む人が画面のボタンと見比べるため）。サイトのアイコンは lucide-react か
+// インラインの SVG が原則で、react-icons はここだけの例外（版の指定は拡張機能と揃える）。
 import {
   FaFaceSadCry,
   FaFaceSmileBeam,
@@ -36,6 +39,7 @@ export default function ReactionsPage(): React.JSX.Element {
         </p>
         <DocFigure
           name="reaction-normal"
+          preload
           alt="動画の上にいいね・拍手・笑顔・お気に入り（ハート）・すいせい（彗星）の絵文字が浮かび上がっている"
           caption="リアクションが表示されたところ（通常表示）"
         />

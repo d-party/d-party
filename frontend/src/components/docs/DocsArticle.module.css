@@ -43,6 +43,10 @@
   /* 下の端は薄く消す（まだ続きがあることが分かるように）。 */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
+/* 一覧はこの中でスクロールするので、フォーカスの枠は内側に描く（外に出すと左右が切れる）。 */
+.dnD a:focus-visible {
+  outline-offset: -2px;
+}
 .dnHome {
   display: flex;
   align-items: center;
@@ -169,7 +173,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 44px;
   padding: 3px 12px 3px 56px;
   box-sizing: border-box;
   border-radius: 8px;
@@ -414,11 +418,13 @@
   margin-top: 0;
 }
 .jump li::before {
-  top: 17px;
+  top: 19px;
 }
 .jump a {
-  display: block;
-  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 0;
   font-size: 14px;
   line-height: 1.75;
   color: var(--body);
@@ -845,7 +851,6 @@
     margin: -6px 0 0 -6px;
   }
   .dnSub a {
-    min-height: 44px;
     font-size: 13.5px;
   }
   .head {
@@ -874,15 +879,6 @@
   }
   .jump ul {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .jump li::before {
-    top: 19px;
-  }
-  .jump a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 4px 0;
   }
   .dl > div {
     grid-template-columns: minmax(0, 1fr);

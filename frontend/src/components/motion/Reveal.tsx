@@ -1,5 +1,7 @@
 "use client";
 
+import { inViewport } from "./offscreen";
+
 /**
  * スクロールで現れる（デザインの `.reveal`）。下から 24px 浮き上がりながら、0.7 秒でふわっと出る。
  *
@@ -12,8 +14,12 @@
  * </ul>
  * ```
  *
- * - 隠すのはスクリプトが動く時だけ（`globals.css` の `[data-reveal]`）。最初の画面に入るもの（ページの頭
- *   など）は、スクリプトを待たない `.enter` を使う（`components/ui/PageHead.tsx`）。
+ * - 隠すのは、その Reveal のスクリプトが動いて、まだ画面の外にあると分かった時だけ（`data-out`。
+ *   `globals.css` の `[data-out]`）。サーバーの HTML は最初から見えている（スクリプトの読み込みに
+ *   失敗しても本文は消えない）。hydrate の時点で画面に入っているものは、そのまま見せる（隠し直さない）。
+ *   最初の画面に入るもの（ページの頭など）の登場は、スクリプトを待たない `.enter` で付ける
+ *   （`components/ui/PageHead.tsx`）。
+ * - 中にフォーカスが入ったら現す（Tab で画面の下の端へ送られた要素が、透明のままフォーカスを持たないように）。
  * - 自分の `transform` · `opacity` を使うので、hover で浮くカード（`a.card`）には直接付けず、外側（`li`）に付ける。
  * - 動きを減らす設定では、最初から見えている。
  */
@@ -31,6 +37,12 @@ type RevealProps = {
   "aria-labelledby"?: string;
 };
 
+/** 現す（`data-in` は、節の見出しの罫など、現れたときの飾りの合図にも使う）。 */
+function show(el: Element): void {
+  el.removeAttribute("data-out");
+  el.setAttribute("data-in", "");
+}
+
 // 監視は全部の Reveal で 1 つ。現れたら外す（一度だけ）。
 let observer: IntersectionObserver | null = null;
 
@@ -39,7 +51,7 @@ function observeOnce(el: Element): () => void {
     (entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
-        entry.target.setAttribute("data-in", "");
+        show(entry.target);
         observer?.unobserve(entry.target);
       }
     },
@@ -51,11 +63,16 @@ function observeOnce(el: Element): () => void {
 
 function revealRef(el: Element | null): (() => void) | void {
   if (!el) return;
-  if (typeof IntersectionObserver === "undefined") {
-    el.setAttribute("data-in", "");
+  if (typeof IntersectionObserver === "undefined" || inViewport(el)) {
+    show(el);
     return;
   }
+  el.setAttribute("data-out", "");
   return observeOnce(el);
+}
+
+function revealOnFocus(e: React.FocusEvent<HTMLElement>): void {
+  if (e.currentTarget.hasAttribute("data-out")) show(e.currentTarget);
 }
 
 export function Reveal({
@@ -69,6 +86,7 @@ export function Reveal({
     <Tag
       ref={revealRef}
       data-reveal=""
+      onFocus={revealOnFocus}
       className={className}
       style={delay ? { transitionDelay: `${delay}s` } : undefined}
       {...rest}

@@ -94,10 +94,20 @@ export function LegacyProbeView(): React.JSX.Element {
       title={EXTENSION_TITLE.outdated}
       text={
         <>
-          <span className="nw">{serviceName}</span> での同時視聴には{" "}
+          <span className="nw">{serviceName}</span> での
+          <wbr />
+          同時視聴には{" "}
           <span className="num nw">v{MIN_EXTENSION_VERSION[service]}</span>{" "}
-          以降の <span className="nw">d-party</span>{" "}
-          が必要です。アップデートしてから、もう一度招待リンクを開いてください。
+          以降の <span className="nw">d-party</span> が<wbr />
+          必要です。
+          <wbr />
+          アップデートしてから、
+          <wbr />
+          もう一度
+          <wbr />
+          招待リンクを
+          <wbr />
+          開いてください。
         </>
       }
       actions={

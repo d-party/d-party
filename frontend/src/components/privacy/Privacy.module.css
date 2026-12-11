@@ -263,6 +263,9 @@
   font-size: 0.84em;
 }
 .prose h3 {
+  /* 題は文節の区切り（<wbr>）と空白でだけ改行する（WebKit は auto-phrase を持たない）。 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   padding-left: 14px;
   border-left: 2px solid rgb(251 44 54 / 55%);
   line-height: 1.5;

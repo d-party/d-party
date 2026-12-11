@@ -6,6 +6,7 @@ import { cn } from "@d-party/ui";
 
 import { whileOnscreen } from "@/components/motion/offscreen";
 import { LineIcon, PauseIcon, PlayIcon, SyncIcon } from "@/components/ui/icons";
+import { phrases } from "@/components/ui/phrases";
 import { pad2 } from "@/lib/format";
 
 import styles from "./HowToPlayer.module.css";
@@ -23,65 +24,69 @@ function Art({ children }: { children: React.ReactNode }): React.JSX.Element {
   );
 }
 
-const STEPS: { title: string; text: React.ReactNode; art: React.ReactNode }[] =
-  [
-    {
-      title: "Google Chrome / Microsoft Edge に追加",
-      text: (
-        <>
-          Chrome ウェブストアから <span className="nw">d-party</span>{" "}
-          をインストール
-          <span className="nw">（Edge でも利用できます）。</span>
-        </>
-      ),
-      art: (
-        <Art>
-          <rect x="3" y="4" width="18" height="16" rx="2.5" />
-          <path d="M3 8.5h18" />
-          <path d="M6 6.25h.01" />
-          <path d="M8.5 6.25h.01" />
-          <path d="M12 11.5v5.5" />
-          <path d="M9.25 14.25h5.5" />
-        </Art>
-      ),
-    },
-    {
-      title: "アニメを開く",
-      text: (
-        <>
-          <span className="nw">dアニメストア</span>・
-          <span className="nw">DMM TV</span>{" "}
-          で一緒に観たい作品のプレイヤーを開く。
-        </>
-      ),
-      art: (
-        <Art>
-          <rect x="2.5" y="4.5" width="19" height="13" rx="2.5" />
-          <path d="M8 21h8" />
-          <path d="M10.2 8.4v5.2l4.4-2.6Z" />
-        </Art>
-      ),
-    },
-    {
-      title: "リンクを共有",
-      text: "生成されたルームリンクを友達に送るだけ。",
-      art: (
-        <Art>
-          <path d="M10 13.5a4.5 4.5 0 0 0 6.4.4l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4l-1.4 1.4" />
-          <path d="M14 10.5a4.5 4.5 0 0 0-6.4-.4L5 12.7a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4" />
-        </Art>
-      ),
-    },
-    {
-      title: "一緒に視聴",
-      text: "全員そろったら再生。あとは自動でシンクします。",
-      art: (
-        <span className={styles.art} aria-hidden="true">
-          <SyncIcon strokeWidth={1.5} />
-        </span>
-      ),
-    },
-  ];
+/** `title` は文節に分けて持つ（`phrases`。WebKit でも語の途中で折れないように）。 */
+const STEPS: {
+  title: string[];
+  text: React.ReactNode;
+  art: React.ReactNode;
+}[] = [
+  {
+    title: ["Google Chrome / Microsoft Edge に", "追加"],
+    text: (
+      <>
+        Chrome ウェブストアから <span className="nw">d-party</span>{" "}
+        をインストール
+        <span className="nw">（Edge でも利用できます）。</span>
+      </>
+    ),
+    art: (
+      <Art>
+        <rect x="3" y="4" width="18" height="16" rx="2.5" />
+        <path d="M3 8.5h18" />
+        <path d="M6 6.25h.01" />
+        <path d="M8.5 6.25h.01" />
+        <path d="M12 11.5v5.5" />
+        <path d="M9.25 14.25h5.5" />
+      </Art>
+    ),
+  },
+  {
+    title: ["アニメを", "開く"],
+    text: (
+      <>
+        <span className="nw">dアニメストア</span>・
+        <span className="nw">DMM TV</span>{" "}
+        で一緒に観たい作品のプレイヤーを開く。
+      </>
+    ),
+    art: (
+      <Art>
+        <rect x="2.5" y="4.5" width="19" height="13" rx="2.5" />
+        <path d="M8 21h8" />
+        <path d="M10.2 8.4v5.2l4.4-2.6Z" />
+      </Art>
+    ),
+  },
+  {
+    title: ["リンクを", "共有"],
+    text: "生成されたルームリンクを友達に送るだけ。",
+    art: (
+      <Art>
+        <path d="M10 13.5a4.5 4.5 0 0 0 6.4.4l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4l-1.4 1.4" />
+        <path d="M14 10.5a4.5 4.5 0 0 0-6.4-.4L5 12.7a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4" />
+      </Art>
+    ),
+  },
+  {
+    title: ["一緒に", "視聴"],
+    text: "全員そろったら再生。あとは自動でシンクします。",
+    art: (
+      <span className={styles.art} aria-hidden="true">
+        <SyncIcon strokeWidth={1.5} />
+      </span>
+    ),
+  },
+];
 
 const TOTAL = STEPS.length * LEN;
 
@@ -91,7 +96,10 @@ const TOTAL = STEPS.length * LEN;
  * 当てたチャプターの説明も出す。チャプターを押すとそこから再生する。
  *
  * - 動きを減らす設定では自動で再生しない（押せば動く）。画面外では止まる（無限の動き 1 つ分）。
- * - スクリプトが動く前（と動かないとき）は、4 枚の説明が縦に並ぶ（`@media (scripting: enabled)`）。
+ *   毎フレームの描き直し（requestAnimationFrame）は、再生していて画面に入っている間だけ回す。止まっている
+ *   間は、チャプターへ飛んだときと大きさが変わったときに 1 度だけ描く。
+ * - スクリプトが動く前（と動かないとき）は、4 枚の説明が縦に並ぶ。重ねて 1 枚ずつ出すのは、このスクリプトが
+ *   動いてから（入れ物に `data-ready` が付いてから）。
  * - 再生ヘッドの位置は、横のバー（PC）でも縦のバー（スマホ）でも、バーの実際の位置から測って置く。
  */
 export function HowToPlayer(): React.JSX.Element {
@@ -100,7 +108,13 @@ export function HowToPlayer(): React.JSX.Element {
   const [peek, setPeek] = useState(-1);
   const [sec, setSec] = useState(0);
   // 毎フレーム進む値（再生位置 t）は state にせず、ここに持つ。
-  const live = useRef({ t: 0, playing: false, reduce: false, paint: () => {} });
+  const live = useRef({
+    t: 0,
+    playing: false,
+    reduce: false,
+    paint: () => {},
+    wake: () => {},
+  });
 
   const attach = useCallback((vp: HTMLDivElement | null) => {
     if (!vp) return;
@@ -155,7 +169,9 @@ export function HowToPlayer(): React.JSX.Element {
 
     let last = 0;
     let frame = 0;
+    let onscreen = false;
     const step = (now: number): void => {
+      frame = 0;
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       if (s.playing) {
@@ -163,23 +179,40 @@ export function HowToPlayer(): React.JSX.Element {
         if (s.t >= TOTAL + TAIL) s.t = 0;
       }
       paint();
-      frame = requestAnimationFrame(step);
+      if (s.playing && onscreen) frame = requestAnimationFrame(step);
     };
-    // 画面に入っている間だけ回す。
-    const stop = whileOnscreen(vp, () => {
+    // 再生していて、画面に入っている間だけ回す（止めたら次のフレームで止まる）。
+    const wake = (): void => {
+      if (frame || !s.playing || !onscreen) return;
       last = performance.now();
       frame = requestAnimationFrame(step);
-      return () => cancelAnimationFrame(frame);
+    };
+    const stop = whileOnscreen(vp, () => {
+      onscreen = true;
+      wake();
+      return () => {
+        onscreen = false;
+        cancelAnimationFrame(frame);
+        frame = 0;
+      };
     });
+    // 止まっている間も、幅が変わればバーの位置が変わるので描き直す。
+    const resize = new ResizeObserver(() => paint());
+    resize.observe(box);
 
     s.paint = paint;
+    s.wake = wake;
     s.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     s.playing = !s.reduce;
     setPlaying(s.playing);
+    vp.setAttribute("data-ready", "");
     paint();
+    wake();
     return () => {
       stop();
+      resize.disconnect();
       s.paint = () => {};
+      s.wake = () => {};
     };
   }, []);
 
@@ -188,6 +221,7 @@ export function HowToPlayer(): React.JSX.Element {
     if (on && s.t >= TOTAL) s.t = 0;
     s.playing = on;
     setPlaying(on);
+    s.wake();
   };
 
   const jump = (i: number): void => {
@@ -206,7 +240,7 @@ export function HowToPlayer(): React.JSX.Element {
         <ol className={styles.slides}>
           {STEPS.map(({ title, text, art }, i) => (
             <li
-              key={title}
+              key={title.join("")}
               className={cn(styles.slide, i === show && styles.on)}
             >
               <div className={styles.txt}>
@@ -214,7 +248,7 @@ export function HowToPlayer(): React.JSX.Element {
                   {pad2(i + 1)}
                   <span> / {pad2(STEPS.length)}</span>
                 </p>
-                <h3 className={styles.title}>{title}</h3>
+                <h3 className={styles.title}>{phrases(...title)}</h3>
                 <p className={styles.desc}>{text}</p>
               </div>
               {art}
@@ -240,7 +274,7 @@ export function HowToPlayer(): React.JSX.Element {
         >
           {STEPS.map(({ title }, i) => (
             <button
-              key={title}
+              key={title.join("")}
               className={cn(
                 styles.chap,
                 i === cur && styles.cur,
@@ -263,7 +297,7 @@ export function HowToPlayer(): React.JSX.Element {
               </span>
               <span className={styles.lab}>
                 <span className="num">{pad2(i + 1)}</span>
-                <span>{title}</span>
+                <span className={styles.name}>{phrases(...title)}</span>
               </span>
             </button>
           ))}

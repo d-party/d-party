@@ -6,9 +6,57 @@
  */
 
 /* ===== 3 台のプレイヤー（中の寸法は cqw。舞台の幅に比例して縮む） ===== */
+.stageWrap {
+  position: relative;
+  width: 100%;
+}
 .stageBox {
   container-type: inline-size;
   width: 100%;
+}
+/* 動きを止める · 動かすボタン（舞台の右下の空き。控えめな丸）。 */
+.hold {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mute);
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.hold::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: rgb(24 25 30 / 78%);
+  border: 1px solid var(--line-2);
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+.hold:hover {
+  color: #fff;
+}
+.hold:hover::before {
+  background: rgb(36 38 43 / 92%);
+}
+.hold:active::before {
+  transform: scale(0.9);
+}
+.hold svg {
+  position: relative;
+  width: 14px;
+  height: 14px;
 }
 .stage {
   position: relative;
@@ -1453,5 +1501,11 @@
   .who svg {
     width: 13px;
     height: 13px;
+  }
+}
+/* 動きを減らす設定では、看板はもとから止まっている。 */
+@media (prefers-reduced-motion: reduce) {
+  .hold {
+    display: none;
   }
 }

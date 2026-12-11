@@ -97,16 +97,10 @@ export function TotalsPanel({
 
   return (
     <div className={styles.totals}>
-      <ul
-        className={cn("enter", styles.tot)}
-        style={{ animationDelay: ".46s" }}
-      >
+      <ul className={cn(styles.tot, styles.rise, styles.rise1)}>
         {ALL_TIME.map((item, i) => cell(item, i))}
       </ul>
-      <ul
-        className={cn("enter", styles.tot, styles.now)}
-        style={{ animationDelay: ".54s" }}
-      >
+      <ul className={cn(styles.tot, styles.now, styles.rise, styles.rise2)}>
         {NOW.map((item, i) => cell(item, ALL_TIME.length + i))}
       </ul>
     </div>

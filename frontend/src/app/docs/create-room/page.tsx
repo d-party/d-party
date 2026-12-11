@@ -35,6 +35,7 @@ export default function CreateRoomPage(): React.JSX.Element {
         </p>
         <DocFigure
           name="store-episode-list"
+          preload
           alt="作品ページのエピソード一覧。各話のカード右下に再生ボタンとパーティールーム作成ボタンが並び、第3話のボタンに「パーティールームを作成」の吹き出しが出ている"
           caption="各話の右下に「別タブで再生」と「パーティールームを作成」が並びます（架空の作品・画面はイメージです）。"
         />

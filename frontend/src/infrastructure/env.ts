@@ -44,3 +44,6 @@ export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ??
   process.env.SITE_URL ??
   "https://d-party.net";
+
+/** このビルドの版（`package.json` の `version`）。`next.config.ts` がビルド時に埋め込む。 */
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "";

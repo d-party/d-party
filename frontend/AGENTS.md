@@ -24,7 +24,8 @@ src/
   components/
     layout/                     Header · Footer（全ページ共通）
     ui/                         ページの共通の部品: PageHead（ページの頭 · PageRule = 頭の終わりの再生バーの罫）· BgGlow（背景の光）·
-                                Card · Callout · Prose（読み物の本文）· Table · TextLink（文の中のリンク）· icons（使い回す線画のアイコン）
+                                Card · Callout · Prose（読み物の本文）· Table · TextLink（文の中のリンク）· icons（使い回す線画のアイコン）·
+                                phrases（短い題を文節で区切る <wbr>。WebKit は word-break: auto-phrase を持たない）
     motion/                     Reveal（スクロールで現れる）· offscreen（画面外でループを止める）· Loop（その入れ物）· countUp（数え上げ）
     loader/                     Loader（読み込み中のパーティーのグラス。乾杯 · 注ぐ · シャンパンタワーから表示のたびに 1 つ）· 絵（*Art.tsx · artParts）
     landing/                    トップ（Hero · HeroStats（実績）· SyncSign（看板「同期の連鎖」）· Features · HowTo（HowToPlayer）· FinalCta）
@@ -43,7 +44,8 @@ src/
   lib/links.ts                  外部リンク · ロビー / タイマーのパス
   lib/stats.ts                  統計の取得（ページがサーバーで呼び、Promise のまま渡す）。統計のページの loadStats と、トップの実績の loadTotals
   lib/site.ts                   手で更新する値（インストール数）
-  lib/fonts.ts                  書体（next/font/google の Zen Kaku Gothic New · JetBrains Mono）。統計の絵文字は lib/emojiFont.ts
+  lib/fonts.ts                  書体（Zen Kaku Gothic New · JetBrains Mono。next/font/local）。統計の絵文字は lib/emojiFont.ts
+  fonts/                        書体のファイル（Google Fonts から scripts/fetch-fonts.mjs で取り込んだもの。SIL OFL 1.1）
   lib/format.ts                 数と番号の書式（pad2 · formatCount）
   lib/og/                       カードのサイズ · フォント
 ```
@@ -83,14 +85,16 @@ Frontend / Build のイメージの smoke が、ヘッダが付いているこ�
 ## 書体
 
 - 本文は Zen Kaku Gothic New、数字 · 時刻は JetBrains Mono（`lib/fonts.ts`）。統計のリアクションの絵文字は
-  Noto Color Emoji（`lib/emojiFont.ts`。使うページだけが読む）。どれも `next/font/google` で、ビルドのときに
-  Google Fonts（`fonts.googleapis.com` · `fonts.gstatic.com`）から取り込んで自前で配信する。実行時には取りに行かない。
-- そのため `next build` にはネットへの接続が要る。CI の `next build` と `docker build`（`frontend/Dockerfile`。
-  Release · クラスタ内の BuildKit の Job も）は、もとから依存の取得でネットにつなぐので、そのまま使える。
-- 和文の書体はグリフの範囲ごとのファイル（4 ウェイトで約 500 本）を一度に取りに行くので、キャッシュの無い
-  ビルドでは数本が接続に失敗してビルドが落ちることがある。`package.json` の `build` は `next build` を
-  1 度だけやり直す（`next build || next build`）。取れたファイルは `.next/cache` に残るので、やり直しでは
-  取れなかった分だけを取りに行く。外すときは、キャッシュの無い状態（`.next` を消す）で何度かビルドして確かめる。
+  Noto Color Emoji（`lib/emojiFont.ts`。使うページだけが読む）。ファイルは `src/fonts/` に置いてあり
+  （Google Fonts から取り込んだもの。SIL OFL 1.1 · 各ディレクトリの `OFL.txt`）、ビルドが自前で配信する。
+  ビルドも実行時も Google Fonts へは取りに行かない。
+- `next/font/google` を使わないのは、和文の書体がグリフの範囲ごとのファイル（4 ウェイトで約 500 本）に
+  分かれていて、ビルドのたびに一度に取りに行き、キャッシュの無いビルド（`docker build`）では数本が接続に
+  失敗してビルドが落ちていたため。
+- 和文は Google Fonts と同じ分割のまま置く（ページは使う字の分だけ読む）。ラテン文字の分（`<太さ>/latin.woff2`）
+  は `next/font/local` で先読みし、残りは `src/fonts/zen-kaku-gothic-new/zen-kaku-gothic-new.css` の `@font-face`。
+  JetBrains Mono はラテン文字の分だけ、絵文字は統計の 5 つが入っている 1 本だけ。
+- 書体の版を上げる · 絵文字を足すときは `node frontend/scripts/fetch-fonts.mjs` で取り直す（css も書き直す）。
 
 ## 動きと読み込み中の表示
 

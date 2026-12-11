@@ -70,6 +70,24 @@
   font-size: 13px;
   color: var(--mute);
 }
+/* 版（GitHub Release へのリンク）。押せる高さは 44px 取り、行の高さは変えない。 */
+.ver {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -14px -6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--body);
+  text-decoration: none;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+.ver:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 6%);
+}
 .powered {
   margin: 0;
   font-size: 13px;

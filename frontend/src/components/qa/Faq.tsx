@@ -3,13 +3,18 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@d-party/ui";
 
 import { Reveal } from "@/components/motion/Reveal";
+import { phrases } from "@/components/ui/phrases";
 import { Prose } from "@/components/ui/Prose";
 import { pad2 } from "@/lib/format";
 
 import styles from "./Faq.module.css";
 
 export type FaqEntry = {
-  question: string;
+  /**
+   * 質問。文節に分けて書く（`phrases`。区切りと空白でだけ改行し、`word-break: auto-phrase` を持たない
+   * WebKit でも語の途中で折れないように）。
+   */
+  question: readonly string[];
   /** 文字列は 1 段落になる。段落を分ける · リンクを入れるときは `<p>` で書く。 */
   answer: React.ReactNode;
 };
@@ -60,7 +65,7 @@ function FaqItem({
         <span className={styles.no} aria-hidden="true">
           {no}
         </span>
-        <span className={styles.q}>{entry.question}</span>
+        <span className={styles.q}>{phrases(...entry.question)}</span>
         <span className={styles.ico}>
           <ChevronDown aria-hidden="true" strokeWidth={2.2} />
         </span>
@@ -99,14 +104,14 @@ export function Faq({ entries }: { entries: FaqEntry[] }): React.JSX.Element {
             );
             return i < FIRST_SCREEN ? (
               <li
-                key={entry.question}
+                key={entry.question.join("")}
                 className="enter"
                 style={{ animationDelay: `${(delay + i * 0.07).toFixed(2)}s` }}
               >
                 {item}
               </li>
             ) : (
-              <Reveal as="li" key={entry.question}>
+              <Reveal as="li" key={entry.question.join("")}>
                 {item}
               </Reveal>
             );

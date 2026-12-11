@@ -21,6 +21,8 @@ import { TotalsPanel } from "./TotalsPanel";
 /**
  * 統計のダッシュボード。`stats` はページ（サーバー）が取り始めた Promise で、届くまでは
  * 同じ形の枠を出す（`<Suspense>`。点滅させず、日ごとのグラフの所にローディングを 1 つ）。
+ * 段の登場の動きは、この入れ物（Suspense の外）の時計に合わせる（`Stats.module.css` の `.rise`）ので、
+ * 枠と中身が差し替わっても頭からやり直さない。
  */
 export function StatsDashboard({
   stats,
@@ -44,10 +46,7 @@ function LoadedStats({
   const value = use(stats);
   if (value === null) {
     return (
-      <p
-        className={cn("enter", styles.error)}
-        style={{ animationDelay: ".46s" }}
-      >
+      <p className={cn(styles.error, styles.rise, styles.rise1)}>
         統計情報を取得できませんでした。時間をおいて再度お試しください。
       </p>
     );

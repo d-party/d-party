@@ -74,6 +74,7 @@
 .no span {
   color: var(--dim);
 }
+/* 題とチャプターの名前は、文節の区切り（<wbr>）と空白でだけ改行する（WebKit は auto-phrase を持たない）。 */
 .title {
   margin: 12px 0 0;
   max-width: 20em;
@@ -81,6 +82,8 @@
   font-weight: 900;
   line-height: 1.4;
   letter-spacing: 0.01em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .desc {
   margin: 12px 0 0;
@@ -110,31 +113,32 @@
   width: 58px;
   height: 58px;
 }
-/* スクリプトが動くときは 4 枚を重ね、いまのチャプター（か hover したチャプター）だけを出す */
-@media (scripting: enabled) {
-  .slides {
-    display: grid;
-  }
-  .slide {
-    grid-area: 1 / 1;
-    opacity: 0;
-    transition: opacity 0.45s ease;
-  }
-  .slide .txt {
-    transform: translateY(12px);
-    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .slide .art {
-    transform: scale(0.86);
-    transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1);
-  }
-  .slide.on {
-    opacity: 1;
-  }
-  .slide.on .txt,
-  .slide.on .art {
-    transform: none;
-  }
+/*
+ * スクリプトが動いたら（HowToPlayer.tsx が data-ready を付けたら）4 枚を重ね、いまのチャプター（か hover
+ * したチャプター）だけを出す。動く前と、読み込みに失敗して動かないときは、4 枚が縦に並んで全部読める。
+ */
+.vp[data-ready] .slides {
+  display: grid;
+}
+.vp[data-ready] .slide {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.vp[data-ready] .slide .txt {
+  transform: translateY(12px);
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vp[data-ready] .slide .art {
+  transform: scale(0.86);
+  transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.vp[data-ready] .slide.on {
+  opacity: 1;
+}
+.vp[data-ready] .slide.on .txt,
+.vp[data-ready] .slide.on .art {
+  transform: none;
 }
 /* 操作の帯: 左に再生 / 一時停止 · 中にチャプターに分かれたシークバー（下に番号と見出し）· 右に等幅の時刻 */
 .ctrl {
@@ -243,6 +247,8 @@
   font-size: 14px;
   font-weight: 700;
   line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .lab :global(.num) {
   flex: none;
@@ -290,6 +296,20 @@
   color: var(--mute);
 }
 
+/*
+ * 横のバーのまま 1 つの幅が狭くなる幅では、バーの下は番号だけにする（名前は画面の題に出ている。
+ * 読み上げには残す）。利用マニュアルの目次の再生バー（ChapterReel）と同じ扱い。
+ */
+@media (min-width: 641px) and (max-width: 1100px) {
+  .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 @media (max-width: 1020px) {
   .slide {
     grid-template-columns: minmax(0, 1fr) 170px;
@@ -421,8 +441,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .slide .txt,
-  .slide .art {
+  .vp[data-ready] .slide .txt,
+  .vp[data-ready] .slide .art {
     transform: none;
   }
 }

@@ -4,8 +4,9 @@ extension と frontend が共有する shadcn/ui プリミティブ。消費側�
 `import { Tabs, cn } from "@d-party/ui"`（barrel は `src/index.ts`）。
 
 - 新しい shadcn コンポーネントは、片方でしか使わないものも含めてここへ置く。
-- `Button` だけは置かない。拡張側は hover の浮き上がりと押し込みの演出を持ち、
-  両アプリでスタイルが違うため、それぞれが `src/components/ui/button.tsx` を持つ。
+- `Button` だけは置かない。両アプリでスタイルが違う。拡張機能は自前の
+  `src/components/ui/button.tsx`（hover の浮き上がりと押し込みの演出）を持ち、frontend は React の部品を持たず
+  `globals.css` の `.btn .btn-pri` / `.btn-sec` の class で書く。
 - `lib/portalContainer.ts` は Shadow DOM 内での Radix portal の出し先（tooltip が使う）。
 - `src/service-colors.css` は対応サービスのテーマカラー（dアニメストアのオレンジ `anime-store`・
   DMM TV の黄色 `dmm-tv`）。Tailwind の `@theme` なので `bg-anime-store` などで使える。
