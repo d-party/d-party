@@ -378,7 +378,9 @@
   text-decoration: none;
 }
 .ha::after {
+  /* 飾りの「#」は読み上げない（代替テキストを空に）。`/` の書き方を知らないブラウザは前の行を使う */
   content: "#";
+  content: "#" / "";
   margin-left: 12px;
   font-family: var(--mono);
   font-size: 0.8em;
