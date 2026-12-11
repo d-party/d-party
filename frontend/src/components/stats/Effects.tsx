@@ -45,12 +45,13 @@ const PLACEHOLDER_ROWS = 5;
 export function Effects({
   effects,
 }: {
-  /** 読み込み中は undefined。 */
-  effects: EffectTypeCount[] | undefined;
+  /** 読み込み中は undefined。取れなかったら null（「データがありません」）。 */
+  effects: EffectTypeCount[] | null | undefined;
 }): React.JSX.Element {
-  const sorted = effects
-    ? [...effects].sort((a, b) => b.count - a.count)
-    : undefined;
+  const sorted =
+    effects === undefined
+      ? undefined
+      : [...(effects ?? [])].sort((a, b) => b.count - a.count);
   const max = Math.max(1, ...(sorted ?? []).map((e) => e.count));
 
   const card = (

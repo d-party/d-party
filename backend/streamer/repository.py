@@ -281,10 +281,31 @@ def close_room_now(room_id: object) -> bool:
         if locked is not None:
             service = service_of(locked)
             add_reaction_counts(service, presence.reaction_counts(room_id))
-            add_effect_counts(service, presence.effect_counts(room_id))
+            _fold_effects(service, room_id)
             rooms.delete()
     presence.close_room(room_id)
     return locked is not None
+
+
+def _fold_effects(service: Service, room_id: object) -> None:
+    """ルームで数えたエフェクトを統計へ足す。足せなくてもルームは閉じる（その分の数は捨てる）。
+
+    本番の migrate は新しい Pod が動き出した後に走る（Helm の post-upgrade hook）ので、集計の
+    テーブル（``DailyEffectStat``）がまだ無い間にも閉じるルームはある（``_count_entry`` と同じ）。
+    """
+    try:
+        # 失敗しても、ルームを閉じる外側のトランザクションを壊さない。
+        with transaction.atomic():
+            add_effect_counts(service, presence.effect_counts(room_id))
+    except DatabaseError:
+        logger.exception(
+            "failed to fold effect counts",
+            extra={
+                "event": "effect_fold_failed",
+                "service": service.key,
+                "room_id": str(room_id),
+            },
+        )
 
 
 @database_sync_to_async

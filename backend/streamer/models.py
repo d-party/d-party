@@ -110,7 +110,9 @@ class DailyEffectStat(models.Model):
 
     service = models.CharField(max_length=16, choices=ServiceKey.choices)
     date = models.DateField()
-    effect_type = models.CharField(max_length=16, choices=EffectType.choices)
+    # ``EffectType`` の値。choices にしない（種類を足すたびに migration が要らないように）。
+    # 数えるのは consumer が ``EffectType`` にあると確かめたものだけ。
+    effect_type = models.CharField(max_length=16)
     count = models.PositiveIntegerField(default=0)
 
     class Meta:

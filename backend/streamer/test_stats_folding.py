@@ -1,8 +1,10 @@
 """Tests for adding a room's reaction and effect counts to the daily stats when it ends."""
 
 import datetime
+import logging
 
 import pytest
+from django.db import DatabaseError
 from django.db.models import QuerySet
 from django.utils import timezone
 
@@ -15,7 +17,7 @@ from .factories import (
     react,
     send_effect,
 )
-from .models import ANIME_STORE, DMM_TV, DailyReactionStat
+from .models import ANIME_STORE, DMM_TV, DailyReactionStat, Room
 from .reactions import add_reaction_counts
 
 pytestmark = pytest.mark.django_db
@@ -167,3 +169,30 @@ def test_a_room_closed_twice_counts_its_effects_once():
 
     assert ANIME_STORE.effect_stats.get(effect_type="missile").count == 1
     assert pending_effects(room) == 0
+
+
+def test_a_room_closes_even_if_its_effects_cannot_be_folded(monkeypatch, caplog):
+    """エフェクトの集計のテーブルがまだ無い（本番の migrate の前）ときも、ルームは閉じる。
+
+    リアクションは足し、エフェクトの数は捨てて記録する。
+    """
+    room = AnimeRoomFactory()
+    react(room, "S")
+    send_effect(room, "fireworks")
+
+    def fail(service, counts):
+        # 実際と同じく、失敗した文でトランザクションを壊す。
+        ANIME_STORE.effect_stats.raw("SELECT * FROM no_such_table")[0]
+
+    monkeypatch.setattr(repository, "add_effect_counts", fail)
+
+    with caplog.at_level(logging.ERROR, logger="streamer.repository"):
+        assert repository.close_room_now(room.room_id) is True
+
+    assert not Room.objects.alive().filter(pk=room.pk).exists()
+    assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
+    assert pending_effects(room) == 0
+    (record,) = caplog.records
+    assert record.event == "effect_fold_failed"
+    assert record.room_id == str(room.room_id)
+    assert isinstance(record.exc_info[1], DatabaseError)
