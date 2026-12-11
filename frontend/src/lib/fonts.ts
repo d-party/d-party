@@ -11,8 +11,8 @@ import "@/fonts/zen-kaku-gothic-new/zen-kaku-gothic-new.css";
  * 約 500 本を一度に取りに行き、キャッシュの無いビルドでは接続に失敗して落ちることがあった）。
  *
  * - 本文 · 見出し: Zen Kaku Gothic New（400 · 500 · 700 · 900）。Google Fonts と同じく、グリフの範囲ごとに
- *   分かれたファイルで、使う字の分だけ読まれる。ラテン文字の分はここ（`next/font/local`。先読みし、届く
- *   までの代わりの書体の字面も合わせる）、ほかの分は `zen-kaku-gothic-new.css` の `@font-face`。
+ *   分かれたファイルで、使う字の分だけ読まれる。ラテン文字の分はここ（`next/font/local`。先読みする）、
+ *   ほかの分は `zen-kaku-gothic-new.css` の `@font-face`。
  *   `globals.css` の `--font-sans` が「`--font-zen-kaku`（ラテン文字の分）→ `"Zen Kaku Gothic New"`（ほかの分）」
  *   の順に並べる。
  * - 数字 · 時刻 · 番号: JetBrains Mono（可変ウェイト。`.num` · `font-mono`）。ラテン文字の分だけ。

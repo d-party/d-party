@@ -44,12 +44,19 @@ const VARIANTS: readonly LoaderVariant[] = ["toast", "pour", "tower"];
 /**
  * `list` から 1 つ。`avoid` を渡すとそれ以外から。
  * 見た目を選ぶだけだが、`Math.random()` は CodeQL（js/insecure-randomness）が安全でない乱数として
- * 止めるので、`crypto.getRandomValues` で引く（偏りは 2^32 に対する候補の数ぶんで、見た目には出ない）。
+ * 止めるので、`crypto.getRandomValues` で引く。そのまま候補の数で割った余りをとると、2^32 が割り切れない
+ * 分だけ前の候補に偏る（CodeQL の js/biased-cryptographic-random）ので、割り切れる所（`limit` 未満）に
+ * 入るまで引き直す（はみ出るのは 2^32 回に候補の数より少ない回数なので、ほぼ 1 回で決まる）。
  */
 function pick<T>(list: readonly T[], avoid?: T): T {
   const options = avoid === undefined ? list : list.filter((x) => x !== avoid);
-  const [n] = crypto.getRandomValues(new Uint32Array(1));
-  return options[n % options.length];
+  // 候補が 1 つ以下なら引かない（0 個のときに、引き直しが終わらなくならないように）。
+  if (options.length <= 1) return options[0];
+  const limit = 2 ** 32 - (2 ** 32 % options.length);
+  for (;;) {
+    const [n] = crypto.getRandomValues(new Uint32Array(1));
+    if (n < limit) return options[n % options.length];
+  }
 }
 
 const noSubscribe = (): (() => void) => () => {};

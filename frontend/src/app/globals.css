@@ -1023,8 +1023,13 @@
 [data-reveal][data-out] {
   opacity: 0;
   transform: translateY(24px);
-  /* ずらした 24px の分、ページ内リンクの行き先の余白を足す（現れた後と同じ位置に止まる）。 */
-  scroll-margin-top: 24px;
+}
+/* ずらした 24px の分、ページ内リンクの行き先の余白を足す（現れた後と同じ位置に止まる）。動きを減らす
+   設定ではずらさない（下の reduce）ので、足さない。 */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal][data-out] {
+    scroll-margin-top: 24px;
+  }
 }
 /* フォーカスで現すときは動かさない（`Reveal.tsx`。動きの途中だと、フォーカスへ寄せるスクロールが
    WebKit で起きないことがある）。 */
@@ -1032,7 +1037,8 @@
   transition: none;
 }
 
-/* 画面の外（`data-idle`）と、利用者が止めたもの（`data-paused`。トップの看板）。 */
+/* 画面の外（`data-idle`）と、利用者が止めたもの（`data-paused`。トップの看板。1 回きりの登場の動きは
+   `SyncSign.module.css` が止めずに流す）。 */
 [data-idle],
 [data-idle]::before,
 [data-idle]::after,

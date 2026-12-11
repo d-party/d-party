@@ -1377,6 +1377,15 @@
     opacity: 1;
   }
 }
+/* 止めるボタン（`data-paused`。globals.css が中の動きを全部止める）が止めるのはループだけ。1 回きりの登場
+   （3 台 · 配線 · 中央の光。どれも始まりは透明）は、止めていても最後まで流す（スマホで小さな看板のボタンで
+   止めてから舞台までスクロールしても、絵が空にならない）。画面の外（`data-idle`）では、これまでどおり待つ。
+   `animation: none` で終わりの姿にすると、動かし直した時に登場がもう一度始まるので、止め方だけを戻す。 */
+.stageBox[data-paused]:not([data-idle]) .stage::before,
+.stageBox[data-paused]:not([data-idle]) .wires,
+.stageBox[data-paused]:not([data-idle]) .scr {
+  animation-play-state: running !important;
+}
 
 /* ===== 小さな看板（スマホ幅だけ。最初の画面で 3 台の位置がそろうのを見せる） ===== */
 .miniWrap {

@@ -39,19 +39,30 @@ export function ChapterReel(): React.JSX.Element {
   const [hold, setHold] = useState(false);
   const [paused, setPaused] = useState(false);
   const rewind = useRef<number | undefined>(undefined);
+  // 最後の章の線が伸び切って、頭へ戻るのを待っているか（止めている間は戻さず、動かし直した時に戻す）。
+  const atEnd = useRef(false);
 
   useEffect(() => () => window.clearTimeout(rewind.current), []);
 
   const seek = (i: number): void => {
     window.clearTimeout(rewind.current);
+    atEnd.current = false;
     setCur(i);
     setRun((n) => n + 1);
   };
   const onFillEnd = (i: number): void => {
     if (i !== cur) return;
     if (i < LAST) seek(i + 1);
-    // 最後の章の終わり: 少し止まってから頭へ戻る。
-    else rewind.current = window.setTimeout(() => seek(0), 1600);
+    else {
+      // 最後の章の終わり: 少し止まってから頭へ戻る。
+      atEnd.current = true;
+      rewind.current = window.setTimeout(() => seek(0), 1600);
+    }
+  };
+  const togglePaused = (): void => {
+    window.clearTimeout(rewind.current);
+    if (paused && atEnd.current) seek(0);
+    setPaused(!paused);
   };
   const grab = (i: number): void => {
     if (hold && i === cur) return;
@@ -79,7 +90,7 @@ export function ChapterReel(): React.JSX.Element {
           type="button"
           aria-pressed={paused}
           aria-label="章の自動送りを止める"
-          onClick={() => setPaused((p) => !p)}
+          onClick={togglePaused}
         >
           <PauseIcon className={styles.iPause} />
           <PlayIcon className={styles.iPlay} />
