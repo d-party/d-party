@@ -126,8 +126,6 @@ def test_the_fake_server_of_the_extension_tests_uses_the_same_numbers():
         "MAX_TIME",
         "SEEK_NOOP_PLAYING",
         "SEEK_NOOP_PAUSED",
-        "LEGACY_SYNC_TOLERANCE",
-        "LEGACY_SYNC_QUIET_MS",
         "MAX_SAMPLE_AGE_MS",
         "MAX_SAMPLE_AHEAD_MS",
     ):

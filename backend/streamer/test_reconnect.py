@@ -16,7 +16,7 @@ from channels.testing import WebsocketCommunicator
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer, sweep_away
 from .entries import entries_total
-from .factories import stored_room
+from .factories import CREATE_OPTION, stored_room
 from .models import Room
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -56,7 +56,13 @@ async def _recv_until(communicator, action: str) -> dict:
 
 async def _create(communicator) -> dict:
     await communicator.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     created = await _recv_until(communicator, "create")
     await _drain(communicator)
@@ -102,7 +108,13 @@ def _names(room_id: str) -> list[str]:
 async def test_the_resume_token_goes_only_to_its_owner():
     host = await _connect()
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     created = await _recv_until(host, "create")
     guest = await _connect()
@@ -154,9 +166,11 @@ async def test_a_dropped_host_comes_back_as_the_same_host(code, caplog):
     assert [r.user_id for r in _events(caplog, "user_resumed")] == [
         created["user"]["user_id"]
     ]
-    # 戻った後は、ホストとして動ける。
-    await guest.send_json_to({"action": "sync_request", "request_id": 2})
-    assert (await back.receive_json_from())["action"] == "sync_request"
+    # 戻った後は、ホストとして動ける（ルーム設定はホストだけが変えられる）。
+    await back.send_json_to(
+        {"action": "update_setting", "one_way": True, "request_id": 2}
+    )
+    assert (await guest.receive_json_from())["one_way"] is True
     # 期限が過ぎても掃除されない。
     await sweep_away()
     assert _names(room_id) == ["host", "guest"]

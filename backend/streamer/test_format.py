@@ -12,7 +12,6 @@ from .format import (
     Option,
     User,
     UserAdd,
-    UserSend,
     VideoOperation,
 )
 
@@ -60,17 +59,6 @@ def test_group_send_keeps_subclass_fields_of_response():
             "is_host": False,
         },
     }
-
-
-def test_user_send_carries_the_recipient():
-    message = UserSend(
-        response=UserAdd(user=USER), sender_channel_name="ch", to_user=USER
-    )
-
-    dumped = message.model_dump(mode="json")
-
-    assert dumped["type"] == "user_send"
-    assert dumped["to_user"]["user_id"] == str(USER["user_id"])
 
 
 def test_video_operation_title_is_optional():

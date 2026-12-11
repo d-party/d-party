@@ -16,9 +16,17 @@ results/               k6 のサマリ出力（gitignore）
 - 測るのは単発 RPS ではなく、多接続を張ったままのブロードキャストの捌き。
 - ルートに置くのは、対象が compose・nginx・env を含むスタック全体だから。
 - メッセージの形は `backend/streamer/consumers.py` の `@action` に合わせる。
-- 遅延を測る `loadtest_ping` は `base_rev` を付けない `video_operation`（旧版の拡張機能と同じ扱い）で、
-  ルームの再生状態を変えずに配られる（1 回ごとに Redis の再生状態を読む）。backend が旧版の扱いを
-  消すときは、先にここを直す（`backend/AGENTS.md` の「再生の同期」）。
+- `create` には `option`（作った人のプレイヤーの状態）を付ける。無いと backend が検証エラーにする。
+  ルームは止めた状態の 0 秒から始める。
+- 遅延を測る ping は `seek` の `video_operation`（`base_rev: 0` と `op_id` を付ける）で、止めたルームを
+  毎回ちがう位置へ動かす。再生状態が変わる（`rev` が進む）ので送信元以外の全員へ配られ、配る
+  `option` が送った `src`（送信時刻）を引き継ぐ。今の位置と同じ seek は配られない（noop）ので、
+  位置は VU の中で重ねない。seek は `base_rev` を見ない（古くても断られない）。送信元へ返る
+  `op_result` は読み捨てる（`ws_oneway.js` だけ、一方通行で断られたことの確かめに使う）。
+  1 回ごとに Redis の再生状態を WATCH して書くので、同じルームの ping どうしはぶつかってやり直す
+  （1 人が 1 秒ごとにシークするのは、実際の使われ方より重い）。
+- ping が 1 つも配られないと `broadcast_latency` は空のまま閾値を通る。`broadcast_received` の
+  `count>0` で、配られたことも見る。
 - `consumers.py` の猶予削除の予約はプロセスごとに持つ。gunicorn が複数ワーカーだと再参加が
   別ワーカーに着くと cancel できないが、削除前に DB で生存ユーザーを確かめるので誤削除はしない。
 

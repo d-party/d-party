@@ -472,18 +472,14 @@ export class SyncEngine {
     this.optimistic ??= optimisticOf(snapshot, now);
   }
 
-  /** ホストの定期報告。通常の状態で、ルームと同じ話にいるときだけ送る。 */
+  /**
+   * ホストの定期報告。通常の状態で、ルームと同じ話にいるときだけ送る。状態の無いルーム（ふつうは
+   * 無い。サーバーも断る）では送らない。
+   */
   heartbeat(): void {
     if (!this.steady) return;
     const snapshot = this.deps.player.read();
-    if (!snapshot) return;
-    if (!this.target) {
-      // 再生状態がまだ無いルーム（旧版のホストが作って、最初の報告の前に抜けた）のホストになった。
-      // 誰の操作も「基準と違う」と言えないので、このままでは誰も何も送らない。自分のプレイヤーから
-      // タイムラインを始めてもらう（サーバーの `_begin`）。できた状態は結果で受け取る。
-      this.emit("sync", snapshot, this.deps.mono(), { silent: true });
-      return;
-    }
+    if (!snapshot || !this.target) return;
     if (snapshot.partId !== this.target.part_id) return;
     this.deps.send({
       kind: "sync",

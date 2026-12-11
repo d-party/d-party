@@ -12,10 +12,12 @@ import pytest
 
 from .playback import (
     MAX_RATE,
+    MAX_SAMPLE_AHEAD_MS,
     MAX_TIME,
     Operation,
     Playback,
     Status,
+    begin,
     clean_rate,
     clean_time,
     decide,
@@ -103,6 +105,57 @@ def test_playback_survives_a_round_trip_through_json():
 
     assert Playback.loads(state.dumps()) == state
     assert Playback.loads(None) is None
+
+
+def test_playback_written_by_the_previous_release_is_still_read():
+    """デプロイの途中は新旧の Pod が並ぶ。前の版が書いた ``changed`` が残っていても読める。"""
+    raw = json.dumps(
+        {
+            "rev": 3,
+            "part_id": "1",
+            "time": 1.5,
+            "paused": False,
+            "rate": 1.0,
+            "at": 99,
+            "title": "第1話",
+            "changed": 120,
+        }
+    )
+
+    assert Playback.loads(raw) == Playback(
+        rev=3, part_id="1", time=1.5, paused=False, rate=1.0, at=99, title="第1話"
+    )
+
+
+def test_create_starts_the_timeline_from_the_player_of_its_creator():
+    """タイムラインを始めるのは ``create`` だけ（``decide`` は状態の無いルームへの操作を断る）。"""
+    created = Operation(
+        "create", "1", 12.5, paused=False, rate=1.25, at=2000, title="第1話"
+    )
+
+    outcome = begin(created, 1000)
+
+    assert outcome.status is Status.APPLIED
+    assert outcome.store
+    assert outcome.state == Playback(
+        rev=1,
+        part_id="1",
+        time=12.5,
+        paused=False,
+        rate=1.25,
+        at=1000 + MAX_SAMPLE_AHEAD_MS,
+        title="第1話",
+    )
+    assert decide(None, created, 1000, is_host=True).reason == "no_state"
+
+
+def test_create_without_a_sample_time_starts_when_it_arrived():
+    created = Operation("create", "1", 0.0, paused=True, rate=1.0)
+
+    outcome = begin(created, 5000)
+
+    assert outcome.state is not None
+    assert (outcome.state.at, outcome.state.title) == (5000, "")
 
 
 @pytest.mark.parametrize(

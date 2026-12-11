@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from dataclasses import asdict
 
 import pytest
 import redis
@@ -398,11 +399,27 @@ def _playing(rev: int = 1) -> Playback:
     return Playback(rev=rev, part_id="1", time=10.0, paused=False, rate=1.0, at=1000)
 
 
-def test_a_room_has_no_playback_until_someone_operates():
+def test_a_room_has_no_playback_until_it_is_started():
     state, now_ms = presence.read_playback(_room())
 
     assert state is None
     assert now_ms > 0
+
+
+def test_playback_stored_by_the_previous_release_is_read_and_carried_on():
+    """デプロイの途中は新旧の Pod が並ぶ。前の版が書いた ``changed`` 付きの状態も読んで続ける。"""
+    room_id = _room()
+    raw = json.dumps({**asdict(_playing(4)), "changed": 1000})
+    presence._client().set(presence._playback(room_id), raw)
+
+    assert presence.read_playback(room_id)[0] == _playing(4)
+    outcome, _, _ = presence.update_playback(
+        room_id,
+        uuid.uuid4(),
+        lambda state, *_: Outcome(Status.APPLIED, _playing(state.rev + 1), store=True),
+    )
+    assert outcome.state == _playing(5)
+    assert presence.read_playback(room_id)[0] == _playing(5)
 
 
 def test_update_playback_tells_the_step_who_the_host_is_and_stores_the_result():

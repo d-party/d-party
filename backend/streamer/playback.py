@@ -26,10 +26,6 @@ SEEK_NOOP_PAUSED = 0.05
 # タイムラインが終わりのここまで手前に来ていれば止める。先に行きすぎた人の報告では止めない
 # （ほかの人が見終える前に止めてしまう）。
 END_TOLERANCE = 1.0
-# 旧版のホストのハートビートが、タイムラインからこれ以上ずれていたら合わせ直す（秒）。
-LEGACY_SYNC_TOLERANCE = 0.5
-# 状態が変わった直後の旧版のハートビートは、変わる前に送られたものかもしれないので捨てる（ms）。
-LEGACY_SYNC_QUIET_MS = 2000
 # クライアントが付けてくる採取時刻（``at``）を信じる範囲（ms）。サーバーの処理が遅れても
 # タイムラインがずれないよう、過去には広く取る。未来は時計の見積もりの誤差の分だけ。
 MAX_SAMPLE_AGE_MS = 10_000
@@ -49,7 +45,7 @@ class Status(StrEnum):
 
     # 状態を変えた（``rev`` が増えた）。
     APPLIED = "applied"
-    # 状態は変えないが、ほかの参加者へ配る（話を移す操作 · ハートビート · 旧版の知らない操作）。
+    # 状態は変えないが、ほかの参加者へ配る（話を移す操作 · ハートビート）。
     RELAY = "relay"
     # 今の状態と同じ。配らない。
     NOOP = "noop"
@@ -68,9 +64,6 @@ class Playback:
     rate: float
     at: int
     title: str = ""
-    # ``rev`` が最後に進んだサーバー時刻（ms）。``at`` は操作した人が状態を採った時刻の見積もりで、
-    # 届くのが遅れた操作では何秒も前になる。配信には載せない。
-    changed: int = 0
 
     def position(self, now_ms: int) -> float:
         """``now_ms`` の時点の位置（秒）。``at`` より前なら ``time`` のまま。"""
@@ -83,7 +76,14 @@ class Playback:
 
     @classmethod
     def loads(cls, raw: str | None) -> Playback | None:
-        return None if raw is None else cls(**json.loads(raw))
+        """``dumps`` した JSON を読む。知らないキーは捨てる。
+
+        デプロイの途中は新旧の Pod が並び、前の版が書いた値（``changed`` など）が Redis に残る。
+        """
+        if raw is None:
+            return None
+        names = cls.__dataclass_fields__
+        return cls(**{k: v for k, v in json.loads(raw).items() if k in names})
 
 
 @dataclass(frozen=True)
@@ -97,21 +97,17 @@ class Operation:
     rate: float
     # 状態を採った時刻の、クライアントによる見積もり（サーバー時刻 ms）。無ければ届いた時刻。
     at: int | None = None
-    # クライアントが当て終えていた ``rev``。``None`` は旧版（タイムラインを知らない）。
-    base_rev: int | None = None
+    # クライアントが当て終えていた ``rev``。無ければ 0（どの状態よりも古い）。
+    base_rev: int = 0
     # ``loaded`` で話を移したとき、移る前にいた話。
     from_part_id: str | None = None
     title: str | None = None
-
-    @property
-    def legacy(self) -> bool:
-        return self.base_rev is None
 
 
 @dataclass(frozen=True)
 class Outcome:
     status: Status
-    # 操作を当てた後の状態（変えなかったら今の状態）。まだ無ければ ``None``。
+    # 操作を当てた後の状態（変えなかったら今の状態）。状態の無いルームでは ``None``。
     state: Playback | None
     reason: str = ""
     # ``state`` を保存するか（``rev`` を変えない題名だけの更新もある）。
@@ -138,13 +134,13 @@ def _sample_time(op: Operation, now_ms: int) -> int:
     return min(max(op.at, now_ms - MAX_SAMPLE_AGE_MS), now_ms + MAX_SAMPLE_AHEAD_MS)
 
 
-def _catch_up(state: Playback | None, op: Operation, at: int) -> tuple[Operation, int]:
+def _catch_up(state: Playback, op: Operation, at: int) -> tuple[Operation, int]:
     """今の状態より前に採られた操作（届くのが遅れた）を、状態の時刻まで進める。
 
     基準の時刻を今の状態より前へ戻すと、その間に再生していなかった分だけ全員の位置が先へ飛ぶ。
     再生中に採った位置は、進めた時間の分だけ先にする。
     """
-    if state is None or at >= state.at:
+    if at >= state.at:
         return op, at
     if op.paused:
         return op, state.at
@@ -152,14 +148,14 @@ def _catch_up(state: Playback | None, op: Operation, at: int) -> tuple[Operation
     return replace(op, time=clean_time(op.time + elapsed)), state.at
 
 
-def _title(state: Playback | None, op: Operation) -> str:
-    return op.title or (state.title if state else "")
+def _title(state: Playback, op: Operation) -> str:
+    return op.title or state.title
 
 
-def _full(state: Playback | None, op: Operation, at: int) -> Playback:
+def _full(state: Playback, op: Operation, at: int) -> Playback:
     """操作した人のプレイヤーの状態を、そのままルームの状態にする。"""
     return Playback(
-        rev=(state.rev if state else 0) + 1,
+        rev=state.rev + 1,
         part_id=op.part_id,
         time=op.time,
         paused=op.paused,
@@ -173,11 +169,29 @@ def _applied(state: Playback, *, part_changed: bool = False) -> Outcome:
     return Outcome(Status.APPLIED, state, store=True, part_changed=part_changed)
 
 
-def _relay(state: Playback | None, op: Operation) -> Outcome:
+def _relay(state: Playback, op: Operation) -> Outcome:
     """状態は変えずに配る。題名だけは新しくする（タイマー画面が話数名の描き直しに追い付く）。"""
-    if state is None or not op.title or op.title == state.title:
+    if not op.title or op.title == state.title:
         return Outcome(Status.RELAY, state)
     return Outcome(Status.RELAY, replace(state, title=op.title), store=True)
+
+
+def begin(op: Operation, now_ms: int) -> Outcome:
+    """ルームのタイムラインを、作った人のプレイヤーの状態（``create`` の ``option``）から始める。
+
+    タイムラインを始めるのはここだけ。状態の無いルームへの操作は、``decide`` が断る。
+    """
+    return _applied(
+        Playback(
+            rev=1,
+            part_id=op.part_id,
+            time=op.time,
+            paused=op.paused,
+            rate=op.rate,
+            at=_sample_time(op, now_ms),
+            title=op.title or "",
+        )
+    )
 
 
 def decide(
@@ -189,38 +203,19 @@ def decide(
     one_way: bool = False,
 ) -> Outcome:
     """``op`` を ``state`` へ当てた結果。``now_ms`` はサーバー時刻。"""
-    outcome = _decide(state, op, now_ms, is_host=is_host, one_way=one_way)
-    if outcome.status is Status.APPLIED and outcome.state is not None:
-        return replace(outcome, state=replace(outcome.state, changed=now_ms))
-    return outcome
-
-
-def _decide(
-    state: Playback | None, op: Operation, now_ms: int, *, is_host: bool, one_way: bool
-) -> Outcome:
     if one_way and not is_host:
         return Outcome(Status.REJECTED, state, "one_way")
-    op, at = _catch_up(state, op, _sample_time(op, now_ms))
     if op.kind in NAV_HINTS:
         return _hint(state)
-    if op.kind == "sync":
-        return _heartbeat(state, op, at, now_ms, is_host=is_host)
     if state is None:
-        return _begin(op, at, is_host=is_host)
+        # ``create`` がタイムラインを始めるので、ふつうは無い（前の版の backend が作ったルーム）。
+        return Outcome(Status.REJECTED, None, "no_state")
+    op, at = _catch_up(state, op, _sample_time(op, now_ms))
+    if op.kind == "sync":
+        return _heartbeat(state, op, is_host=is_host)
     if op.part_id != state.part_id:
-        return _change_part(state, op, at, is_host=is_host)
+        return _change_part(state, op, at)
     return _within_part(state, op, at, now_ms)
-
-
-def _begin(op: Operation, at: int, *, is_host: bool) -> Outcome:
-    """まだ状態が無いルームへの操作。タイムラインを始めるのはホストだけ。
-
-    新しい版のホストは ``create`` で始めるので、ここへ来るのは旧版のホストが作ったルーム。
-    ゲストの操作は、これまでどおり配るだけにする（別の話にいるゲストがルームの話を決めない）。
-    """
-    if not is_host:
-        return Outcome(Status.RELAY, None)
-    return _applied(_full(None, op, at), part_changed=True)
 
 
 def _hint(state: Playback | None) -> Outcome:
@@ -233,66 +228,25 @@ def _hint(state: Playback | None) -> Outcome:
     return Outcome(Status.RELAY, state)
 
 
-def _heartbeat(
-    state: Playback | None, op: Operation, at: int, now_ms: int, *, is_host: bool
-) -> Outcome:
-    """ホストの定期報告。新しい版では状態を変えない（基準はタイムライン）。"""
+def _heartbeat(state: Playback, op: Operation, *, is_host: bool) -> Outcome:
+    """ホストの定期報告。状態は変えない（基準はタイムライン）。"""
     if not is_host:
         return Outcome(Status.REJECTED, state, "not_host")
-    if state is None:
-        return _begin(op, at, is_host=True)
-    if op.legacy:
-        return _legacy_heartbeat(state, op, at, now_ms)
     # 話の切り替えの途中（ページの題名や URL が先に変わった）の報告。題名を別の話のものにしない。
     if op.part_id != state.part_id:
         return Outcome(Status.REJECTED, state, "part_mismatch")
-    # 見ていた rev が古いなら、行き違った操作より前の状態の報告。
-    if (op.base_rev or 0) < state.rev:
+    # 見ていた rev が古いなら、行き違った操作より前の状態の報告（``base_rev`` の無いものも）。
+    if op.base_rev < state.rev:
         return Outcome(Status.REJECTED, state, "stale")
     return _relay(state, op)
 
 
-def _legacy_heartbeat(state: Playback, op: Operation, at: int, now_ms: int) -> Outcome:
-    """旧版のホストの定期報告。ずれていたらホストに合わせる。
-
-    旧版のホストはタイムラインに合わせ直さず、旧版のゲストはハートビートの値へ合わせる。
-    タイムラインもホストに合わせておけば、新しい版のゲストもそちらと揃う。
-    """
-    same = (
-        op.part_id == state.part_id
-        and op.paused == state.paused
-        and math.isclose(op.rate, state.rate)
-        and abs(op.time - state.position(at)) <= LEGACY_SYNC_TOLERANCE
-    )
-    if op.part_id != state.part_id:
-        # 別の話からの報告ではルームを移さない（旧版のホストが話を移すのは ``loaded`` だけ。下の
-        # ``_change_part``）。新しい版の人の ``loaded`` で先に移ったルームを、まだ前の話にいる
-        # 旧版のホストが引き戻さない。旧版のゲストは、これまでどおり送り主の値に合わせる。
-        return Outcome(Status.RELAY, state)
-    if same:
-        return _relay(state, op)
-    if now_ms - state.changed < LEGACY_SYNC_QUIET_MS:
-        return Outcome(Status.REJECTED, state, "stale")
-    # 話は同じ（別の話からの報告は上で配るだけにしている）。
-    return _applied(_full(state, op, at))
-
-
-def _change_part(state: Playback, op: Operation, at: int, *, is_host: bool) -> Outcome:
+def _change_part(state: Playback, op: Operation, at: int) -> Outcome:
     """別の話からの操作。話を移すのは、ルームの話から移った人の ``loaded`` だけ。
 
     ``from_part_id`` がルームの話と同じときだけ成立させる（compare-and-swap）。同時に別々の話へ
-    移った · 遅れて前の話から自動で進んだ、といった操作でルームを引き戻さない。
+    移った · 遅れて前の話から自動で進んだ、といった操作でルームを引き戻さない。ホストでも同じ。
     """
-    if op.legacy:
-        # 旧版は移る前の話を送らないので、ルームを移すのはこれまでどおりホストだけで、それも
-        # 話を読み込んだ知らせ（``loaded``）だけ。旧版のホストは話が変わると必ず ``loaded`` を送る。
-        # それ以外（まだ前の話にいるホストの操作 · 定期報告）で移すと、新しい版の人の ``loaded`` で
-        # 先に移ったルームを引き戻す。それ以外の操作は状態を変えずに配る（旧版の DMM TV は
-        # ``loaded`` を見て追従し、話を変えた本人が続けて送る位置にも合わせる）。新しい版は
-        # ``rev`` の進まない配信では動かない。題名は変えない（ルームはまだ前の話にいる）。
-        if is_host and op.kind == "loaded":
-            return _applied(_full(state, op, at), part_changed=True)
-        return Outcome(Status.RELAY, state)
     if op.kind != "loaded" or op.from_part_id != state.part_id:
         return Outcome(Status.REJECTED, state, "part_mismatch")
     return _applied(_full(state, op, at), part_changed=True)
@@ -312,8 +266,6 @@ def _within_part(state: Playback, op: Operation, at: int, now_ms: int) -> Outcom
         # ``loaded`` は、もうその話にいる（ほかの人が先に移した）。
         if op.kind == "loaded":
             return Outcome(Status.NOOP, state)
-        if op.legacy:
-            return _relay(state, op)
         return Outcome(Status.REJECTED, state, "unknown_operation")
     fields = change(state, op, state.position(at))
     if fields is None:

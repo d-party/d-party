@@ -139,9 +139,10 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     （上限 2 秒）再生中の位置は合わせない。`pong` の `rev` が手元より進んでいたら、取りこぼしとして
     `sync_request` で聞き直す（5 秒に 1 回まで）。タブが止まっていた · 時計が飛んだ（周期が 2 秒以上ずれた）ら
     見積もりを捨てて測り直す。
-  - 再生状態がまだ無いルーム（旧版のホストが作って、最初の報告の前に抜けた）でホストになったら、定期報告
-    （`sync`。結果を受け取るために `op_id` を付ける）で自分のプレイヤーからタイムラインを始めてもらう。
-    状態が無い間は、誰の操作も基準と比べられないので送らない。
+  - ルームのタイムラインは、作った人のプレイヤーの状態（`create` の `option`。必ず付ける）から始まる。
+    サーバーは `option` の無い `create` を受け付けず、状態の無いルームへの操作も `no_state` で断るので、
+    状態の無いルームはふつうは無い。万一状態が届いていない間は、誰の操作も基準と比べられないので、
+    何も送らない（ホストの定期報告も）。
   - 操作の通知（`operation_notification`）は、自分の操作が成立したとき（`op_result` が `applied`）に出す
     （dアニメストアも DMM TV も同じ。クリックやキーからは出さない）。話を移した本人がその直後に知らせる
     再生 / 位置（`becomeLeader`。自動再生 · 視聴履歴の位置）は利用者の操作ではないので、通知しない。
@@ -151,7 +152,7 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - **テスト**（`pnpm test`。`tests/sync/`）: `node --test` を Node の型の取り除き（type stripping）で直接
     走らせる（依存を足していない。`tests/register.mjs` が `@/` と拡張子の無い import を解決する）。
     `engine.test.mjs` は規則を 1 つずつ、`room.test.mjs` は本物の `RoomSession` を偽のサーバー
-    （`fakeServer.mjs`。backend の `playback.decide` を写したもの。`backend/streamer/testdata/playback_cases.json`
+    （`fakeServer.mjs`。backend の `playback.decide` · `begin` と consumer の同期の部分を写したもの。`backend/streamer/testdata/playback_cases.json`
     で同じ結果になることを確かめる）と偽のプレイヤー（反映の遅れ · シークにかかる時間 · 自動再生の制限 ·
     視聴履歴の位置へ飛ぶ · シーク中は今の位置の映像を持たない、を持つ）につないで動かす。`simulation.test.mjs` は 100 人（回線と端末の速さを
     ばらつかせる）で、操作がループしない · 配信が人数に比例する · 流量の上限に掛からない · サーバーが遅い ·

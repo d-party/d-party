@@ -25,7 +25,7 @@ from .codes import new_room_code
 from .entries import record_entry
 from .format import RoomSetting, User
 from .models import ReactionType, Room, Service, service_of
-from .playback import Operation, Outcome, Playback, Status, decide
+from .playback import Operation, Outcome, Playback, Status, begin, decide
 from .presence import Member
 from .reactions import add_reaction_counts
 from .util import is_valid_uuid
@@ -194,6 +194,23 @@ def apply_operation(
 
 
 @_redis_only
+def start_playback(
+    room: Room, user: Member, operation: Operation
+) -> tuple[Outcome, int]:
+    """作ったばかりのルームのタイムラインを、作った人のプレイヤーの状態から始める。
+
+    ``(結果, サーバー時刻 ms)``。タイムラインを始めるのはここだけで、状態の無いルームへの操作は
+    ``decide`` が断る。
+    """
+
+    def step(state: Playback | None, now_ms: int, is_host: bool) -> Outcome:
+        return begin(operation, now_ms)
+
+    outcome, now_ms, _ = presence.update_playback(room.room_id, user.user_id, step)
+    return outcome, now_ms
+
+
+@_redis_only
 def server_time() -> int:
     """サーバー時刻（ms）。タイムラインと同じ時計。"""
     return presence.server_time()
@@ -201,7 +218,7 @@ def server_time() -> int:
 
 @_redis_only
 def read_playback(room: Room) -> tuple[Playback | None, int]:
-    """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていなければ状態は ``None``。"""
+    """``(再生状態, サーバー時刻 ms)``。状態の無いルーム（前の版の backend が作った）では ``None``。"""
     return presence.read_playback(room.room_id)
 
 
