@@ -1,11 +1,11 @@
 /**
  * Opens the user manual (/docs) once on first install (onInstalled also fires on reload
- * and update, hence the stored flag), and runs the sidebar's health check and
- * announcement fetch, which content scripts cannot fetch under Local Network
- * Access.
+ * and update, hence the stored flag), and runs the sidebar's health check,
+ * version check and announcement fetch, which content scripts cannot fetch under
+ * Local Network Access.
  */
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
-import { health } from "@/infrastructure/api/generated/d-party";
+import { health, versionCheck } from "@/infrastructure/api/generated/d-party";
 import { DOCS_URL } from "@/infrastructure/env";
 import type {
   AnnouncementsRequest,
@@ -15,6 +15,8 @@ import type {
   InjectDmmPlayerRequest,
   SpaNavigateRequest,
   SpaNavigateResponse,
+  VersionCheckRequest,
+  VersionCheckResponse,
 } from "@/infrastructure/messages";
 
 // 旧「使い方」ページの頃からのキー。変えると既存の利用者にもう一度ページが開くので、
@@ -44,6 +46,24 @@ chrome.runtime.onMessage.addListener(
       .then((response) => sendResponse({ ok: response.status === 200 }))
       .catch(() => sendResponse({ ok: false }));
     return true; // 非同期に sendResponse するためチャネルを開いたままにする。
+  },
+);
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: VersionCheckRequest,
+    _sender,
+    sendResponse: (response: VersionCheckResponse) => void,
+  ) => {
+    if (message?.type !== "versionCheck") return undefined;
+    versionCheck({ "extension-version": chrome.runtime.getManifest().version })
+      .then((response) =>
+        sendResponse({
+          updateRequired: response.status === 200 && !response.data.is_possible,
+        }),
+      )
+      .catch(() => sendResponse({ updateRequired: false }));
+    return true;
   },
 );
 

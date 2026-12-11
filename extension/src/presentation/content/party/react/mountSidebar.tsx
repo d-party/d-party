@@ -4,6 +4,8 @@ import { requestAnnouncements } from "@/infrastructure/api/announcements";
 import type {
   HealthCheckRequest,
   HealthCheckResponse,
+  VersionCheckRequest,
+  VersionCheckResponse,
 } from "@/infrastructure/messages";
 import { applyTheme } from "@/styles/theme";
 import { PortalContainerContext } from "@d-party/ui";
@@ -74,7 +76,7 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
     </PortalContainerContext>,
   );
 
-  scheduleHealthCheck(store);
+  scheduleBackendChecks(store);
 
   return { store, controller };
 }
@@ -83,18 +85,41 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
 const HEALTH_RECHECK_MS = 30_000;
 
 /**
- * 初回表示時にヘルスチェックし、失敗したら `"maintenance"` にする。メンテナンス中は
- * 一定間隔で確かめ直し、通ったら `"idle"` に戻す（ルーム作成ボタンが再び押せる）。
+ * 初回表示時に、ヘルスチェックと拡張機能のバージョン確認をする。
+ *
+ * - ヘルスチェックが失敗したら `"maintenance"` にする。メンテナンス中は一定間隔で確かめ直し、
+ *   通ったら `"idle"` に戻す（ルーム作成ボタンが再び押せる）。
+ * - backend が求める版（`CHROME_EXTENSION_REQUIRED_VERSION`）に届いていなければ
+ *   `updateRequired` を立て、ルームを作らせずにアップデートを促す。
  *
  * fetch は background に任せる。公開ページから localhost への fetch は Chrome の
  * Local Network Access で止められるが、host_permissions を持つ background は通る。
  */
-function scheduleHealthCheck(store: SidebarStore): void {
+function scheduleBackendChecks(store: SidebarStore): void {
   const unsubscribe = store.subscribe(() => {
     if (!store.getSnapshot().visible) return;
     unsubscribe();
     void checkHealth(store);
+    void checkVersion(store);
   });
+}
+
+/**
+ * 1 度だけ確かめる。版はページを開いている間は変わらない（拡張機能が更新されたら、
+ * content script はページの読み込み直しで入れ替わる）。確かめられなかったときは止めない
+ * （backend が落ちているなら、ヘルスチェックの方が止める）。
+ */
+async function checkVersion(store: SidebarStore): Promise<void> {
+  const request: VersionCheckRequest = { type: "versionCheck" };
+  try {
+    const response = await chrome.runtime.sendMessage<
+      VersionCheckRequest,
+      VersionCheckResponse | undefined
+    >(request);
+    if (response?.updateRequired === true) store.setUpdateRequired(true);
+  } catch {
+    // background に届かない（拡張機能が更新・無効化された後の古い content script など）。
+  }
 }
 
 /** 通らない間は `maintenance` にして 30 秒ごとにやり直し、通ったら元へ戻す。 */

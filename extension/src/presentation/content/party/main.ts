@@ -70,8 +70,9 @@ const PLAYER_EVENTS: readonly PlayerEvent[] = [
 
 const { store: sidebarStore, controller: sidebarController } = mountSidebar({
   onCreateRoom: () => {
-    // ボタンは無効化しているが、サーバが応答しない間は念のためここでも止める。
-    if (sidebarStore.getSnapshot().connectionStatus === "maintenance") return;
+    // ボタンは無効化しているが、サーバが応答しない間 · 拡張機能が古い間は念のためここでも止める。
+    const { connectionStatus, updateRequired } = sidebarStore.getSnapshot();
+    if (connectionStatus === "maintenance" || updateRequired) return;
     addControlButtons();
     bindPlayerEvents();
     // タイトルは OGP 用。取れなければ空文字。

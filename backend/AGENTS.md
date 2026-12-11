@@ -162,7 +162,9 @@ Helm が Service 名 `<release>-django` を渡す）。
   レスポンスの形は `api/serializers.py` に宣言し、`@extend_schema` の `operation_id` が
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
   バージョン確認は `CHROME_EXTENSION_REQUIRED_VERSION` が `x.y.z` でないと全員に 406 を返すので、
-  そのときは `required_version_misconfigured`（ERROR）を記録する。
+  そのときは `required_version_misconfigured`（ERROR）を記録する。拡張機能はロビー（`content-version`）と
+  サイドバーで呼び、`is_possible: false` ならロビーは更新を促し、サイドバーは「ルームを作成」を無効にする
+  （406 では止めない）。値を上げると、それより古い版はその場でルームを作れなくなる。
   - ルームは 1 つのリソース。`GET /api/v1/rooms?code=<code>`（共有 URL のコードで引く。`code` が無ければ
     400、形が違えば DB を引かずに 404）と `GET /api/v1/rooms/{room_id}`（id で引く。id で開くロビー用）が
     同じ形（`room_id` · `code` · `service`（`Service.slug`）· `title` · `meta` · `redirect_url`）を返す。

@@ -169,6 +169,7 @@ function Panel({
         <CreatePanel
           onCreateRoom={onCreateRoom}
           maintenance={state.connectionStatus === "maintenance"}
+          updateRequired={state.updateRequired}
           draftSettings={state.draftRoomSettings}
           onChangeDraftSettings={(settings) =>
             store.setDraftRoomSettings(settings)

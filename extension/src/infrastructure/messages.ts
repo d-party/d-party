@@ -14,6 +14,18 @@ export interface HealthCheckResponse {
   ok: boolean;
 }
 
+export interface VersionCheckRequest {
+  type: "versionCheck";
+}
+
+/**
+ * `updateRequired` は、backend がこの版の拡張機能を受け付けない（`is_possible: false`）と
+ * 答えたか。確かめられなかったとき（通信の失敗 · backend の設定の誤りの 406）は false。
+ */
+export interface VersionCheckResponse {
+  updateRequired: boolean;
+}
+
 export interface AnnouncementsRequest {
   type: "announcements";
 }

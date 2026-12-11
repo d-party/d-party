@@ -175,6 +175,13 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
 - サイドバーは初回表示時に background 経由で `/api/v1/health` を確かめる。200 以外なら
   `connectionStatus` を `maintenance` にし、「ルームを作成」ボタンを無効化して「メンテナンス中です」
   のツールチップを出す。メンテナンス中は 30 秒ごとに確かめ直し、通れば `idle` に戻す。
+- 同じときに background 経由でバージョン確認（`/api/v1/chrome-extension/version-check`。backend の
+  `CHROME_EXTENSION_REQUIRED_VERSION` と比べる）もする。`is_possible: false` なら `SidebarState.updateRequired`
+  を立て、「ルームを作成」ボタンを無効化して、上に「拡張機能が最新ではありません」の案内と
+  利用マニュアルの更新のしかた（`/docs/troubleshooting#outdated`）へのリンクを出す。確かめるのは 1 度だけ
+  （版はページを開いている間は変わらない）で、`resetToCreate` でも消さない。確かめられなかったとき
+  （通信の失敗 · backend の設定の誤りの 406）は止めない（backend が落ちていればヘルスチェックが止める）。
+  入室済みの人 · 招待リンクからの参加は止めない（参加の可否はロビーが判定する）。
 - **自動再接続**（`RoomSession`）: 入室後に接続が切れたら（Pod の入れ替え · 回線の瞬断 · スリープ明け）、
   画面は入室中のまま `connectionStatus` を `reconnecting`（黄色の点滅「再接続中」）にして、同じルームへ
   `join` し直す。`create` / `join` の応答で受け取った `resume_token` を付けるので、backend の猶予（60 秒）の
