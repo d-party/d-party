@@ -94,6 +94,19 @@ export const CreateModeUpdateRequired: Story = {
   },
 };
 
+/**
+ * Clicked before the health / version check answered: the button waits for the
+ * verdict and cannot be pressed again.
+ */
+export const CreateModePending: Story = {
+  render: () => {
+    const store = new SidebarStore();
+    store.setMode("create");
+    store.setCreatePending(true);
+    return frame(store);
+  },
+};
+
 /** Joined room, share tab with an invite link. */
 export const ShareTab: Story = {
   render: () => {

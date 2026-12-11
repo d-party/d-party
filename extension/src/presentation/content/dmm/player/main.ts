@@ -119,7 +119,7 @@ const mode: "create" | "join" | "normal" =
 const {
   store: sidebarStore,
   controller: sidebarController,
-  versionChecked,
+  backendChecked,
 } = mountSidebar({
   onCreateRoom: () => void createRoomIfAllowed(),
   onLeave: () => {
@@ -147,15 +147,22 @@ const notifier = new ReactNotifier(sidebarStore);
 
 /**
  * サイドバーの「ルームを作成」。ボタンはメンテナンス中 · 拡張機能が古い間は無効にしているが、
- * バージョン確認の応答より先に押されることがあるので、結果を待ってからここでも確かめる
- * （待つのは確認の途中に押されたときだけ。応答が無ければ background が見切る）。
+ * ヘルスチェック · バージョン確認の応答より先に押されることがあるので、結果を待ってからここでも
+ * 確かめる（待つのは確認の途中に押されたときだけで、上限は 5 秒。待つ間はボタンを無効にする）。
  */
 async function createRoomIfAllowed(): Promise<void> {
-  await versionChecked();
+  sidebarStore.setCreatePending(true);
+  try {
+    await backendChecked();
+  } finally {
+    sidebarStore.setCreatePending(false);
+  }
   const { connectionStatus, updateRequired } = sidebarStore.getSnapshot();
   if (connectionStatus === "maintenance" || updateRequired) return;
   // 待っている間に重ねて押されても、ルームを 2 つ作らない。
   if (session.inRoom) return;
+  // 待っている間にサイト内の移動で再生ページを離れていたら作らない（離れたら退室するのと同じ理由）。
+  if (!isPlaybackPath()) return;
   addControlButtons();
   bindPlayerEvents();
   session.createRoom(

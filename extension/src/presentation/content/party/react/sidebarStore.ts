@@ -29,6 +29,11 @@ export interface SidebarState {
    * 版はページを開いている間は変わらないので、一度立てたら戻さない。
    */
   updateRequired: boolean;
+  /**
+   * 「ルームを作成」が押されたが、最初のヘルスチェック · バージョン確認の結果を待っている。
+   * その間はボタンを無効にして「確認しています…」を出す。
+   */
+  createPending: boolean;
   activeTab: SidebarTab;
   shareUrl: string;
   shareTitle: string;
@@ -47,6 +52,7 @@ const INITIAL_STATE: SidebarState = {
   joined: false,
   connectionStatus: "idle",
   updateRequired: false,
+  createPending: false,
   activeTab: "share",
   shareUrl: "",
   shareTitle: "",
@@ -99,6 +105,9 @@ export class SidebarStore {
   }
   setUpdateRequired(updateRequired: boolean): void {
     this.patch({ updateRequired });
+  }
+  setCreatePending(createPending: boolean): void {
+    this.patch({ createPending });
   }
   setActiveTab(activeTab: SidebarTab): void {
     this.patch({ activeTab });
