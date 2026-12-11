@@ -37,7 +37,17 @@
         "eslint.config.mjs",
         ".storybook/**",
         "scripts/**",
-        "store/src/**"
+        "store/src/**",
+        "tests/**"
+      ]
+    },
+
+    "test": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "src/**",
+        "tests/**",
+        "$TURBO_ROOT$/backend/streamer/testdata/**"
       ]
     },
 

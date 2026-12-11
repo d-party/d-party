@@ -35,7 +35,7 @@ export const DOC_CHAPTERS = [
     slug: "sync",
     title: "再生の同期",
     description:
-      "どの操作が全員に同期されるか、ホストへのシンク、ホスト権限、一方通行モードのしくみ。",
+      "どの操作が全員に同期されるか、ずれを自動で直すしくみ、ホスト権限、一方通行モード。",
   },
   {
     slug: "reactions",

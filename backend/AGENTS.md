@@ -24,7 +24,9 @@ streamer/       同時視聴のコア
                   モデル一式（Service）だけを差し替える AnimePartyConsumer / DmmPartyConsumer
   format.py       pydantic のメッセージ定義（公開プロトコル。受信の検証と送信の形）
   repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
-  presence.py     在室情報（参加者 · ホスト · 再生中の話）と、ルームごとのリアクション数。Redis（DB 2）にだけ持つ
+  playback.py     再生状態（タイムライン）の規則。届いた操作を今の状態へ当てた結果を決める純粋な関数（I/O を持たない）
+  testdata/       playback.py の入出力例（`playback_cases.json`）。拡張機能のテスト（偽のサーバー）も同じ例で確かめる
+  presence.py     在室情報（参加者 · ホスト · 再生中の話）· 再生状態 · ルームごとのリアクション数。Redis（DB 2）にだけ持つ
   throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
   reactions.py    リアクションの集計（ルーム終了時に DailyReactionStat へ加算 · 全サービス合算の種別ごとの累計）
   entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し）
@@ -101,11 +103,13 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
 - **流量の上限**: ルームへ配る action（`video_operation` · `operation_notification` · `reaction` ·
-  `effect` · `sync_request` · `sync_response` · `user_list` · `update_setting`）は、接続ごとのトークンバケット
+  `effect` · `sync_request` · `sync_response` · `user_list` · `ping` · `update_setting`）は、接続ごとのトークンバケット
   （`streamer/throttle.py` の `ACTION_RATES`）で回数を抑える。1 人の送信が在室者の数だけ配られる
   （`host_send` は受け手ごとに Redis を読む）ため。超えた分は検証もせずに黙って捨て、接続は切らない
   （1008 で切ると拡張機能は再接続しないので、一瞬超えただけの正規の利用者が退室になる）。上限は拡張機能が普通に送る量
-  （ハートビートは 5 秒に 1 回）より十分に大きくする。拡張機能の送り方を変えたらここも見直す。
+  （ハートビートは 5 秒に 1 回、`ping` は入室直後に 3 回とその後 30 秒に 1 回）より十分に大きくする。
+  拡張機能の送り方を変えたらここも見直す（拡張機能のテストの偽のサーバーが同じ数字を持ち、
+  100 人のシミュレーションで 1 件も捨てられないことを確かめている。数字は `test_protocol_contract.py` が比べる）。
   エフェクト（`effect`。花火など、全員の画面を数秒おおう演出）だけは意図して絞っている（続けて 2 回、
   その後は 5 秒に 1 回）。配信するだけで保存も集計もせず、種類の一覧は拡張機能だけが持つ
   （`extension/src/domain/effects.ts`）。
@@ -123,7 +127,8 @@ Helm が Service 名 `<release>-django` を渡す）。
 - **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホスト · 再生中の話は Redis にだけ持ち、
   PostgreSQL には書かない（残るのはルームの行 · ルーム設定 · 統計の集計）。以前の参加ユーザーの
   テーブル（`streamer_animeuser` / `streamer_dmmuser`）は migration 0009 で消した。
-  - キーはルームごとに `dparty:room:<room_id>:meta` / `:members`（再接続トークンと今の接続も持つ）/ `:order`。入室順は時計ではなく
+  - キーはルームごとに `dparty:room:<room_id>:meta` / `:members`（再接続トークンと今の接続も持つ）/ `:order` /
+    `:playback`（再生状態。下の「再生の同期」）。入室順は時計ではなく
     ルームごとの連番で決める（ホスト委譲は最も早く入った在室者へ）。どのキーにも 72 時間の期限を付ける
     （ルームの寿命 48 時間より長く）。
   - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
@@ -238,12 +243,70 @@ Helm が Service 名 `<release>-django` を渡す）。
   接続の参加者が `None`（観覧）の場合を必ずガードする。フロントのオリジンから張るので `asgi.py` で `MY_DOMAIN` を許可している。
 - **ルーム設定（`Room` の 3 列）**: create 時にすべて `False` で作る。変更はオーナー限定の
   `update_setting` で、`room_setting` をサーバから push する（クライアントからの read は無い）。
-  - `one_way`：非オーナーの `video_operation` と `operation_notification` を捨てる
+  - `one_way`：非オーナーの `video_operation`（`op_result` は `rejected` / `one_way`）と `operation_notification` を捨てる
   - `owner_leave_delete`：オーナー退室でルームを消す
   - `disable_reaction`：リアクションは配信も保存もしない。エフェクト（`effect`）も配信しない
-- **再生状態の問い合わせ**: `sync_request` はホストへだけ届き、`sync_response` はホストからしか
-  受け付けない（設定に関係なく）。ゲストから通すと、宛先を選んで他人の再生を動かせる。
-  ホストかどうかは接続が持つ値ではなく、`repository.refresh` で読み直した値（Redis）で判定する。
+- **再生の同期（`playback.py`）**: 基準はサーバーが持つ**再生状態（タイムライン）**で、誰かのプレイヤーではない。
+  `Playback(rev, part_id, time, paused, rate, at, title, changed)` を Redis の `:playback` に持ち、今の位置は
+  `time + (今 − at) × rate`（停止中は `time`）。`at` と「今」は Redis の `TIME`（Pod の時計に依らない。
+  Pod が入れ替わっても続く）。`changed` は `rev` が最後に進んだサーバー時刻で、配信には載せない。
+  - `video_operation` は配る前に `playback.decide` に掛ける。結果は 4 つ。
+    `APPLIED`（状態が変わった。`rev` を 1 つ進めて保存し、送信元以外へ配る）·
+    `RELAY`（状態は変えずに配る。ホストの定期報告 `sync` · dアニメストアの `next` / `prev`。`next` / `prev` は
+    ルームと違う話からのものも配る。当てるかどうかは、受け手が自分のいる話で決める）·
+    `NOOP`（今の状態と同じ。**配らない**）· `REJECTED`（受け付けない。配らない。理由は `one_way` ·
+    `part_mismatch` · `not_host` · `stale` · `unknown_operation`）。
+  - **操作がループしない保証はここにある。** 届いた状態を当てた結果のイベント（反響）を送り返す
+    クライアントがいても、今の状態と同じなので `NOOP` になり、誰にも配られない。`rev` は状態が
+    変わったときにしか進まず、クライアントは自分より大きい `rev` しか当てない。`NOOP` を配るように
+    変えない（1 人の反響が在室者の数だけ増幅する）。
+  - 保存は WATCH / MULTI の compare-and-swap（`presence.update_playback`）。同時に届いた操作は 1 つずつ
+    順に当たり、後から当たった方は前の結果を見て決まる。
+  - 新しい版の拡張機能は `base_rev`（当て終えていた `rev`）· `op_id` · `at`（位置を採った時刻の見積もり。
+    サーバー時刻 ms。`[今 − 10 秒, 今 + 0.5 秒]` に収める）を付ける。`op_id` があれば送り主へ `op_result`
+    （`applied` / `noop` / `rejected` と今の状態）を直接返す。配信にも `state` を載せる。
+  - **時刻の扱い**: 状態の `at` には操作した人が位置を採った時刻を使う（サーバーの処理が遅れても、
+    位置と時刻の組は操作した人のプレイヤーと合う）。例外は 2 つ。
+    - 今の状態より前に採られた操作（届くのが遅れて、別の操作と行き違った）は、今の状態の `at` まで
+      進めてから当てる（`_catch_up`）。`at` を巻き戻すと、その間に再生していなかった分だけ全員が先へ飛ぶ。
+    - 止まっていたルームを再生へ戻す操作は、届いた時刻から進める。採った時刻から進めると、送り主の
+      回線やサーバーの遅れの分だけ、ほかの全員がまだ見ていない所を飛ばす（届いた時刻からなら、遅れた
+      本人が少し戻るだけで済む）。
+  - **動画の終わり**: サーバーは動画の長さを知らない。最後まで再生し終えた人が `ended` を送り、
+    タイムラインも終わりの手前 `END_TOLERANCE`（1 秒）まで来ていれば、そこで停止にする（最初の 1 人の分で
+    止まり、続く分は `NOOP`）。止めないと、タイムラインは再生中のまま終わりを越えて進み、後から入った人が
+    1 人だけ再生を始める · タイマー画面が数え続ける。先に行きすぎた人の `ended` では止めない。
+  - **話の切り替え**は、ルームの話から移った人の `loaded` だけが成立させる（`from_part_id` がルームの
+    話と同じときだけ。compare-and-swap）。同時に別々の話へ移った · 遅れて前の話から自動で進んだ、
+    という操作ではルームは動かない（`part_mismatch`）。成立したら `Room.meta` も書き換える
+    （`repository.follow_part`。行をロックしてから今の状態の話を読んで書くので、別々の接続の書き込みが
+    前後しても、残るのは最新の話）。このサービスの話の id として長すぎる `part_id`（受信ではどのサービスでも
+    収まる長さに切るだけ）の操作は、`decide` の前に `part_mismatch` で断る（`repository.apply_operation`。
+    `Room.meta` に保存できず、タイムラインだけが移ってしまう）。
+  - `base_rev` の無い操作は旧版として扱う（`Operation.legacy`）。反響は同じく `NOOP` で止まり、話を
+    移せるのはホストの `loaded` だけ（旧版のホストは話が変わると必ず送る。まだ前の話にいるホストの
+    操作 · 定期報告で移すと、新しい版の人の `loaded` で先に移ったルームを引き戻す）、ホストの定期報告が
+    同じ話でタイムラインとずれていたらホストに合わせる。別の話からのそれ以外の操作は、状態を変えずに
+    送り主の値のまま配る（旧版の DMM TV は、話を変えたゲストの `loaded` と
+    続けて送る位置を見て追従する。新しい版は `rev` の進まない配信では動かない）。状態が変わった直後
+    （`changed` から 2 秒）の旧版のハートビートは、変わる前に送られたものかもしれないので捨てる。backend を
+    先に出し、拡張機能がストアに出てから `CHROME_EXTENSION_REQUIRED_VERSION` を上げて旧版を締め出す。
+    旧版の扱い（`legacy` の分岐）は、締め出しが行き渡ってから消す。loadtest の `loadtest_ping` も
+    この扱いで配られているので、消すときは loadtest を先に直す。
+  - `create` / `join` の応答に `state` と `server_time` を載せる。`create` は `option` があればそこから
+    タイムラインを始める（起点は `create` が届いた時刻。ルームを作る DB の処理の後の時刻にすると、その分だけ
+    作った人より遅れる）。状態がまだ無いルームでは、ホストの最初の操作か定期報告（新しい版でも）で始める。
+    新しい版の定期報告は、ルームと同じ話のものだけを配る（話の切り替えの途中の報告で、題名を別の話のものに
+    しない）。`spectate` の応答には `option`（今の位置）を載せる。
+  - `sync_request` は、サーバーが持つ状態から本人へ直接答える（ホストには聞かない。ホストの接続が
+    遅くても · いなくても答えられる）。状態がまだ無いルーム（旧版のホストが作った直後）だけ、
+    これまでどおりホストへ届ける。`sync_response` はホストからしか受け付けない（ゲストから通すと、
+    宛先を選んで他人の再生を動かせる）。ホストかどうかは接続が持つ値ではなく、Redis の値で判定する。
+  - `ping` には `pong`（`client_time` をそのまま返す · `server_time` · 今の `rev`）を返す。拡張機能が
+    サーバー時刻との差を見積もり、配信の取りこぼし（`rev` が進んでいる）に気付くのに使う。
+  - 規則を変えたら `testdata/playback_cases.json` に例を足す。backend（`test_playback.py`）と拡張機能
+    （`tests/sync/fakeServer.test.mjs`）の両方が同じ例を読むので、拡張機能の偽のサーバー
+    （`extension/tests/sync/fakeServer.mjs` の `decide`）も一緒に直す。
 - **ghost の回収**: graceful でない停止で alive のまま残ったルームは、起動時の
   `close_active_sessions` が全サービス（`SERVICES`）について `updated_at` が 1 日以上前のものだけ閉じる（別 Pod の稼働中セッションを巻き込まない）。
   退室できなかった在室者は Redis に残り、ルームが閉じるとき（遅くとも 48 時間）に消える。

@@ -2,9 +2,9 @@
 
 import type {
   IncomingMessage,
+  NavHint,
   OutgoingMessage,
   PlayerOption,
-  SyncOption,
   User,
 } from "@/domain/protocol";
 import type { ConnectionStatus } from "@/domain/connectionStatus";
@@ -37,13 +37,50 @@ export interface Notifier {
   alert(message: string): void;
 }
 
-/** Controls the service's player (dアニメストア / DMM TV) and reads its state. */
+/** プレイヤーの今の状態。読むだけで、プレイヤーには触らない。 */
+export interface PlayerSnapshot {
+  /** 再生している話（ページの URL から読む）。 */
+  partId: string;
+  time: number;
+  /** 長さ（秒）。分からなければ NaN。 */
+  duration: number;
+  paused: boolean;
+  rate: number;
+  /** 今の位置の映像を持っているか（`readyState >= HAVE_CURRENT_DATA`）。 */
+  ready: boolean;
+  seeking: boolean;
+  /** 最後まで再生し終えたか。 */
+  ended: boolean;
+}
+
+/**
+ * Controls the service's player (dアニメストア / DMM TV) and reads its state.
+ *
+ * 動かす側（`play` など）は「そうなるように頼む」だけで、すぐ・必ず反映されるとは限らない
+ * （自動再生の制限 · 読み込み中 · 遅い端末）。結果は `read()` で確かめる（`SyncEngine`）。
+ */
 export interface PlayerController {
+  /** プレイヤーがまだ無ければ null（DMM TV の話の切り替えの途中など）。 */
+  read(): PlayerSnapshot | null;
+  /** 送信用の形（`read()` に `src` を足したもの）。 */
   getOption(): PlayerOption;
   getTitle(): string;
-  onAction(operation: string, option: SyncOption): void;
-  /** true の間は基準の状態に合わせ直している途中なので、ホストでもハートビートを送らない。 */
-  readonly isSettling?: boolean;
+  play(): void;
+  pause(): void;
+  seek(time: number): void;
+  setRate(rate: number): void;
+  /**
+   * ページを読み込み直さずに `partId` の話へ移る。移り始められたら true（着いたかは `read()` の
+   * `partId` で確かめる）。その手段が無ければ false。
+   */
+  navigate(partId: string): Promise<boolean>;
+  /** 話を移す操作（「次の話」のボタンなど）を手元のプレイヤーへ当てる。扱えなければ false。 */
+  applyHint(hint: NavHint): boolean;
+  /**
+   * ページを読み込み直して `partId` の話へ入り直す（最後の手段。接続は切れ、新しい参加者として
+   * 戻る）。読み込み直しが続いているなどで見送ったら false。
+   */
+  reloadTo(partId: string): boolean;
 }
 
 /** Renders the sidebar (share/history/users/control panels). */

@@ -54,6 +54,11 @@ export default defineConfig(
     files: ["scripts/**/*.mjs", "store/src/**/*.mjs"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
+  {
+    // 同期のテスト（node --test）。
+    files: ["tests/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node } },
+  },
   // レイヤの依存方向（AGENTS.md の src/ の構成）。内側は外側を import しない。
   // domain ← application ← infrastructure ← presentation。
   ...layerBoundaries(),

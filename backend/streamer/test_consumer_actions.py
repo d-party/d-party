@@ -121,6 +121,7 @@ def _is_alive(model, pk) -> bool:
         {"action": "operation_notification", "operation": "seeked"},
         {"action": "reaction", "reaction_type": "smile"},
         {"action": "user_list"},
+        {"action": "ping", "client_time": 1},
         {"action": "delete_room"},
         {"action": "update_setting", "one_way": True},
     ],
@@ -556,7 +557,10 @@ class TestVideoOperation:
             }
         )
 
-        assert await guest.receive_json_from() == {
+        relayed = await guest.receive_json_from()
+        # 再生状態（タイムライン）は test_playback_sync.py で確かめる。
+        state = relayed.pop("state")
+        assert relayed == {
             "action": "video_operation",
             "room_id": created["room_id"],
             "operation": "pause",
@@ -570,6 +574,7 @@ class TestVideoOperation:
                 "part_id": "1",
             },
         }
+        assert state["rev"] == 1
         assert await host.receive_nothing()
         for communicator in (host, guest):
             await communicator.disconnect()

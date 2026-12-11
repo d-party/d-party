@@ -25,6 +25,7 @@ from .codes import new_room_code
 from .entries import record_entry
 from .format import RoomSetting, User
 from .models import ReactionType, Room, Service, service_of
+from .playback import Operation, Outcome, Playback, Status, decide
 from .presence import Member
 from .reactions import add_reaction_counts
 from .util import is_valid_uuid
@@ -166,13 +167,62 @@ def refresh(user: Member) -> str:
     return part_id
 
 
+@_redis_only
+def apply_operation(
+    room: Room, user: Member, operation: Operation, *, one_way: bool
+) -> tuple[Outcome, int]:
+    """再生操作をルームの再生状態へ当てる。``(結果, サーバー時刻 ms)``。
+
+    ホストかどうかも同じ読み出しで確かめ、``user`` へ入れる。在室情報が消えていたら
+    ``presence.RoomLostError``。
+
+    このサービスの話の id として長すぎる ``part_id``（受信では、どのサービスでも収まる長さに
+    切り詰めるだけ）は、ルームの話にも配る値にもしない。``Room.meta`` に保存できず、タイムライン
+    だけが移ってしまう。
+    """
+    max_length = service_of(room).part_id_max_length
+
+    def step(state: Playback | None, now_ms: int, is_host: bool) -> Outcome:
+        if len(operation.part_id) > max_length:
+            return Outcome(Status.REJECTED, state, "part_mismatch")
+        return decide(state, operation, now_ms, is_host=is_host, one_way=one_way)
+
+    outcome, now_ms, user.is_host = presence.update_playback(
+        room.room_id, user.user_id, step
+    )
+    return outcome, now_ms
+
+
+@_redis_only
+def server_time() -> int:
+    """サーバー時刻（ms）。タイムラインと同じ時計。"""
+    return presence.server_time()
+
+
+@_redis_only
+def read_playback(room: Room) -> tuple[Playback | None, int]:
+    """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていなければ状態は ``None``。"""
+    return presence.read_playback(room.room_id)
+
+
 @database_sync_to_async
-def update_part_id(room: Room, part_id: str) -> None:
-    """ホストが次の話へ進んだら更新する。新しく入る人はこの話へ飛ぶ。"""
-    room.meta = service_of(room).to_meta(part_id)
-    # 接続ごとに持つ古い行で他のカラムを上書きしない。
-    room.save(update_fields=["meta", "updated_at"])
-    presence.set_part_id(room.room_id, part_id)
+def follow_part(room: Room) -> None:
+    """ルームの行の話（``Room.meta``。新しく入る人が飛ぶ先）を、今の再生状態の話に合わせる。
+
+    話を移す操作は、別々の接続から続けて届く。行をロックしてから今の状態を読むので、書き込みの
+    順が入れ替わっても、最後に残るのは最新の話になる。
+    """
+    with transaction.atomic():
+        # 評価して初めてロックが掛かる。
+        list(Room.objects.select_for_update().filter(pk=room.pk).values("pk"))
+        state, _ = presence.read_playback(room.room_id)
+        if state is None:
+            return
+        # 長すぎる話の id は、状態へ入る前に断っている（``apply_operation``）。
+        room.meta = service_of(room).to_meta(state.part_id)
+        # 接続ごとに持つ古い行で他のカラムを上書きしない。
+        room.save(update_fields=["meta", "updated_at"])
+        presence.set_part_id(room.room_id, state.part_id)
 
 
 @_redis_only

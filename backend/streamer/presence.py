@@ -1,7 +1,7 @@
 """在室情報（参加者・ホスト・再生中の話）。接続が続く間だけの値なので Redis に持つ。
 
 PostgreSQL に残るのはルームの行・ルーム設定・統計の集計だけで、参加者の名前はここ
-（メモリ上）にしか置かない。ルームごとに 4 つのキーを持つ。
+（メモリ上）にしか置かない。ルームごとに 5 つのキーを持つ。
 
 * ``…:meta``    hash。``alive``（ルームがここに在る目印）· ``host``（ホストの user_id）·
   ``part_id``（再生中の話）· ``seq``（入室順の採番）
@@ -10,6 +10,8 @@ PostgreSQL に残るのはルームの行・ルーム設定・統計の集計だ
 * ``…:order``   sorted set。user_id を入室順に並べる
 * ``…:reactions`` hash。``<日付>:<種別>`` → そのルームで押されたリアクションの数。ルームが
   終わるときに統計（``reactions.py``）へ足す
+* ``…:playback`` string。再生状態（``playback.Playback`` の JSON。同期の基準になるタイムライン）。
+  最初の操作が届くまでは無い
 
 切断された在室者は、すぐには消さず「離席」にして戻りを待つ（``mark_away`` / ``resume``）。
 離席者は全ルーム共通の sorted set ``dparty:away``（``<room_id>:<user_id>`` → 戻りを
@@ -32,6 +34,8 @@ lazy from collections.abc import Callable
 
 import redis
 from django.conf import settings
+
+from .playback import Outcome, Playback
 
 # ルームは作成から 48 時間で強制クローズされる（close_expired_rooms。cron は毎時）。それより
 # 長く残して、生きているルームのキーが先に消えないようにする。
@@ -93,6 +97,10 @@ def _reactions(room_id: object) -> str:
     return f"dparty:room:{room_id}:reactions"
 
 
+def _playback(room_id: object) -> str:
+    return f"dparty:room:{room_id}:playback"
+
+
 def _keys(room_id: object) -> tuple[str, str, str]:
     return _meta(room_id), _members(room_id), _order(room_id)
 
@@ -114,8 +122,10 @@ def _away_entry(room_id: object, user_id: object) -> str:
     return f"{room_id}:{user_id}"
 
 
-def _watching[T](key: str, attempt: Callable[[redis.client.Pipeline], T]) -> T:
-    """``key`` を WATCH して ``attempt`` を走らせ、その間に ``key`` が変わったらやり直す。
+def _watching[T](
+    keys: str | tuple[str, ...], attempt: Callable[[redis.client.Pipeline], T]
+) -> T:
+    """``keys`` を WATCH して ``attempt`` を走らせ、その間にどれかが変わったらやり直す。
 
     ``attempt`` は読んでから ``pipe.multi()`` で書き込みを積む（EXEC はここで行う）。
     何も書かずに終えるなら ``multi()`` を呼ばずに返す。
@@ -123,7 +133,7 @@ def _watching[T](key: str, attempt: Callable[[redis.client.Pipeline], T]) -> T:
     with _client().pipeline() as pipe:
         while True:
             try:
-                pipe.watch(key)
+                pipe.watch(*((keys,) if isinstance(keys, str) else keys))
                 result = attempt(pipe)
                 pipe.execute()
             except redis.WatchError:
@@ -425,6 +435,60 @@ def reaction_counts(room_id: object) -> dict[tuple[datetime.date, str], int]:
     return counts
 
 
+def _millis(redis_time: tuple[int, int]) -> int:
+    seconds, micros = redis_time
+    return seconds * 1000 + micros // 1000
+
+
+def server_time() -> int:
+    """サーバー時刻（ms。Redis の ``TIME``。タイムラインと同じ時計）。"""
+    return _millis(_client().time())
+
+
+def read_playback(room_id: object) -> tuple[Playback | None, int]:
+    """``(再生状態, サーバー時刻 ms)``。まだ操作が届いていないルームの状態は ``None``。
+
+    時刻は Redis の ``TIME``。ワーカーや Pod の時計がずれていても、タイムラインの時刻は 1 つになる。
+    """
+    with _client().pipeline(transaction=False) as pipe:
+        pipe.get(_playback(room_id))
+        pipe.time()
+        raw, now = pipe.execute()
+    return Playback.loads(raw), _millis(now)
+
+
+def update_playback(
+    room_id: object,
+    user_id: object,
+    step: Callable[[Playback | None, int, bool], Outcome],
+) -> tuple[Outcome, int, bool]:
+    """再生状態を読み、``step(状態, サーバー時刻 ms, user_id がホストか)`` の結果を書く。
+
+    ``(結果, サーバー時刻 ms, ホストか)`` を返す。読んでから書くまでに別の操作が入ったら
+    やり直すので、``rev`` は操作を受け付けた順の通し番号になる。ルームがここに無ければ
+    ``RoomLostError``。
+    """
+    key = _playback(room_id)
+
+    def attempt(pipe: redis.client.Pipeline) -> tuple[Outcome, int, bool]:
+        alive, host = pipe.hmget(_meta(room_id), "alive", "host")
+        if alive is None:
+            raise RoomLostError(str(room_id))
+        now = _millis(pipe.time())
+        is_host = host == str(user_id)
+        raw = pipe.get(key)
+        state = Playback.loads(None if raw is None else str(raw))
+        outcome = step(state, now, is_host)
+        if outcome.store and outcome.state is not None:
+            pipe.multi()
+            pipe.set(key, outcome.state.dumps(), ex=ROOM_TTL_SECONDS)
+        return outcome, now, is_host
+
+    # ``meta`` も見張る。初めての操作（``:playback`` がまだ無い）の途中でルームが閉じられたとき、
+    # 無いキーの DEL では WATCH が外れず、閉じたルームの再生状態だけが 72 時間残る。
+    return _watching((key, _meta(room_id)), attempt)
+
+
 def close_room(room_id: object) -> None:
-    """ルームの在室情報と、数えていたリアクションを消す。"""
-    _client().delete(*_keys(room_id), _reactions(room_id))
+    """ルームの在室情報 · 再生状態と、数えていたリアクションを消す。"""
+    _client().delete(*_keys(room_id), _reactions(room_id), _playback(room_id))

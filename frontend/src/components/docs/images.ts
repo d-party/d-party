@@ -14,7 +14,6 @@ export const DOC_IMAGES = {
   "player-joined": { src: "/img/docs/player-joined.webp", width: 2560, height: 1440 },
   "player-one-way-guest": { src: "/img/docs/player-one-way-guest.webp", width: 2560, height: 1440 },
   "player-room-created": { src: "/img/docs/player-room-created.webp", width: 2560, height: 1440 },
-  "player-synced": { src: "/img/docs/player-synced.webp", width: 2560, height: 1440 },
   "player-watching": { src: "/img/docs/player-watching.webp", width: 2560, height: 1440 },
   "popup-announcements": { src: "/img/docs/popup-announcements.webp", width: 720, height: 1200 },
   "popup-enable-settings": { src: "/img/docs/popup-enable-settings.webp", width: 720, height: 1196 },

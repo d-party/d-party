@@ -29,6 +29,33 @@ export interface SyncOption {
   part_id: string;
 }
 
+/**
+ * ルームの再生状態（タイムライン）。サーバーが持ち、同期の基準になる。`at`（サーバー時刻 ms）の
+ * 時点で `time`（秒）にいて、再生中の位置は `time + (サーバーの今 - at) / 1000 × rate`。
+ * 状態が変わるたびに `rev` が増える。`rev` が手元より大きいものだけを当てる。
+ */
+export interface PlaybackState {
+  rev: number;
+  part_id: string;
+  time: number;
+  paused: boolean;
+  rate: number;
+  at: number;
+}
+
+/** 話を移す操作（dアニメストアの「次の話」など）。状態は変えず、同じ話にいる人へ配られる。 */
+export const NAV_HINTS = [
+  "next",
+  "prev",
+  "next_thumbnail",
+  "prev_thumbnail",
+] as const;
+export type NavHint = (typeof NAV_HINTS)[number];
+
+export function isNavHint(operation: string): operation is NavHint {
+  return (NAV_HINTS as readonly string[]).includes(operation);
+}
+
 // Outgoing (client -> server). Each carries a `request_id`. The server knows the
 // sender from the connection, so messages do not repeat the user.
 
@@ -39,6 +66,10 @@ export interface CreateRoomMessage {
   part_id: string;
   /** OGP 用の作品名。作成時に一度だけ送る。 */
   title: string;
+  /** 作った人のプレイヤーの状態。ルームのタイムラインはここから始まる。 */
+  option?: PlayerOption;
+  /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
+  at?: number;
   request_id: number;
 }
 
@@ -61,6 +92,22 @@ export interface VideoOperationMessage {
   option: PlayerOption;
   /** タイマー画面がエピソードの切り替えに追従するために毎回送る。 */
   title?: string;
+  /** 操作ごとの乱数。付けると、結果が `op_result` で自分にだけ返る。 */
+  op_id?: string;
+  /** 送った時点で当て終えていた再生状態の `rev`。 */
+  base_rev?: number;
+  /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
+  at?: number;
+  /** `loaded` で話を移したとき、移る前にいた話。ルームの話と同じときだけ、ルームが移る。 */
+  from_part_id?: string;
+  request_id: number;
+}
+
+/** サーバー時刻と今の `rev` を聞く（時計の差の見積もりと、取りこぼしの検出）。 */
+export interface PingMessage {
+  action: "ping";
+  /** 送った時刻（手元の時計）。`pong` でそのまま返る。 */
+  client_time: number;
   request_id: number;
 }
 
@@ -125,6 +172,7 @@ export type OutgoingMessage =
   | CreateRoomMessage
   | JoinRoomMessage
   | VideoOperationMessage
+  | PingMessage
   | SyncRequestMessage
   | SyncResponseMessage
   | OperationNotificationMessage
@@ -142,8 +190,33 @@ export interface VideoOperationEvent {
   room_id: string;
   operation: string;
   user: User;
+  /** 届いた時点の位置（タイムラインを知らない受け手用）。この拡張機能は `state` を見る。 */
   option: SyncOption;
   title?: string;
+  /** 送り主が付けた操作の id。 */
+  op_id?: string;
+  /** 操作を当てた後の再生状態。まだ無いルーム（旧版のホストが作った直後）では届かない。 */
+  state?: PlaybackState;
+}
+
+/** `op_id` を付けた `video_operation` の結果。送り主にだけ届く。 */
+export interface OpResultEvent {
+  action: "op_result";
+  op_id: string;
+  /** `applied`: 受け付けた（状態を変えた · 配った）。`noop`: 今の状態と同じ。`rejected`: 受け付けない。 */
+  status: "applied" | "noop" | "rejected";
+  /** `one_way` · `part_mismatch` · `not_host` · `stale` · `unknown_operation`。 */
+  reason: string;
+  state: PlaybackState | null;
+}
+
+export interface PongEvent {
+  action: "pong";
+  client_time: number;
+  /** サーバー時刻（ms）。 */
+  server_time: number;
+  /** 今の再生状態の `rev`（まだ無ければ 0）。 */
+  rev: number;
 }
 
 export interface CreateEvent {
@@ -154,6 +227,9 @@ export interface CreateEvent {
   user: User;
   /** 本人にだけ届く、再接続用の値。対応していないサーバからは届かない。 */
   resume_token?: string;
+  /** 今の再生状態と、サーバー時刻（ms）。 */
+  state?: PlaybackState;
+  server_time?: number;
 }
 
 export interface JoinEvent {
@@ -163,6 +239,9 @@ export interface JoinEvent {
   /** `is_host` が true なら、ホストとして入った（ホストとして戻った · ホストのいないルームへ入った）。 */
   user: User;
   resume_token?: string;
+  /** 今の再生状態（入った人はこれに合わせる。ホストには聞かない）と、サーバー時刻（ms）。 */
+  state?: PlaybackState;
+  server_time?: number;
 }
 
 export interface ServerMessageEvent {
@@ -194,6 +273,8 @@ export interface SyncRequestEvent {
 export interface SyncResponseEvent {
   action: "sync_response";
   option: SyncOption;
+  /** サーバーが再生状態から直接答えたときに付く。 */
+  state?: PlaybackState;
 }
 
 export interface OperationNotificationEvent {
@@ -228,6 +309,8 @@ export interface RoomSettingEvent {
 
 export type IncomingMessage =
   | VideoOperationEvent
+  | OpResultEvent
+  | PongEvent
   | CreateEvent
   | JoinEvent
   | ServerMessageEvent

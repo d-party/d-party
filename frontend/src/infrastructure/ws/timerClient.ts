@@ -1,10 +1,20 @@
 /**
- * タイマー画面用の WebSocket クライアント。`spectate` を 1 度送り、あとは
- * `video_operation` を受けるだけ。形は backend の `streamer/format.py` に合わせる。
+ * タイマー画面用の WebSocket クライアント。`spectate` を 1 度送り、その応答と
+ * `video_operation` から再生状態を受けるだけ。形は backend の `streamer/format.py` に合わせる。
  */
 
 const MAX_RETRIES = 5;
 const RETRY_DELAY_MS = 2000;
+/**
+ * 話を移す操作（backend の `streamer/playback.py` の `NAV_HINTS`。`test_protocol_contract.py` が比べる）。
+ * 状態は変えずに、押した人の値のまま配られる。
+ */
+const NAV_HINTS: ReadonlySet<string> = new Set([
+  "next",
+  "prev",
+  "next_thumbnail",
+  "prev_thumbnail",
+]);
 
 /** `video_operation.option` を画面で使う形に直したもの。 */
 export interface TimerPlayback {
@@ -45,7 +55,7 @@ function toPlayback(option: unknown): TimerPlayback | null {
   if (!isRecord(option)) return null;
   return {
     time: Number(option.time) || 0,
-    // pydantic は paused / rate を "True" / "False" / "1.0" の文字列で送る。
+    // backend は paused / rate を "True" / "False" / "1" の文字列で送る。
     playing: String(option.paused) === "False",
     rate: Number(option.rate) || 1,
   };
@@ -89,8 +99,27 @@ export class TimerSpectatorClient {
           // open ではなくここで数え直す。accept 直後に切られ続けると再接続が止まらない。
           this.retries = 0;
           this.handlers.onAck(String(msg.title ?? ""));
+          {
+            // 応答には今の再生状態が載る（サーバーが再生状態を持つ版から）。次の操作を待たずに表示する。
+            const playback = toPlayback(msg.option);
+            if (playback) {
+              this.handlers.onPlayback(playback, String(msg.title ?? ""));
+            }
+          }
           break;
         case "video_operation": {
+          // 話を移す操作（「次の話」など）は、押した人の位置と題名のまま配られる。押した人は
+          // ルームと別の話にいることもある（続けて押した 2 回目）ので、ルームの再生状態として読まない。
+          if (NAV_HINTS.has(String(msg.operation))) break;
+          // 旧版の拡張機能の、ルームと別の話からの操作も、送り主の値のまま配られる（旧版どうしが
+          // 追従するため）。載っているルームの再生状態（`state`）と話が違えば読まない。
+          if (
+            isRecord(msg.state) &&
+            isRecord(msg.option) &&
+            msg.state.part_id !== msg.option.part_id
+          ) {
+            break;
+          }
           const playback = toPlayback(msg.option);
           if (playback) {
             this.handlers.onPlayback(playback, String(msg.title ?? ""));

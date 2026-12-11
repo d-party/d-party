@@ -7,7 +7,7 @@
 #
 # 区分:
 #   backend   uv sync · ruff · mypy · makemigrations --check · pytest · license
-#   web       pnpm install --frozen-lockfile · api:generate の drift · typecheck · lint ·
+#   web       pnpm install --frozen-lockfile · api:generate の drift · typecheck · lint · test ·
 #             build · build-storybook · license（extension + frontend + packages/ui）
 #   bundle    拡張機能の本番バンドル（build:prod と manifest の参照先）
 #   smoke     frontend を起動して実際にページを叩く（web と同じ実行で回す。ビルドが無ければ FAIL）
@@ -133,6 +133,7 @@ gate_web() {
     extension/src/infrastructure/api/generated frontend/src/infrastructure/api/generated
   step "web: typecheck" . pnpm exec turbo run typecheck --force
   step "web: lint" . pnpm exec turbo run lint --force
+  step "web: test" . pnpm exec turbo run test --force
   step "web: build" . pnpm exec turbo run build --force
   step "web: build-storybook" . pnpm exec turbo run build-storybook --force
   step "web: license" . pnpm exec turbo run license:check

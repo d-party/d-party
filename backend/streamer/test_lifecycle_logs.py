@@ -314,7 +314,7 @@ async def test_amplified_operations_are_not_logged(caplog):
     )
     await _recv_until(guest, "reaction")
     await guest.send_json_to({"action": "sync_request", "request_id": 4})
-    await _recv_until(host, "sync_request")
+    await _recv_until(guest, "sync_response")
     # 配信が終わるのを待ってから数える。
     await asyncio.sleep(0)
 

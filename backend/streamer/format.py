@@ -9,12 +9,14 @@ pydantic v2, subclass-specific fields are kept when serializing a field typed
 as the ``ResponseBaseFormat`` base class.
 """
 
+import math
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import (
     BaseModel,
     BeforeValidator,
+    Field,
     FiniteFloat,
     SerializeAsAny,
     ValidationInfo,
@@ -30,6 +32,8 @@ from .models import (
     USER_ICON_MAX_LENGTH,
     USER_NAME_MAX_LENGTH,
 )
+from .playback import Operation as PlaybackOperation
+from .playback import Playback, clean_rate, clean_time
 
 
 class User(BaseModel):
@@ -82,6 +86,48 @@ class Option(BaseModel):
     def _clip_src(cls, value):
         return value[:OPTION_SRC_MAX_LENGTH] if isinstance(value, str) else value
 
+    @property
+    def is_paused(self) -> bool:
+        """``paused`` は bool を文字列にしたもの（``"True"`` / ``"False"``）。"""
+        return self.paused.strip().lower() in {"true", "1"}
+
+    @classmethod
+    def from_playback(
+        cls, playback: Playback, now_ms: int, src: str | None = None
+    ) -> Option:
+        """``now_ms`` の時点のタイムラインを、これまでの形（文字列の ``paused`` / ``rate``）にする。
+
+        タイムラインを知らない受け手（旧版の拡張機能 · タイマー画面）は、届いた時点の位置として読む。
+        """
+        return cls(
+            time=playback.position(now_ms),
+            src=src,
+            paused=str(playback.paused),
+            rate=f"{playback.rate:g}",
+            part_id=playback.part_id,
+        )
+
+
+class PlaybackState(BaseModel):
+    """ルームの再生状態（タイムライン）。``at``（サーバー時刻 ms）の時点で ``time``（秒）にいる。
+
+    受け手は ``rev`` が手元より大きいものだけを当て、再生中の位置は
+    ``time + (サーバーの今 - at) × rate`` で求める。
+    """
+
+    rev: int
+    part_id: str
+    time: float
+    paused: bool
+    rate: float
+    at: int
+
+    @classmethod
+    def of(cls, playback: Playback | None) -> PlaybackState | None:
+        if playback is None:
+            return None
+        return cls.model_validate(playback, from_attributes=True)
+
 
 # --- クライアント → サーバ -------------------------------------------------------
 # 余分なキー（``request_id`` や、古い拡張機能が送る ``user_id`` など）は無視する。
@@ -93,6 +139,8 @@ class Option(BaseModel):
 OPERATION_MAX_LENGTH = 32
 # 再接続用の値（``repository._enter`` が作る。UUID + 乱数で 69 文字）。
 RESUME_TOKEN_MAX_LENGTH = 128
+# 操作の id（拡張機能が操作ごとに作る乱数。送り主が自分の操作の結果を見分ける）。
+OP_ID_MAX_LENGTH = 64
 REACTION_TYPE_MAX_LENGTH = 32
 EFFECT_TYPE_MAX_LENGTH = 32
 
@@ -117,11 +165,60 @@ Operation = Annotated[str, _clipped(OPERATION_MAX_LENGTH)]
 ResumeToken = Annotated[str, _clipped(RESUME_TOKEN_MAX_LENGTH)]
 
 
+def _optional[T](read):
+    """読めない値（型が違う · 範囲外）を、検証エラーにせず「無い」として扱う。"""
+
+    def convert(value: object) -> T | None:
+        try:
+            return read(value)
+        except TypeError, ValueError, OverflowError:
+            return None
+
+    return BeforeValidator(convert)
+
+
+def _read_count(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError
+    return value
+
+
+def _read_millis(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError
+    if not math.isfinite(value):
+        raise ValueError
+    return int(value)
+
+
+def _read_op_id(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError
+    return value[:OP_ID_MAX_LENGTH]
+
+
+def _read_part_id(value: object) -> str:
+    if not isinstance(value, str):
+        raise TypeError
+    return value[:PART_ID_RECEIVE_MAX_LENGTH]
+
+
+# 当て終えていた rev（0 以上の整数）。
+Revision = Annotated[int | None, _optional(_read_count)]
+# サーバー時刻（ms）。
+Millis = Annotated[int | None, _optional(_read_millis)]
+OpId = Annotated[str | None, _optional(_read_op_id)]
+OptionalPartId = Annotated[str | None, _optional(_read_part_id)]
+
+
 class CreateRequest(BaseModel):
     part_id: PartId
     user_name: UserName
     user_icon: UserIcon = DEFAULT_USER_ICON
     title: Title = ""
+    # 作った人のプレイヤーの状態。あれば、ルームのタイムラインをここから始める（旧版は送らない）。
+    option: Option | None = None
+    at: Millis = None
 
 
 class JoinRequest(BaseModel):
@@ -142,6 +239,53 @@ class VideoOperationRequest(BaseModel):
     operation: Operation
     option: Option
     title: Title | None = None
+    # ここから下は新しい版だけが送る。``base_rev`` が無ければ旧版として扱う。
+    op_id: OpId = None
+    # 送った時点で当て終えていた再生状態の rev。
+    base_rev: Revision = None
+    # ``option`` を採った時刻の見積もり（サーバー時刻 ms）。
+    at: Millis = None
+    # ``loaded`` で話を移したとき、移る前にいた話。
+    from_part_id: OptionalPartId = None
+
+    def to_playback_operation(self) -> PlaybackOperation:
+        return playback_operation(
+            self.operation,
+            self.option,
+            at=self.at,
+            base_rev=self.base_rev,
+            from_part_id=self.from_part_id,
+            title=self.title,
+        )
+
+
+def playback_operation(kind: str, option: Option, **fields: Any) -> PlaybackOperation:
+    """検証済みの ``option`` を再生操作にする。``fields`` は ``at`` · ``base_rev`` など。"""
+    return PlaybackOperation(
+        kind=kind,
+        part_id=option.part_id,
+        time=clean_time(option.time),
+        paused=option.is_paused,
+        rate=clean_rate(option.rate),
+        **fields,
+    )
+
+
+class PingRequest(BaseModel):
+    # 送った時刻（クライアントの時計）。そのまま返すだけ。
+    client_time: Any = None
+
+    @property
+    def echoed(self) -> float:
+        value = self.client_time
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return 0.0
+        try:
+            echoed = float(value)
+        except OverflowError:
+            # float に収まらない整数（JSON の整数は桁数に上限が無い）。
+            return 0.0
+        return echoed if math.isfinite(echoed) else 0.0
 
 
 class UserRef(User):
@@ -191,6 +335,11 @@ class EffectRequest(BaseModel):
 # --- サーバ → クライアント -------------------------------------------------------
 
 
+def _omitted_when_none() -> Any:
+    """値が無ければ、キーごと送らない（タイムラインに対応する前と同じ形のメッセージになる）。"""
+    return Field(default=None, exclude_if=lambda value: value is None)
+
+
 class ResponseBaseFormat(BaseModel):
     """Base class for outgoing messages; the client dispatches on ``action``."""
 
@@ -205,6 +354,9 @@ class Join(ResponseBaseFormat):
     user: User
     # 本人にだけ返す。切断から戻るときの join に付けると、同じ参加者として戻れる。
     resume_token: str = ""
+    # 今の再生状態（まだ操作が届いていなければ None）と、サーバー時刻（ms）。
+    state: PlaybackState | None = _omitted_when_none()
+    server_time: int | None = _omitted_when_none()
 
 
 class Leave(ResponseBaseFormat):
@@ -218,6 +370,8 @@ class Create(ResponseBaseFormat):
     room_code: str
     user: User
     resume_token: str = ""
+    state: PlaybackState | None = _omitted_when_none()
+    server_time: int | None = _omitted_when_none()
 
 
 class VideoOperation(ResponseBaseFormat):
@@ -225,9 +379,39 @@ class VideoOperation(ResponseBaseFormat):
     room_id: UUID
     operation: str
     user: User
+    # 届いた時点の位置（タイムラインを知らない受け手用）。
     option: Option
     # タイマー画面がエピソードの切り替えに追従するために使う。
     title: str | None = None
+    # 送り主が付けた操作の id（旧版の操作には無い）。
+    op_id: str | None = _omitted_when_none()
+    # 操作を当てた後の再生状態。新しい版はこれだけを見る。
+    state: PlaybackState | None = _omitted_when_none()
+
+
+class OpResult(ResponseBaseFormat):
+    """``op_id`` を付けた ``video_operation`` の結果。送り主にだけ返す。
+
+    ``status`` は ``applied``（状態を変えた · 配った）/ ``noop``（今の状態と同じ）/
+    ``rejected``（``reason``: ``one_way`` · ``part_mismatch`` · ``not_host`` · ``stale`` ·
+    ``unknown_operation``）。``state`` は今の再生状態。
+    """
+
+    action: str = "op_result"
+    op_id: str
+    status: Literal["applied", "noop", "rejected"]
+    reason: str = ""
+    state: PlaybackState | None = None
+
+
+class Pong(ResponseBaseFormat):
+    """``ping`` への応答。時計の差の見積もりと、取りこぼしの検出（``rev``）に使う。"""
+
+    action: str = "pong"
+    client_time: float
+    server_time: int
+    # 今の再生状態の rev（まだ無ければ 0）。
+    rev: int
 
 
 class OperationNotification(ResponseBaseFormat):
@@ -261,6 +445,8 @@ class SyncRequest(ResponseBaseFormat):
 class SyncResponse(ResponseBaseFormat):
     action: str = "sync_response"
     option: Option
+    # サーバーが再生状態から直接答えたときに付く（旧版のホストが答えたものには無い）。
+    state: PlaybackState | None = _omitted_when_none()
 
 
 class UserAdd(ResponseBaseFormat):
@@ -287,6 +473,8 @@ class SpectateAck(ResponseBaseFormat):
     room_id: UUID
     part_id: str
     title: str = ""
+    # 今の再生状態（届いた時点の位置）。まだ操作が届いていなければ None。
+    option: Option | None = _omitted_when_none()
 
 
 class RoomSetting(ResponseBaseFormat):

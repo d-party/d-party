@@ -26,13 +26,19 @@ Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ · 在�
 ```
 
 同期コア（WebSocket プロトコル・consumer の同期処理・stats・grace 削除、拡張側の
-`RoomSession` / `PartyWebSocketClient` / `protocol`）はサービス非依存で共有する。サービス固有
+`RoomSession` / `SyncEngine` / `PartyWebSocketClient` / `protocol`）はサービス非依存で共有する。サービス固有
 なのはプレイヤー駆動 DOM（`PlayerController`）・一覧/詳細ページへのアイコン注入・lobby URL の
 解決だけ。backend のルームと集計は全サービス共通のテーブル（`service` 列で分ける。作品の指定は
 `meta` の JSON）に持ち、WebSocket のエンドポイント（`anime-store/party/` · `dmm-tv/party/`）だけを
 サービスで分けて、パラメータ化した consumer でロジックを共有する。
 
+再生の同期の基準は、サーバーが Redis に持つ**再生状態（タイムライン）**（`rev` · 話 · 位置 · 再生 / 停止 ·
+速度 · 基準の時刻）。操作はサーバーがこの状態へ当て、状態が変わったときだけ配る。拡張機能は、届いた
+操作をなぞるのではなく、手元のプレイヤーをこの状態へ合わせ続ける。規則は `backend/AGENTS.md` と
+`extension/AGENTS.md` の「再生の同期」。
+
 負荷の本質は**ブロードキャスト増幅**。1 ルーム N 人で 1 人の操作が N-1 接続へ配信される。
+状態を変えない操作（当てた操作の反響）を配らないのは、このため。
 計測基盤（Prometheus など）は持っていない。
 
 ## 公開インターフェース
@@ -40,6 +46,8 @@ Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ · 在�
 次は拡張機能・フロント・backend の間の契約。片側だけ変えないこと。
 
 - WebSocket プロトコル: `backend/streamer/format.py` ⇔ `extension/src/domain/protocol.ts`
+  （再生状態の規則と閾値は `backend/streamer/playback.py` ⇔ `extension/src/domain/playback.ts` ·
+  `extension/tests/sync/fakeServer.mjs`。入出力例 `backend/streamer/testdata/playback_cases.json` を両側のテストが読む）
 - REST API: `backend/api/` → `backend/openapi.json`（drf-spectacular が出力）→
   `{extension,frontend}/src/infrastructure/api/generated/`（orval が生成）。手で書かない。
 - ロビーの DOM 契約: `frontend` の `.chrome_extension_field` ⇔ `extension` の `content-version`

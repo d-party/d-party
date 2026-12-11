@@ -30,11 +30,14 @@ ACTION_RATES: dict[str, Rate] = {
     # 全員の画面を数秒おおうので、リアクションよりずっと絞る。拡張機能は送った後 5 秒は
     # 押せなくしている（``EFFECT_COOLDOWN_MS``）ので、普通に使えば超えない。
     "effect": Rate(burst=2, per_second=0.2),
-    # 入室・手動の同期・タブを戻したときに送る。ホストの接続が受けるたびに Redis を読む。
+    # 新しい版の拡張機能は、配信の取りこぼしに気付いたとき（5 秒に 1 回まで）と DMM TV でミュートを
+    # 戻したときに送る。旧版は入室 · シンクのボタン · 一方通行で操作を弾かれたときに送る。
     "sync_request": Rate(burst=5, per_second=0.5),
     # ホストが各ゲストの sync_request に 1 回ずつ答える（ゲスト側の上限で抑えられる）。
     "sync_response": Rate(burst=30, per_second=5),
     "user_list": Rate(burst=5, per_second=1),
+    # 入室直後に続けて数回、その後は 30 秒に 1 回（時計の差の見積もり）。
+    "ping": Rate(burst=10, per_second=1),
     "update_setting": Rate(burst=10, per_second=2),
 }
 
