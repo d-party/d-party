@@ -16,8 +16,8 @@ results/               k6 のサマリ出力（gitignore）
 - 測るのは単発 RPS ではなく、多接続を張ったままのブロードキャストの捌き。
 - ルートに置くのは、対象が compose・nginx・env を含むスタック全体だから。
 - メッセージの形は `backend/streamer/consumers.py` の `@action` に合わせる。
-- `create` には `option`（作った人のプレイヤーの状態）を付ける。無いと backend が検証エラーにする。
-  ルームは止めた状態の 0 秒から始める。
+- `create` には `option`（作った人のプレイヤーの状態）を付ける。無いと状態の無いルームになり、
+  ゲストの操作（ping）は `no_state` で断られて配られない。ルームは止めた状態の 0 秒から始める。
 - 遅延を測る ping は `seek` の `video_operation`（`base_rev: 0` と `op_id` を付ける）で、止めたルームを
   毎回ちがう位置へ動かす。再生状態が変わる（`rev` が進む）ので送信元以外の全員へ配られ、配る
   `option` が送った `src`（送信時刻）を引き継ぐ。今の位置と同じ seek は配られない（noop）ので、

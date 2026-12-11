@@ -611,7 +611,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         ``option`` を送らない（更新していない）拡張機能のルームは、状態を持たずに始まる。
         """
         if request.option is None:
-            return None, arrived
+            # 応答の ``server_time`` は時計の見積もりに使われるので、ルームを作り終えた今の時刻にする。
+            return None, await repository.server_time()
         option = request.option.model_copy(update={"part_id": room.part_id})
         outcome, now_ms = await repository.start_playback(
             room,

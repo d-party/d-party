@@ -87,7 +87,7 @@ LOADTEST_SCENARIO=ws_timer.js LOADTEST_ROOM_SIZE=4 \
 
 - ping は再生状態を変える操作なので、1 回ごとに Redis の再生状態を WATCH して書き（`rev` が進む）、
   同じルームの ping どうしはぶつかってやり直す。全員が 1 秒ごとにシークするのは実際の使われ方より重い。
-  `create` には `option` が必須（backend が状態の無いルームを作らせない）。
+  `create` には `option` を付ける（無いと状態の無いルームになり、ゲストの ping は断られて配られない）。
 - `consumers.py` の `_pending_room_deletes` はプロセスごとの dict + asyncio.Task で、本番の gunicorn は複数
   ワーカー（Helm 既定 3）で動く。再参加が別ワーカーに着地すると猶予削除を cancel できないが、
   削除の直前に生存ユーザーを DB で確かめるので誤削除にはならない。プロセスが落ちると予約は消え、

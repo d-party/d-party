@@ -45,7 +45,8 @@ def test_server_actions_match_format():
 
 
 def test_server_message_types_match_the_ones_the_backend_sends():
-    (union,) = re.findall(r"message_type: ([^;]+);", INCOMING_TS)
+    # prettier が型を折り返しても読めるよう、":" の後の空白（改行を含む）を許す。
+    (union,) = re.findall(r"message_type:\s*([^;]+);", INCOMING_TS)
     sent = set()
     for module in (consumers, close_expired_rooms):
         source = Path(module.__file__).read_text()

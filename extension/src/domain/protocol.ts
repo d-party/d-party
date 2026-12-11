@@ -66,7 +66,10 @@ export interface CreateRoomMessage {
   part_id: string;
   /** OGP 用の作品名。作成時に一度だけ送る。 */
   title: string;
-  /** 作った人のプレイヤーの状態。ルームのタイムラインはここから始まる（無ければサーバーが断る）。 */
+  /**
+   * 作った人のプレイヤーの状態。ルームのタイムラインはここから始まる（無ければ状態の無いルームになり、
+   * ホストの最初の操作か定期報告から始まる）。
+   */
   option: PlayerOption;
   /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
   at?: number;
@@ -240,7 +243,8 @@ export interface JoinEvent {
 export interface ServerMessageEvent {
   action: "server_message";
   /** `failed_spectate` はタイマー画面（frontend）にだけ届く。 */
-  message_type: "failed_join" | "failed_spectate" | "host_change" | "room_deleted";
+  message_type:
+    "failed_join" | "failed_spectate" | "host_change" | "room_deleted";
 }
 
 export interface UserAddEvent {
