@@ -176,18 +176,37 @@ export function SyncStage({
   return (
     <div className={cn(styles.stageWrap, className)}>
       <SignArt stopped={stopped} />
-      <button
-        type="button"
-        className={cn(styles.hold, "enter-fade")}
+      <HoldButton
+        stopped={stopped}
+        className="enter-fade"
         style={{ animationDelay: "1.4s" }}
-        aria-pressed={stopped}
-        aria-label="看板の動きを止める"
-        title={stopped ? "看板を動かす" : "看板の動きを止める"}
-        onClick={() => setPaused(!stopped)}
-      >
-        {stopped ? <PlayIcon /> : <PauseIcon />}
-      </button>
+      />
     </div>
+  );
+}
+
+/** 看板の動きを止める · 動かすボタン（舞台と小さな看板の両方に置く。押すとどちらも止まる）。 */
+function HoldButton({
+  stopped,
+  className,
+  style,
+}: {
+  stopped: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      className={cn(styles.hold, className)}
+      style={style}
+      aria-pressed={stopped}
+      aria-label="看板の動きを止める"
+      title={stopped ? "看板を動かす" : "看板の動きを止める"}
+      onClick={() => setPaused(!stopped)}
+    >
+      {stopped ? <PlayIcon /> : <PauseIcon />}
+    </button>
   );
 }
 
@@ -282,6 +301,7 @@ function SignArt({ stopped }: { stopped: boolean }): React.JSX.Element {
 /**
  * 小さな看板（スマホ幅だけ。舞台が最初の画面に入らないので、3 本のバーがそろうのを見せる）。
  * 時刻は押す画面（2 本目）のもの。`className` は置く所（`.enter` など）。
+ * 右端（時刻の横）に、舞台と同じ止めるボタンを置く（絵の外。最初の画面で動きを止められるように）。
  */
 export function SyncMini({
   className,
@@ -292,13 +312,21 @@ export function SyncMini({
 }): React.JSX.Element {
   const stopped = usePaused();
   return (
+    <div className={cn(styles.miniWrap, className)} style={style}>
+      <MiniArt stopped={stopped} />
+      <HoldButton stopped={stopped} className={styles.miniHold} />
+    </div>
+  );
+}
+
+function MiniArt({ stopped }: { stopped: boolean }): React.JSX.Element {
+  return (
     <div
       ref={attachSign}
-      className={cn(styles.mini, className)}
+      className={styles.mini}
       data-paused={stopped ? "" : undefined}
       data-sync=""
       aria-hidden="true"
-      style={style}
     >
       <PlayPause />
       <span className={styles.lanes}>

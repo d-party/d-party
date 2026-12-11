@@ -24,7 +24,10 @@ export default function InvitePage(): React.JSX.Element {
       slug="invite"
       lead="ルームを作ったら、招待リンクを友だちに送ります。受け取った人はリンクを開くだけで、同じ話のプレイヤーが開いてルームに参加できます。"
     >
-      <DocSection id="share" title="招待リンクを送る（ルームを作った人）">
+      <DocSection
+        id="share"
+        title={["招待リンクを", "送る", "（ルームを", "作った人）"]}
+      >
         <p>
           ルームを作ると、サイドバーの <Ui>シェア</Ui>{" "}
           タブに招待リンクが表示されます。リンクは{" "}
@@ -79,7 +82,10 @@ export default function InvitePage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="join" title="招待リンクから参加する（招待された人）">
+      <DocSection
+        id="join"
+        title={["招待リンクから", "参加する", "（招待された人）"]}
+      >
         <Steps>
           <Step title="PC の Chrome / Edge でリンクを開く">
             <p>
@@ -126,7 +132,7 @@ export default function InvitePage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="no-extension" title="拡張機能が見つからないとき">
+      <DocSection id="no-extension" title={["拡張機能が", "見つからないとき"]}>
         <p>
           リンクを開いても拡張機能から応答がない場合（入っていない、無効になっている、スマートフォンで開いた
           など）は、約 30
@@ -170,7 +176,7 @@ export default function InvitePage(): React.JSX.Element {
 
       <DocSection
         id="timer"
-        title="タイマー画面（拡張機能なしで再生位置を見る）"
+        title={["タイマー画面", "（拡張機能なしで", "再生位置を", "見る）"]}
       >
         <p>
           タイマー画面は、拡張機能を入れられない人や、別の端末で

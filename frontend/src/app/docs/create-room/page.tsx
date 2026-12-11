@@ -25,7 +25,7 @@ export default function CreateRoomPage(): React.JSX.Element {
     >
       <DocSection
         id="episode-buttons"
-        title="作品ページのボタン（dアニメストア）"
+        title={["作品ページの", "ボタン", "（dアニメストア）"]}
       >
         <p>
           d-party を入れた状態で
@@ -57,7 +57,10 @@ export default function CreateRoomPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="dmm-tv" title="作品ページのボタン（DMM TV）">
+      <DocSection
+        id="dmm-tv"
+        title={["作品ページの", "ボタン", "（DMM\u00a0TV）"]}
+      >
         <p>
           DMM TV
           では、作品ページ（作品の詳細とエピソードの一覧が並ぶページ）の、お気に入りやシェアのボタンが並ぶ行に{" "}
@@ -85,7 +88,7 @@ export default function CreateRoomPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="create" title="ルームを作成する">
+      <DocSection id="create" title={["ルームを", "作成する"]}>
         <Steps>
           <Step
             title={
@@ -186,7 +189,7 @@ export default function CreateRoomPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="tips" title="ルームを作るときのポイント">
+      <DocSection id="tips" title={["ルームを", "作るときの", "ポイント"]}>
         <ul>
           <li>
             サイドバーが出るのは、<Ui>パーティールームを作成</Ui>{" "}

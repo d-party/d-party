@@ -7,6 +7,13 @@ import { cn } from "@d-party/ui";
 import { Reveal } from "@/components/motion/Reveal";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { PageRule } from "@/components/ui/PageHead";
+import {
+  PHRASED_CLASS,
+  phrased,
+  phrasedClass,
+  phrases,
+  type PhrasedText,
+} from "@/components/ui/phrases";
 import { Prose } from "@/components/ui/Prose";
 
 import {
@@ -62,10 +69,10 @@ export function DocArticle({
                   利用マニュアル · {chapter.index + 1} / {DOC_CHAPTERS.length}
                 </p>
                 <h1
-                  className="page-title enter"
+                  className={cn("page-title enter", PHRASED_CLASS)}
                   style={{ animationDelay: "0.18s" }}
                 >
-                  {chapter.title}
+                  {phrases(...chapter.titlePhrases)}
                 </h1>
               </div>
               <span
@@ -119,7 +126,9 @@ function DocPager({ index }: { index: number }): React.JSX.Element {
               {chapterNo(index - 1)}
             </span>
           )}
-          {prev ? prev.title : "利用マニュアル"}
+          <span className={PHRASED_CLASS}>
+            {prev ? phrases(...prev.titlePhrases) : "利用マニュアル"}
+          </span>
         </span>
         {seg}
       </Link>
@@ -137,7 +146,9 @@ function DocPager({ index }: { index: number }): React.JSX.Element {
               {chapterNo(index + 1)}
             </span>
           )}
-          {next ? next.title : "利用マニュアル"}
+          <span className={PHRASED_CLASS}>
+            {next ? phrases(...next.titlePhrases) : "利用マニュアル"}
+          </span>
         </span>
         {seg}
       </Link>
@@ -147,7 +158,8 @@ function DocPager({ index }: { index: number }): React.JSX.Element {
 
 type DocSectionProps = {
   id: string;
-  title: string;
+  /** 長い題は文節に区切った配列で書く（`["招待リンクを", "送る"]`。語の途中で折らない）。 */
+  title: PhrasedText;
   children: React.ReactNode;
 };
 
@@ -164,9 +176,9 @@ export function DocSection({
       className={styles.sec}
       aria-labelledby={`${id}-t`}
     >
-      <h2 id={`${id}-t`}>
+      <h2 id={`${id}-t`} className={phrasedClass(title)}>
         <a className={styles.ha} href={`#${id}`}>
-          {title}
+          {phrased(title)}
         </a>
       </h2>
       {children}

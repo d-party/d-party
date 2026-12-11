@@ -70,7 +70,7 @@ export default function GettingStartedPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="install" title="拡張機能をインストールする">
+      <DocSection id="install" title={["拡張機能を", "インストールする"]}>
         <Steps>
           <Step title="Chrome ウェブストアを開く">
             <p>
@@ -115,7 +115,7 @@ export default function GettingStartedPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="profile" title="表示名とアイコンを決める">
+      <DocSection id="profile" title={["表示名と", "アイコンを", "決める"]}>
         <p>
           ルームの参加者一覧や通知には、ポップアップで設定した表示名とアイコンが使われます。最初は表示名が「ユーザー」になっているので、ルームに入る前に変えておくとだれがだれか分かりやすくなります。
         </p>

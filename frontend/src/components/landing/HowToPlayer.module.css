@@ -114,31 +114,34 @@
   height: 58px;
 }
 /*
- * スクリプトが動いたら（HowToPlayer.tsx が data-ready を付けたら）4 枚を重ね、いまのチャプター（か hover
- * したチャプター）だけを出す。動く前と、読み込みに失敗して動かないときは、4 枚が縦に並んで全部読める。
+ * スクリプトが動くときは、最初から（hydrate を待たずに）4 枚を重ね、いまのチャプター（か hover した
+ * チャプター）だけを出す。hydrate で大きさが変わると、そこまで読み進めていた人の画面が跳ぶため。
+ * スクリプトが動かないときは、4 枚が縦に並んで全部読める。
  */
-.vp[data-ready] .slides {
-  display: grid;
-}
-.vp[data-ready] .slide {
-  grid-area: 1 / 1;
-  opacity: 0;
-  transition: opacity 0.45s ease;
-}
-.vp[data-ready] .slide .txt {
-  transform: translateY(12px);
-  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.vp[data-ready] .slide .art {
-  transform: scale(0.86);
-  transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-.vp[data-ready] .slide.on {
-  opacity: 1;
-}
-.vp[data-ready] .slide.on .txt,
-.vp[data-ready] .slide.on .art {
-  transform: none;
+@media (scripting: enabled) {
+  .slides {
+    display: grid;
+  }
+  .slide {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+  }
+  .slide .txt {
+    transform: translateY(12px);
+    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .slide .art {
+    transform: scale(0.86);
+    transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .slide.on {
+    opacity: 1;
+  }
+  .slide.on .txt,
+  .slide.on .art {
+    transform: none;
+  }
 }
 /* 操作の帯: 左に再生 / 一時停止 · 中にチャプターに分かれたシークバー（下に番号と見出し）· 右に等幅の時刻 */
 .ctrl {
@@ -441,8 +444,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vp[data-ready] .slide .txt,
-  .vp[data-ready] .slide .art {
+  .slide .txt,
+  .slide .art {
     transform: none;
   }
 }

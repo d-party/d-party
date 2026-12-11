@@ -98,8 +98,8 @@ const TOTAL = STEPS.length * LEN;
  * - 動きを減らす設定では自動で再生しない（押せば動く）。画面外では止まる（無限の動き 1 つ分）。
  *   毎フレームの描き直し（requestAnimationFrame）は、再生していて画面に入っている間だけ回す。止まっている
  *   間は、チャプターへ飛んだときと大きさが変わったときに 1 度だけ描く。
- * - スクリプトが動く前（と動かないとき）は、4 枚の説明が縦に並ぶ。重ねて 1 枚ずつ出すのは、このスクリプトが
- *   動いてから（入れ物に `data-ready` が付いてから）。
+ * - 4 枚の説明は、スクリプトが動くブラウザでは最初から重ねて 1 枚ずつ出す（CSS の `scripting: enabled`。
+ *   hydrate で高さが変わらないように）。スクリプトが動かないときは、縦に並んで全部読める。
  * - 再生ヘッドの位置は、横のバー（PC）でも縦のバー（スマホ）でも、バーの実際の位置から測って置く。
  */
 export function HowToPlayer(): React.JSX.Element {
@@ -205,7 +205,6 @@ export function HowToPlayer(): React.JSX.Element {
     s.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     s.playing = !s.reduce;
     setPlaying(s.playing);
-    vp.setAttribute("data-ready", "");
     paint();
     wake();
     return () => {

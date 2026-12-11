@@ -33,7 +33,7 @@ export default function SyncPage(): React.JSX.Element {
       slug="sync"
       lead="ルームの中では、だれかがプレイヤーを操作すると全員のプレイヤーが同じように動きます。「せーの」で合わせる必要はありません。ここでは、何が同期されるのか、ずれたときにどう直るのかを説明します。"
     >
-      <DocSection id="how" title="同期のしくみ">
+      <DocSection id="how" title={["同期の", "しくみ"]}>
         <p>
           d-party
           が送っているのは動画の映像ではなく、「どの話の何秒の位置か」「再生中か一時停止中か」「速度は何倍か」といったプレイヤーの状態だけです。動画はそれぞれが自分の
@@ -79,7 +79,7 @@ export default function SyncPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="synced" title="同期される操作">
+      <DocSection id="synced" title={["同期される", "操作"]}>
         <p>
           ルームの参加者のだれかが次の操作をすると、全員のプレイヤーに反映されます（一方通行モードではオーナーの操作だけ）。
         </p>
@@ -139,7 +139,7 @@ export default function SyncPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="host" title="ホスト（オーナー）の権限">
+      <DocSection id="host" title={["ホスト", "（オーナー）の", "権限"]}>
         <p>
           ルームを作った人が<strong>ホスト（オーナー）</strong>
           です。参加者一覧で王冠のマークが付いている人がホストです。ホストだけが次のことをできます。
@@ -172,7 +172,7 @@ export default function SyncPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="one-way" title="一方通行モード">
+      <DocSection id="one-way" title={["一方通行", "モード"]}>
         <p>
           ルームの詳細設定で <Ui>一方通行モード</Ui>{" "}
           をオンにすると、動画を操作できるのはオーナーだけになります。オーナー以外が再生・一時停止・シーク・速度変更などをすると「一方通行モードでは操作できません」と表示され、プレイヤーはルームの再生状況に戻されます。リアクションは送れます。

@@ -9,6 +9,7 @@ import { cn } from "@d-party/ui";
 import { pauseWhenOffscreen } from "@/components/motion/offscreen";
 import { Reveal } from "@/components/motion/Reveal";
 import { PauseIcon, PlayIcon } from "@/components/ui/icons";
+import { PHRASED_CLASS, phrases } from "@/components/ui/phrases";
 
 import { chapterNo, DOC_CHAPTERS, docPath } from "./chapters";
 import styles from "./DocsIndex.module.css";
@@ -107,7 +108,9 @@ export function ChapterReel(): React.JSX.Element {
               </span>
               <span className={styles.segLab}>
                 <span className={cn(styles.segNo, "num")}>{chapterNo(i)}</span>
-                <span className={styles.segName}>{chapter.title}</span>
+                <span className={cn(styles.segName, PHRASED_CLASS)}>
+                  {phrases(...chapter.titlePhrases)}
+                </span>
               </span>
             </span>
           ))}
@@ -147,7 +150,9 @@ export function ChapterReel(): React.JSX.Element {
                   </span>
                 </span>
                 <div className={styles.chBody}>
-                  <h3 className={styles.chTitle}>{chapter.title}</h3>
+                  <h3 className={cn(styles.chTitle, PHRASED_CLASS)}>
+                    {phrases(...chapter.titlePhrases)}
+                  </h3>
                   <p className={styles.chText}>{chapter.description}</p>
                   <span className={styles.chGo}>
                     読む

@@ -14,36 +14,82 @@ import {
 export const metadata: Metadata = docMetadata("troubleshooting");
 
 const PROBLEMS = [
-  { id: "no-sidebar", title: "サイドバーが表示されない" },
-  { id: "room-not-found", title: "「ルームが見つかりませんでした」と出る" },
+  { id: "no-sidebar", title: ["サイドバーが", "表示されない"] },
+  {
+    id: "room-not-found",
+    title: ["「ルームが", "見つかりませんでした」と", "出る"],
+  },
   {
     id: "outdated",
-    title:
-      "「拡張機能が見つかりませんでした」「拡張機能が最新ではありません」と出る",
+    title: [
+      "「拡張機能が",
+      "見つかりませんでした」",
+      "「拡張機能が",
+      "最新では",
+      "ありません」と",
+      "出る",
+    ],
   },
   {
     id: "disabled",
-    title: "「d-party の設定で … での利用は無効になっています」と出る",
+    title: [
+      <span key="d-party" className="nw">
+        「d-party の
+      </span>,
+      "設定で",
+      " …\u00a0での",
+      "利用は",
+      "無効に",
+      "なっています」と",
+      "出る",
+    ],
   },
-  { id: "join-failed", title: "「ルームに参加できませんでした」と出る" },
+  {
+    id: "join-failed",
+    title: ["「ルームに", "参加できませんでした」と", "出る"],
+  },
   {
     id: "disconnected",
-    title: "「サーバーとの通信が終了」と出た・接続失敗になった",
+    title: [
+      "「サーバーとの",
+      "通信が",
+      "終了」と",
+      "出た・",
+      "接続失敗に",
+      "なった",
+    ],
   },
-  { id: "maintenance", title: "接続状態が「メンテナンス中」になっている" },
-  { id: "out-of-sync", title: "再生がずれる・合わない" },
-  { id: "cannot-operate", title: "「一方通行モードでは操作できません」と出る" },
-  { id: "no-reactions", title: "リアクションが表示されない・送れない" },
-  { id: "name", title: "名前が「ユーザー」のまま・変わらない" },
+  {
+    id: "maintenance",
+    title: ["接続状態が", "「メンテナンス中」に", "なっている"],
+  },
+  { id: "out-of-sync", title: ["再生が", "ずれる・", "合わない"] },
+  {
+    id: "cannot-operate",
+    title: ["「一方通行モードでは", "操作できません」と", "出る"],
+  },
+  {
+    id: "no-reactions",
+    title: ["リアクションが", "表示されない・", "送れない"],
+  },
+  { id: "name", title: ["名前が", "「ユーザー」の", "まま・", "変わらない"] },
   {
     id: "after-update",
-    title: "拡張機能を更新したあと動かない・動きがおかしい",
+    title: ["拡張機能を", "更新したあと", "動かない・", "動きが", "おかしい"],
   },
   {
     id: "announcements",
-    title: "閉じたお知らせがまた出る・人によってお知らせが違う",
+    title: [
+      "閉じた",
+      "お知らせが",
+      "また",
+      "出る・",
+      "人によって",
+      "お知らせが",
+      "違う",
+    ],
   },
-  { id: "contact", title: "それでも解決しないとき" },
+  { id: "contact", title: ["それでも", "解決しないとき"] },
 ] as const;
 
 export default function TroubleshootingPage(): React.JSX.Element {
@@ -54,7 +100,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
     >
       <DocJumpList label="トラブルの一覧" items={PROBLEMS} />
 
-      <DocSection id="no-sidebar" title="サイドバーが表示されない">
+      <DocSection id="no-sidebar" title={["サイドバーが", "表示されない"]}>
         <ul>
           <li>
             設定の <Ui>d-party の有効化</Ui>{" "}
@@ -93,7 +139,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="room-not-found"
-        title="「ルームが見つかりませんでした」と出る"
+        title={["「ルームが", "見つかりませんでした」と", "出る"]}
       >
         <p>
           招待リンクのルームがもう終わっているか、リンクが途中で切れています。ルームは、全員が退室して約
@@ -110,7 +156,14 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="outdated"
-        title="「拡張機能が見つかりませんでした」「拡張機能が最新ではありません」と出る"
+        title={[
+          "「拡張機能が",
+          "見つかりませんでした」",
+          "「拡張機能が",
+          "最新では",
+          "ありません」と",
+          "出る",
+        ]}
       >
         <p>
           「見つかりませんでした」は、招待リンクを開いてから約 30
@@ -143,7 +196,17 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="disabled"
-        title="「d-party の設定で … での利用は無効になっています」と出る"
+        title={[
+          <span key="d-party" className="nw">
+            「d-party の
+          </span>,
+          "設定で",
+          " …\u00a0での",
+          "利用は",
+          "無効に",
+          "なっています」と",
+          "出る",
+        ]}
       >
         <p>
           招待リンクを開いたとき、設定の <Ui>d-party の有効化</Ui>{" "}
@@ -161,7 +224,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="join-failed"
-        title="「ルームに参加できませんでした」と出る"
+        title={["「ルームに", "参加できませんでした」と", "出る"]}
       >
         <p>
           プレイヤーを開いたあと、ルームに入ろうとした時点でルームが終わっていました（ルームが終わったあとにプレイヤーのタブを再読み込みしたときなど）。続けて「サーバーへの接続に失敗しました」も表示され、接続状態は赤い「接続失敗」になり、どちらも履歴に記録されます。新しい招待リンクをもらって開き直してください。
@@ -175,7 +238,14 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="disconnected"
-        title="「サーバーとの通信が終了」と出た・接続失敗になった"
+        title={[
+          "「サーバーとの",
+          "通信が",
+          "終了」と",
+          "出た・",
+          "接続失敗に",
+          "なった",
+        ]}
       >
         <p>
           ルームに入っている間にサーバーとの接続が切れました（ネットワークの切断、PC
@@ -195,7 +265,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="maintenance"
-        title="接続状態が「メンテナンス中」になっている"
+        title={["接続状態が", "「メンテナンス中」に", "なっている"]}
       >
         <p>
           サイドバーを開いたときに d-party
@@ -210,7 +280,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="out-of-sync" title="再生がずれる・合わない">
+      <DocSection id="out-of-sync" title={["再生が", "ずれる・", "合わない"]}>
         <ul>
           <li>
             ずれは自動で直ります。拡張機能は 0.25
@@ -246,7 +316,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="cannot-operate"
-        title="「一方通行モードでは操作できません」と出る"
+        title={["「一方通行モードでは", "操作できません」と", "出る"]}
       >
         <p>
           ルームが一方通行モードになっていて、オーナー以外は動画を操作できません。操作するとルームの再生状況に戻されます。設定はサイドバーの{" "}
@@ -260,7 +330,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="no-reactions"
-        title="リアクションが表示されない・送れない"
+        title={["リアクションが", "表示されない・", "送れない"]}
       >
         <ul>
           <li>
@@ -278,7 +348,10 @@ export default function TroubleshootingPage(): React.JSX.Element {
         </ul>
       </DocSection>
 
-      <DocSection id="name" title="名前が「ユーザー」のまま・変わらない">
+      <DocSection
+        id="name"
+        title={["名前が", "「ユーザー」の", "まま・", "変わらない"]}
+      >
         <p>
           ポップアップで表示名を設定していないと「ユーザー」になります。表示名とアイコンはルームに入ったときに送られるので、入室中に変えたときは、一度退室して招待リンクから入り直すと反映されます。ただし、オーナーが入り直すとオーナーの権限はほかの参加者に移ります（
           <TextLink href={`${docPath("getting-started")}#profile`}>
@@ -290,7 +363,13 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="after-update"
-        title="拡張機能を更新したあと動かない・動きがおかしい"
+        title={[
+          "拡張機能を",
+          "更新したあと",
+          "動かない・",
+          "動きが",
+          "おかしい",
+        ]}
       >
         <p>
           新しい権限が必要な更新（DMM TV への対応など）では、Chrome が d-party
@@ -307,7 +386,15 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="announcements"
-        title="閉じたお知らせがまた出る・人によってお知らせが違う"
+        title={[
+          "閉じた",
+          "お知らせが",
+          "また",
+          "出る・",
+          "人によって",
+          "お知らせが",
+          "違う",
+        ]}
       >
         <ul>
           <li>
@@ -322,7 +409,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
         </ul>
       </DocSection>
 
-      <DocSection id="contact" title="それでも解決しないとき">
+      <DocSection id="contact" title={["それでも", "解決しないとき"]}>
         <p>
           <TextLink href="/qa">Q&amp;A</TextLink>{" "}
           もあわせてご覧ください。不具合の報告や要望は{" "}

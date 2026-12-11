@@ -21,7 +21,7 @@ export default function LeavePage(): React.JSX.Element {
       slug="leave"
       lead="見終わったらルームから退室します。オーナーはルームそのものを削除することもできます。ルームが終わると招待リンクは使えなくなります。"
     >
-      <DocSection id="leave" title="ルームから退室する">
+      <DocSection id="leave" title={["ルームから", "退室する"]}>
         <Steps>
           <Step
             title={
@@ -54,7 +54,7 @@ export default function LeavePage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="owner-leave" title="オーナーが退室したとき">
+      <DocSection id="owner-leave" title={["オーナーが", "退室したとき"]}>
         <p>
           オーナー（ホスト）が退室すると、残っている参加者のうちいちばん早く入室した人にホスト権限が引き継がれ、ルームは続きます。新しいホストには「ルームのホスト権限を獲得」と通知され、参加者一覧の王冠もその人に移ります。退室した元のオーナーが招待リンクから入り直しても、オーナーには戻りません。
         </p>
@@ -65,7 +65,10 @@ export default function LeavePage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="delete" title="ルームを削除する（オーナーのみ）">
+      <DocSection
+        id="delete"
+        title={["ルームを", "削除する", "（オーナーのみ）"]}
+      >
         <p>
           オーナーは <Ui>操作</Ui> タブの <Ui>ルームを削除（3秒長押し）</Ui>{" "}
           でルームを終わらせられます。誤操作を防ぐため、ボタンを 3
@@ -88,7 +91,7 @@ export default function LeavePage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="end" title="ルームが終わる条件">
+      <DocSection id="end" title={["ルームが", "終わる", "条件"]}>
         <DefinitionList
           items={[
             {

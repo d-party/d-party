@@ -16,6 +16,7 @@ import { Reveal } from "@/components/motion/Reveal";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { Callout } from "@/components/ui/Callout";
 import { PageRule } from "@/components/ui/PageHead";
+import { PHRASED_CLASS, phrases } from "@/components/ui/phrases";
 import { Prose } from "@/components/ui/Prose";
 import { TextLink } from "@/components/ui/TextLink";
 import { pad2 } from "@/lib/format";
@@ -37,14 +38,15 @@ export const metadata: Metadata = pageMetadata({
 
 /** 「3 分でわかる流れ」の手順。`to` は詳しい説明のある章（`hash` はその中の節）。 */
 const FLOW: {
-  title: string;
+  /** 文節に区切った題（語の途中で折らない）。 */
+  title: readonly string[];
   text: React.ReactNode;
   to: DocSlug;
   hash?: string;
   go: string;
 }[] = [
   {
-    title: "PC のブラウザと動画配信サービスを用意する",
+    title: ["PC\u00a0の", "ブラウザと", "動画配信サービスを", "用意する"],
     text: (
       <>
         PC 版の <TextLink href={GOOGLE_CHROME_URL}>Google Chrome</TextLink> か{" "}
@@ -60,13 +62,13 @@ const FLOW: {
     go: "必要なもの",
   },
   {
-    title: "拡張機能をインストール",
+    title: ["拡張機能を", "インストール"],
     text: "Chrome ウェブストアから d-party をインストールします。",
     to: "getting-started",
     go: "はじめる準備",
   },
   {
-    title: "ルームを作る",
+    title: ["ルームを", "作る"],
     text: (
       <>
         dアニメストア・DMM TV の作品ページで <Ui>パーティールームを作成</Ui>{" "}
@@ -77,13 +79,13 @@ const FLOW: {
     go: "ルームを作る",
   },
   {
-    title: "リンクを送る",
+    title: ["リンクを", "送る"],
     text: "サイドバーに出る招待リンクを、LINE や Discord などで友だちに送ります。受け取った人はリンクを開くだけで参加できます。",
     to: "invite",
     go: "招待と参加",
   },
   {
-    title: "一緒に再生する",
+    title: ["一緒に", "再生する"],
     text: "だれかが再生・一時停止・シークすると、全員のプレイヤーが同じように動きます（一方通行モードのルームではオーナーの操作だけ）。",
     to: "sync",
     go: "再生の同期",
@@ -156,11 +158,17 @@ export default function DocsIndexPage(): React.JSX.Element {
           </Reveal>
           <ol className={styles.flowList}>
             {FLOW.map((step, i) => (
-              <Reveal as="li" key={step.title} className={styles.flowStep}>
+              <Reveal
+                as="li"
+                key={step.title.join("")}
+                className={styles.flowStep}
+              >
                 <span className={styles.flowNode} aria-hidden="true">
                   {pad2(i + 1)}
                 </span>
-                <h3 className={styles.flowTitle}>{step.title}</h3>
+                <h3 className={cn(styles.flowTitle, PHRASED_CLASS)}>
+                  {phrases(...step.title)}
+                </h3>
                 <p className={styles.flowText}>{step.text}</p>
                 <Link
                   className={styles.flowGo}

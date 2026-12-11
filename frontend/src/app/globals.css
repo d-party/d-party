@@ -850,7 +850,8 @@
     }
     .page-title {
       margin-top: 12px;
-      font-size: 34px;
+      /* 375px 以下の端末でも「プライバシーポリシー」（10 字）が 1 行に入るように、幅に合わせて縮める。 */
+      font-size: min(34px, 8.6vw);
       line-height: 1.35;
     }
     .page-lead {
@@ -1022,6 +1023,13 @@
 [data-reveal][data-out] {
   opacity: 0;
   transform: translateY(24px);
+  /* ずらした 24px の分、ページ内リンクの行き先の余白を足す（現れた後と同じ位置に止まる）。 */
+  scroll-margin-top: 24px;
+}
+/* フォーカスで現すときは動かさない（`Reveal.tsx`。動きの途中だと、フォーカスへ寄せるスクロールが
+   WebKit で起きないことがある）。 */
+[data-reveal][data-instant] {
+  transition: none;
 }
 
 /* 画面の外（`data-idle`）と、利用者が止めたもの（`data-paused`。トップの看板）。 */

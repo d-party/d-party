@@ -22,7 +22,7 @@ export default function SettingsPage(): React.JSX.Element {
       slug="settings"
       lead="ブラウザのツールバーにある d-party のアイコンを押すと、設定のポップアップが開きます。ポップアップ右上の歯車のボタンを押すと、同じ設定を新しいタブの広い画面で開けます。変更はその場で保存され、多くの設定は開いている dアニメストア・DMM TV のページにもすぐに反映されます（表示名とアイコンは次にルームへ入ったときから）。"
     >
-      <DocSection id="popup" title="ポップアップの構成">
+      <DocSection id="popup" title={["ポップアップの", "構成"]}>
         <p>
           ポップアップには 4
           つのタブがあります。選んでいるタブだけ名前が表示され、ほかのタブはマウスを乗せると名前が出ます。いちばん下には拡張機能のバージョンが表示されます。右上の歯車のボタン（マウスを乗せると「設定を別タブで開く」と表示）を押すと、同じ設定を新しいタブで開けます（
@@ -77,7 +77,10 @@ export default function SettingsPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="settings-tab" title="別タブで開く（設定タブ）">
+      <DocSection
+        id="settings-tab"
+        title={["別タブで", "開く", "（設定タブ）"]}
+      >
         <p>
           ポップアップ右上の歯車のボタンを押すと、同じ設定が新しいタブで開きます（すでに開いていれば、そのタブに切り替わります）。
           <Ui>設定</Ui>・<Ui>リアクション</Ui>・<Ui>実績</Ui>・<Ui>情報</Ui>{" "}
@@ -99,7 +102,10 @@ export default function SettingsPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="user" title="ユーザー設定（表示名とアイコン）">
+      <DocSection
+        id="user"
+        title={["ユーザー設定", "（表示名と", "アイコン）"]}
+      >
         <p>
           ルームで表示される名前（15
           文字以下）とアイコンです。鉛筆のボタンで編集し、名前は{" "}
@@ -122,7 +128,15 @@ export default function SettingsPage(): React.JSX.Element {
         </DocFigureRow>
       </DocSection>
 
-      <DocSection id="enable" title="d-party の有効化">
+      <DocSection
+        id="enable"
+        title={[
+          <span key="d-party" className="nw">
+            d-party の
+          </span>,
+          "有効化",
+        ]}
+      >
         <p>
           <Ui>d-party の有効化</Ui> を押すと開きます。サービスごとに d-party
           を使うかを選べます。どちらも既定はオンです。片方のサービスだけで使うときは、もう片方をオフにしておくと、そのサービスのページには何も足されません。
@@ -206,7 +220,7 @@ export default function SettingsPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="utility" title="ユーティリティ設定">
+      <DocSection id="utility" title={["ユーティリティ", "設定"]}>
         <p>
           ルームに関係なく、dアニメストアを少し便利にする設定です。DMM TV
           には効きません。
@@ -237,7 +251,7 @@ export default function SettingsPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="reaction-tab" title="リアクションタブ">
+      <DocSection id="reaction-tab" title={["リアクション", "タブ"]}>
         <p>
           エクストラリアクションを追加・削除します。使い方は{" "}
           <TextLink href={`${docPath("reactions")}#extra`}>

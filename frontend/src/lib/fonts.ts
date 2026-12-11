@@ -13,9 +13,13 @@ import "@/fonts/zen-kaku-gothic-new/zen-kaku-gothic-new.css";
  * - 本文 · 見出し: Zen Kaku Gothic New（400 · 500 · 700 · 900）。Google Fonts と同じく、グリフの範囲ごとに
  *   分かれたファイルで、使う字の分だけ読まれる。ラテン文字の分はここ（`next/font/local`。先読みし、届く
  *   までの代わりの書体の字面も合わせる）、ほかの分は `zen-kaku-gothic-new.css` の `@font-face`。
- *   `globals.css` の `--font-sans` が「`--font-zen-kaku`（ラテン文字の分 → その代わりの Arial。和文の字は
- *   持たない）→ `"Zen Kaku Gothic New"`（ほかの分）」の順に並べる。
+ *   `globals.css` の `--font-sans` が「`--font-zen-kaku`（ラテン文字の分）→ `"Zen Kaku Gothic New"`（ほかの分）」
+ *   の順に並べる。
  * - 数字 · 時刻 · 番号: JetBrains Mono（可変ウェイト。`.num` · `font-mono`）。ラテン文字の分だけ。
+ *
+ * どちらも、届くまでの代わりの書体の字面合わせ（`adjustFontFallback`。`local(Arial)` の `@font-face` を
+ * 変数の 2 つ目に足す）は使わない。その face は範囲を持たないので、ラテン文字の分に無い字（→ ← ∞ ♥ など）を
+ * Arial が先に描き、和文の分（`"Zen Kaku Gothic New"`）や本文の書体へ届かなくなる。
  *
  * 統計の絵文字（Noto Color Emoji）は使うページだけで読むので、ここではなく `lib/emojiFont.ts`。
  */
@@ -36,6 +40,7 @@ const zenKakuGothicNew = localFont({
         "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
     },
   ],
+  adjustFontFallback: false,
   variable: "--font-zen-kaku",
 });
 
@@ -43,6 +48,7 @@ const jetBrainsMono = localFont({
   src: "../fonts/jetbrains-mono/latin.woff2",
   weight: "100 800",
   display: "swap",
+  adjustFontFallback: false,
   variable: "--font-jetbrains-mono",
 });
 

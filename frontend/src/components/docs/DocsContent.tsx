@@ -3,6 +3,8 @@ import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
+import { phrased, phrasedClass } from "@/components/ui/phrases";
+
 import styles from "./DocsArticle.module.css";
 import type { DocSectionLink } from "./DocsNav";
 import { DOC_IMAGES, type DocImageName } from "./images";
@@ -35,7 +37,12 @@ export function DocJumpList({
       <ul>
         {items.map((item) => (
           <li key={item.id}>
-            <a href={`#${item.id}`}>{item.title}</a>
+            <a href={`#${item.id}`}>
+              {/* a は flex なので、区切りの <wbr> が項目に分かれないよう包む */}
+              <span className={phrasedClass(item.title)}>
+                {phrased(item.title)}
+              </span>
+            </a>
           </li>
         ))}
       </ul>

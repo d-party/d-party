@@ -18,6 +18,8 @@ import { pad2 } from "@/lib/format";
 type DocChapter = {
   slug: string;
   title: string;
+  /** `title` を文節に区切ったもの（見出しを語の途中で折らない。`components/ui/phrases.tsx`）。 */
+  titlePhrases: readonly string[];
   /** 目次カードとメタデータの説明。 */
   description: string;
   /** 章のサムネイル（目次のカード · 章の頭）のアイコン。 */
@@ -26,10 +28,17 @@ type DocChapter = {
   color: CardColor;
 };
 
+/** 題を文節に区切って書く（`title` は区切りをつないだもの）。 */
+function titled(
+  ...parts: string[]
+): Pick<DocChapter, "title" | "titlePhrases"> {
+  return { title: parts.join(""), titlePhrases: parts };
+}
+
 export const DOC_CHAPTERS = [
   {
     slug: "getting-started",
-    title: "はじめる準備",
+    ...titled("はじめる", "準備"),
     description:
       "対応ブラウザ、dアニメストア・DMM TV の契約、拡張機能のインストール、表示名とアイコンの設定まで。",
     icon: Puzzle,
@@ -37,7 +46,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "create-room",
-    title: "ルームを作る",
+    ...titled("ルームを", "作る"),
     description:
       "dアニメストア・DMM TV の作品ページのボタンからパーティールームを作成する手順と、作成前に選べる詳細設定。",
     icon: SquarePlus,
@@ -45,7 +54,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "invite",
-    title: "招待と参加",
+    ...titled("招待と", "参加"),
     description:
       "招待リンクの共有、リンクから参加したときの流れ、拡張機能がない人向けのタイマー画面。",
     icon: LinkIcon,
@@ -53,7 +62,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "room",
-    title: "ルームの画面",
+    ...titled("ルームの", "画面"),
     description:
       "サイドバーの接続状態・参加人数・運営からのお知らせ・各タブ（シェア / 履歴 / 参加者 / 操作）と通知の見方。",
     icon: PanelRight,
@@ -61,7 +70,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "sync",
-    title: "再生の同期",
+    ...titled("再生の", "同期"),
     description:
       "どの操作が全員に同期されるか、ずれを自動で直すしくみ、ホスト権限、一方通行モード。",
     icon: RefreshCw,
@@ -69,7 +78,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "reactions",
-    title: "リアクション",
+    ...titled("リアクション"),
     description:
       "動画の上にリアクションを飛ばす方法、エクストラリアクションの追加、3 種類の表示方法、画面全体に出るエフェクト。",
     icon: Heart,
@@ -77,7 +86,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "settings",
-    title: "拡張機能の設定",
+    ...titled("拡張機能の", "設定"),
     description:
       "ツールバーのポップアップと、別タブで開く設定タブで変えられる設定（ユーザー・同時視聴・ユーティリティ・実績）。",
     icon: SlidersHorizontal,
@@ -85,7 +94,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "leave",
-    title: "退室とルームの終了",
+    ...titled("退室と", "ルームの", "終了"),
     description:
       "ルームからの退室、オーナーによるルームの削除、ルームが自動的に閉じられる条件。",
     icon: LogOut,
@@ -93,7 +102,7 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "troubleshooting",
-    title: "困ったときは",
+    ...titled("困ったときは"),
     description:
       "サイドバーが出ない、参加できない、再生がずれるなど、よくあるトラブルと対処。",
     icon: LifeBuoy,

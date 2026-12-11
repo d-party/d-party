@@ -16,6 +16,7 @@ import { Ways } from "@/components/donate/Ways";
 import { Reveal } from "@/components/motion/Reveal";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { PageHead } from "@/components/ui/PageHead";
+import { PHRASED_CLASS, phrases } from "@/components/ui/phrases";
 import {
   AMAZON_WISHLIST_URL,
   CHROME_WEBSTORE_URL,
@@ -32,48 +33,35 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /**
- * 見出しの中の、まとまりで折り返したい語句。文節で折り返せないブラウザ（Safari · Firefox）でも、
- * 語の途中で切れない（幅が足りなければ、中で折り返す）。
+ * お金をかけない応援。`href` が `/` で始まるものはサイトの中、それ以外は外のサイト（新しいタブ）。
+ * `title` は文節に区切った題（文節で折り返せないブラウザ（Safari · Firefox）でも、語の途中で切れない）。
  */
-function Chunk({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <span className="inline-block">{children}</span>;
-}
-
-/** お金をかけない応援。`href` が `/` で始まるものはサイトの中、それ以外は外のサイト（新しいタブ）。 */
 const FREE_WAYS: {
-  title: React.ReactNode;
+  title: readonly React.ReactNode[];
   href: string;
   color: string;
   Icon: LucideIcon;
 }[] = [
   {
-    title: (
-      <>
-        <Chunk>Chrome ウェブストアで</Chunk>
-        <Chunk>レビューを書く</Chunk>
-      </>
-    ),
+    title: ["Chrome ウェブストアで", "レビューを書く"],
     href: CHROME_WEBSTORE_URL,
     color: "c-missile",
     Icon: SquarePen,
   },
   {
-    title: (
-      <>
-        <Chunk>友達に</Chunk> <Chunk>d-party を紹介する</Chunk>
-      </>
-    ),
+    title: [
+      "友達に ",
+      <span key="d-party" className="nw">
+        d-party を
+      </span>,
+      "紹介する",
+    ],
     href: "/",
     color: "c-party",
     Icon: Share2,
   },
   {
-    title: (
-      <>
-        <Chunk>GitHub で不具合や</Chunk>
-        <Chunk>要望を伝える</Chunk>
-      </>
-    ),
+    title: ["GitHub\u00a0で", "不具合や", "要望を伝える"],
     href: GITHUB_ISSUES_URL,
     color: "c-mono",
     Icon: MessageSquareWarning,
@@ -127,7 +115,9 @@ export default function DonatePage(): React.JSX.Element {
                   <Icon aria-hidden="true" strokeWidth={1.9} />
                 </span>
                 <div className={styles.miniT}>
-                  <h3 className="card-title">{title}</h3>
+                  <h3 className={cn("card-title", PHRASED_CLASS)}>
+                    {phrases(...title)}
+                  </h3>
                 </div>
                 <span
                   className={cn(styles.miniGo, !internal && styles.ext)}

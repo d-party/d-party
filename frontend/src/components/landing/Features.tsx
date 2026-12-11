@@ -2,6 +2,7 @@ import { Loop } from "@/components/motion/Loop";
 import { Reveal } from "@/components/motion/Reveal";
 import { Card, type CardColor } from "@/components/ui/Card";
 import { HeartIcon, LineIcon, SyncIcon } from "@/components/ui/icons";
+import { PHRASED_CLASS, phrases } from "@/components/ui/phrases";
 import { pad2 } from "@/lib/format";
 
 import styles from "./Features.module.css";
@@ -114,9 +115,14 @@ export function Features(): React.JSX.Element {
       <div className="wrap">
         <Reveal className="sec-head">
           <p className="kicker">機能</p>
-          <h2 id="features-title" className="sec-title">
-            <span className="nw">dアニメストア</span>・
-            <span className="nw">DMM TV</span> を同時視聴で、もっと楽しく
+          <h2 id="features-title" className={`sec-title ${PHRASED_CLASS}`}>
+            {phrases(
+              "dアニメストア・",
+              "DMM\u00a0TV\u00a0を",
+              "同時視聴で、",
+              "もっと",
+              "楽しく",
+            )}
           </h2>
           <p className="sec-lead">
             <span className="nw">d-party</span>

@@ -3,11 +3,19 @@ import { BookOpen, ChevronDown, List } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
+import {
+  PHRASED_CLASS,
+  phrased,
+  phrasedClass,
+  phrases,
+  type PhrasedText,
+} from "@/components/ui/phrases";
+
 import { chapterNo, DOC_CHAPTERS, DOCS_PATH, docPath } from "./chapters";
 import styles from "./DocsArticle.module.css";
 
 /** 章の中の節（`DocSection` の `id` と `title`）。 */
-export type DocSectionLink = { id: string; title: string };
+export type DocSectionLink = { id: string; title: PhrasedText };
 
 // 読み込みのとき、読み終えた章の線が上から順に伸びる間隔（秒）。
 const SEEK_START = 0.35;
@@ -50,7 +58,9 @@ function ChapterList({
                   />
                 </span>
                 {no}
-                <span>{chapter.title}</span>
+                <span className={PHRASED_CLASS}>
+                  {phrases(...chapter.titlePhrases)}
+                </span>
               </Link>
             </li>
           );
@@ -67,7 +77,9 @@ function ChapterList({
             </span>
             <Link href={docPath(chapter.slug)} aria-current="page">
               {no}
-              <span>{chapter.title}</span>
+              <span className={PHRASED_CLASS}>
+                {phrases(...chapter.titlePhrases)}
+              </span>
             </Link>
             <ol className={styles.dnSub} aria-label="この章の節">
               {sections.map((section, j) => (
@@ -76,7 +88,10 @@ function ChapterList({
                   style={{ animationDelay: `${dropAt + 0.08 + j * 0.08}s` }}
                 >
                   <a href={`#${section.id}`} data-sec={section.id}>
-                    {section.title}
+                    {/* a は flex なので、区切りの <wbr> が項目に分かれないよう包む */}
+                    <span className={phrasedClass(section.title)}>
+                      {phrased(section.title)}
+                    </span>
                   </a>
                 </li>
               ))}

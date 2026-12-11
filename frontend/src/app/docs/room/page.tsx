@@ -33,7 +33,7 @@ export default function RoomPage(): React.JSX.Element {
       slug="room"
       lead="ルームに入ると、プレイヤーの右側に d-party のサイドバーが、コントロールバーに d-party のボタンが加わります。ここでは視聴中に見える画面の各部分を説明します。"
     >
-      <DocSection id="layout" title="画面の全体">
+      <DocSection id="layout" title={["画面の", "全体"]}>
         <DocFigure
           name="player-watching"
           preload
@@ -67,7 +67,10 @@ export default function RoomPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="header" title="サイドバーの上部（接続状態・人数）">
+      <DocSection
+        id="header"
+        title={["サイドバーの", "上部", "（接続状態・", "人数）"]}
+      >
         <DocFigure
           name="sidebar-header"
           alt="サイドバー上部。d-party のロゴ、緑の丸と「接続中」、人のアイコンと 3、縮小ボタン"
@@ -137,7 +140,7 @@ export default function RoomPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="announcements" title="運営からのお知らせ">
+      <DocSection id="announcements" title={["運営からの", "お知らせ"]}>
         <p>
           サイドバーの上部のすぐ下に、d-party
           の運営からの短いお知らせが表示されることがあります。メンテナンスの予定など、利用者に知ってほしいことを伝えるためのものです。お知らせがないときは何も表示されません。お知らせがいくつあっても、表示されるのは最新の
@@ -194,7 +197,10 @@ export default function RoomPage(): React.JSX.Element {
         </ul>
       </DocSection>
 
-      <DocSection id="collapse" title="サイドバーを縮小する・全画面にする">
+      <DocSection
+        id="collapse"
+        title={["サイドバーを", "縮小する・", "全画面にする"]}
+      >
         <p>
           右上の縮小ボタンを押すと、サイドバーが画面右端の小さなつまみになり、プレイヤーを広く使えます。つまみを押すと元に戻ります。縮小している間もルームには参加したままです。
         </p>
@@ -208,7 +214,7 @@ export default function RoomPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="tabs" title="サイドバーのタブ">
+      <DocSection id="tabs" title={["サイドバーの", "タブ"]}>
         <p>
           ルームに入ると、サイドバーに <Ui>シェア</Ui>・<Ui>履歴</Ui>・
           <Ui>参加者</Ui>・<Ui>操作</Ui> の 4 つのタブが出ます。
@@ -323,7 +329,7 @@ export default function RoomPage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection id="controls" title="コントロールバーのボタン">
+      <DocSection id="controls" title={["コントロールバーの", "ボタン"]}>
         <DocFigure
           name="player-controls"
           alt="プレイヤー下部のコントロールバー。再生ボタンや時間表示の右に、いいね、お気に入り、笑顔、涙、ブーイング、追加したリアクション、エフェクト（杖）のボタンが並ぶ"
@@ -372,7 +378,7 @@ export default function RoomPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection id="notifications" title="通知の種類">
+      <DocSection id="notifications" title={["通知の", "種類"]}>
         <p>画面右上の通知は、色で種類が分かれています。</p>
         <DefinitionList
           items={[

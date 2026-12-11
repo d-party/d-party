@@ -1379,8 +1379,15 @@
 }
 
 /* ===== 小さな看板（スマホ幅だけ。最初の画面で 3 台の位置がそろうのを見せる） ===== */
-.mini {
+.miniWrap {
   display: none;
+}
+/* 止めるボタンは、看板の右端（時刻の横）の中に置く。 */
+.miniHold {
+  top: 50%;
+  right: 4px;
+  bottom: auto;
+  margin-top: -22px;
 }
 .mini .pp {
   width: 22px;
@@ -1460,13 +1467,17 @@
 
 @media (max-width: 640px) {
   /* 小さな看板は、舞台が最初の画面に入らないスマホ幅だけ */
+  .miniWrap {
+    position: relative;
+    display: block;
+    margin-top: 16px;
+  }
   .mini {
     display: grid;
     grid-template-columns: 22px minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
-    margin-top: 16px;
-    padding: 10px 14px;
+    padding: 10px 50px 10px 14px;
     box-sizing: border-box;
     border-radius: 14px;
     background: rgb(24 25 30 / 86%);
@@ -1507,5 +1518,8 @@
 @media (prefers-reduced-motion: reduce) {
   .hold {
     display: none;
+  }
+  .mini {
+    padding-right: 14px;
   }
 }

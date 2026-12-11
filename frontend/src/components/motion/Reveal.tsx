@@ -71,8 +71,18 @@ function revealRef(el: Element | null): (() => void) | void {
   return observeOnce(el);
 }
 
+/**
+ * 中にフォーカスが入ったら、動かさずに一度で現れた姿にする（`data-instant`。まだ隠れていれば現し、
+ * 浮き上がりの途中なら終わらせる）。動きの途中だと、WebKit ではフォーカスした要素へ寄せるスクロールが
+ * 起きず、フォーカスが画面の外に残る。
+ */
 function revealOnFocus(e: React.FocusEvent<HTMLElement>): void {
-  if (e.currentTarget.hasAttribute("data-out")) show(e.currentTarget);
+  const el = e.currentTarget;
+  el.setAttribute("data-instant", "");
+  if (el.hasAttribute("data-out")) show(el);
+  // 現れた姿を先に確定させてから、transition を戻す（戻したときに動き出さないように）。
+  void el.offsetTop;
+  requestAnimationFrame(() => el.removeAttribute("data-instant"));
 }
 
 export function Reveal({

@@ -33,7 +33,7 @@ export default function ReactionsPage(): React.JSX.Element {
       slug="reactions"
       lead="d-party にはチャットがない代わりに、動画の上に絵文字のアニメーションを飛ばせるリアクションがあります。盛り上がる場面で気軽に送ってみましょう。"
     >
-      <DocSection id="send" title="リアクションを送る">
+      <DocSection id="send" title={["リアクションを", "送る"]}>
         <p>
           ルームに入ると、コントロールバーの時間表示の右にリアクションのボタンが並びます。押すと自分の画面にすぐ表示され、同時にルームの全員の画面にも表示されます。
         </p>
@@ -91,7 +91,7 @@ export default function ReactionsPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="display" title="表示方法を選ぶ">
+      <DocSection id="display" title={["表示方法を", "選ぶ"]}>
         <p>
           リアクションの見え方は 3 種類から選べます。ポップアップの{" "}
           <Ui>設定</Ui> → <Ui>同時視聴設定</Ui> →{" "}
@@ -123,7 +123,7 @@ export default function ReactionsPage(): React.JSX.Element {
 
       <DocSection
         id="extra"
-        title="リアクションを追加する（エクストラリアクション）"
+        title={["リアクションを", "追加する", "（エクストラ", "リアクション）"]}
       >
         <p>
           標準の 5 つのほかに、約 200
@@ -173,7 +173,7 @@ export default function ReactionsPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="effects" title="エフェクトを送る">
+      <DocSection id="effects" title={["エフェクトを", "送る"]}>
         <p>
           エフェクトは、リアクションより大きい、画面全体に出る演出です。コントロールバーのリアクションの右にある杖のボタンを押すと一覧が開き、選ぶと自分とルームの全員の画面に表示されます。画面の上には、誰が送ったかも出ます。
         </p>
@@ -215,7 +215,7 @@ export default function ReactionsPage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection id="hide" title="リアクションを表示しない">
+      <DocSection id="hide" title={["リアクションを", "表示しない"]}>
         <p>
           ポップアップの <Ui>同時視聴設定</Ui> で、次の 3 つを切り替えられます（
           <TextLink href={`${docPath("settings")}#sync-settings`}>
