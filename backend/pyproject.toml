@@ -1,6 +1,6 @@
 [project]
 name = "d-party-backend"
-version = "3.6.0"
+version = "3.7.0"
 description = "d-party backend — Django Channels powered watch-together service for dアニメストア and DMM TV"
 authors = [{ name = "U-Not", email = "euno.eng@gmail.com" }]
 requires-python = ">=3.15"
