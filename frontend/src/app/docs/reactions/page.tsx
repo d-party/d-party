@@ -213,6 +213,13 @@ export default function ReactionsPage(): React.JSX.Element {
             がオンのルームでは、エフェクトもほかの人に送られず、自分の画面にだけ表示されます。
           </p>
         </Callout>
+        <p>
+          送ったエフェクトの数は、種類ごとに設定タブの{" "}
+          <TextLink href={`${docPath("settings")}#stats`}>実績</TextLink>{" "}
+          に記録されます（ポップアップの実績には出ません）。リアクション禁止のルームや接続が切れている間に押したものは数えません。d-party
+          全体で送られた数は <TextLink href="/stats">統計</TextLink>{" "}
+          のページで見られます。
+        </p>
       </DocSection>
 
       <DocSection id="hide" title={["リアクションを", "表示しない"]}>
@@ -245,7 +252,7 @@ export default function ReactionsPage(): React.JSX.Element {
         <p>
           標準の 5 つのリアクションは、送った数がポップアップの{" "}
           <TextLink href={`${docPath("settings")}#stats`}>実績</TextLink>{" "}
-          に記録されます。エクストラリアクションと、リアクション禁止のルームで押したものは数えません。
+          に記録されます。エクストラリアクションと、リアクション禁止のルームや接続が切れている間に押したものは数えません。
         </p>
       </DocSection>
     </DocArticle>

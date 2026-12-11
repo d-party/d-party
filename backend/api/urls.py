@@ -35,6 +35,7 @@ urlpatterns = [
     ),
     path("v1/statistics/reaction-count", views.ReactionCountAPI.as_view()),
     path("v1/statistics/reaction-all-count", views.ReactionAllCountAPI.as_view()),
+    path("v1/statistics/effect-count", views.EffectCountAPI.as_view()),
     path("v1/statistics/room-all-count", views.RoomAllCountAPI.as_view()),
     path("v1/statistics/user-all-count", views.UserAllCountAPI.as_view()),
     path("v1/statistics/room-alive-count", views.RoomAliveCountAPI.as_view()),

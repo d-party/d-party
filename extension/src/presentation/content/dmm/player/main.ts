@@ -1,6 +1,7 @@
 import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
 import type { PlayerEvent } from "@/application/SyncEngine";
+import type { EffectType } from "@/domain/effects";
 import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
@@ -74,6 +75,7 @@ const stats: StatsRecorder = {
   roomCreated: () => void statsRepo.incrementRoomsCreated(),
   roomJoined: () => void statsRepo.incrementRoomsJoined(),
   reactionSent: (type: ReactionType) => void statsRepo.incrementReaction(type),
+  effectSent: (type: EffectType) => void statsRepo.incrementEffect(type),
   connectionEnded: (durationMs: number) =>
     void statsRepo.addConnectionMs(durationMs),
 };

@@ -3,7 +3,7 @@
  * 実在の作品・人物・サービスの画像は使わない。
  */
 import type { Announcement } from "@/domain/announcement";
-import { PERSONAL_STATS_STORAGE_KEY } from "@/domain/personalStats";
+import { statsToStorage } from "@/domain/personalStats";
 import type { User } from "@/domain/protocol";
 import { STORAGE_KEYS } from "@/domain/settings";
 
@@ -37,7 +37,7 @@ export const SAKURA_STORAGE = {
   [STORAGE_KEYS.userName]: "さくら",
   [STORAGE_KEYS.userIcon]: "FaCat",
   [STORAGE_KEYS.extraReactions]: ["2604", "1f44f", "2615"],
-  [PERSONAL_STATS_STORAGE_KEY]: {
+  ...statsToStorage({
     roomsCreated: 8,
     roomsJoined: 15,
     reactionsByType: {
@@ -47,9 +47,16 @@ export const SAKURA_STORAGE = {
       cry: 12,
       middle_finger: 2,
     },
+    effectsByType: {
+      fireworks: 9,
+      clap: 14,
+      party: 5,
+      cracker: 11,
+      missile: 3,
+    },
     connectionMs: 26 * 60 * 60 * 1000 + 15 * 60 * 1000,
     since: new Date("2026-04-03T20:00:00+09:00").getTime(),
-  },
+  }),
 };
 
 /**

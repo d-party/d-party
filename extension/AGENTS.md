@@ -35,7 +35,7 @@ src/
                    持つ架空のページに実物の注入処理で当てたもの
 ```
 
-`tests/` は同期のテスト（`node --test`。下の「再生の同期」）。
+`tests/` は `node --test` のテスト。`sync/` は同期のテスト（下の「再生の同期」）、`stats/` は個人の実績の読み書き。
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
 `content-dmm` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
@@ -213,8 +213,11 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   受け手の側でもタブが固まらないようにする。
 - **エフェクト**（花火など、画面全体に出す演出）はリアクションの一種として扱う。専用の設定は、受け取った
   エフェクトを出すかどうかの「エフェクトを表示」（`hideEffect`）だけ。
-  種類の一覧は `domain/effects.ts` だけが持つ（backend は文字列として配るだけ）。WebSocket の action は
-  `effect`。
+  種類の一覧は `domain/effects.ts` が持つ（backend は文字列として配る）。backend の `EffectType`（公開サイトの
+  統計に数える種類）と公開サイトの統計の `Effects.tsx` はその写しで、backend の `test_protocol_contract.py` が
+  突き合わせる。種類を足すときは 3 つとも足す（backend に無い種類は配るが、統計には数えない。DB の列は choices に
+  していないので migration は要らない）。WebSocket の
+  action は `effect`。
   - 送るのはコントロールバーの杖のボタン（`PlayerControls.tsx` の `EffectMenu`）から。「リアクションの
     ボタンを表示」をオフにすると一緒に消える。送った後 `EFFECT_COOLDOWN_MS`（5 秒）は選べず
     （backend の上限 `throttle.py` の `effect` と揃える）、その間は文字ではなく、ボタンのまわりと一覧の
@@ -233,6 +236,16 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - 一覧の CSS は `public/css/player.css` と `dmm-player.css` に同じものを置く。違うのはアクセントの色
     （ボタンのホバー・待ち時間の輪）だけで、サービスのテーマカラー（dアニメストアはオレンジ、DMM TV は黄色）にする。
   - ポップアップと設定タブの「リアクション」には、種類の一覧だけを出す（押せない）。
+- 個人の実績（ポップアップと設定タブの「実績」。`domain/personalStats.ts`）は `chrome.storage.sync` にだけ持ち、
+  サーバーへは送らない。数えるのは、送れた（`RoomSession.send` が true）標準のリアクションとエフェクトだけ
+  （入室前 · 再接続中 · 送信の失敗 · リアクション禁止のルームでは数えない）。エフェクトの数は `personal_stats` の
+  中ではなく別のキー `personal_stats_effects` に持つ。エフェクトを数える前の版は `personal_stats` を知っている
+  項目だけで書き戻すので、同期している別の端末にその版が残っていると、中に入れた数が消えるため。項目を足すときも
+  同じ理由で別のキーにする。どちらのキーも名前を変えない。
+  - `personal_stats_effects` は `{ since, byType }` で、`since` は `personal_stats` の写し。旧版のリセットは
+    `personal_stats` だけを戻す（`since` が null になる）ので、`since` が食い違ったエフェクトの数は 0 として読む。
+  - 書くのは値が変わったキーだけ（`ChromePersonalStatsRepository.mutate`）。同期はキーごとに最後の書き込みが
+    残るので、変わっていないキーを手元の古い写しで書き戻すと、別の端末で数えた分が消える。
 - React の hook は React 19 の使い方に合わせる。
   - `chrome.storage` のような外のストアは `useEffect` + `useState` で購読せず、
     `components/storageStore.ts` の `createStorageStore` を `useSyncExternalStore` で読む
@@ -277,7 +290,7 @@ pnpm build          # localhost（http / ws）向け → dist/
 pnpm build:prod     # d-party.net（https / wss）向け。manifest から localhost の権限を除く
 pnpm dev            # rspack --watch
 pnpm api:generate && pnpm typecheck && pnpm lint
-pnpm test           # 再生の同期のテスト（node --test。tests/sync/）
+pnpm test           # node --test（再生の同期 tests/sync/ · 個人の実績 tests/stats/）
 pnpm storybook      # :6006
 ```
 

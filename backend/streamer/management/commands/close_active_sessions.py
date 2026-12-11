@@ -8,8 +8,8 @@ command assumes sessions do not outlast ``STALE_AFTER`` and closes only rows
 older than that, which leaves the live sessions of other replicas alone. Safe
 to run on every start.
 
-Stale rooms are closed the way a room normally ends: their reactions are folded
-into their service's reaction stats first (otherwise they would drop out of the
+Stale rooms are closed the way a room normally ends: their reactions and effects
+are folded into their service's stats first (otherwise they would drop out of the
 statistics) and their presence in Redis is removed.
 
 Each closed room is logged as ``room_closed`` (reason ``stale``) like the rooms

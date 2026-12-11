@@ -512,6 +512,8 @@ export class Client {
     this.notices = [];
     this.statuses = [];
     this.reloads = [];
+    this.sentEffects = [];
+    this.sentReactions = [];
     // 端末ごとに、時計の進み始めが違う。
     this.clockOffset = clockOffset ?? world.between(-5e6, 5e6);
     this.net = net ?? {};
@@ -560,7 +562,8 @@ export class Client {
       stats: {
         roomCreated() {},
         roomJoined() {},
-        reactionSent() {},
+        reactionSent: (reaction) => this.sentReactions.push(reaction),
+        effectSent: (effect) => this.sentEffects.push(effect),
         connectionEnded() {},
       },
       mono: () => Date.now() + this.clockOffset,

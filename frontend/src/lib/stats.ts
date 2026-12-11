@@ -1,6 +1,7 @@
 import {
   statsActiveRoomPerDay,
   statsActiveUserPerDay,
+  statsEffectCount,
   statsHourlyAverageUser,
   statsReactionAllCount,
   statsReactionCount,
@@ -11,6 +12,7 @@ import {
   statsWeekdayAverageUser,
 } from "@/infrastructure/api/generated/d-party";
 import type {
+  EffectTypeCount,
   HourlyAverage,
   PerDayCount,
   ReactionTypeCount,
@@ -32,6 +34,8 @@ export type StatsData = {
   userSeries: Bar[];
   roomSeries: Bar[];
   reactions: ReactionTypeCount[];
+  /** 取れなかったら `null`（そのカードだけ「データがありません」にし、ほかは出す）。 */
+  effects: EffectTypeCount[] | null;
   hourly: HourlyAverage[];
   weekday: WeekdayAverage[];
 };
@@ -67,6 +71,7 @@ async function fetchStats(days: number): Promise<StatsData> {
     userPerDay,
     roomPerDay,
     reactionByType,
+    effectByType,
     hourly,
     weekday,
   ] = await Promise.all([
@@ -78,6 +83,11 @@ async function fetchStats(days: number): Promise<StatsData> {
     statsActiveUserPerDay({ days }, init),
     statsActiveRoomPerDay({ days }, init),
     statsReactionCount({ days }, init),
+    // 後から足した API。backend の入れ替えの途中（古い Pod は持たない · 集計のテーブルがまだ無い）に
+    // 失敗しても、ページ全体をエラーにしない。
+    statsEffectCount({ days }, init)
+      .then((res) => (res.status === 200 ? res.data.data : null))
+      .catch(() => null),
     statsHourlyAverageUser({ days }, init),
     statsWeekdayAverageUser({ days }, init),
   ]);
@@ -92,6 +102,7 @@ async function fetchStats(days: number): Promise<StatsData> {
     userSeries: toBars(okData(userPerDay).data),
     roomSeries: toBars(okData(roomPerDay).data),
     reactions: okData(reactionByType).data,
+    effects: effectByType,
     hourly: okData(hourly).data,
     weekday: okData(weekday).data,
   };
