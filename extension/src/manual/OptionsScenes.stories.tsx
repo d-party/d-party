@@ -2,7 +2,7 @@
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 
 import { OptionsApp } from "@/presentation/options/OptionsApp";
-import { installChromeMock } from "@/presentation/popup/storybookChromeMock";
+import { installChromeMock } from "@/components/storybookChromeMock";
 
 import { SAKURA_STORAGE, announcementsOf } from "./fixtures";
 

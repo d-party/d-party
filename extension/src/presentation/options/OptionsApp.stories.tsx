@@ -2,7 +2,7 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 
 import { loadOf, SAMPLE_WARNING } from "@/components/announcementSamples";
 import { STORAGE_KEYS } from "@/domain/settings";
-import { installChromeMock } from "@/presentation/popup/storybookChromeMock";
+import { installChromeMock } from "@/components/storybookChromeMock";
 
 import { OptionsApp } from "./OptionsApp";
 

@@ -1,3 +1,4 @@
+import type { SettingsProvider } from "@/application/ports";
 import { createStorageStore } from "@/components/storageStore";
 import { DEFAULT_SETTINGS } from "@/domain/settings";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
@@ -14,3 +15,8 @@ export const contentSettings = createStorageStore(
 );
 // ページを閉じるまで監視し続ける（部品が 1 つも描かれていない間も最新の値を持つ）。
 contentSettings.subscribe(() => undefined);
+
+/** `RoomSession` へ渡す設定（`SettingsProvider`）。読むたびに今の写しを返す。 */
+export const contentSettingsProvider: SettingsProvider = {
+  current: contentSettings.getSnapshot,
+};

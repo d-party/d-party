@@ -10,7 +10,7 @@ import {
 import type { Announcement } from "@/domain/announcement";
 import type { User } from "@/domain/protocol";
 import type { StreamingService } from "@/domain/settings";
-import { installChromeMock } from "@/presentation/popup/storybookChromeMock";
+import { installChromeMock } from "@/components/storybookChromeMock";
 
 import { Sidebar } from "./Sidebar";
 import { SidebarStore } from "./sidebarStore";

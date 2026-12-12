@@ -5,10 +5,7 @@ import { useState } from "react";
 import { cn } from "@d-party/ui";
 
 import { Reveal } from "@/components/motion/Reveal";
-import type {
-  HourlyAverage,
-  WeekdayAverage,
-} from "@/infrastructure/api/generated/model";
+import type { HourlyAverage, WeekdayAverage } from "@/infrastructure/stats";
 
 import { runOnView } from "./runOnView";
 import styles from "./Stats.module.css";

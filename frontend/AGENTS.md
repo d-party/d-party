@@ -39,16 +39,24 @@ src/
                                   看板（LobbySignal）と題 · 文 · 手順 · ボタン）
     timer/                      TimerView · openTimerPopup
     og/                         OGP カード（OgCard · SiteOgImage · RoomOgImage）· roomImageResponse（ロビーの opengraph-image の本体）
-  infrastructure/               env.ts · api/（orval）· ws/timerClient.ts
+  infrastructure/               env.ts · api/（orval）· ws/timerClient.ts · lobby.ts（ルームの解決）
+                                · stats.ts（統計の取得。ページがサーバーで呼び、Promise のまま渡す。統計のページの loadStats と、トップの実績の loadTotals）
   lib/metadata.ts               pageMetadata() · サイト名などの共通値
   lib/links.ts                  外部リンク · ロビー / タイマーのパス
-  lib/stats.ts                  統計の取得（ページがサーバーで呼び、Promise のまま渡す）。統計のページの loadStats と、トップの実績の loadTotals
   lib/site.ts                   手で更新する値（インストール数）
   lib/fonts.ts                  書体（Zen Kaku Gothic New · JetBrains Mono。next/font/local）。統計の絵文字は lib/emojiFont.ts
   fonts/                        書体のファイル（Google Fonts から scripts/fetch-fonts.mjs で取り込んだもの。SIL OFL 1.1）
   lib/format.ts                 数と番号の書式（pad2 · formatCount）
   lib/og/                       カードのサイズ · フォント
 ```
+
+層は内側から `lib/` ← `infrastructure/` ← `components/` ← `app/` で、内側は外側を import しない
+（`eslint.config.mjs` の `layerBoundaries` が `no-restricted-imports` で落とす）。
+
+- backend に触るもの（orval のクライアント · WebSocket · 取得の失敗の扱い）は `infrastructure/` に置く。
+  画面は orval の生成物を直接 import せず、`infrastructure/lobby.ts`（`Room`）· `stats.ts`（グラフの行の型）が
+  出す型を使う。
+- `lib/` は backend に触らない値と関数（リンク · 書式 · metadata · 書体 · OGP のカード）。
 
 ```bash
 pnpm dev              # :3000
@@ -65,7 +73,7 @@ pnpm storybook
   拒否された Promise はエラー境界まで飛ぶので、失敗は値（`null` など）で返して画面で分岐する。
   サーバーでの取得には `AbortSignal.timeout` を付ける（backend が応答しないと、その部分がいつまでも届かない）。
 - トップは実績のために表示のたびに描く（`connection()`。ビルドには backend が無いので、値を固めない）。
-  実績の取得（`lib/stats.ts` の `loadTotals`）は `next: { revalidate }` で Next のデータキャッシュに 5 分置き、
+  実績の取得（`infrastructure/stats.ts` の `loadTotals`）は `next: { revalidate }` で Next のデータキャッシュに 5 分置き、
   表示のたびに backend を叩かない（キャッシュするのは 200 の応答だけ）。
 - 汎用の hook 集（`react-use` など）は入れない。開閉のような状態は `useState` の関数形の更新で書く。
 

@@ -58,10 +58,16 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   ボタンを差し込むだけのページ（dアニメストアの一覧・DMM TV の作品ページ）は設定に追従し、オフの間は
   `<html class="dparty-off">` で差し込んだ要素を隠す（`public/css/style.css`）。ロビーでは `content-version` が
   `"disabled"` を書き、frontend が「設定で無効になっています」を出してプレイヤーへは移らない。
-- レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `presentation/` で、内側は外側を
-  import しない（`components/` · `manual/` も外側として扱う）。`eslint.config.mjs` の `layerBoundaries` が
-  `no-restricted-imports` で落とす。React で描くもの（トーストの `ReactNotifier` など）は、`ports.ts` の
-  境界を実装していても `presentation/` に置く。
+- レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `components/` ← `presentation/` ←
+  `manual/` で、内側は外側を import しない。`components/` は注入先（popup · options · content script）が
+  共有する部品と Storybook の補助（`storybookChromeMock` · `announcementSamples`）で、注入先に依存しない。
+  `eslint.config.mjs` の `layerBoundaries` が `no-restricted-imports` で落とす。React で描くもの
+  （トーストの `ReactNotifier` など）は、`ports.ts` の境界を実装していても `presentation/` に置く。
+- プレイヤーのページの入口（`content/party/main.ts` · `content/dmm/player/main.ts`）は、ポートの実装を
+  つなぐだけにして、2 つに同じものを書かない（`PartySocket` は `PartyWebSocketClient`、`StatsRecorder` は
+  `chromeStatsRecorder`、`SettingsProvider` は `contentSettingsProvider`、購読する video のイベントは
+  `SyncEngine` の `PLAYER_EVENTS`）。サービスによらない判断（リアクションを自分の画面に出してから送る ·
+  禁止のルームでは送らない）は `RoomSession` に置く。
 - `application/` は `infrastructure/` を import しない。WebSocket は `ports.ts` の `PartySocket`、
   共有リンクの URL は `RoomSessionDeps.shareLinkFor` で受け取る（`env.ts` の `roomUrl`。create / join の応答の
   `room_code` から `/room?code=<code>` を作る。サービスは URL に載らない）。
@@ -171,7 +177,8 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     ```
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。
   現在値はサーバの `room_setting` で受け取る。一方通行では非オーナーは `video_operation` を送らず、
-  リアクション禁止では送信せず自分にだけ表示する（`RoomSession`）。
+  リアクション禁止では送信せず自分にだけ表示する（`RoomSession` の `sendReaction` · `sendEffect`。
+  入室前は何もしない）。
 - サイドバーは初回表示時に background 経由で `/api/v1/health` を確かめる。200 以外なら
   `connectionStatus` を `maintenance` にし、「ルームを作成」ボタンを無効化して「メンテナンス中です」
   のツールチップを出す。メンテナンス中は 30 秒ごとに確かめ直し、通れば `idle` に戻す。

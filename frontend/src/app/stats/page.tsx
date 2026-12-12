@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { StatsDashboard } from "@/components/stats/StatsDashboard";
 import { BgGlow } from "@/components/ui/BgGlow";
 import { PageHead } from "@/components/ui/PageHead";
+import { loadStats } from "@/infrastructure/stats";
 import { pageMetadata } from "@/lib/metadata";
-import { loadStats } from "@/lib/stats";
 
 export const metadata: Metadata = pageMetadata({
   path: "/stats",

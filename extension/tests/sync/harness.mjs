@@ -512,6 +512,8 @@ export class Client {
     this.notices = [];
     this.statuses = [];
     this.reloads = [];
+    /** 自分の画面に出したリアクション · エフェクト（`reaction:<id>` · `effect:<id>`）。 */
+    this.shown = [];
     this.sentEffects = [];
     this.sentReactions = [];
     // 端末ごとに、時計の進み始めが違う。
@@ -542,8 +544,8 @@ export class Client {
         setRoomSettings() {},
         resetToCreate() {},
       },
-      reactions: { play() {} },
-      effects: { play() {} },
+      reactions: { play: (id) => this.shown.push(`reaction:${id}`) },
+      effects: { play: (effect) => this.shown.push(`effect:${effect}`) },
       notifier: {
         success: (message) => this.notices.push(message),
         info: (message) => this.notices.push(message),

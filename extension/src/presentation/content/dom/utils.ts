@@ -12,6 +12,15 @@ export function getParam(
 }
 
 /**
+ * プレイヤーのページの開き方（`?party=create|join`）。どちらでもなければ通常の視聴（`normal`）。
+ * サイドバーの `PartyMode` と同じ値。
+ */
+export function partyModeFromUrl(): "create" | "join" | "normal" {
+  const party = getParam("party");
+  return party === "create" || party === "join" ? party : "normal";
+}
+
+/**
  * Resolve `value` against `base`; null unless it is http(s). Values from the
  * page's DOM are untrusted, and a `javascript:` URL would run in the page.
  */

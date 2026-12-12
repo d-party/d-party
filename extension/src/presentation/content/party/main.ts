@@ -1,16 +1,13 @@
-import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
-import type { PlayerEvent } from "@/application/SyncEngine";
-import type { EffectType } from "@/domain/effects";
+import { PLAYER_EVENTS } from "@/application/SyncEngine";
 import type { NavHint } from "@/domain/protocol";
-import type { ReactionType } from "@/domain/reactions";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
-import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
+import { chromeStatsRecorder } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
-import { getParam, toHttpUrl } from "../dom/utils";
-import { contentSettings } from "./contentSettings";
+import { getParam, partyModeFromUrl, toHttpUrl } from "../dom/utils";
+import { contentSettings, contentSettingsProvider } from "./contentSettings";
 import { PlayerControllerDom, episodeTitle } from "./PlayerControllerDom";
 import { mountSidebar } from "./react/mountSidebar";
 import { mountPipButton } from "./react/PipButton";
@@ -27,18 +24,6 @@ const HAVE_CURRENT_DATA = 2;
 const byClass = (cls: string) =>
   document.getElementsByClassName(cls)[0] as HTMLElement | undefined;
 
-const settings: SettingsProvider = { current: contentSettings.getSnapshot };
-
-const statsRepo = new ChromePersonalStatsRepository();
-const stats: StatsRecorder = {
-  roomCreated: () => void statsRepo.incrementRoomsCreated(),
-  roomJoined: () => void statsRepo.incrementRoomsJoined(),
-  reactionSent: (type: ReactionType) => void statsRepo.incrementReaction(type),
-  effectSent: (type: EffectType) => void statsRepo.incrementEffect(type),
-  connectionEnded: (durationMs: number) =>
-    void statsRepo.addConnectionMs(durationMs),
-};
-
 const reactions = new ReactionViewReact();
 const effects = new EffectViewCanvas(reactions);
 // `session` は player を受け取って作るので、型の循環を切るために両方に注釈を付ける。
@@ -49,26 +34,7 @@ const player: PlayerControllerDom = new PlayerControllerDom({
 const client = new PartyWebSocketClient(WEBSOCKET_ENDPOINT);
 
 // Mode comes from the URL (?party=create|join).
-const partyParam = getParam("party");
-const mode =
-  partyParam === "create" || partyParam === "join" ? partyParam : "normal";
-
-// 同期のエンジン（`SyncEngine`）へ渡す video のイベント。エンジンはイベントの中身ではなく、
-// そのときのプレイヤーの状態を読んで判断する。
-const PLAYER_EVENTS: readonly PlayerEvent[] = [
-  "play",
-  "playing",
-  "pause",
-  "seeking",
-  "seeked",
-  "ratechange",
-  "loadeddata",
-  "emptied",
-  "ended",
-  "waiting",
-  "canplay",
-  "timeupdate",
-];
+const mode = partyModeFromUrl();
 
 const {
   store: sidebarStore,
@@ -131,8 +97,8 @@ const session: RoomSession = new RoomSession({
   reactions,
   effects,
   notifier,
-  settings,
-  stats,
+  settings: contentSettingsProvider,
+  stats: chromeStatsRecorder(),
 });
 
 sidebarStore.setMode(mode);
@@ -274,20 +240,9 @@ function addControlButtons(): void {
     anchor: space,
     settings: contentSettings,
     handlers: {
-      onReaction: (type) => {
-        if (!session.inRoom) return;
-        reactions.play(type, {
-          userName: settings.current().userName,
-          mode: settings.current().reactionDisplay,
-        });
-        session.sendReaction(type);
-      },
-      onEffect: (effect) => {
-        if (!session.inRoom) return false;
-        effects.play(effect, { userName: settings.current().userName });
-        session.sendEffect(effect);
-        return true;
-      },
+      // 自分の画面に出す · 禁止のルームでは送らない、は `RoomSession` が決める。
+      onReaction: (type) => session.sendReaction(type),
+      onEffect: (effect) => session.sendEffect(effect),
     },
   });
 }
@@ -360,7 +315,7 @@ function nextPageAnotherTab(): void {
     });
   };
   const target = document.querySelector("#swiper-wrapper");
-  if (settings.current().autoAnotherTab && target) {
+  if (contentSettings.getSnapshot().autoAnotherTab && target) {
     new MutationObserver(callback).observe(target, {
       childList: true,
       subtree: true,

@@ -1,5 +1,6 @@
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 
+import { installChromeMock } from "@/components/storybookChromeMock";
 import {
   PERSONAL_STATS_STORAGE_KEY,
   emptyStats,
@@ -8,7 +9,6 @@ import {
 } from "@/domain/personalStats";
 
 import { PersonalStatsPanel } from "./PersonalStatsPanel";
-import { installChromeMock } from "./storybookChromeMock";
 
 /**
  * `items` are the `chrome.storage.sync` items, stored as is. `page` frames it like the

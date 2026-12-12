@@ -13,7 +13,7 @@ import { cn } from "@d-party/ui";
 
 import { countUp } from "@/components/motion/countUp";
 import { Reveal } from "@/components/motion/Reveal";
-import type { EffectTypeCount } from "@/infrastructure/api/generated/model";
+import type { EffectTypeCount } from "@/infrastructure/stats";
 import { formatCount } from "@/lib/format";
 
 import { runOnView } from "./runOnView";

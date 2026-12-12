@@ -17,6 +17,9 @@ function layerBoundaries() {
     ],
     application: ["infrastructure", "presentation", "components", "manual"],
     infrastructure: ["presentation", "components", "manual"],
+    // 共有の部品は、それを使う注入先（popup · options · content script）に依存しない。
+    components: ["presentation", "manual"],
+    presentation: ["manual"],
   };
   return Object.entries(outer).map(([layer, forbidden]) => ({
     files: [`src/${layer}/**/*.{ts,tsx}`],
@@ -60,7 +63,7 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.node } },
   },
   // レイヤの依存方向（AGENTS.md の src/ の構成）。内側は外側を import しない。
-  // domain ← application ← infrastructure ← presentation。
+  // domain ← application ← infrastructure ← components ← presentation ← manual。
   ...layerBoundaries(),
   {
     languageOptions: {

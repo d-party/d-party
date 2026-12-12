@@ -1,3 +1,4 @@
+import type { StatsRecorder } from "@/application/ports";
 import type { EffectType } from "@/domain/effects";
 import {
   PERSONAL_EFFECT_STATS_STORAGE_KEY,
@@ -96,4 +97,20 @@ function serialize(items: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(items).map(([key, value]) => [key, JSON.stringify(value)]),
   );
+}
+
+/**
+ * プレイヤーのページ（dアニメストア · DMM TV）の `RoomSession` へ渡す個人統計の記録
+ * （`StatsRecorder`）。書き込みの失敗は、その 1 回の記録を諦めるだけ（同期は止めない）。
+ */
+export function chromeStatsRecorder(
+  repo: ChromePersonalStatsRepository = new ChromePersonalStatsRepository(),
+): StatsRecorder {
+  return {
+    roomCreated: () => void repo.incrementRoomsCreated(),
+    roomJoined: () => void repo.incrementRoomsJoined(),
+    reactionSent: (type) => void repo.incrementReaction(type),
+    effectSent: (type) => void repo.incrementEffect(type),
+    connectionEnded: (durationMs) => void repo.addConnectionMs(durationMs),
+  };
 }

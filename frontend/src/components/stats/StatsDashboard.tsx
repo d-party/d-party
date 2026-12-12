@@ -4,7 +4,7 @@ import { Suspense, use, useMemo } from "react";
 
 import { cn } from "@d-party/ui";
 
-import type { Bar, StatsData } from "@/lib/stats";
+import type { Bar, StatsData } from "@/infrastructure/stats";
 
 import {
   AverageChart,

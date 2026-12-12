@@ -4,7 +4,7 @@ import { cn } from "@d-party/ui";
 
 import { Logo } from "@/components/Logo";
 import { ArrowIcon, CheckIcon } from "@/components/ui/icons";
-import type { HeroTotals } from "@/lib/stats";
+import type { HeroTotals } from "@/infrastructure/stats";
 
 import { HeroStats } from "./HeroStats";
 import { InstallButton } from "./InstallButton";
