@@ -11,9 +11,9 @@ import {
   HeartIcon,
   RoomIcon,
 } from "@/components/ui/icons";
+import type { HeroTotals } from "@/infrastructure/stats";
 import { formatCount } from "@/lib/format";
 import { INSTALL_COUNT } from "@/lib/site";
-import type { HeroTotals } from "@/lib/stats";
 
 import styles from "./HeroStats.module.css";
 

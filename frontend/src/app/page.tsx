@@ -6,8 +6,8 @@ import { FinalCta } from "@/components/landing/FinalCta";
 import { Hero } from "@/components/landing/Hero";
 import { HowTo } from "@/components/landing/HowTo";
 import { BgGlow } from "@/components/ui/BgGlow";
+import { loadTotals } from "@/infrastructure/stats";
 import { pageMetadata } from "@/lib/metadata";
-import { loadTotals } from "@/lib/stats";
 
 export const metadata: Metadata = pageMetadata({
   path: "/",

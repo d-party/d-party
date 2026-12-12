@@ -4,8 +4,8 @@ import { cn } from "@d-party/ui";
 
 import { countUp } from "@/components/motion/countUp";
 import { EnterIcon, LineIcon, RoomIcon } from "@/components/ui/icons";
+import type { Totals } from "@/infrastructure/stats";
 import { formatCount } from "@/lib/format";
-import type { Totals } from "@/lib/stats";
 
 import styles from "./Stats.module.css";
 

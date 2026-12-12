@@ -4,7 +4,7 @@ import { cn } from "@d-party/ui";
 
 import { countUp } from "@/components/motion/countUp";
 import { Reveal } from "@/components/motion/Reveal";
-import type { ReactionTypeCount } from "@/infrastructure/api/generated/model";
+import type { ReactionTypeCount } from "@/infrastructure/stats";
 import { notoColorEmoji } from "@/lib/emojiFont";
 import { formatCount } from "@/lib/format";
 

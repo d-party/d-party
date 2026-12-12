@@ -17,6 +17,9 @@ import type {
   WeekdayAverage,
 } from "@/infrastructure/api/generated/model";
 
+// 画面はグラフの行の形をここから受け取る（生成物を直接 import しない）。
+export type { HourlyAverage, ReactionTypeCount, WeekdayAverage };
+
 export type Totals = {
   userAll: number;
   roomAll: number;
