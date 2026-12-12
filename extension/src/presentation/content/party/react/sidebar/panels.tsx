@@ -301,6 +301,7 @@ export function ControlPanel({
           <HoldToDeleteButton
             onConfirm={onDeleteRoom}
             label={fixedRoom ? END_SESSION_LABEL : DELETE_LABEL}
+            holdingLabel={fixedRoom ? "押し続けて終了" : "押し続けて削除"}
           />
         </div>
       )}
@@ -331,9 +332,12 @@ export function ControlPanel({
 function HoldToDeleteButton({
   onConfirm,
   label = DELETE_LABEL,
+  holdingLabel = "押し続けて削除",
 }: {
   onConfirm: () => void;
   label?: string;
+  /** 押している間の文言（残り秒数の前）。 */
+  holdingLabel?: string;
 }): React.JSX.Element {
   const [progress, setProgress] = useState(0);
   const rafRef = useRef<number | null>(null);
@@ -404,7 +408,7 @@ function HoldToDeleteButton({
       />
       <span className="relative z-10 flex items-center justify-center gap-1.5">
         <Trash2 className="size-4" aria-hidden />
-        {holding ? `押し続けてください… ${remaining}` : label}
+        {holding ? `${holdingLabel}… ${remaining}` : label}
       </span>
     </button>
   );
