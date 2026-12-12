@@ -613,3 +613,42 @@ test("ルームと違う話のページで入室した人は、ルームの話�
   assert.deepEqual(world.outOfSync(), []);
   assert.deepEqual(late.operations(), []);
 });
+
+test("自分のリアクション · エフェクトは自分の画面に出してから送り、リアクション禁止のルームでは送らない", async (t) => {
+  const { world, host, guests } = await room(t, { guests: 1 });
+  const guest = guests[0];
+
+  guest.session.sendReaction("smile");
+  assert.equal(guest.session.sendEffect("fireworks"), true);
+  await world.advance(1000);
+  assert.deepEqual(guest.shown, ["reaction:smile", "effect:fireworks"]);
+  assert.equal(world.server.receivedFrom(guest.userId, "reaction").length, 1);
+  assert.equal(world.server.receivedFrom(guest.userId, "effect").length, 1);
+
+  host.session.updateSetting({
+    oneWay: false,
+    ownerLeaveDelete: false,
+    disableReaction: true,
+  });
+  await world.advance(1000);
+  guest.session.sendReaction("smile");
+  assert.equal(guest.session.sendEffect("clap"), true);
+  await world.advance(1000);
+
+  // 自分の画面には出る。ルームへは送らない。
+  assert.deepEqual(guest.shown.slice(2), ["reaction:smile", "effect:clap"]);
+  assert.equal(world.server.receivedFrom(guest.userId, "reaction").length, 1);
+  assert.equal(world.server.receivedFrom(guest.userId, "effect").length, 1);
+});
+
+test("入室する前は、リアクション · エフェクトを出さず送らない（エフェクトのボタンは待ち時間に入らない）", async (t) => {
+  const world = new World(t);
+  const client = world.client("solo");
+
+  client.session.sendReaction("smile");
+  assert.equal(client.session.sendEffect("fireworks"), false);
+  await world.advance(1000);
+
+  assert.deepEqual(client.shown, []);
+  assert.equal(world.server.received.length, 0);
+});

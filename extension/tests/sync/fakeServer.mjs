@@ -234,6 +234,7 @@ export class FakeServer {
     this.roomId = "00000000-0000-4000-8000-000000000001";
     this.state = null;
     this.oneWay = false;
+    this.disableReaction = false;
     this.members = new Map();
     this.nextUser = 1;
     // 計測。`received` は受け取ったメッセージ、`sent` は配った（1 接続 = 1 件）メッセージ。
@@ -312,6 +313,7 @@ export class FakeServer {
       case "update_setting":
         if (!member.isHost) return undefined;
         this.oneWay = message.one_way;
+        this.disableReaction = message.disable_reaction;
         return this.broadcast(null, this.roomSetting());
       case "leave":
         this.members.delete(member.userId);
@@ -355,7 +357,7 @@ export class FakeServer {
       action: "room_setting",
       one_way: this.oneWay,
       owner_leave_delete: false,
-      disable_reaction: false,
+      disable_reaction: this.disableReaction,
     };
   }
 

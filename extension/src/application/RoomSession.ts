@@ -593,8 +593,14 @@ export class RoomSession {
     this.send({ action: "delete_room", request_id: now() });
   }
 
+  /**
+   * 自分のリアクションを自分の画面に出し、ルームへ送る。リアクション禁止のルームでは送らず、
+   * 自分の画面にだけ出す。入室していなければ何もしない。
+   */
   sendReaction(reactionId: string): void {
-    // 自分の画面には呼び出し側が表示済み。
+    if (!this.inRoom) return;
+    const { userName, reactionDisplay } = this.deps.settings.current();
+    this.deps.reactions.play(reactionId, { userName, mode: reactionDisplay });
     if (this.roomSettings.disableReaction) {
       return;
     }
@@ -608,13 +614,21 @@ export class RoomSession {
     }
   }
 
-  /** リアクションの一種として扱う。リアクション禁止のルームでは送らない（自分の画面にだけ出る）。 */
-  sendEffect(effect: EffectType): void {
-    // 自分の画面には呼び出し側が表示済み。
+  /**
+   * 自分のエフェクトを自分の画面に出し、ルームへ送る。リアクションの一種として扱い、リアクション
+   * 禁止のルームでは送らない（自分の画面にだけ出る）。入室していなければ何もせず `false`（ボタンは
+   * 待ち時間に入らない）。
+   */
+  sendEffect(effect: EffectType): boolean {
+    if (!this.inRoom) return false;
+    this.deps.effects.play(effect, {
+      userName: this.deps.settings.current().userName,
+    });
     if (this.roomSettings.disableReaction) {
-      return;
+      return true;
     }
     this.send({ action: "effect", effect_type: effect, request_id: now() });
+    return true;
   }
 
   /** 退室する。サイドバーを隠す・作成画面へ戻すのは呼び出し側。 */

@@ -34,20 +34,27 @@ import type { NavHint, PlaybackState } from "@/domain/protocol";
 
 import type { PlayerController, PlayerSnapshot } from "./ports";
 
-/** プレイヤー（video 要素）から渡すイベント。`timeupdate` は `tick()` と同じ扱い。 */
-export type PlayerEvent =
-  | "play"
-  | "playing"
-  | "pause"
-  | "seeking"
-  | "seeked"
-  | "ratechange"
-  | "loadeddata"
-  | "emptied"
-  | "ended"
-  | "waiting"
-  | "canplay"
-  | "timeupdate";
+/**
+ * プレイヤー（video 要素）から渡すイベント。各サービスの入口（`main.ts`）は、これを全部購読して
+ * `RoomSession.playerEvent` へ渡す。エンジンはイベントの中身ではなく、そのときのプレイヤーの状態を
+ * 読んで判断する。`timeupdate` は `tick()` と同じ扱い。
+ */
+export const PLAYER_EVENTS = [
+  "play",
+  "playing",
+  "pause",
+  "seeking",
+  "seeked",
+  "ratechange",
+  "loadeddata",
+  "emptied",
+  "ended",
+  "waiting",
+  "canplay",
+  "timeupdate",
+] as const;
+
+export type PlayerEvent = (typeof PLAYER_EVENTS)[number];
 
 /** `video_operation` の `operation`。`ended` は最後まで再生し終えた、`sync` はホストの定期報告。 */
 export type OperationKind =

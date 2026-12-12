@@ -1,3 +1,4 @@
+import type { StatsRecorder } from "@/application/ports";
 import {
   PERSONAL_STATS_STORAGE_KEY,
   emptyStats,
@@ -63,4 +64,19 @@ export class ChromePersonalStatsRepository {
       this.getAll().then(listener),
     );
   }
+}
+
+/**
+ * プレイヤーのページ（dアニメストア · DMM TV）の `RoomSession` へ渡す個人統計の記録
+ * （`StatsRecorder`）。書き込みの失敗は、その 1 回の記録を諦めるだけ（同期は止めない）。
+ */
+export function chromeStatsRecorder(
+  repo: ChromePersonalStatsRepository = new ChromePersonalStatsRepository(),
+): StatsRecorder {
+  return {
+    roomCreated: () => void repo.incrementRoomsCreated(),
+    roomJoined: () => void repo.incrementRoomsJoined(),
+    reactionSent: (type) => void repo.incrementReaction(type),
+    connectionEnded: (durationMs) => void repo.addConnectionMs(durationMs),
+  };
 }

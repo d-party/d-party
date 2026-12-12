@@ -1,9 +1,7 @@
-import type { SettingsProvider, StatsRecorder } from "@/application/ports";
 import { RoomSession } from "@/application/RoomSession";
-import type { PlayerEvent } from "@/application/SyncEngine";
-import type { ReactionType } from "@/domain/reactions";
+import { PLAYER_EVENTS } from "@/application/SyncEngine";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
-import { ChromePersonalStatsRepository } from "@/infrastructure/storage/ChromePersonalStatsRepository";
+import { chromeStatsRecorder } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { DMM_WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
 import type {
   SpaNavigateRequest,
@@ -11,8 +9,11 @@ import type {
 } from "@/infrastructure/messages";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
-import { getParam } from "../../dom/utils";
-import { contentSettings } from "../../party/contentSettings";
+import { getParam, partyModeFromUrl } from "../../dom/utils";
+import {
+  contentSettings,
+  contentSettingsProvider,
+} from "../../party/contentSettings";
 import { mountDmmPartyButton } from "../../dom/dmmPartyButton";
 import { mountSidebar } from "../../party/react/mountSidebar";
 import { mountPlayerControls } from "../../party/react/PlayerControls";
@@ -50,34 +51,6 @@ const SELECTORS = {
 
 const CONTROLS_HOST_ID = "d-party-player-controls";
 
-// 同期のエンジン（`SyncEngine`）へ渡す video のイベント。エンジンはイベントの中身ではなく、
-// そのときのプレイヤーの状態を読んで判断する。
-const PLAYER_EVENTS: readonly PlayerEvent[] = [
-  "play",
-  "playing",
-  "pause",
-  "seeking",
-  "seeked",
-  "ratechange",
-  "loadeddata",
-  "emptied",
-  "ended",
-  "waiting",
-  "canplay",
-  "timeupdate",
-];
-
-const settings: SettingsProvider = { current: contentSettings.getSnapshot };
-
-const statsRepo = new ChromePersonalStatsRepository();
-const stats: StatsRecorder = {
-  roomCreated: () => void statsRepo.incrementRoomsCreated(),
-  roomJoined: () => void statsRepo.incrementRoomsJoined(),
-  reactionSent: (type: ReactionType) => void statsRepo.incrementReaction(type),
-  connectionEnded: (durationMs: number) =>
-    void statsRepo.addConnectionMs(durationMs),
-};
-
 const getPlayerContainer = (): HTMLElement | null =>
   document.querySelector<HTMLElement>(SELECTORS.player) ??
   findDmmVideo()?.parentElement ??
@@ -108,13 +81,7 @@ async function spaNavigate(path: string): Promise<boolean> {
 
 const client = new PartyWebSocketClient(DMM_WEBSOCKET_ENDPOINT);
 
-const partyParam = getParam("party");
-const mode: "create" | "join" | "normal" =
-  partyParam === "create"
-    ? "create"
-    : partyParam === "join"
-      ? "join"
-      : "normal";
+const mode = partyModeFromUrl();
 
 const { store: sidebarStore, controller: sidebarController } = mountSidebar({
   onCreateRoom: () => {
@@ -158,8 +125,8 @@ const session: RoomSession = new RoomSession({
   reactions,
   effects,
   notifier,
-  settings,
-  stats,
+  settings: contentSettingsProvider,
+  stats: chromeStatsRecorder(),
   shareLinkFor: roomUrl,
 });
 
@@ -417,20 +384,9 @@ function mountControls(): void {
     anchor: cell,
     settings: contentSettings,
     handlers: {
-      onReaction: (type) => {
-        if (!session.inRoom) return;
-        reactions.play(type, {
-          userName: settings.current().userName,
-          mode: settings.current().reactionDisplay,
-        });
-        session.sendReaction(type);
-      },
-      onEffect: (effect) => {
-        if (!session.inRoom) return false;
-        effects.play(effect, { userName: settings.current().userName });
-        session.sendEffect(effect);
-        return true;
-      },
+      // 自分の画面に出す · 禁止のルームでは送らない、は `RoomSession` が決める。
+      onReaction: (type) => session.sendReaction(type),
+      onEffect: (effect) => session.sendEffect(effect),
     },
   });
   const controls = document.getElementById(CONTROLS_HOST_ID);

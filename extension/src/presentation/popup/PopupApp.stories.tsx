@@ -7,10 +7,10 @@ import {
   SAMPLE_WARNING,
   SAMPLE_WARNING_LINKS,
 } from "@/components/announcementSamples";
+import { installChromeMock } from "@/components/storybookChromeMock";
 import { STORAGE_KEYS } from "@/domain/settings";
 
 import { PopupApp } from "./PopupApp";
-import { installChromeMock } from "./storybookChromeMock";
 
 function withChromeMock(
   initial: Record<string, string | boolean> = {},
