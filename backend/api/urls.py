@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import fixed_room_views, views
 
 urlpatterns = [
     path(
@@ -17,6 +17,22 @@ urlpatterns = [
     ),
     path("v1/rooms", views.RoomByCodeAPI.as_view()),
     path("v1/rooms/<uuid:room_id>", views.RoomDetailAPI.as_view()),
+    path("v1/fixed-rooms", fixed_room_views.FixedRoomCollectionAPI.as_view()),
+    # ``<str:code>`` より先に置く（``owned`` もコードの位置に当たる）。
+    path("v1/fixed-rooms/owned", fixed_room_views.FixedRoomOwnedAPI.as_view()),
+    path("v1/fixed-rooms/<str:code>", fixed_room_views.FixedRoomDetailAPI.as_view()),
+    path(
+        "v1/fixed-rooms/<str:code>/session",
+        fixed_room_views.FixedRoomSessionAPI.as_view(),
+    ),
+    path(
+        "v1/fixed-rooms/<str:code>/rotate",
+        fixed_room_views.FixedRoomRotateAPI.as_view(),
+    ),
+    path(
+        "v1/fixed-rooms/<str:code>/history",
+        fixed_room_views.FixedRoomHistoryAPI.as_view(),
+    ),
     path(
         "v1/statistics/active-user-per-day",
         views.ActiveUserPerDayAPI.as_view(),

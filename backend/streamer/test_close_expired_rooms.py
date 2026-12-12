@@ -158,20 +158,24 @@ def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
 
 @pytest.mark.django_db
 def test_channel_layer_failure_does_not_fail_the_run(monkeypatch, caplog):
-    from .management.commands import close_expired_rooms
+    from . import notify
 
     class BrokenLayer:
         async def group_send(self, group, message):
             raise ConnectionError("redis is down")
 
     expired = _make_room(datetime.timedelta(hours=25))
-    monkeypatch.setattr(close_expired_rooms, "get_channel_layer", BrokenLayer)
+    monkeypatch.setattr(notify, "get_channel_layer", BrokenLayer)
 
     call_command("close_expired_rooms")
 
     assert not _is_alive(expired)
     assert _closed_count(caplog) == 1
-    (failed,) = _events(caplog, "room_notify_failed")
+    # 知らせるのは ``streamer/notify.py``（REST API の固定ルームの削除も使う）。
+    (failed,) = [
+        r for r in caplog.records if getattr(r, "event", None) == "room_notify_failed"
+    ]
+    assert failed.name == "streamer.notify"
     assert failed.levelno == logging.ERROR
     assert (failed.service, failed.room_id) == ("anime_store", str(expired.pk))
     assert f"failed to notify room {expired.pk}" in failed.getMessage()
@@ -195,7 +199,8 @@ def test_closes_expired_dmm_rooms_too(caplog):
     assert (summary.rooms, summary.hours) == (2, 24)
     assert (
         summary.getMessage()
-        == "closed 2 room(s) older than 24 hour(s) and 0 room(s) without presence"
+        == "closed 2 room(s) older than 24 hour(s), 0 room(s) without presence "
+        "and 0 unused fixed room session(s)"
     )
     closed = {(r.service, r.room_id, r.reason) for r in _events(caplog, "room_closed")}
     assert closed == {

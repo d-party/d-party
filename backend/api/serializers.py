@@ -11,7 +11,8 @@ frontend と拡張機能の orval がそのスキーマから TypeScript の型�
 from rest_framework import serializers
 
 from announcements.models import Announcement
-from streamer.models import SERVICES
+from streamer.fixed_rooms import MAX_LOOKUP_CODES
+from streamer.models import FIXED_ROOM_NAME_MAX_LENGTH, SERVICES
 
 
 class ApiMessageSerializer(serializers.Serializer):
@@ -45,6 +46,100 @@ class RoomSerializer(serializers.Serializer):
     redirect_url = serializers.URLField(
         help_text="配信サービス（dアニメストア / DMM TV）の再生ページの URL。"
     )
+
+
+_SERVICE_SLUGS = [service.slug for service in SERVICES]
+_META_HELP = "話。形はサービスごとに違う（dアニメストアは `part_id`、DMM TV は `season` と `content`）。"
+
+
+class FixedRoomBookmarkSerializer(serializers.Serializer):
+    service = serializers.ChoiceField(
+        choices=_SERVICE_SLUGS, help_text="動画配信サービス。"
+    )
+    meta = serializers.DictField(help_text=_META_HELP)
+    title = serializers.CharField(
+        allow_blank=True, help_text="話の題名（拡張機能が送ったもの）。"
+    )
+    position = serializers.FloatField(
+        help_text="続きから始める位置（秒）。集まりが閉じたときの位置の少し手前。"
+    )
+    bookmarked_at = serializers.DateTimeField(help_text="しおりを書いた時刻。")
+
+
+class FixedRoomHistoryEntrySerializer(serializers.Serializer):
+    service = serializers.ChoiceField(
+        choices=_SERVICE_SLUGS, help_text="動画配信サービス。"
+    )
+    meta = serializers.DictField(help_text=_META_HELP)
+    title = serializers.CharField(allow_blank=True, help_text="話の題名。")
+    watched_at = serializers.DateTimeField(
+        help_text="この話を見始めた時刻（同じ話を続けて始め直したら、新しい方）。"
+    )
+
+
+class FixedRoomSerializer(serializers.Serializer):
+    code = serializers.CharField(
+        help_text="共有 URL（`/room?code=...`）に載せるコード（12 文字）。"
+    )
+    name = serializers.CharField(help_text="固定ルームの名前。")
+    state = serializers.ChoiceField(
+        choices=["empty", "idle", "live"],
+        help_text=(
+            "`empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりから続きを始められる）。"
+            "`live`: 集まりが続いている。"
+        ),
+    )
+    members = serializers.IntegerField(
+        help_text="集まりにいる人数（`live` でなければ 0）。"
+    )
+    load_by_owner_only = serializers.BooleanField(
+        help_text="作品を読み込めるのはオーナーだけか。"
+    )
+    bookmark = FixedRoomBookmarkSerializer(
+        allow_null=True,
+        help_text="しおり（最後に見ていた話と位置。`live` では今見ている話）。`empty` では null。",
+    )
+
+
+class FixedRoomDetailSerializer(FixedRoomSerializer):
+    history = FixedRoomHistoryEntrySerializer(
+        many=True, help_text="見た話の履歴（新しい順。100 件まで）。"
+    )
+    room = RoomSerializer(
+        allow_null=True,
+        help_text="続いている集まり（`live` のとき。`code` は固定ルームのコード）。",
+    )
+
+
+class FixedRoomListResultSerializer(serializers.Serializer):
+    data = FixedRoomSerializer(many=True)  # type: ignore[assignment]
+
+
+class FixedRoomCreateRequestSerializer(serializers.Serializer):
+    name = serializers.CharField(
+        max_length=FIXED_ROOM_NAME_MAX_LENGTH,
+        help_text="固定ルームの名前（1〜30 文字。改行などの制御文字は使えない）。",
+    )
+
+
+class FixedRoomUpdateRequestSerializer(serializers.Serializer):
+    name = serializers.CharField(
+        required=False,
+        max_length=FIXED_ROOM_NAME_MAX_LENGTH,
+        help_text="新しい名前。",
+    )
+    load_by_owner_only = serializers.BooleanField(
+        required=False, help_text="作品を読み込めるのをオーナーだけにするか。"
+    )
+    clear_bookmark = serializers.BooleanField(
+        required=False,
+        help_text="true ならしおりを外す（何も読み込まれていない状態へ戻す）。",
+    )
+
+
+FIXED_ROOM_LOOKUP_HELP = (
+    f"固定ルームのコード。繰り返して {MAX_LOOKUP_CODES} 個まで渡せる。"
+)
 
 
 class CountSerializer(serializers.Serializer):

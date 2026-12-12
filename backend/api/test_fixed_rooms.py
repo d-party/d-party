@@ -1,0 +1,303 @@
+"""固定ルームの REST API（``api/fixed_room_views.py``）のテスト。"""
+
+import secrets
+
+import pytest
+from rest_framework.test import APIClient
+
+from api import fixed_room_views
+from streamer import fixed_rooms, presence, repository
+from streamer.factories import enter
+from streamer.fixed_rooms import Episode
+from streamer.models import ANIME_STORE, FixedRoom, Room
+
+pytestmark = pytest.mark.django_db
+
+BASE = "/api/v1/fixed-rooms"
+
+
+def _key() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def _client(key: str | None = None) -> APIClient:
+    client = APIClient()
+    if key is not None:
+        client.credentials(HTTP_X_OWNER_KEY=key)
+    return client
+
+
+def _create(key: str, name: str = "金曜アニメ会") -> dict:
+    response = _client(key).post(BASE, {"name": name}, format="json")
+    assert response.status_code == 201, response.json()
+    return response.json()
+
+
+def _load(code: str, part_id: str = "1", title: str = "第1話") -> Room:
+    _, room, _ = fixed_rooms.load(
+        code, "", Episode(ANIME_STORE, {"part_id": part_id}, title, 42.0)
+    )
+    return room
+
+
+# --- 作る ------------------------------------------------------------------------------
+
+
+def test_creating_needs_an_owner_key():
+    for client in (_client(), _client("short")):
+        response = client.post(BASE, {"name": "部屋"}, format="json")
+        assert response.status_code == 401
+
+
+@pytest.mark.parametrize("body", [{}, {"name": ""}, {"name": "a" * 31}, ["x"]])
+def test_creating_needs_a_name(body):
+    response = _client(_key()).post(BASE, body, format="json")
+
+    assert response.status_code == 400
+
+
+def test_a_new_fixed_room_is_empty():
+    created = _create(_key())
+
+    assert created == {
+        "code": created["code"],
+        "name": "金曜アニメ会",
+        "state": "empty",
+        "members": 0,
+        "load_by_owner_only": False,
+        "bookmark": None,
+    }
+    assert len(created["code"]) == 12
+
+
+def test_the_sixth_fixed_room_is_refused():
+    key = _key()
+    for n in range(5):
+        _create(key, f"部屋{n}")
+
+    response = _client(key).post(BASE, {"name": "6 つ目"}, format="json")
+
+    assert response.status_code == 409
+    assert response.json() == {"message": "固定ルームは 5 つまで作れます"}
+
+
+def test_owned_lists_only_the_keys_own_rooms():
+    key = _key()
+    mine = [_create(key, "A")["code"], _create(key, "B")["code"]]
+    _create(_key(), "C")
+
+    response = _client(key).get(f"{BASE}/owned")
+
+    assert response.status_code == 200
+    assert [room["code"] for room in response.json()["data"]] == mine
+    assert _client().get(f"{BASE}/owned").status_code == 401
+
+
+# --- 読む ------------------------------------------------------------------------------
+
+
+def test_lookup_by_codes_returns_the_ones_that_exist_in_order():
+    key = _key()
+    first, second = _create(key, "A")["code"], _create(key, "B")["code"]
+
+    response = _client().get(BASE, {"code": [second, "0" * 12, "bad", first]})
+
+    assert response.status_code == 200
+    assert [room["code"] for room in response.json()["data"]] == [second, first]
+    assert _client().get(BASE).status_code == 400
+
+
+def test_detail_follows_the_state_from_empty_to_live_to_idle():
+    code = _create(_key())["code"]
+    detail = _client().get(f"{BASE}/{code}").json()
+    assert (detail["state"], detail["history"], detail["room"]) == ("empty", [], None)
+
+    room = _load(code)
+    enter(room, is_host=True)
+    enter(room)
+    detail = _client().get(f"{BASE}/{code}").json()
+    assert detail["state"] == "live"
+    assert detail["members"] == 2
+    assert detail["bookmark"]["service"] == "anime-store"
+    assert detail["bookmark"]["meta"] == {"part_id": "1"}
+    assert detail["room"]["room_id"] == str(room.room_id)
+    # ロビーが共有 URL として読むコードは、固定ルームのもの。
+    assert detail["room"]["code"] == code
+    assert "partId=1" in detail["room"]["redirect_url"]
+
+    repository.close_room_now(room.room_id)
+    detail = _client().get(f"{BASE}/{code}").json()
+    assert detail["state"] == "idle"
+    assert detail["members"] == 0
+    assert detail["room"] is None
+    assert detail["bookmark"]["title"] == "第1話"
+    assert [(h["service"], h["title"]) for h in detail["history"]] == [
+        ("anime-store", "第1話")
+    ]
+
+
+def test_detail_of_an_unknown_code_is_404():
+    assert _client().get(f"{BASE}/{'0' * 12}").status_code == 404
+    assert _client().get(f"{BASE}/nope").status_code == 404
+
+
+def test_the_room_lookup_by_code_gives_the_current_session():
+    code = _create(_key())["code"]
+    assert _client().get("/api/v1/rooms", {"code": code}).status_code == 404
+
+    room = _load(code)
+    response = _client().get("/api/v1/rooms", {"code": code})
+
+    assert response.status_code == 200
+    assert response.json()["room_id"] == str(room.room_id)
+    assert response.json()["code"] == code
+
+
+# --- 続きから --------------------------------------------------------------------------
+
+
+def test_resume_needs_a_bookmark():
+    code = _create(_key())["code"]
+
+    response = _client().post(f"{BASE}/{code}/session")
+
+    assert response.status_code == 409
+    assert _client().post(f"{BASE}/{'0' * 12}/session").status_code == 404
+
+
+def test_resume_starts_one_session_and_returns_it_again():
+    code = _create(_key())["code"]
+    repository.close_room_now(_load(code).room_id)
+
+    first = _client().post(f"{BASE}/{code}/session")
+    second = _client().post(f"{BASE}/{code}/session")
+
+    assert first.status_code == 200
+    assert first.json() == second.json()
+    assert first.json()["code"] == code
+    assert "party=join" in first.json()["redirect_url"]
+    state, _ = presence.read_playback(first.json()["room_id"])
+    assert state is not None
+    assert (state.paused, state.time) == (True, 42.0)
+
+
+# --- オーナーの操作 --------------------------------------------------------------------
+
+
+def test_only_the_owner_changes_a_fixed_room():
+    key = _key()
+    code = _create(key)["code"]
+
+    assert (
+        _client().patch(f"{BASE}/{code}", {"name": "x"}, format="json").status_code
+        == 401
+    )
+    assert (
+        _client(_key())
+        .patch(f"{BASE}/{code}", {"name": "x"}, format="json")
+        .status_code
+        == 403
+    )
+    assert (
+        _client(key)
+        .patch(f"{BASE}/{'0' * 12}", {"name": "x"}, format="json")
+        .status_code
+        == 404
+    )
+
+    response = _client(key).patch(
+        f"{BASE}/{code}",
+        {"name": "土曜の部", "load_by_owner_only": True},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert (response.json()["name"], response.json()["load_by_owner_only"]) == (
+        "土曜の部",
+        True,
+    )
+
+
+@pytest.mark.parametrize(
+    "body", [{"name": ""}, {"load_by_owner_only": "yes"}, {"clear_bookmark": 1}]
+)
+def test_bad_changes_are_refused(body):
+    key = _key()
+    code = _create(key)["code"]
+
+    response = _client(key).patch(f"{BASE}/{code}", body, format="json")
+
+    assert response.status_code == 400
+
+
+def test_clearing_the_bookmark_empties_the_room_but_keeps_its_history():
+    key = _key()
+    code = _create(key)["code"]
+    repository.close_room_now(_load(code).room_id)
+
+    response = _client(key).patch(
+        f"{BASE}/{code}", {"clear_bookmark": True}, format="json"
+    )
+
+    assert response.json()["state"] == "empty"
+    assert len(_client().get(f"{BASE}/{code}").json()["history"]) == 1
+
+
+def test_clearing_the_history_keeps_the_bookmark():
+    key = _key()
+    code = _create(key)["code"]
+    repository.close_room_now(_load(code).room_id)
+
+    assert _client(key).delete(f"{BASE}/{code}/history").status_code == 204
+    detail = _client().get(f"{BASE}/{code}").json()
+    assert detail["history"] == []
+    assert detail["state"] == "idle"
+    assert _client(_key()).delete(f"{BASE}/{code}/history").status_code == 403
+
+
+def test_rotating_gives_a_new_url_and_retires_the_old_one():
+    key = _key()
+    code = _create(key)["code"]
+
+    response = _client(key).post(f"{BASE}/{code}/rotate")
+
+    assert response.status_code == 200
+    new_code = response.json()["code"]
+    assert new_code != code
+    assert _client().get(f"{BASE}/{code}").status_code == 404
+    assert _client().get(f"{BASE}/{new_code}").status_code == 200
+
+
+def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
+    notified = []
+    monkeypatch.setattr(
+        fixed_room_views,
+        "notify_room_deleted",
+        lambda room_id, *, service: notified.append(str(room_id)),
+    )
+    key = _key()
+    code = _create(key)["code"]
+    room = _load(code)
+
+    assert _client(_key()).delete(f"{BASE}/{code}").status_code == 403
+    response = _client(key).delete(f"{BASE}/{code}")
+
+    assert response.status_code == 204
+    assert not FixedRoom.objects.filter(code=code).exists()
+    assert not Room.objects.alive().filter(pk=room.pk).exists()
+    assert notified == [str(room.room_id)]
+    assert _client().get(f"{BASE}/{code}").status_code == 404
+
+
+def test_writes_are_throttled_per_client(monkeypatch):
+    monkeypatch.setattr(fixed_room_views.FixedRoomWriteThrottle, "rate", "2/hour")
+    key = _key()
+
+    statuses = [
+        _client(key).post(BASE, {"name": f"部屋{n}"}, format="json").status_code
+        for n in range(3)
+    ]
+
+    assert statuses == [201, 201, 429]
+    # 読むのは数えない。
+    assert _client().get(f"{BASE}/owned", HTTP_X_OWNER_KEY=key).status_code == 200

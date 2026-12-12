@@ -211,6 +211,14 @@ OpId = Annotated[str | None, _optional(_read_op_id)]
 OptionalPartId = Annotated[str | None, _optional(_read_part_id)]
 
 
+# 固定ルームのコードとオーナーの鍵。形は ``fixed_rooms`` が確かめるので、ここでは長さだけを抑える
+# （ちょうどの長さへ切ると、長すぎる値が別の正しい値に化ける）。
+FIXED_CODE_MAX_LENGTH = 32
+OWNER_KEY_MAX_LENGTH = 64
+FixedCode = Annotated[str, _clipped(FIXED_CODE_MAX_LENGTH)]
+OwnerKey = Annotated[str, _clipped(OWNER_KEY_MAX_LENGTH)]
+
+
 class CreateRequest(BaseModel):
     part_id: PartId
     user_name: UserName
@@ -219,6 +227,11 @@ class CreateRequest(BaseModel):
     # 作った人のプレイヤーの状態。あれば、ルームのタイムラインをここから始める（旧版は送らない）。
     option: Option | None = None
     at: Millis = None
+    # 固定ルームに読み込むときだけ付ける（共有 URL のコード）。そのときのルームは固定ルームの集まりになり、
+    # 続いていた前の集まりは閉じる（そこにいた人へは ``room_moved``）。
+    fixed_code: FixedCode = ""
+    # オーナーだけが読み込める固定ルームへ読み込むときの、オーナーの鍵。
+    owner_key: OwnerKey = ""
 
 
 class JoinRequest(BaseModel):
@@ -347,10 +360,17 @@ class ResponseBaseFormat(BaseModel):
     action: str
 
 
+class FixedRoomRef(BaseModel):
+    """ルームを今の集まりにしている固定ルーム。共有 URL は ``code`` で作る。"""
+
+    code: str
+    name: str
+
+
 class Join(ResponseBaseFormat):
     action: str = "join"
     room_id: UUID
-    # 共有 URL（``/room?code=...``）に載せるコード。
+    # 共有 URL（``/room?code=...``）に載せるコード。固定ルームの集まりでは固定ルームのコード。
     room_code: str
     user: User
     # 本人にだけ返す。切断から戻るときの join に付けると、同じ参加者として戻れる。
@@ -358,6 +378,8 @@ class Join(ResponseBaseFormat):
     # 今の再生状態（まだ操作が届いていなければ None）と、サーバー時刻（ms）。
     state: PlaybackState | None = _omitted_when_none()
     server_time: int | None = _omitted_when_none()
+    # 固定ルームの集まりなら、その固定ルーム。
+    fixed_room: FixedRoomRef | None = _omitted_when_none()
 
 
 class Leave(ResponseBaseFormat):
@@ -373,6 +395,25 @@ class Create(ResponseBaseFormat):
     resume_token: str = ""
     state: PlaybackState | None = _omitted_when_none()
     server_time: int | None = _omitted_when_none()
+    fixed_room: FixedRoomRef | None = _omitted_when_none()
+
+
+class RoomMoved(ResponseBaseFormat):
+    """固定ルームに別の作品が読み込まれた。前の集まりにいた全員へ、閉じる直前に送る。
+
+    受け手は新しい集まり（``service`` の再生ページの ``part_id`` の話 · ``room_id``）へ移る。
+    URL は載せない（受け手がサービスの再生ページの URL を組む。外の URL へ飛ばす口を作らない）。
+    続けて ``room_deleted`` も届く（これを知らない版の拡張機能のため）。
+    """
+
+    action: str = "room_moved"
+    # ``Service.slug``（``anime-store`` / ``dmm-tv``）。
+    service: str
+    part_id: str
+    room_id: UUID
+    title: str = ""
+    # 読み込んだ人。
+    user: User
 
 
 class VideoOperation(ResponseBaseFormat):
@@ -457,8 +498,9 @@ class UserAdd(ResponseBaseFormat):
 
 class ServerMessage(ResponseBaseFormat):
     action: str = "server_message"
+    # ``failed_load``: 固定ルームに読み込めなかった（固定ルームが無い · オーナーだけが読み込める）。
     message_type: Literal[
-        "failed_join", "failed_spectate", "host_change", "room_deleted"
+        "failed_join", "failed_spectate", "failed_load", "host_change", "room_deleted"
     ]
 
 

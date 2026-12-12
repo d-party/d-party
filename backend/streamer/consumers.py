@@ -12,12 +12,14 @@ from channels.layers import get_channel_layer
 from pydantic import BaseModel, ValidationError
 
 from . import repository
+from .fixed_rooms import Episode, LoadRefusedError
 from .format import (
     BaseGroupSend,
     Create,
     CreateRequest,
     Effect,
     EffectRequest,
+    FixedRoomRef,
     GroupSend,
     HostSend,
     Join,
@@ -33,6 +35,7 @@ from .format import (
     Reaction,
     ReactionRequest,
     ResponseBaseFormat,
+    RoomMoved,
     RoomSend,
     RoomSetting,
     ServerMessage,
@@ -434,6 +437,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         self._user: Member | None = None
         # ルーム設定のキャッシュ。メッセージごとに DB を引かないため。setting_send で更新する。
         self._setting = RoomSetting()
+        # 固定ルームの集まりなら、その固定ルーム（入室の応答に載せる）。
+        self._fixed: FixedRoomRef | None = None
         # 閉じた後も、同じ読み込みで届いていたフレームは処理されうる。二重に閉じない。
         self._closing = False
         # action ごとの流量の上限。超えたことは action ごとに 1 回だけ記録する。
@@ -579,12 +584,18 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         # 作った人のプレイヤーの状態は、送られた時点のもの。ルームを作る処理（DB への書き込みなど）の
         # 後の時刻をタイムラインの起点にすると、その時間の分だけルームが作った人より遅れる。
         arrived = await repository.server_time() if request.option else None
-        room = await repository.create_room(
-            self.service,
-            # 受信時はサービスの中で最も長い上限で切っているので、このサービスの上限へ切る。
-            part_id=request.part_id[: self.service.part_id_max_length],
-            title=request.title,
-        )
+        # 受信時はサービスの中で最も長い上限で切っているので、このサービスの上限へ切る。
+        part_id = request.part_id[: self.service.part_id_max_length]
+        previous = None
+        if request.fixed_code:
+            loaded = await self._load_fixed_room(request, part_id)
+            if loaded is None:
+                return
+            room, previous = loaded
+        else:
+            room = await repository.create_room(
+                self.service, part_id=part_id, title=request.title
+            )
         user = await repository.add_user(
             room,
             user_name=request.user_name,
@@ -593,21 +604,73 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             is_host=True,
         )
         await self._enter(room, user)
-        logger.info("room created", extra=self._log_fields(user, event="room_created"))
+        logger.info(
+            "room created",
+            extra=self._log_fields(
+                user, event="room_created", fixed_room=self._fixed is not None
+            ),
+        )
         state, now_ms = await self._start_playback(room, user, request, arrived)
         await self._reply(
             Create(
                 room_id=room.room_id,
-                room_code=room.code,
+                room_code=self._fixed.code if self._fixed else room.code,
                 user=_wire_user(user),
                 resume_token=user.token,
                 state=state,
                 server_time=now_ms,
+                fixed_room=self._fixed,
             )
         )
         await self._broadcast_user_list(room)
         # 設定は既定値で作り、クライアントがこの後 update_setting で変える。
         await self._reply(self._setting)
+        if previous is not None:
+            await self._move_session(previous, room, user)
+
+    async def _load_fixed_room(
+        self, request: CreateRequest, part_id: str
+    ) -> tuple[Room, Room | None] | None:
+        """固定ルームに読み込む。``(新しい集まり, 続いていた前の集まり)``。
+
+        読み込めなければ ``failed_load`` を返して接続を閉じ、``None``。
+        """
+        try:
+            self._fixed, room, previous = await repository.load_fixed_room(
+                request.fixed_code,
+                request.owner_key,
+                Episode(
+                    self.service,
+                    self.service.to_meta(part_id),
+                    request.title,
+                    request.option.time if request.option else 0.0,
+                ),
+            )
+        except LoadRefusedError:
+            # 固定ルームのコードはログに出さない（ルームのコードと同じく、知っていれば入れる値）。
+            logger.info(
+                "fixed room load refused",
+                extra={"event": "fixed_room_load_failed", "service": self.service.key},
+            )
+            await self._reply(ServerMessage(message_type="failed_load"))
+            await self.close()
+            return None
+        return room, previous
+
+    async def _move_session(self, previous: Room, room: Room, user: Member) -> None:
+        """固定ルームの前の集まりにいた全員へ、新しい集まりへ移るよう知らせてから閉じる。"""
+        await _group_send(
+            previous,
+            RoomMoved(
+                service=self.service.slug,
+                part_id=room.part_id,
+                room_id=room.room_id,
+                title=room.title,
+                user=_wire_user(user),
+            ),
+            RoomSend,
+        )
+        await _close_room(previous, reason="replaced")
 
     async def _start_playback(
         self, room: Room, user: Member, request: CreateRequest, arrived: int | None
@@ -692,14 +755,16 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         Pod の入れ替えで全員が入り直しても、1 人につき Redis を 1 回読むだけで済む。
         """
         state, now_ms = await repository.read_playback(room)
+        self._fixed = await repository.fixed_room_of(room)
         await self._reply(
             Join(
                 room_id=room.room_id,
-                room_code=room.code,
+                room_code=self._fixed.code if self._fixed else room.code,
                 user=_wire_user(user),
                 resume_token=user.token,
                 state=PlaybackState.of(state),
                 server_time=now_ms,
+                fixed_room=self._fixed,
             )
         )
 

@@ -9,11 +9,11 @@ from django_otp_webauthn.admin import (
     WebAuthnCredentialAdmin as BaseWebAuthnCredentialAdmin,
 )
 from django_otp_webauthn.models import WebAuthnCredential
-from unfold.admin import ModelAdmin
+from unfold.admin import ModelAdmin, TabularInline
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
 from . import presence
-from .models import Room, RoomEntryStat
+from .models import FixedRoom, FixedRoomHistory, Room, RoomEntryStat
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +135,43 @@ class RoomAdmin(LogicalDeletionModelAdmin):
         if stored is None and not live:
             return None
         return (stored or 0) + live
+
+
+class FixedRoomHistoryInline(TabularInline):
+    model = FixedRoomHistory
+    extra = 0
+    can_delete = True
+    fields = ("watched_at", "service", "title", "meta")
+    readonly_fields = fields
+    ordering = ("-watched_at",)
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FixedRoom)
+class FixedRoomAdmin(ModelAdmin):
+    """固定ルーム。削除は論理削除ではなく、履歴ごと消える（利用者が消すときと同じ）。
+
+    オーナーの鍵は SHA-256 しか持たないので、ここからオーナーを辿ることはできない。
+    """
+
+    list_display = (
+        "name",
+        "code",
+        "session",
+        "bookmark_service",
+        "bookmark_title",
+        "load_by_owner_only",
+        "created_at",
+        "last_used_at",
+    )
+    list_filter = ("bookmark_service", "load_by_owner_only")
+    list_select_related = ("session",)
+    search_fields = ("name", "code")
+    ordering = ("-created_at",)
+    readonly_fields = ("owner_key_hash", "session", "created_at", "updated_at")
+    inlines = (FixedRoomHistoryInline,)
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

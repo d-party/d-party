@@ -228,11 +228,12 @@ class TestRoomByCodeAPI(APITestCase):
     @pytest.mark.django_db
     def test_a_value_that_is_not_a_code_never_reaches_the_database(self):
         room = AnimeRoomFactory()
-        # 形が違う値（別の長さ · 記号 · ルームの id · NUL）では DB を引かない。
+        # 形が違う値（別の長さ · 記号 · ルームの id · NUL）では DB を引かない。12 文字は固定ルームの
+        # コードの形なので、ここには入れない（``test_fixed_rooms.py``）。
         for value in [
             "",
             "short",
-            room.code + "0",
+            room.code + "00",
             "!" * 11,
             str(room.room_id),
             "\x00" * 11,
