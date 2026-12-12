@@ -20,7 +20,7 @@
     "playwright": "^1.65.2",
     "turbo": "^2.11.14"
   },
-  "packageManager": "pnpm@12.26.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=22.18"
   }
