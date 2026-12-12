@@ -14,6 +14,7 @@ import logging
 import secrets
 import time
 import uuid
+lazy from collections.abc import Callable
 
 from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
@@ -22,7 +23,7 @@ from django.utils import timezone
 
 from . import presence
 from .codes import new_room_code
-from .entries import record_entry
+from .entries import add_room_entries, record_entry
 from .format import RoomSetting, User
 from .models import EffectType, ReactionType, Room, Service, service_of
 from .playback import Operation, Outcome, Playback, Status, decide
@@ -281,30 +282,43 @@ def close_room_now(room_id: object) -> bool:
         if locked is not None:
             service = service_of(locked)
             add_reaction_counts(service, presence.reaction_counts(room_id))
-            _fold_effects(service, room_id)
+            _fold(
+                service,
+                room_id,
+                "effect_fold_failed",
+                lambda: add_effect_counts(service, presence.effect_counts(room_id)),
+            )
+            _fold(
+                service,
+                room_id,
+                "entry_fold_failed",
+                lambda: add_room_entries(
+                    locked.room_id, presence.count_entries(room_id)
+                ),
+            )
             rooms.delete()
     presence.close_room(room_id)
     return locked is not None
 
 
-def _fold_effects(service: Service, room_id: object) -> None:
-    """ルームで数えたエフェクトを統計へ足す。足せなくてもルームは閉じる（その分の数は捨てる）。
+def _fold(
+    service: Service, room_id: object, event: str, fold: Callable[[], None]
+) -> None:
+    """ルームで数えた分（エフェクト · 延べ人数）を ``fold`` で DB へ移す。
 
-    本番の migrate は新しい Pod が動き出した後に走る（Helm の post-upgrade hook）ので、集計の
-    テーブル（``DailyEffectStat``）がまだ無い間にも閉じるルームはある（``_count_entry`` と同じ）。
+    移せなくてもルームは閉じる（その分の数は捨てて ``event`` で記録する）。本番の migrate は
+    新しい Pod が動き出した後に走る（Helm の post-upgrade hook）ので、移す先のテーブル
+    （``DailyEffectStat`` · ``RoomEntryStat``）がまだ無い間にも閉じるルームはある
+    （``_count_entry`` と同じ）。
     """
     try:
         # 失敗しても、ルームを閉じる外側のトランザクションを壊さない。
         with transaction.atomic():
-            add_effect_counts(service, presence.effect_counts(room_id))
+            fold()
     except DatabaseError:
         logger.exception(
-            "failed to fold effect counts",
-            extra={
-                "event": "effect_fold_failed",
-                "service": service.key,
-                "room_id": str(room_id),
-            },
+            "failed to fold the counts of a closing room",
+            extra={"event": event, "service": service.key, "room_id": str(room_id)},
         )
 
 

@@ -10,11 +10,17 @@ from django.db import DatabaseError, IntegrityError
 from django.db.models import QuerySet
 from django.utils import timezone
 
-from . import repository
+from . import presence, repository
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
-from .entries import entries_by_hour, entries_per_day, entries_total, record_entry
-from .factories import AnimeRoomFactory
-from .models import ANIME_STORE, DMM_TV, HourlyEntryStat, Room
+from .entries import (
+    add_room_entries,
+    entries_by_hour,
+    entries_per_day,
+    entries_total,
+    record_entry,
+)
+from .factories import AnimeRoomFactory, enter, react, send_effect
+from .models import ANIME_STORE, DMM_TV, HourlyEntryStat, Room, RoomEntryStat
 
 
 def _at(year, month, day, hour, minute=0) -> datetime.datetime:
@@ -238,4 +244,80 @@ def test_entering_succeeds_even_if_the_entry_cannot_be_counted(monkeypatch, capl
     (record,) = caplog.records
     assert record.event == "entry_count_failed"
     assert record.service == "anime_store"
+    assert isinstance(record.exc_info[1], DatabaseError)
+
+
+@pytest.mark.django_db
+def test_closing_a_room_keeps_how_many_entered():
+    """閉じたルームの延べ人数は DB に残る。退室した人も数える。"""
+    room = AnimeRoomFactory()
+    enter(room, is_host=True)
+    presence.remove_member(room.room_id, enter(room).user_id)
+
+    assert repository.close_room_now(room.room_id) is True
+
+    assert RoomEntryStat.objects.get(room=room).count == 2
+    assert presence.count_entries(room.room_id) == 0
+
+
+@pytest.mark.django_db
+def test_a_room_closed_twice_keeps_its_entries_once():
+    room = AnimeRoomFactory()
+    enter(room, is_host=True)
+    repository.close_room_now(room.room_id)
+
+    assert repository.close_room_now(room.room_id) is False
+
+    assert RoomEntryStat.objects.get(room=room).count == 1
+
+
+@pytest.mark.django_db
+def test_a_room_whose_presence_was_lost_keeps_no_entries():
+    """在室情報が消えていたら（Redis の再起動）延べ人数は分からないので、行を作らない。"""
+    room = AnimeRoomFactory(open=False)
+
+    assert repository.close_room_now(room.room_id) is True
+
+    assert not RoomEntryStat.objects.exists()
+
+
+@pytest.mark.django_db
+def test_entries_of_a_revived_room_add_up():
+    """管理画面で戻したルームをもう一度閉じたときは、前に残した分へ足す。"""
+    room = AnimeRoomFactory()
+
+    add_room_entries(room.room_id, 3)
+    add_room_entries(room.room_id, 2)
+    add_room_entries(room.room_id, 0)
+
+    assert RoomEntryStat.objects.get(room=room).count == 5
+
+
+@pytest.mark.django_db
+def test_a_room_closes_even_if_its_entries_cannot_be_kept(monkeypatch, caplog):
+    """延べ人数のテーブルがまだ無い（本番の migrate の前）ときも、ルームは閉じる。
+
+    リアクション · エフェクトは足し、延べ人数は捨てて記録する。
+    """
+    room = AnimeRoomFactory()
+    enter(room, is_host=True)
+    react(room, "S")
+    send_effect(room, "fireworks")
+
+    def fail(room_id, count):
+        # 実際と同じく、失敗した文でトランザクションを壊す。
+        RoomEntryStat.objects.raw("SELECT * FROM no_such_table")[0]
+
+    monkeypatch.setattr(repository, "add_room_entries", fail)
+
+    with caplog.at_level(logging.ERROR, logger="streamer.repository"):
+        assert repository.close_room_now(room.room_id) is True
+
+    assert not Room.objects.alive().filter(pk=room.pk).exists()
+    assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
+    assert ANIME_STORE.effect_stats.get(effect_type="fireworks").count == 1
+    assert presence.count_entries(room.room_id) == 0
+    (record,) = caplog.records
+    assert record.event == "entry_fold_failed"
+    assert record.room_id == str(room.room_id)
     assert isinstance(record.exc_info[1], DatabaseError)

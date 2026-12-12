@@ -146,6 +146,21 @@ class HourlyEntryStat(models.Model):
         indexes = [models.Index(fields=["date"])]
 
 
+class RoomEntryStat(models.Model):
+    """閉じたルームに入った延べ人数（作成と参加。再接続で戻った分は数えない）。
+
+    ルームが続く間は在室情報（Redis。``presence.count_entries``）で数え、ルームを閉じるときに
+    ``entries.add_room_entries`` がここへ移す。``Room`` の列にしないのは、本番の migrate が新しい
+    Pod が動き出した後に走るため（``Room`` に列を足すと、migrate までの間はルームを引けず、
+    入室も再接続も落ちる）。
+    """
+
+    room = models.OneToOneField(
+        Room, primary_key=True, on_delete=models.CASCADE, related_name="entry_stat"
+    )
+    count = models.PositiveIntegerField(default=0)
+
+
 # --- 動画配信サービス --------------------------------------------------------------
 # テーブルは全サービスで共通。サービスごとに違うのは、再生している話の表し方だけ。
 # 拡張機能とは今までどおり 1 本の文字列（``part_id``）でやり取りし、DB には ``meta``（JSON）で持つ。

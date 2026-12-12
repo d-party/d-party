@@ -4,7 +4,8 @@ PostgreSQL に残るのはルームの行・ルーム設定・統計の集計だ
 （メモリ上）にしか置かない。ルームごとに 6 つのキーを持つ。
 
 * ``…:meta``    hash。``alive``（ルームがここに在る目印）· ``host``（ホストの user_id）·
-  ``part_id``（再生中の話）· ``seq``（入室順の採番）
+  ``part_id``（再生中の話）· ``seq``（入室順の採番。新しい参加者が入るたびに進み、再接続では
+  進まないので、ルームに入った延べ人数でもある。ルームが終わるときに ``entries.py`` へ移す）
 * ``…:members`` hash。user_id → ``{"user_name", "user_icon", "token", "conn"}`` の JSON。
   ``token`` は本人にだけ渡す再接続用の秘密値、``conn`` は今つながっている接続（channel 名）
 * ``…:order``   sorted set。user_id を入室順に並べる
@@ -409,6 +410,11 @@ def ensure_host(room_id: object) -> uuid.UUID | None:
 
 def count_members(room_id: object) -> int:
     return _client().zcard(_order(room_id))
+
+
+def count_entries(room_id: object) -> int:
+    """ルームに入った延べ人数（入室順の採番）。ここに無いルームは 0。"""
+    return int(_client().hget(_meta(room_id), "seq") or 0)
 
 
 def count_members_of(room_ids: list) -> list[int]:

@@ -29,8 +29,10 @@ streamer/       同時視聴のコア
   presence.py     在室情報（参加者 · ホスト · 再生中の話）· 再生状態 · ルームごとのリアクション数 · エフェクト数。Redis（DB 2）にだけ持つ
   throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
   reactions.py    リアクションとエフェクトの集計（ルーム終了時に DailyReactionStat · DailyEffectStat へ加算 · 全サービス合算の種別ごとの累計）
-  entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し）
+  entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し ·
+                  閉じたルームの延べ人数を RoomEntryStat へ）
   models.py       全サービス共通のテーブル（Room / DailyReactionStat / DailyEffectStat / HourlyEntryStat。`service` 列で分ける）
+                  · RoomEntryStat（閉じたルームの延べ人数。ルームと 1 対 1）
                   · サービスの組（ANIME_STORE / DMM_TV。`part_id` と `Room.meta` の変換を持つ）
   codes.py        ルームのコード（共有 URL に載せる base62 の 11 文字。`secrets` で作る）
   mixins.py       LogicalDeletionMixin（論理削除）
@@ -119,6 +121,11 @@ Helm が Service 名 `<release>-django` を渡す）。
   参加ユーザーの行数ではなく入室数の集計（`HourlyEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
   新しい Pod が動き出した後に走る）。「接続中」の人数だけは、alive なルームの在室者を Redis から数える。
+  管理画面のルーム一覧の延べ人数（`total joined`。作成と参加の数で、再接続で戻った分は数えない）は、続いている
+  ルームは `meta` の `seq`（入室順の採番）から読み、閉じるとき（`repository.close_room_now`）に `RoomEntryStat`
+  （ルームと 1 対 1）へ移す。`Room` の列にはしない（migrate の前の新しい Pod でルームを引けなくなる）。
+  移せなかったとき（テーブルがまだ無い）は、エフェクトと同じく捨てて `entry_fold_failed`（ERROR）を記録し、
+  ルームは閉じる。在室情報が消えていたルームは数が分からないので行を作らない（一覧は空欄）。
   リアクション数 · エフェクト数は `DailyReactionStat` · `DailyEffectStat` に入った分だけで、続いているルームの分は
   ルームが終わってから入る。
 - **リアクション · エフェクトの数え方**: 押されるたびに行を作らず、ルームごとの Redis のハッシュ
@@ -148,7 +155,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 同期クライアントなので、consumer からは `repository.py` 越しに呼ぶ。Redis にしか触らない関数は
     `_redis_only`（スレッドプール）で包み、DB 用の 1 本のスレッド（`database_sync_to_async`）に並べない。
 - **ルームのテーブル**: 全サービス共通の `Room`（`service` · `code` · `meta`（JSON）· ルーム設定の 3 列）·
-  `DailyReactionStat` · `DailyEffectStat` · `HourlyEntryStat`。サービスは `service` 列（`Service.key`）で分ける。
+  `DailyReactionStat` · `DailyEffectStat` · `HourlyEntryStat` · `RoomEntryStat`（閉じたルームの延べ人数）。
+  サービスは `service` 列（`Service.key`）で分ける。
   - 作品の指定は `meta` に持つ（dアニメストアは `{"part_id": ..}`、DMM TV は `{"season": .., "content": ..}`）。
     WebSocket に載る `part_id`（文字列）との変換は `Service.to_meta` / `to_part_id` だけが行う。サービスを
     足すときは `ServiceKey` と `Service` を足し、列は増やさない。
