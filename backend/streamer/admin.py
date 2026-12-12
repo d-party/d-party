@@ -13,7 +13,7 @@ from unfold.admin import ModelAdmin
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
 from . import presence
-from .models import Room
+from .models import Room, RoomEntryStat
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +92,7 @@ class RoomAdmin(LogicalDeletionModelAdmin):
     """ルーム一覧（全サービス）。
 
     在室人数はルームのカラムではなく、在室情報（Redis。``presence.py``）から引く。
+    延べ人数は、続いているルームは在室情報から、閉じたルームは ``RoomEntryStat`` から引く。
     """
 
     list_display = (
@@ -100,6 +101,7 @@ class RoomAdmin(LogicalDeletionModelAdmin):
         "title",
         "meta",
         "num_people",
+        "num_entries",
         "one_way",
         "owner_leave_delete",
         "disable_reaction",
@@ -107,6 +109,8 @@ class RoomAdmin(LogicalDeletionModelAdmin):
         "deleted_at",
     )
     list_filter = (ActiveFilter, "service")
+    # 閉じたルームの延べ人数を、行ごとに引かない。
+    list_select_related = ("entry_stat",)
     # コードは作ったときに決まり、共有 URL として配られている。
     readonly_fields = (*LogicalDeletionModelAdmin.readonly_fields, "code")
 
@@ -114,6 +118,23 @@ class RoomAdmin(LogicalDeletionModelAdmin):
     def num_people(self, obj):
         """現在の在室人数。終了したルームは 0。"""
         return presence.count_members(obj.room_id)
+
+    @admin.display(description=_("total joined"))
+    def num_entries(self, obj):
+        """ルームに入った延べ人数（作成と参加。再接続で戻った分は数えない）。
+
+        閉じたときに残した分と、続いている間に数えている分の和。どちらも無ければ（在室情報が
+        消えたまま閉じた）分からないので空欄にする。
+        """
+        try:
+            stored = obj.entry_stat.count
+        except RoomEntryStat.DoesNotExist:
+            stored = None
+        # 閉じたルームの在室情報は消えているので、Redis を引かない。
+        live = presence.count_entries(obj.room_id) if obj.deleted_at is None else 0
+        if stored is None and not live:
+            return None
+        return (stored or 0) + live
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

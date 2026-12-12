@@ -4,9 +4,9 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from . import presence
+from . import presence, repository
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter
-from .models import Room
+from .models import Room, RoomEntryStat
 
 pytestmark = pytest.mark.django_db
 
@@ -104,6 +104,34 @@ def test_room_changelist_shows_closed_rooms_and_people_counts(admin_client):
     content = response.content.decode()
     assert "生きているルーム" in content
     assert "終了したルーム" in content
+
+
+def test_room_changelist_shows_how_many_entered(
+    admin_client, django_assert_num_queries
+):
+    """延べ人数は、続いているルームは在室情報（Redis）から、閉じたルームは DB から引く。"""
+    room = AnimeRoomFactory()
+    enter(room, is_host=True)
+    presence.remove_member(room.room_id, enter(room).user_id)
+    closed = AnimeRoomFactory()
+    for _ in range(3):
+        enter(closed)
+    repository.close_room_now(closed.room_id)
+    # 在室情報が消えたルームは、延べ人数が分からない。
+    lost = AnimeRoomFactory(open=False)
+    # 管理画面で戻したルーム（在室情報は無い）は、閉じたときに残した分を出す。
+    revived = AnimeRoomFactory(open=False)
+    RoomEntryStat.objects.create(room=revived, count=4)
+
+    response = admin_client.get(reverse("admin:streamer_room_changelist"))
+
+    rows = {row.pk: row for row in response.context["cl"].result_list}
+    num_entries = response.context["cl"].model_admin.num_entries
+    # 閉じたルームの分は一覧と一緒に引いてあり、行ごとに DB を引かない。
+    with django_assert_num_queries(0):
+        counts = {pk: num_entries(row) for pk, row in rows.items()}
+    assert counts == {room.pk: 2, closed.pk: 3, lost.pk: None, revived.pk: 4}
+    assert "Total joined" in response.content.decode()
 
 
 def test_user_change_form_has_no_name_fields(admin_client):
