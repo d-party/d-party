@@ -21,6 +21,7 @@ DAYS_ENDPOINTS = [
     "weekday-average-user",
     "reaction-count",
     "reaction-all-count",
+    "effect-count",
     "room-all-count",
     "user-all-count",
 ]

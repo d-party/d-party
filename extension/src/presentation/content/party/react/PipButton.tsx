@@ -42,7 +42,9 @@ function PipButton({ settings, onToggle }: PipButtonProps) {
       className="pip_main_button"
       role="button"
       title={
-        inPip ? "ピクチャーインピクチャーを終了" : "ピクチャーインピクチャーで再生"
+        inPip
+          ? "ピクチャーインピクチャーを終了"
+          : "ピクチャーインピクチャーで再生"
       }
       onClick={onToggle}
     >

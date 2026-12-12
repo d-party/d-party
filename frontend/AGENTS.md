@@ -32,7 +32,7 @@ src/
     docs/                       利用マニュアルの章立て（chapters.ts）· 目次（ChapterReel）· 章の外枠（DocArticle · DocsNav · DocsReader）·
                                 本文の部品（DocsContent）· 画像の一覧（images.ts）
     qa/ privacy/ donate/        Q&A（Faq · Contact）· プライバシーポリシーの目次（Toc）· 寄付の方法（Ways）
-    stats/                      StatsDashboard（TotalsPanel · DailyChart · AverageChart · Reactions。グラフは SVG）
+    stats/                      StatsDashboard（TotalsPanel · DailyChart · AverageChart · Reactions · Effects。グラフは SVG）
     lobby/                      LobbyView（ロビーの client 部分）· lobbyPage（metadata と Suspense。各ページはこれをルームの指し方（`RoomLink`）付きで呼ぶだけ）
                                 · extension（拡張機能との契約）· LegacyProbeView（確認ページ）
                                 · LobbyNotice（ロビーと確認ページの画面。状態を受け、確かめている間はローディング、それ以外は

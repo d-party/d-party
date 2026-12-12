@@ -50,7 +50,7 @@ from .format import (
     VideoOperationRequest,
     playback_operation,
 )
-from .models import ANIME_STORE, DMM_TV, ReactionType, Room, Service
+from .models import ANIME_STORE, DMM_TV, EffectType, ReactionType, Room, Service
 from .playback import NAV_HINTS, Outcome, Status
 from .presence import Member, RoomLostError
 from .throttle import ActionThrottle
@@ -888,9 +888,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     @_member_action(EffectRequest)
     async def effect(self, room, user, request: EffectRequest):
-        """画面全体の演出を配信する（保存も集計もしない）。
+        """画面全体の演出を配信し、知っている種類（``EffectType``）だけを統計用に数える。
 
-        リアクションの一種として扱い、リアクション禁止のルームでは配らない。
+        リアクションの一種として扱い、リアクション禁止のルームでは配らない（数えもしない）。
+        知らない種類は配るだけ（拡張機能が先に種類を足しても、統計に知らない値を入れない）。
         """
         # 送信者自身の画面には拡張機能が表示するので、ここでは捨てるだけでよい。
         if self._setting.disable_reaction or not request.is_valid:
@@ -899,6 +900,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             room,
             Effect(effect_type=request.effect_type, user=_wire_user(user)),
         )
+        if request.effect_type in EffectType.values:
+            await repository.count_effect(room, EffectType(request.effect_type))
 
     @_member_action()
     async def user_list(self, room, user):

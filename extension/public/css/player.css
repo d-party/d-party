@@ -111,7 +111,13 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   background: #1a1b20;
-  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    "Hiragino Sans",
+    "Noto Sans JP",
+    sans-serif;
   text-align: left;
   cursor: default;
 }

@@ -637,6 +637,29 @@
   color: var(--ink);
 }
 
+/* エフェクトの行（Effects.tsx）。アイコンの横に名前を置き、アイコンと棒を行ごとの色（--c）で塗る */
+.fx {
+  grid-template-columns: 40px 6.2em minmax(0, 1fr) 4.6em;
+}
+.fxIcon {
+  width: 24px;
+  height: 24px;
+  color: var(--c);
+}
+.fxName {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e4e4e7;
+  white-space: nowrap;
+}
+.fx .rxTrack i {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c) 50%, transparent),
+    color-mix(in srgb, var(--c) 92%, transparent)
+  );
+}
+
 /* ===== 読み込み中（同じ形の枠。点滅させない。日ごとのグラフの所にローディングを 1 つ） ===== */
 .ph {
   display: block;
@@ -661,6 +684,10 @@
 .phRx {
   justify-self: end;
   width: 3.6em;
+  height: 16px;
+}
+.phFxName {
+  width: 4.5em;
   height: 16px;
 }
 /* 棒の欄（カードの余白 28px + 見出しの欄 196px + すき間 28px の右）の真ん中 */
@@ -810,6 +837,12 @@
     grid-template-columns: 36px minmax(0, 1fr) auto;
     column-gap: 12px;
     min-height: 52px;
+  }
+  .fx {
+    grid-template-columns: 36px 5.6em minmax(0, 1fr) auto;
+  }
+  .fxName {
+    font-size: 13px;
   }
   .rxTrack {
     height: 8px;

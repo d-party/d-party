@@ -12,7 +12,11 @@ export const TABS = [
   { value: "reaction", label: "リアクション", icon: Smile },
   { value: "stats", label: "実績", icon: BarChart3 },
   { value: "info", label: "情報", icon: Info },
-] as const satisfies readonly { value: string; label: string; icon: LucideIcon }[];
+] as const satisfies readonly {
+  value: string;
+  label: string;
+  icon: LucideIcon;
+}[];
 
 export type TabValue = (typeof TABS)[number]["value"];
 

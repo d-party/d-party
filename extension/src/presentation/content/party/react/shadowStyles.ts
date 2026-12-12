@@ -4,8 +4,8 @@ const SHADOW_STYLE_PATH = "js/sidebar-style.css";
 let cssText: Promise<string> | null = null;
 
 function loadCss(): Promise<string> {
-  cssText ??= fetch(chrome.runtime.getURL(SHADOW_STYLE_PATH)).then(
-    (response) => response.text(),
+  cssText ??= fetch(chrome.runtime.getURL(SHADOW_STYLE_PATH)).then((response) =>
+    response.text(),
   );
   return cssText;
 }

@@ -26,9 +26,10 @@ import { chromium } from "playwright";
 const SRC = import.meta.dirname;
 const OUT = path.resolve(SRC, "..");
 const STORYBOOK = path.resolve(SRC, "../../storybook-static");
-const LOGO = /'(data:image\/svg\+xml;utf8,[^']+)'/.exec(
+// 引用符は整形（Prettier）で変わるので、どちらでも拾う（データ URL は引用符を含まない）。
+const LOGO = /(["'])(data:image\/svg\+xml;utf8,[^"']+)\1/.exec(
   readFileSync(path.resolve(SRC, "../../src/components/logo-data.ts"), "utf8"),
-)[1];
+)[2];
 
 // 名前 → 寸法。アイコンだけ透明な余白が要るのでアルファを残す。
 const IMAGES = [

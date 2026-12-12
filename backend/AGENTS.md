@@ -26,11 +26,11 @@ streamer/       同時視聴のコア
   repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
   playback.py     再生状態（タイムライン）の規則。届いた操作を今の状態へ当てた結果を決める純粋な関数（I/O を持たない）
   testdata/       playback.py の入出力例（`playback_cases.json`）。拡張機能のテスト（偽のサーバー）も同じ例で確かめる
-  presence.py     在室情報（参加者 · ホスト · 再生中の話）· 再生状態 · ルームごとのリアクション数。Redis（DB 2）にだけ持つ
+  presence.py     在室情報（参加者 · ホスト · 再生中の話）· 再生状態 · ルームごとのリアクション数 · エフェクト数。Redis（DB 2）にだけ持つ
   throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
-  reactions.py    リアクションの集計（ルーム終了時に DailyReactionStat へ加算 · 全サービス合算の種別ごとの累計）
+  reactions.py    リアクションとエフェクトの集計（ルーム終了時に DailyReactionStat · DailyEffectStat へ加算 · 全サービス合算の種別ごとの累計）
   entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し）
-  models.py       全サービス共通のテーブル（Room / DailyReactionStat / HourlyEntryStat。`service` 列で分ける）
+  models.py       全サービス共通のテーブル（Room / DailyReactionStat / DailyEffectStat / HourlyEntryStat。`service` 列で分ける）
                   · サービスの組（ANIME_STORE / DMM_TV。`part_id` と `Room.meta` の変換を持つ）
   codes.py        ルームのコード（共有 URL に載せる base62 の 11 文字。`secrets` で作る）
   mixins.py       LogicalDeletionMixin（論理削除）
@@ -111,24 +111,32 @@ Helm が Service 名 `<release>-django` を渡す）。
   拡張機能の送り方を変えたらここも見直す（拡張機能のテストの偽のサーバーが同じ数字を持ち、
   100 人のシミュレーションで 1 件も捨てられないことを確かめている。数字は `test_protocol_contract.py` が比べる）。
   エフェクト（`effect`。花火など、全員の画面を数秒おおう演出）だけは意図して絞っている（続けて 2 回、
-  その後は 5 秒に 1 回）。配信するだけで保存も集計もせず、種類の一覧は拡張機能だけが持つ
-  （`extension/src/domain/effects.ts`）。
+  その後は 5 秒に 1 回）。種類の一覧は拡張機能が持ち（`extension/src/domain/effects.ts`）、backend は
+  文字列として配る。統計に数えるのは `models.EffectType`（一覧の写し。`test_protocol_contract.py` が
+  拡張機能 · 公開サイトの統計の `Effects.tsx` と突き合わせる）にある種類だけで、知らない種類は配るが数えない
+  （拡張機能が先に種類を足しても、統計に知らない値が入らない）。
 - **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均 · 曜日別の平均）は、
   参加ユーザーの行数ではなく入室数の集計（`HourlyEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
   新しい Pod が動き出した後に走る）。「接続中」の人数だけは、alive なルームの在室者を Redis から数える。
-  リアクション数は `DailyReactionStat` に入った分だけで、続いているルームの分はルームが終わってから入る。
-- **リアクションの数え方**: 押されるたびに行を作らず、ルームごとの Redis のハッシュ
-  （`dparty:room:<room_id>:reactions`。`<日付>:<種別>` → 件数）へ足す。ルームを閉じるとき
-  （`repository.close_room_now`）に、ルームの行をロックしてから読んで `DailyReactionStat` へ足し、
+  リアクション数 · エフェクト数は `DailyReactionStat` · `DailyEffectStat` に入った分だけで、続いているルームの分は
+  ルームが終わってから入る。
+- **リアクション · エフェクトの数え方**: 押されるたびに行を作らず、ルームごとの Redis のハッシュ
+  （`dparty:room:<room_id>:reactions` · `:effects`。`<日付>:<種別>` → 件数）へ足す。ルームを閉じるとき
+  （`repository.close_room_now`）に、ルームの行をロックしてから読んで `DailyReactionStat` · `DailyEffectStat` へ足し、
   同じトランザクションで論理削除する（終了が重なっても 2 回足さない。途中で落ちたら Redis に残る）。
+  リアクション禁止のルームでは、どちらも配らず数えない。統計 API は `statistics/reaction-count` ·
+  `reaction-all-count` · `effect-count`（種類ごと。エフェクトの合計の API は作っていない）。
+  エフェクトの数を足せなかったとき（`DailyEffectStat` がまだ無い。本番の migrate は新しい Pod が動き出した後に
+  走る）は、その分を捨てて `effect_fold_failed`（ERROR）を記録し、ルームは閉じる。`DailyEffectStat.effect_type` は
+  choices にしていないので、種類を足しても migration は要らない。
   Redis が再起動すると、続いていたルームの分は統計に入らない。以前の 1 件ずつのテーブル
   （`streamer_animereaction` / `streamer_dmmreaction`）は migration 0010 で集計へ足してから消した。
 - **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホスト · 再生中の話は Redis にだけ持ち、
   PostgreSQL には書かない（残るのはルームの行 · ルーム設定 · 統計の集計）。以前の参加ユーザーの
   テーブル（`streamer_animeuser` / `streamer_dmmuser`）は migration 0009 で消した。
   - キーはルームごとに `dparty:room:<room_id>:meta` / `:members`（再接続トークンと今の接続も持つ）/ `:order` /
-    `:playback`（再生状態。下の「再生の同期」）。入室順は時計ではなく
+    `:reactions` · `:effects`（ルームが終わるまで数えている分）/ `:playback`（再生状態。下の「再生の同期」）。入室順は時計ではなく
     ルームごとの連番で決める（ホスト委譲は最も早く入った在室者へ）。どのキーにも 72 時間の期限を付ける
     （ルームの寿命 48 時間より長く）。
   - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
@@ -140,7 +148,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 同期クライアントなので、consumer からは `repository.py` 越しに呼ぶ。Redis にしか触らない関数は
     `_redis_only`（スレッドプール）で包み、DB 用の 1 本のスレッド（`database_sync_to_async`）に並べない。
 - **ルームのテーブル**: 全サービス共通の `Room`（`service` · `code` · `meta`（JSON）· ルーム設定の 3 列）·
-  `DailyReactionStat` · `HourlyEntryStat`。サービスは `service` 列（`Service.key`）で分ける。
+  `DailyReactionStat` · `DailyEffectStat` · `HourlyEntryStat`。サービスは `service` 列（`Service.key`）で分ける。
   - 作品の指定は `meta` に持つ（dアニメストアは `{"part_id": ..}`、DMM TV は `{"season": .., "content": ..}`）。
     WebSocket に載る `part_id`（文字列）との変換は `Service.to_meta` / `to_part_id` だけが行う。サービスを
     足すときは `ServiceKey` と `Service` を足し、列は増やさない。
@@ -162,7 +170,9 @@ Helm が Service 名 `<release>-django` を渡す）。
   レスポンスの形は `api/serializers.py` に宣言し、`@extend_schema` の `operation_id` が
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
   バージョン確認は `CHROME_EXTENSION_REQUIRED_VERSION` が `x.y.z` でないと全員に 406 を返すので、
-  そのときは `required_version_misconfigured`（ERROR）を記録する。
+  そのときは `required_version_misconfigured`（ERROR）を記録する。拡張機能はロビー（`content-version`）と
+  サイドバーで呼び、`is_possible: false` ならロビーは更新を促し、サイドバーは「ルームを作成」を無効にする
+  （406 では止めない）。値を上げると、それより古い版はその場でルームを作れなくなる。
   - ルームは 1 つのリソース。`GET /api/v1/rooms?code=<code>`（共有 URL のコードで引く。`code` が無ければ
     400、形が違えば DB を引かずに 404）と `GET /api/v1/rooms/{room_id}`（id で引く。id で開くロビー用）が
     同じ形（`room_id` · `code` · `service`（`Service.slug`）· `title` · `meta` · `redirect_url`）を返す。
@@ -314,7 +324,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   で記録する。結果は stdout のテキストではなくログで出す（本番のログを全行 JSON に保つため）。
 - **ルームの寿命**: 作成（`created_at`）から 48 時間を超えたルームは、在室中でも
   `close_expired_rooms` が全サービス（`SERVICES`）について強制クローズする（統計に alive のまま残さない）。ホストの `delete_room` と同じく
-  リアクションを統計へ足し、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
+  リアクション · エフェクトを統計へ足し、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
   在室情報が消えたルーム（作成から 5 分以内は除く）も同じ run で閉じる（`reason` は `presence_lost`）。起動時ではなく
   cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
   `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。

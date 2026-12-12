@@ -604,12 +604,14 @@ export class RoomSession {
     if (this.roomSettings.disableReaction) {
       return;
     }
-    this.send({
+    const sent = this.send({
       action: "reaction",
       reaction_type: reactionId,
       request_id: now(),
     });
-    if (isDefaultReaction(reactionId)) {
+    // 実績に数えるのは、送れた標準のリアクションだけ（エフェクトと同じく、入室前 · 再接続中 ·
+    // 送信の失敗では数えない）。
+    if (sent && isDefaultReaction(reactionId)) {
       this.deps.stats.reactionSent(reactionId);
     }
   }
@@ -627,7 +629,11 @@ export class RoomSession {
     if (this.roomSettings.disableReaction) {
       return true;
     }
-    this.send({ action: "effect", effect_type: effect, request_id: now() });
+    if (
+      this.send({ action: "effect", effect_type: effect, request_id: now() })
+    ) {
+      this.deps.stats.effectSent(effect);
+    }
     return true;
   }
 

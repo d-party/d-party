@@ -24,6 +24,16 @@ export interface SidebarState {
   mode: PartyMode;
   joined: boolean;
   connectionStatus: ConnectionStatus;
+  /**
+   * この版の拡張機能では、backend がルームを作らせない（求める版に届いていない）。
+   * 版はページを開いている間は変わらないので、一度立てたら戻さない。
+   */
+  updateRequired: boolean;
+  /**
+   * 「ルームを作成」が押されたが、最初のヘルスチェック · バージョン確認の結果を待っている。
+   * その間はボタンを無効にして「確認しています…」を出す。
+   */
+  createPending: boolean;
   activeTab: SidebarTab;
   shareUrl: string;
   shareTitle: string;
@@ -41,6 +51,8 @@ const INITIAL_STATE: SidebarState = {
   mode: "normal",
   joined: false,
   connectionStatus: "idle",
+  updateRequired: false,
+  createPending: false,
   activeTab: "share",
   shareUrl: "",
   shareTitle: "",
@@ -91,6 +103,12 @@ export class SidebarStore {
   setConnectionStatus(status: ConnectionStatus): void {
     this.patch({ connectionStatus: status });
   }
+  setUpdateRequired(updateRequired: boolean): void {
+    this.patch({ updateRequired });
+  }
+  setCreatePending(createPending: boolean): void {
+    this.patch({ createPending });
+  }
   setActiveTab(activeTab: SidebarTab): void {
     this.patch({ activeTab });
   }
@@ -121,7 +139,10 @@ export class SidebarStore {
   setCollapsed(collapsed: boolean): void {
     this.patch({ collapsed });
   }
-  /** Back to the create screen; the collapsed state and the episode title survive. */
+  /**
+   * Back to the create screen; the collapsed state, the episode title and the
+   * version check's verdict survive.
+   */
   resetToCreate(): void {
     this.patch({
       ...INITIAL_STATE,
@@ -129,6 +150,7 @@ export class SidebarStore {
       visible: true,
       collapsed: this.state.collapsed,
       shareTitle: this.state.shareTitle,
+      updateRequired: this.state.updateRequired,
     });
   }
 

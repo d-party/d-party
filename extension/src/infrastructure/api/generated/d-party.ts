@@ -9,6 +9,7 @@ import type {
   AnnouncementsActiveParams,
   ApiMessage,
   CountResult,
+  EffectTypeCountResult,
   HourlyAverageResult,
   PerDayResult,
   ReactionTypeCountResult,
@@ -16,6 +17,7 @@ import type {
   RoomByCodeParams,
   StatsActiveRoomPerDayParams,
   StatsActiveUserPerDayParams,
+  StatsEffectCountParams,
   StatsHourlyAverageUserParams,
   StatsReactionAllCountParams,
   StatsReactionCountParams,
@@ -379,6 +381,56 @@ export const getStatsActiveUserPerDayUrl = (params?: StatsActiveUserPerDayParams
 export const statsActiveUserPerDay = async (params?: StatsActiveUserPerDayParams, options?: Parameters<typeof customFetch>[1]): Promise<statsActiveUserPerDayResponse> => {
 
   return customFetch<statsActiveUserPerDayResponse>(getStatsActiveUserPerDayUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type statsEffectCountResponse200 = {
+  data: EffectTypeCountResult
+  status: 200
+}
+
+export type statsEffectCountResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type statsEffectCountResponseSuccess = (statsEffectCountResponse200) & {
+  headers: Headers;
+};
+export type statsEffectCountResponseError = (statsEffectCountResponse400) & {
+  headers: Headers;
+};
+
+export type statsEffectCountResponse = (statsEffectCountResponseSuccess | statsEffectCountResponseError)
+
+export const getStatsEffectCountUrl = (params?: StatsEffectCountParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/effect-count?${stringifiedParams}` : `/api/v1/statistics/effect-count`
+}
+
+/**
+ * Per-type effect counts.
+ */
+export const statsEffectCount = async (params?: StatsEffectCountParams, options?: Parameters<typeof customFetch>[1]): Promise<statsEffectCountResponse> => {
+
+  return customFetch<statsEffectCountResponse>(getStatsEffectCountUrl(params),
   {
     ...options,
     method: 'GET'

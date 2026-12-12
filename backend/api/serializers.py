@@ -103,6 +103,17 @@ class ReactionTypeCountResultSerializer(serializers.Serializer):
     data = ReactionTypeCountSerializer(many=True)  # type: ignore[assignment]
 
 
+class EffectTypeCountSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    effect_type = serializers.CharField(
+        help_text="エフェクトの種類（配信の effect_type と同じ。例 fireworks）。"
+    )
+
+
+class EffectTypeCountResultSerializer(serializers.Serializer):
+    data = EffectTypeCountSerializer(many=True)  # type: ignore[assignment]
+
+
 class AnnouncementSerializer(serializers.ModelSerializer):
     class Meta:
         model = Announcement

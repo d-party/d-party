@@ -14,6 +14,7 @@ import {
   toWeekdayBars,
 } from "./AverageChart";
 import { DailyChart, type DailyRow } from "./DailyChart";
+import { Effects } from "./Effects";
 import { Reactions } from "./Reactions";
 import styles from "./Stats.module.css";
 import { TotalsPanel } from "./TotalsPanel";
@@ -109,18 +110,20 @@ function StatsView({
         radius={4}
         stagger={0.028}
       />
+      <AverageChart
+        id="t-week"
+        heading="曜日ごとの平均利用者数"
+        note="入室した日をもとに、各曜日に入室したユーザー数の 1 日あたりの平均を表示しています。"
+        bars={weekday}
+        loading={loading}
+        fill={0.5}
+        radius={6}
+        stagger={0.07}
+      />
+      {/* 種別ごとの累計（同じ形のカード）を並べる。 */}
       <div className={styles.pair}>
-        <AverageChart
-          id="t-week"
-          heading="曜日ごとの平均利用者数"
-          note="入室した日をもとに、各曜日に入室したユーザー数の 1 日あたりの平均を表示しています。"
-          bars={weekday}
-          loading={loading}
-          fill={0.5}
-          radius={6}
-          stagger={0.07}
-        />
         <Reactions reactions={value?.reactions} />
+        <Effects effects={value?.effects} />
       </div>
     </>
   );

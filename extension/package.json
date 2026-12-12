@@ -1,6 +1,6 @@
 {
   "name": "d-party-chrome-extension",
-  "version": "3.7.1",
+  "version": "3.7.3",
   "description": "dアニメストア・DMM TV で『同時視聴』を実現する d-party の Chrome 拡張機能 (Manifest V3 / TypeScript)",
   "private": true,
   "type": "module",
@@ -53,5 +53,5 @@
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1"
   },
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.29.0"
 }

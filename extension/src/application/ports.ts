@@ -121,5 +121,6 @@ export interface StatsRecorder {
   roomCreated(): void;
   roomJoined(): void;
   reactionSent(type: ReactionType): void;
+  effectSent(type: EffectType): void;
   connectionEnded(durationMs: number): void;
 }

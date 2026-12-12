@@ -201,9 +201,7 @@ function IconTab({
         <TabsTrigger
           value={value}
           aria-label={label}
-          className={
-            active ? "bg-card text-foreground shadow-sm" : undefined
-          }
+          className={active ? "bg-card text-foreground shadow-sm" : undefined}
         >
           <Icon className="size-4 shrink-0" aria-hidden />
           <AnimatePresence initial={false}>

@@ -320,6 +320,53 @@
                 }
             }
         },
+        "/api/v1/statistics/effect-count": {
+            "get": {
+                "operationId": "statsEffectCount",
+                "description": "Per-type effect counts.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "days",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 365,
+                            "default": 365
+                        },
+                        "description": "集計する日数。"
+                    }
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EffectTypeCountResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/statistics/hourly-average-user": {
             "get": {
                 "operationId": "statsHourlyAverageUser",
@@ -747,6 +794,36 @@
                 "properties": {
                     "data": {
                         "$ref": "#/components/schemas/Count"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "EffectTypeCount": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer"
+                    },
+                    "effect_type": {
+                        "type": "string",
+                        "description": "エフェクトの種類（配信の effect_type と同じ。例 fireworks）。"
+                    }
+                },
+                "required": [
+                    "count",
+                    "effect_type"
+                ]
+            },
+            "EffectTypeCountResult": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/EffectTypeCount"
+                        }
                     }
                 },
                 "required": [

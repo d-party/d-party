@@ -98,7 +98,8 @@ export function SharePanel({
   const service = SHARE_SERVICES[serviceKey];
 
   const text = `${service.on}『${state.shareTitle}』を一緒に見ませんか？ 拡張機能『d-party』を使ってパーティーに参加してください`;
-  const open = (shareUrl: string) => window.open(shareUrl, "", "width=700,height=400");
+  const open = (shareUrl: string) =>
+    window.open(shareUrl, "", "width=700,height=400");
 
   return (
     <div className="flex h-full flex-col justify-center gap-5 px-1">
@@ -129,11 +130,11 @@ export function SharePanel({
           onClick={() =>
             open(
               "https://twitter.com/intent/tweet?text=" +
-              encodeURIComponent(text) +
-              "&url=" +
-              encodeURIComponent(url) +
-              "&hashtags=" +
-              encodeURIComponent(`${service.hashtag},dパーティー`),
+                encodeURIComponent(text) +
+                "&url=" +
+                encodeURIComponent(url) +
+                "&hashtags=" +
+                encodeURIComponent(`${service.hashtag},dパーティー`),
             )
           }
         >
@@ -145,7 +146,7 @@ export function SharePanel({
           onClick={() =>
             open(
               "https://social-plugins.line.me/lineit/share?url=" +
-              encodeURIComponent(url),
+                encodeURIComponent(url),
             )
           }
         >
@@ -157,9 +158,9 @@ export function SharePanel({
           onClick={() =>
             open(
               "https://www.facebook.com/dialog/share?app_id=" +
-              FACEBOOK_APP_ID +
-              "&href=" +
-              encodeURIComponent(url),
+                FACEBOOK_APP_ID +
+                "&href=" +
+                encodeURIComponent(url),
             )
           }
         >
@@ -171,10 +172,10 @@ export function SharePanel({
           onClick={() =>
             open(
               "mailto:?&subject=" +
-              encodeURIComponent(`${service.on}一緒にアニメを観ませんか？`) +
-              "&body=" +
-              encodeURIComponent(text + "\n\n") +
-              encodeURIComponent(url + "\n"),
+                encodeURIComponent(`${service.on}一緒にアニメを観ませんか？`) +
+                "&body=" +
+                encodeURIComponent(text + "\n\n") +
+                encodeURIComponent(url + "\n"),
             )
           }
         >

@@ -28,6 +28,21 @@ class ReactionType(models.TextChoices):
     fav = "F", "favorite"
 
 
+class EffectType(models.TextChoices):
+    """統計に数えるエフェクトの種類。値は配信の ``effect_type`` そのもの。
+
+    種類の一覧は拡張機能（``extension/src/domain/effects.ts`` の ``EFFECT_TYPES``）が持ち、
+    ここはその写し（``test_protocol_contract.py`` が突き合わせる）。一覧に無い種類も配るが、
+    数えない（拡張機能が先に種類を足しても、統計に知らない値が入らない）。
+    """
+
+    fireworks = "fireworks"
+    clap = "clap"
+    party = "party"
+    cracker = "cracker"
+    missile = "missile"
+
+
 class ServiceKey(models.TextChoices):
     """動画配信サービス。値は ``Service.key`` と同じ。"""
 
@@ -81,6 +96,30 @@ class DailyReactionStat(models.Model):
             models.UniqueConstraint(
                 fields=["service", "date", "reaction_type"],
                 name="uniq_dailyreactionstat_slot",
+            )
+        ]
+        indexes = [models.Index(fields=["date"])]
+
+
+class DailyEffectStat(models.Model):
+    """サービス × 日 × 種類のエフェクトの集計。``(service, date, effect_type)`` で一意。
+
+    リアクションと同じく、ルームが続く間は Redis で数え（``presence.py``）、ルーム終了時に
+    ``reactions.add_effect_counts`` がここへ足す。
+    """
+
+    service = models.CharField(max_length=16, choices=ServiceKey.choices)
+    date = models.DateField()
+    # ``EffectType`` の値。choices にしない（種類を足すたびに migration が要らないように）。
+    # 数えるのは consumer が ``EffectType`` にあると確かめたものだけ。
+    effect_type = models.CharField(max_length=16)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["service", "date", "effect_type"],
+                name="uniq_dailyeffectstat_slot",
             )
         ]
         indexes = [models.Index(fields=["date"])]
@@ -160,6 +199,10 @@ class Service:
     @property
     def reaction_stats(self):
         return DailyReactionStat.objects.filter(service=self.key)
+
+    @property
+    def effect_stats(self):
+        return DailyEffectStat.objects.filter(service=self.key)
 
     @property
     def entry_stats(self):

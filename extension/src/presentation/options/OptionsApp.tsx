@@ -124,7 +124,7 @@ export function OptionsApp({
             </OptionsSection>
 
             <OptionsSection id="stats">
-              <PersonalStatsPanel />
+              <PersonalStatsPanel layout="page" />
             </OptionsSection>
 
             <OptionsSection id="info">

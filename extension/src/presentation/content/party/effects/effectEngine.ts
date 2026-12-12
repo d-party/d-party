@@ -422,8 +422,20 @@ export class EffectEngine {
           }
           this.flash(0.1, 0.25, "#ffe9a8");
         };
-        P.push({ k: "popper", left: true, life: 0, max: 3.2, pops: [0.4, 1.52] });
-        P.push({ k: "popper", left: false, life: 0, max: 3.2, pops: [0.52, 1.4] });
+        P.push({
+          k: "popper",
+          left: true,
+          life: 0,
+          max: 3.2,
+          pops: [0.4, 1.52],
+        });
+        P.push({
+          k: "popper",
+          left: false,
+          life: 0,
+          max: 3.2,
+          pops: [0.52, 1.4],
+        });
         this.at(0.4, () => pop(true));
         this.at(0.52, () => pop(false));
         this.at(1.4, () => pop(false));
@@ -737,8 +749,7 @@ export class EffectEngine {
         case "big": {
           const t = Math.min(1, p.life / 0.35);
           // 少し行き過ぎてから戻る（ease-out-back）。
-          const back =
-            1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+          const back = 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
           const beat = Math.sin(p.life * Math.PI * 4);
           const size = back * (1 + 0.09 * Math.abs(beat));
           const alpha = u > 0.75 ? Math.max(0, (1 - u) / 0.25) : 1;
@@ -933,7 +944,15 @@ export class EffectEngine {
     // 縦の継ぎ目の幅を変えて、回っているように見せる。
     for (let i = 0; i < 3; i++) {
       c.beginPath();
-      c.ellipse(cx, by, 44 * Math.abs(Math.sin(t * 0.8 + i * 1.05)), 44, 0, 0, TAU);
+      c.ellipse(
+        cx,
+        by,
+        44 * Math.abs(Math.sin(t * 0.8 + i * 1.05)),
+        44,
+        0,
+        0,
+        TAU,
+      );
       c.stroke();
     }
   }

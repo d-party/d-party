@@ -81,6 +81,32 @@ export const CreateModeMaintenance: Story = {
   },
 };
 
+/**
+ * The extension is older than the backend requires: the create button is disabled
+ * and a notice asks to update.
+ */
+export const CreateModeUpdateRequired: Story = {
+  render: () => {
+    const store = new SidebarStore();
+    store.setMode("create");
+    store.setUpdateRequired(true);
+    return frame(store);
+  },
+};
+
+/**
+ * Clicked before the health / version check answered: the button waits for the
+ * verdict and cannot be pressed again.
+ */
+export const CreateModePending: Story = {
+  render: () => {
+    const store = new SidebarStore();
+    store.setMode("create");
+    store.setCreatePending(true);
+    return frame(store);
+  },
+};
+
 /** Joined room, share tab with an invite link. */
 export const ShareTab: Story = {
   render: () => {

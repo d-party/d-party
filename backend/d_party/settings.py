@@ -28,8 +28,8 @@ MY_DOMAIN = os.environ["MY_DOMAIN"]
 D_ANIME_STORE_DOMAIN = os.environ["D_ANIME_STORE_DOMAIN"]
 DMM_TV_DOMAIN = os.environ.get("DMM_TV_DOMAIN", "tv.dmm.com")
 
-# これより古い拡張機能にはロビーで更新を促す（``x.y.z``）。無いとバージョン確認が全員に 406 を
-# 返し続けるので、既定値を持たせず起動で落とす。
+# これより古い拡張機能にはロビーで更新を促し、サイドバーではルームを作成させない（``x.y.z``）。
+# 無いとバージョン確認が全員に 406 を返し続けるので、既定値を持たせず起動で落とす。
 CHROME_EXTENSION_REQUIRED_VERSION = os.environ["CHROME_EXTENSION_REQUIRED_VERSION"]
 
 # 統計 API のレスポンスをキャッシュする秒数。
