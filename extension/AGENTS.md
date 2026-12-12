@@ -11,6 +11,7 @@ dアニメストア・DMM TV のページに注入して同時視聴を実現す
 src/
   domain/          フレームワーク非依存の型とロジック
     protocol.ts      WS メッセージ型（backend streamer/format.py と 1 対 1）
+    fixedRooms.ts    固定ルーム（読み込み先の一覧の並び · 覚えておく固定ルーム · 名前の規則 · 移る先）
     playback.ts      再生状態（タイムライン）の読み方と、同期の閾値（backend streamer/playback.py と対）
     roomSettings.ts  ルーム設定
   application/     ユースケースとポート
@@ -175,6 +176,30 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     ```bash
     SYNC_LIVE_RESTART="docker restart django" node --import ./tests/register.mjs tests/sync/live.mjs
     ```
+- **固定ルーム**（backend の `streamer/fixed_rooms.py`）: ずっと同じ URL（`/room?code=<12 文字>`）で集まれ、
+  作品を差し替えられるルーム。1 回ごとの集まりは今までどおりのルームで、拡張機能から見ると「固定ルームに結び付いた
+  ルーム」に入っているだけ（同期 · 再接続 · 設定は変わらない）。
+  - サイドバーの作成画面の「固定ルームに読み込む」（`sidebar/FixedRoomPicker.tsx`。開いているかは
+    `SidebarState.pickingFixedRoom`）で、読み込み先を選んで今の話を読み込む（`RoomSession.createRoom` の
+    `fixedRoom`。`create` に `fixed_code` と、鍵があれば `owner_key` を付ける）。一覧はオーナーのもの
+    （`GET /fixed-rooms/owned`）と、入ったことのあるもの（`chrome.storage.sync` の `fixed_rooms_visited`。10 件。
+    `GET /fixed-rooms?code=` で今の状態を引く）を、最後に使った順に並べる（`orderFixedRooms`）。content script
+    からは background 経由（`fixedRooms` · `fixedRoomCreate`）。見ている人がいる固定ルームへ読み込むときは、
+    全員が移動することを確かめてから読み込む。読み込めなければ（`failed_load`）作成画面へ戻す。
+  - 入った固定ルームは覚える（`mountSidebar` が `SidebarState.fixedRoom` の変化を見る）。ロビーで固定ルームを
+    開いたときも `content-version` が覚える（ロビーの「作品を選ぶ」から来た人の一覧の先頭に、その固定ルームが来る）。
+  - 前の集まりにいた人へは `room_moved` が届く。知らせを出し、3 秒後に新しい集まりの再生ページへ移る
+    （`RoomSessionDeps.moveTo` → `dom/joinUrl.ts`。サービスが変わることもあるので、ページを読み込み直す）。
+    続けて届く `room_deleted` は、もう入室していないので読まない（「ルームが削除されました」を出さない）。
+  - 固定ルームの集まりでは、共有パネルに固定ルームの名前を出し（`setFixedRoom`）、操作タブの「ルームを削除」は
+    「今回の視聴を終わる」と言う（固定ルームは残り、しおりから続きを見られる）。
+  - オーナーは匿名の鍵（`chrome.storage.sync` の `fixed_room_owner_key`。32 バイトの乱数の base64url）で見分ける。
+    初めて固定ルームを作るときに作る（`ensureOwnerKey`）。同期していれば別の端末でも同じオーナーになる。鍵を
+    失うと管理はできなくなる（固定ルームは URL で使い続けられる）。キーの名前を変えない。
+  - ポップアップと設定タブの「固定ルーム」（`popup/FixedRoomsPanel.tsx`）で、作る · 名前 · 読み込める人 ·
+    しおりを外す · 履歴を消す · URL の作り直し · 削除、入ったことのある固定ルームを一覧から外す。ポップアップでは
+    タブを開いたときに取りに行く（`forceMount` しない）。
+  - 入力欄のキー操作はページへ渡さない（`FixedRoomPicker` の `keepKeysInside`。スペースで再生 · 停止が切り替わる）。
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。
   現在値はサーバの `room_setting` で受け取る。一方通行では非オーナーは `video_operation` を送らず、
   リアクション禁止では送信せず自分にだけ表示する（`RoomSession` の `sendReaction` · `sendEffect`。

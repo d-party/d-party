@@ -1,0 +1,213 @@
+/*
+ * 固定ルームのロビー（何も読み込まれていない · 誰もいない間）。ロビーの舞台（Lobby.module.css の `.lobby`）の
+ * 中に、1 枚のカードを置く。固定ルームの印は琥珀色（拡張機能の「固定ルームに読み込む」と同じ）。
+ */
+.card {
+  --pin: #ffb454;
+
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 560px;
+  min-height: 560px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--pin);
+}
+.kicker svg {
+  width: 15px;
+  height: 15px;
+}
+
+.name {
+  margin: 0;
+  font-size: clamp(28px, 6vw, 40px);
+  font-weight: 900;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--body);
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mute);
+}
+.pill[data-state="empty"] .dot {
+  background: var(--pin);
+}
+
+.text,
+.fine {
+  margin: 0;
+  line-height: 1.8;
+}
+.text {
+  color: var(--body);
+}
+.fine {
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.mark {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.markLabel {
+  font-size: 12px;
+  color: var(--mute);
+}
+.markTitle {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.markMeta {
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.actions {
+  justify-content: flex-start;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--red-ink);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--body);
+}
+.steps li {
+  display: flex;
+  gap: 12px;
+  line-height: 1.6;
+}
+.steps li :global(.num) {
+  flex: none;
+  width: 1.2em;
+  color: var(--pin);
+}
+
+.callout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--pin);
+  border-radius: 0 10px 10px 0;
+  background: var(--card);
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--body);
+}
+.callout p {
+  margin: 0;
+}
+
+.history {
+  margin-top: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.historyTitle {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.history ol {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history li {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.historyWhen {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}
+.historyName {
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.historyService {
+  font-size: 12px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .history li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .historyWhen {
+    grid-column: 1 / -1;
+  }
+}

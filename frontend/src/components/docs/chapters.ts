@@ -4,6 +4,7 @@ import {
   Link as LinkIcon,
   LogOut,
   PanelRight,
+  Pin,
   Puzzle,
   RefreshCw,
   SlidersHorizontal,
@@ -98,6 +99,14 @@ export const DOC_CHAPTERS = [
     description:
       "ルームからの退室、オーナーによるルームの削除、ルームが自動的に閉じられる条件。",
     icon: LogOut,
+    color: "cracker",
+  },
+  {
+    slug: "fixed-room",
+    ...titled("固定ルーム"),
+    description:
+      "いつも同じ URL で集まれる固定ルームの作り方、作品の読み込み、続きから見る、オーナーの管理。",
+    icon: Pin,
     color: "cracker",
   },
   {

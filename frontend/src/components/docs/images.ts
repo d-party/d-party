@@ -10,6 +10,16 @@ export const DOC_IMAGES = {
     width: 2048,
     height: 1152,
   },
+  "lobby-fixed-empty": {
+    src: "/img/docs/lobby-fixed-empty.webp",
+    width: 2048,
+    height: 1600,
+  },
+  "lobby-fixed-idle": {
+    src: "/img/docs/lobby-fixed-idle.webp",
+    width: 2048,
+    height: 1600,
+  },
   "lobby-no-extension": {
     src: "/img/docs/lobby-no-extension.webp",
     width: 2048,
@@ -85,6 +95,11 @@ export const DOC_IMAGES = {
     width: 720,
     height: 1196,
   },
+  "popup-fixed-rooms": {
+    src: "/img/docs/popup-fixed-rooms.webp",
+    width: 720,
+    height: 1196,
+  },
   "popup-info": { src: "/img/docs/popup-info.webp", width: 720, height: 1196 },
   "popup-profile-edit": {
     src: "/img/docs/popup-profile-edit.webp",
@@ -109,7 +124,7 @@ export const DOC_IMAGES = {
   "popup-sync-settings": {
     src: "/img/docs/popup-sync-settings.webp",
     width: 720,
-    height: 1832,
+    height: 1976,
   },
   "popup-utility-settings": {
     src: "/img/docs/popup-utility-settings.webp",
@@ -148,6 +163,16 @@ export const DOC_IMAGES = {
   },
   "sidebar-delete-hold": {
     src: "/img/docs/sidebar-delete-hold.webp",
+    width: 640,
+    height: 1440,
+  },
+  "sidebar-fixed-create": {
+    src: "/img/docs/sidebar-fixed-create.webp",
+    width: 640,
+    height: 1440,
+  },
+  "sidebar-fixed-picker": {
+    src: "/img/docs/sidebar-fixed-picker.webp",
     width: 640,
     height: 1440,
   },

@@ -77,6 +77,12 @@ export interface LobbyViewProps {
    * 拡張機能の確かめ方が変わる。ページ（server component）からは関数を渡せないので、値で受ける。
    */
   link: RoomLink;
+  /**
+   * 拡張機能との契約の要素（`ExtensionField`）を呼ぶ側が持っているとき、その ref。渡すと、舞台と
+   * 要素を描かずに文言の板だけを描く（固定ルームのロビーが、待っている間から同じ要素を使い続ける。
+   * 作り直すと、拡張機能が書いた目印と判定が消える）。
+   */
+  fieldRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 /**
@@ -92,7 +98,10 @@ export interface LobbyViewProps {
  *     move to the legacy probe, which tells an old version from none
  * `?timer=true` shows the timer instead (only for a service that has one).
  */
-export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
+export function LobbyView({
+  link,
+  fieldRef: givenFieldRef,
+}: LobbyViewProps): React.JSX.Element {
   const searchParams = useSearchParams();
   const wantsTimer = searchParams.get("timer") === "true";
   const isPopup = searchParams.get("popup") === "1";
@@ -104,7 +113,8 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
   // 判定の文言をしばらく見せてから選択肢に切り替える。
   const [noticeShown, setNoticeShown] = useState(false);
 
-  const fieldRef = useRef<HTMLDivElement>(null);
+  const ownFieldRef = useRef<HTMLDivElement>(null);
+  const fieldRef = givenFieldRef ?? ownFieldRef;
   // 目印と判定を読んだ回数。コードで開くロビーではルームが届くと下の effect が組み直されるので、
   // そこで数え直さないよう ref に持つ。
   const pollsRef = useRef(0);
@@ -168,6 +178,7 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
 
     return () => window.clearInterval(interval);
   }, [
+    fieldRef,
     isTimer,
     timerUndecided,
     roomMissing,
@@ -326,6 +337,7 @@ export function LobbyView({ link }: LobbyViewProps): React.JSX.Element {
     notice = { state: "checking", caption: LOADER_TEXT[extension].join("") };
   }
 
+  if (givenFieldRef) return <LobbyNotice {...notice} />;
   return (
     <LobbyStage>
       <ExtensionField ref={fieldRef} />

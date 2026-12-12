@@ -46,6 +46,7 @@ import {
   EPISODE_NO,
   EPISODE_SUB,
   MAINTENANCE_NOTICE,
+  MANUAL_FIXED_ROOM_SOURCE,
   NightCafeArt,
   SAKURA,
   SHARE_TITLE,
@@ -210,6 +211,8 @@ function PlayerScene({
             onUpdateRoomSettings={(v) => store.setRoomSettings(v)}
             onTabChange={() => undefined}
             loadAnnouncements={loadAnnouncements}
+            fixedRooms={MANUAL_FIXED_ROOM_SOURCE}
+            onLoadFixedRoom={() => undefined}
           />
         )}
       </div>
@@ -333,6 +336,17 @@ export const Create: Story = {
     const store = new SidebarStore();
     store.setMode("create");
     store.setShareTitle(SHARE_TITLE);
+    return <PlayerScene store={store} time="00:00" extControls={false} />;
+  },
+};
+
+/** 「固定ルームに読み込む」で読み込み先を選ぶところ。 */
+export const FixedRoomPicker: Story = {
+  render: () => {
+    const store = new SidebarStore();
+    store.setMode("create");
+    store.setShareTitle(SHARE_TITLE);
+    store.setPickingFixedRoom(true);
     return <PlayerScene store={store} time="00:00" extControls={false} />;
   },
 };

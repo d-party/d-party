@@ -4,7 +4,10 @@ import { Announcements } from "@/components/Announcements";
 import type { Announcement } from "@/domain/announcement";
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
 import { BrandHeader } from "@/presentation/popup/BrandHeader";
-import { FixedRoomsPanel } from "@/presentation/popup/FixedRoomsPanel";
+import {
+  type FixedRoomsApi,
+  FixedRoomsPanel,
+} from "@/presentation/popup/FixedRoomsPanel";
 import { InfoPanel } from "@/presentation/popup/InfoPanel";
 import { PersonalStatsPanel } from "@/presentation/popup/PersonalStatsPanel";
 import { ReactionsPanel } from "@/presentation/popup/ReactionsPanel";
@@ -34,6 +37,8 @@ const CONTAINER = "mx-auto w-full max-w-5xl px-6";
 export interface OptionsAppProps {
   /** 配信中のアナウンスの取得（Storybook で差し替える）。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
+  /** 固定ルームの API（Storybook で差し替える）。 */
+  fixedRoomsApi?: FixedRoomsApi;
 }
 
 /**
@@ -45,6 +50,7 @@ export interface OptionsAppProps {
  */
 export function OptionsApp({
   loadAnnouncements = fetchActiveAnnouncements,
+  fixedRoomsApi,
 }: OptionsAppProps): React.JSX.Element {
   const { settings, update } = useSettings();
   const reduce = useReducedMotion() ?? false;
@@ -119,7 +125,7 @@ export function OptionsApp({
             </OptionsSection>
 
             <OptionsSection id="fixed">
-              <FixedRoomsPanel />
+              <FixedRoomsPanel api={fixedRoomsApi} />
             </OptionsSection>
 
             <OptionsSection id="reaction">

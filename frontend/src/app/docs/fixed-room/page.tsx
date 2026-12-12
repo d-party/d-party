@@ -1,0 +1,225 @@
+import type { Metadata } from "next";
+import { Lock, Pin } from "lucide-react";
+
+import { docPath } from "@/components/docs/chapters";
+import { DocArticle, DocSection } from "@/components/docs/DocArticle";
+import {
+  DefinitionList,
+  DocFigure,
+  DocFigureRow,
+  Step,
+  Steps,
+  Ui,
+} from "@/components/docs/DocsContent";
+import { docMetadata } from "@/components/docs/metadata";
+import { Callout } from "@/components/ui/Callout";
+import { TextLink } from "@/components/ui/TextLink";
+
+export const metadata: Metadata = docMetadata("fixed-room");
+
+export default function FixedRoomPage(): React.JSX.Element {
+  return (
+    <DocArticle
+      slug="fixed-room"
+      lead="固定ルームは、いつも同じ URL で集まれるルームです。見る作品を差し替えても URL は変わらないので、毎週の上映会や決まったメンバーでの視聴に向いています。全員が抜けても、最後に見ていた話と位置を覚えています。"
+    >
+      <DocSection id="about" title={["ふつうの", "ルームとの", "違い"]}>
+        <DefinitionList
+          items={[
+            {
+              term: "ふつうのルーム",
+              description:
+                "作るたびに新しい招待リンクができます。全員が抜けるか、作成から 24 時間がたつと終わり、リンクは使えなくなります。",
+            },
+            {
+              icon: <Pin aria-hidden="true" />,
+              term: "固定ルーム",
+              description:
+                "招待リンク（URL）はずっと同じです。作品を読み込むたびに、その URL で新しく集まれます。全員が抜けてもなくならず、次に URL を開いた人は続きから見られます。",
+            },
+          ]}
+        />
+        <p>
+          固定ルームの中で同期のしかたやリアクション、ホスト権限、詳細設定はふつうのルームと同じです。
+        </p>
+      </DocSection>
+
+      <DocSection id="create" title={["固定ルームを", "作る"]}>
+        <p>
+          ツールバーの d-party のアイコンからポップアップを開き、
+          <Ui>固定ルーム</Ui> タブで名前を入れて <Ui>作る</Ui>{" "}
+          を押します。動画のページのサイドバー（
+          <Ui>固定ルームに読み込む</Ui> の画面）からも作れます。
+        </p>
+        <DocFigure
+          name="popup-fixed-rooms"
+          alt="ポップアップの固定ルームタブ。「金曜アニメ会」と「家族用」の 2 つの固定ルームが並び、それぞれに URL のコピー、名前の変更、読み込みをオーナーだけにするスイッチ、しおりを外す・履歴を消す・URL を作り直す・削除のボタンがある"
+          caption="ポップアップの「固定ルーム」タブ。作った人がその固定ルームのオーナーです"
+          maxWidth={360}
+        />
+        <p>
+          作った人がその固定ルームの<strong>オーナー</strong>
+          になります。1 人で 5 つまで作れます。名前は招待リンクのプレビュー（SNS
+          などに貼ったときのカード）にも出ます。
+        </p>
+      </DocSection>
+
+      <DocSection id="load" title={["作品を", "読み込む"]}>
+        <Steps>
+          <Step title="見たい話を、ルームを作るときと同じボタンから開く">
+            <p>
+              dアニメストアは各話の <Ui>パーティールームを作成</Ui>、DMM TV
+              は作品ページ・再生ページの <Ui>パーティールームを作成</Ui> です（
+              <TextLink href={docPath("create-room")}>ルームを作る</TextLink>
+              ）。
+            </p>
+          </Step>
+          <Step
+            title={
+              <>
+                サイドバーの <Ui>固定ルームに読み込む</Ui> を押す
+              </>
+            }
+          >
+            <p>
+              <Ui>ルームを作成</Ui> の下にあります。
+            </p>
+          </Step>
+          <Step title="読み込む固定ルームを選んで、読み込む">
+            <p>
+              自分がオーナーの固定ルームと、入ったことのある固定ルームが、最後に使った順に並びます。それぞれに今の状態（視聴中の人数、前回の話、何も読み込まれていない）が出ます。
+            </p>
+          </Step>
+        </Steps>
+        <DocFigureRow>
+          <DocFigure
+            name="sidebar-fixed-create"
+            alt="サイドバーのルーム作成画面。「ルームを作成」の下に「または」と「固定ルームに読み込む」のボタンがある"
+            caption="「ルームを作成」の下の「固定ルームに読み込む」"
+            maxWidth={320}
+            sizes="320px"
+          />
+          <DocFigure
+            name="sidebar-fixed-picker"
+            alt="固定ルームに読み込む画面。金曜アニメ会（オーナー・前回：星降る町の喫茶店 第2話）、深夜の映画部（2人が視聴中）、家族用（何も読み込まれていません）、サークルの上映会（オーナーだけが読み込めます・鍵のアイコン）が並び、下に「「金曜アニメ会」に読み込む」のボタン"
+            caption="読み込み先を選ぶ画面"
+            maxWidth={320}
+            sizes="320px"
+          />
+        </DocFigureRow>
+        <p>
+          読み込むと、その話がその固定ルームの新しい集まりになり、読み込んだ人がホストになります。サイドバーの{" "}
+          <Ui>シェア</Ui> タブに出るリンクは固定ルームの URL
+          です（作品を替えても同じです）。
+        </p>
+        <Callout kind="warn" title="見ている人がいる固定ルームへ読み込むとき">
+          <p>
+            ほかの人が見ている最中に別の話を読み込むと、見ていた全員が新しい話へ移動します。読み込む前に、人数と見ている話を出して確かめます。移動する人には「『○○』さんが「〜」を固定ルームに読み込みました。移動します」と通知され、数秒後に新しい話の再生ページへ移ります（dアニメストアと
+            DMM TV をまたいでも移ります）。
+          </p>
+        </Callout>
+      </DocSection>
+
+      <DocSection id="join" title={["固定ルームに", "参加する"]}>
+        <p>固定ルームの URL を開くと、そのときの状態で画面が変わります。</p>
+        <DefinitionList
+          items={[
+            {
+              term: "だれかが見ている",
+              description:
+                "ふつうの招待リンクと同じように、拡張機能を確かめてから再生ページへ移り、そのまま参加します。",
+            },
+            {
+              term: "だれもいない",
+              description:
+                "前回の続き（話と位置）と「続きから見る」が出ます。押すと、前回の位置で止まった状態から集まりが始まり、押した人がホストになります。あとから URL を開いた人は、その集まりに入ります。",
+            },
+            {
+              term: "何も読み込まれていない",
+              description:
+                "読み込み方が出ます。このページを開いたまま待てば、だれかが読み込んだときに自動で再生ページへ移ります。",
+            },
+          ]}
+        />
+        <DocFigureRow>
+          <DocFigure
+            name="lobby-fixed-idle"
+            alt="固定ルームのページ。「金曜アニメ会」「いまは誰もいません」、前回の続きとして「星降る町の喫茶店 第2話 雨宿り」「12:34 から · dアニメストア」、「続きから見る」のボタン、下にこれまでに見た話の一覧"
+            caption="だれもいないとき"
+          />
+          <DocFigure
+            name="lobby-fixed-empty"
+            alt="固定ルームのページ。「家族用」「何も再生していません」、読み込み方の 3 つの手順と「dアニメストアで選ぶ」「DMM TV で選ぶ」のボタン"
+            caption="何も読み込まれていないとき"
+          />
+        </DocFigureRow>
+        <p>
+          ページの下には、その固定ルームで見た話の履歴が新しい順に出ます。だれが見たかは記録しません。
+        </p>
+      </DocSection>
+
+      <DocSection id="end" title={["視聴を", "終わる"]}>
+        <p>
+          退室のしかたはふつうのルームと同じです（
+          <TextLink href={docPath("leave")}>退室とルームの終了</TextLink>
+          ）。全員が抜けると集まりは終わりますが、固定ルームは残り、最後に見ていた話と位置（の少し手前）を覚えています。ホストの{" "}
+          <Ui>操作</Ui> タブにある <Ui>今回の視聴を終わる</Ui>{" "}
+          を使ったときも同じです。
+        </p>
+      </DocSection>
+
+      <DocSection id="manage" title={["固定ルームの", "管理", "（オーナー）"]}>
+        <p>
+          ポップアップ（または設定タブ）の <Ui>固定ルーム</Ui>{" "}
+          タブで、オーナーは次のことができます。
+        </p>
+        <DefinitionList
+          items={[
+            {
+              term: "名前を変える",
+              description: "招待リンクのプレビューの名前も変わります。",
+            },
+            {
+              icon: <Lock aria-hidden="true" />,
+              term: "読み込みをオーナーだけにする",
+              description:
+                "オフ（はじめの状態）なら、URL を知っている人ならだれでも作品を読み込めます。オンにすると、読み込めるのはオーナーだけになります（参加はだれでもできます）。",
+            },
+            {
+              term: "しおりを外す",
+              description:
+                "前回の続きを忘れて、何も読み込まれていない状態に戻します。履歴は残ります。",
+            },
+            {
+              term: "履歴を消す",
+              description: "見た話の履歴を消します。しおりは残ります。",
+            },
+            {
+              term: "URL を作り直す",
+              description:
+                "新しい URL にします。前の URL は使えなくなります。URL が広まりすぎたときに使います。",
+            },
+            {
+              term: "削除",
+              description:
+                "固定ルームを履歴ごと消します。見ている人がいれば退室になります。",
+            },
+          ]}
+        />
+        <Callout kind="tip" title="オーナーの見分け方">
+          <p>
+            オーナーかどうかは、拡張機能が持つ鍵で見分けます（ログインはありません）。Chrome
+            の同期を有効にしていれば、同じ Google
+            アカウントの別のパソコンでもオーナーとして管理できます。拡張機能を削除すると鍵も消え、管理できなくなります（固定ルームは
+            URL で使い続けられます）。
+          </p>
+        </Callout>
+        <p>
+          固定ルームで保存する情報は{" "}
+          <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
+          の「固定ルームで保存する情報」に書いています。
+        </p>
+      </DocSection>
+    </DocArticle>
+  );
+}

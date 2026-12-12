@@ -33,15 +33,18 @@ streamer/       同時視聴のコア
                   閉じたルームの延べ人数を RoomEntryStat へ）
   models.py       全サービス共通のテーブル（Room / DailyReactionStat / DailyEffectStat / HourlyEntryStat。`service` 列で分ける）
                   · RoomEntryStat（閉じたルームの延べ人数。ルームと 1 対 1）
+                  · FixedRoom / FixedRoomHistory（固定ルームとその視聴の履歴）
                   · サービスの組（ANIME_STORE / DMM_TV。`part_id` と `Room.meta` の変換を持つ）
-  codes.py        ルームのコード（共有 URL に載せる base62 の 11 文字。`secrets` で作る）
+  fixed_rooms.py  固定ルームの操作（作る · 読み込む · しおり · 履歴 · 続きから · オーナーの鍵）。REST API と repository から呼ぶ同期の関数
+  notify.py       接続の外（管理コマンド · REST API）からルームの接続へ `room_deleted` を配る
+  codes.py        共有 URL に載せるコード（ルームは base62 の 11 文字、固定ルームは 12 文字。`secrets` で作る）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
   signals.py      管理画面のアカウントまわりの監査ログ（パスキーの登録・削除）
   management/commands/close_active_sessions.py   起動時の ghost 回収
-  management/commands/close_expired_rooms.py     24 時間を超えたルームと、在室情報が消えたルームの強制クローズ（cron）
+  management/commands/close_expired_rooms.py     24 時間を超えたルーム · 在室情報が消えたルーム · 誰も入らなかった固定ルームの集まりの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
-api/            DRF（統計 · バージョン確認 · ルームの取得 · 配信中のアナウンス）
+api/            DRF（統計 · バージョン確認 · ルームの取得 · 配信中のアナウンス · 固定ルーム（`fixed_room_views.py`））
 templates/admin/ 管理画面トップ（Unfold ダッシュボード）· ログイン画面とパスキー一覧への差し込み
 entrypoint.sh   close_active_sessions → devserver（DEBUG=1）/ gunicorn
 conftest.py     テストでは InMemoryChannelLayer と、在室情報用の偽の Redis（fakeredis）を使う
@@ -76,7 +79,11 @@ Helm が Service 名 `<release>-django` を渡す）。
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`。離席のまま猶予が切れたときは
   `reason` が `away_expired`）· `user_away`（`close_code`）· `user_resumed` · `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
-  `host_delete` / `owner_left` / `empty` / `presence_lost`。管理コマンドが閉じたものは `stale` / `expired` / `presence_lost`）·
+  `host_delete` / `owner_left` / `empty` / `presence_lost` / `replaced`（固定ルームに別の作品が読み込まれた）。
+  管理コマンドが閉じたものは `stale` / `expired` / `presence_lost` / `unused`（固定ルームの「続きから」で作ったのに誰も
+  入らなかった）、REST API が閉じたものは `fixed_room_deleted`）·
+  固定ルームの `fixed_room_created` · `fixed_room_deleted` · `fixed_room_resumed` · `fixed_room_load_failed`（`fixed_room_id`。
+  固定ルームのコードは出さない）· `fixed_room_fold_failed` · `fixed_room_follow_failed` · `fixed_room_lookup_failed`（ERROR）·
   `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
   流量の上限で捨てた接続と action の組ごとに 1 回だけ）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
@@ -171,6 +178,40 @@ Helm が Service 名 `<release>-django` を渡す）。
     トリガーで同期し、0012 がモデルだけを消し（DB はそのまま。前のリリースへ戻せた）、0013 が元のテーブル ·
     トリガー · 関数を DB から消した。0013 を当てた後は、0012 より前のリリースへ戻せない。0013 の逆向きは
     空のテーブルを作り直すだけ（開発 · テストで前の migration へ戻るためのもの。行は戻らない）。
+- **固定ルーム（`fixed_rooms.py`）**: ずっと同じ共有 URL（`/room?code=<12 文字>`）で集まれ、作品を差し替えられる
+  ルーム。1 回ごとの集まりは今までどおりの `Room` で、固定ルームの側の `FixedRoom.session`（`Room` への
+  OneToOne）で結び付ける。入退室 · 同期 · 統計 · 寿命（24 時間）は `Room` のまま変えない。
+  - **`Room` に列を足さない。** `RoomEntryStat` と同じ理由（本番の migrate は新しい Pod が動き出した後に走るので、
+    `Room` に列を足すと migrate までの間ルームを引けなくなる）。ふつうのルームの処理から固定ルームの表に触る所
+    （閉じるときのしおり · 話が移ったときの履歴 · 入室の応答の `fixed_room` · cron）は、表がまだ無くても止めない
+    （`repository._guarded` · `fixed_room_of` · `close_expired_rooms._fixed_room_sessions`）。
+  - コードは base62 の 12 文字（ルームは 11 文字）。共有 URL の形は同じで、長さでどちらの表を引くかが決まる。
+    `GET /api/v1/rooms?code=` に固定ルームのコードを渡すと、続いている集まりのルーム（`code` は固定ルームの
+    コード）を返す。拡張機能の `content-version` がロビーでサービスを調べるのに使う。
+  - **読み込み**: WebSocket の `create` に `fixed_code`（とオーナーだけが読み込める固定ルームでは `owner_key`）を
+    付ける。固定ルームの行をロックして新しい `Room` を作り、結び付け直し、しおり · 履歴をその話にする。続いていた
+    前の集まりがあれば、そこにいた全員へ `room_moved`（サービス · `part_id` · 新しい `room_id` · 題名 · 読み込んだ人）を
+    送ってから、ふつうに閉じる（`room_deleted` も届く。`room_moved` を知らない版の拡張機能のため）。URL は載せない
+    （受け手が組む）。読み込めなければ `failed_load` を返して接続を閉じる。`create` / `join` の応答には
+    `fixed_room`（コード · 名前）を載せ、`room_code` は固定ルームのコードにする（共有 URL が固定の URL になる）。
+  - **しおり**（`bookmark_*`）: 読み込んだとき · 話が移ったとき（`follow_part`）· 集まりが閉じるとき
+    （`close_room_now`。Redis の再生状態の位置から 10 秒戻す。状態が無ければ話はそのまま）に書く。閉じるときに
+    `session` を外す。前の集まりを差し替えで閉じるときは、もう結び付いていないので書かない。
+  - **履歴**（`FixedRoomHistory`）: 話が固定ルームの話になるたびに 1 行。直前と同じ話なら時刻だけを新しくする。
+    固定ルームごとに新しい方から `HISTORY_LIMIT`（100）行。誰が見たかは持たない。
+  - **続きから**（`POST /api/v1/fixed-rooms/{code}/session`）: しおりから `Room` を作り、在室情報を開き、再生状態を
+    停止で始めておく（`presence.start_playback`）。最初に入った人がホストになる（`ensure_host`）。続いている集まりが
+    あればそれを返す（固定ルームの行のロックで、同時に押されても 1 つ）。誰も入らなかった集まりは
+    `close_expired_rooms` が閉じる（`reason` は `unused`。作成から 5 分 · 入室順の採番が 0 · 固定ルームの集まり）。
+  - **オーナー**: 拡張機能が作る匿名の鍵（32 バイトの乱数の base64url。`chrome.storage.sync`）。REST は
+    `X-Owner-Key` ヘッダーで受け、DB には SHA-256（`owner_key_hash`）だけを持つ。鍵も固定ルームのコードもログに
+    出さない（ログは `fixed_room_id`）。1 つの鍵で `MAX_FIXED_ROOMS_PER_OWNER`（5）まで（鍵ごとの
+    `pg_advisory_xact_lock` で、同時に作っても超えない）。作る · 変える · URL の作り直し · 履歴の消去 · 削除は
+    オーナーだけ。読む · 続きからは、コードを知っていれば誰でもできる。
+  - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
+  - REST の書き込みは IP ごとに回数を抑える（`fixed_room_views.py` の `FixedRoomWriteThrottle` · `FixedRoomSessionThrottle`。
+    IP は `client_ip`）。名前は 1〜30 文字で、制御文字 · 書式文字は使えない（`clean_name`。拡張機能の
+    `cleanFixedRoomName` と同じ規則）。名前は OGP に出る。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。
@@ -186,6 +227,8 @@ Helm が Service 名 `<release>-django` を渡す）。
     同じ形（`room_id` · `code` · `service`（`Service.slug`）· `title` · `meta` · `redirect_url`）を返す。
     生きているルームだけを返し、無ければ 404。サービスはパスに入れない（応答の `service` で分かる）。
   - 統計は `GET /api/v1/statistics/<名前>`。全サービスの合算。
+  - 固定ルームは `/api/v1/fixed-rooms`（上の「固定ルーム」）。REST の書き込みの口はここだけで、認証は DRF ではなく
+    `X-Owner-Key` を view で見る（`DEFAULT_AUTHENTICATION_CLASSES` は空のまま）。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、

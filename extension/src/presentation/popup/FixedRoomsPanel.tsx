@@ -202,7 +202,7 @@ function Rooms({
 function statusText(room: FixedRoomOption): string {
   switch (room.state) {
     case "live":
-      return `${room.members}人が視聴中${room.bookmark ? `：${room.bookmark.title}` : ""}`;
+      return `${room.members > 0 ? `${room.members}人が視聴中` : "まだ誰もいません"}${room.bookmark ? `：${room.bookmark.title}` : ""}`;
     case "idle":
       return room.bookmark ? `前回：${room.bookmark.title}` : "誰もいません";
     case "empty":

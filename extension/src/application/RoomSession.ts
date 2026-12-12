@@ -749,12 +749,21 @@ export class RoomSession {
         this.deps.stats.roomCreated();
         this.startHeartbeat();
         sidebar.showSharePanel();
-        notifier.success("ルームの作成に成功しました");
-        sidebar.addHistory({
-          direction: "system",
-          icon: "party",
-          label: "ルームを作成しました",
-        });
+        if (message.fixed_room) {
+          notifier.success(`「${message.fixed_room.name}」に読み込みました`);
+          sidebar.addHistory({
+            direction: "system",
+            icon: "party",
+            label: "固定ルームに読み込みました",
+          });
+        } else {
+          notifier.success("ルームの作成に成功しました");
+          sidebar.addHistory({
+            direction: "system",
+            icon: "party",
+            label: "ルームを作成しました",
+          });
+        }
         if (
           this.pendingSettings &&
           !isDefaultRoomSettings(this.pendingSettings)

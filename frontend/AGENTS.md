@@ -158,6 +158,22 @@ DMM TV のロビーは 4 秒たっても `data-extension-version` が無けれ�
 サービスごとの最初に対応した版は `components/lobby/extension.tsx` の `MIN_EXTENSION_VERSION`。
 probe のパスは古い版の manifest に合わせてあるので変えない。
 
+**固定ルームのロビー**（`/room?code=<12 文字>`。`components/lobby/FixedRoomLobby.tsx`）: 固定ルームのコードは
+12 文字（ルームは 11 文字）で、URL の形は同じ。ページ（サーバー）が `GET /api/v1/fixed-rooms/{code}` を始め、
+client が `use()` で読む。
+
+- 集まりが続いていれば（`live`）、ふつうのロビー（`LobbyView`）に任せる。`GET /api/v1/rooms?code=` が固定ルームの
+  コードで続いている集まりのルームを返すので、拡張機能の確認 · 移動 · 古い版の退避はそのまま動く。
+  `.chrome_extension_field` は `FixedRoomLobby` が描いたものを使い続ける（`LobbyView` の `fieldRef`。作り直すと、
+  拡張機能がもう書いた目印と判定が消える）。
+- 誰もいなければ（`idle`）、しおり（前回の話 · 位置）と「続きから見る」（`POST /api/v1/fixed-rooms/{code}/session`）。
+  始めたら `LobbyView` に任せる。何も読み込まれていなければ（`empty`）、読み込み方と「作品を選ぶ」を出して待つ。
+  待つ間は 3 秒ごとに読み直し（裏のタブでは読まない）、`live` になったら移る。視聴の履歴（新しい方から 10 件）も出す。
+- 拡張機能の目印が 4 回読んでも無ければ、待ったまま「拡張機能が見つかりません」を出す。
+- OGP は固定ルームの名前を出し、作品は出さない（作品は替わるので、SNS に残ったカードと食い違わない）。名前は
+  誰でも決められる文字なので、`loadOgCardFonts` の `title` を使う。タイマー画面（`?timer=true`）は続いている
+  集まりのものだけ。
+
 拡張機能との結合は `d-party.net` か、dev ビルドの拡張機能（`http://localhost/room?code=…` ·
 `http://localhost/anime-store/lobby/*`）で確かめる。
 

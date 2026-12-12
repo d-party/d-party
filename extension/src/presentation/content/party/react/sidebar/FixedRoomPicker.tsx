@@ -224,9 +224,10 @@ function statusOf(option: FixedRoomOption): { text: string; live: boolean } {
   }
   switch (option.state) {
     case "live":
+      // 「続きから」で始まったばかりの集まりは、まだ誰もいないことがある。
       return {
-        text: `${option.members}人が視聴中${option.bookmark ? `：${option.bookmark.title}` : ""}`,
-        live: true,
+        text: `${option.members > 0 ? `${option.members}人が視聴中` : "まだ誰もいません"}${option.bookmark ? `：${option.bookmark.title}` : ""}`,
+        live: option.members > 0,
       };
     case "idle":
       return {

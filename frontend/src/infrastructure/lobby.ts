@@ -1,15 +1,34 @@
-import { roomByCode, roomById } from "@/infrastructure/api/generated/d-party";
-import type { Room } from "@/infrastructure/api/generated/model";
+import {
+  fixedRoomByCode,
+  fixedRoomResume,
+  roomByCode,
+  roomById,
+} from "@/infrastructure/api/generated/d-party";
+import type {
+  FixedRoomDetail,
+  Room,
+} from "@/infrastructure/api/generated/model";
 import type { RoomLink } from "@/lib/links";
 
-export type { Room };
+export type { FixedRoomDetail, Room };
 
 /** Same shape Django's `<uuid:room_id>` converter accepts. */
 const ROOM_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** ルームのコードの形（backend の `streamer/codes.py`。base62 の 11 文字）。 */
-const ROOM_CODE_PATTERN = /^[0-9A-Za-z]{11}$/;
+/**
+ * 共有 URL のコードの形（backend の `streamer/codes.py`。base62 の 11 文字）。固定ルームは 12 文字で、
+ * `GET /api/v1/rooms?code=` は続いている集まりのルームを返す。
+ */
+const ROOM_CODE_PATTERN = /^[0-9A-Za-z]{11,12}$/;
+
+/** 固定ルームのコードの形（base62 の 12 文字）。 */
+const FIXED_ROOM_CODE_PATTERN = /^[0-9A-Za-z]{12}$/;
+
+/** 共有 URL のコードが固定ルームのものか（ルームのコードは 11 文字）。 */
+export function isFixedRoomCode(code: string): boolean {
+  return FIXED_ROOM_CODE_PATTERN.test(code);
+}
 
 export function isRoomId(value: string): boolean {
   return ROOM_ID_PATTERN.test(value);
@@ -57,4 +76,58 @@ export function resolveRoomForMetadata(link: RoomLink): Promise<Room | null> {
     // generateMetadata awaits this, so a hanging backend would block the page.
     signal: AbortSignal.timeout(1500),
   });
+}
+
+/** 固定ルームの今の状態。`error` は応答が無い · 想定外の応答（呼ぶ側は前の値のまま続ける）。 */
+export type FixedRoomLoad =
+  | { status: "found"; room: FixedRoomDetail }
+  | { status: "missing" }
+  | { status: "error" };
+
+/** `code` の固定ルームの状態 · しおり · 履歴 · 続いている集まり（例外は投げない）。 */
+export async function loadFixedRoom(
+  code: string,
+  options?: RequestOptions,
+): Promise<FixedRoomLoad> {
+  if (!isFixedRoomCode(code)) return { status: "missing" };
+  try {
+    const res = await fixedRoomByCode(code, options);
+    if (res.status === 200) return { status: "found", room: res.data };
+    return res.status === 404 ? { status: "missing" } : { status: "error" };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+/** ロビーの最初の表示のために、サーバーで引く（応答の無い backend でページを止めない）。 */
+export function loadFixedRoomOnServer(code: string): Promise<FixedRoomLoad> {
+  return loadFixedRoom(code, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(1500),
+  });
+}
+
+/** メタデータと OGP 画像のための固定ルーム（名前）。引けなければ `null`。 */
+export async function resolveFixedRoomForMetadata(
+  code: string,
+): Promise<FixedRoomDetail | null> {
+  const load = await loadFixedRoom(code, {
+    next: { revalidate: 600 },
+    signal: AbortSignal.timeout(1500),
+  });
+  return load.status === "found" ? load.room : null;
+}
+
+/**
+ * 「続きから見る」。しおりから集まりを始める（もう続いていればそれ）。始められなければ `null`
+ * （固定ルームが無い · 何も読み込まれていない · 応答が無い）。
+ */
+export async function resumeFixedRoom(code: string): Promise<Room | null> {
+  if (!isFixedRoomCode(code)) return null;
+  try {
+    const res = await fixedRoomResume(code);
+    return res.status === 200 ? res.data : null;
+  } catch {
+    return null;
+  }
 }

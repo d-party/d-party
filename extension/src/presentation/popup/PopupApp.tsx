@@ -17,7 +17,7 @@ import {
 } from "@d-party/ui";
 
 import { BrandHeader } from "./BrandHeader";
-import { FixedRoomsPanel } from "./FixedRoomsPanel";
+import { type FixedRoomsApi, FixedRoomsPanel } from "./FixedRoomsPanel";
 import { InfoPanel } from "./InfoPanel";
 import { PersonalStatsPanel } from "./PersonalStatsPanel";
 import { ReactionsPanel } from "./ReactionsPanel";
@@ -53,10 +53,13 @@ const POPUP_MAX_HEIGHT = "max-h-[600px]";
 export interface PopupAppProps {
   /** 配信中のアナウンスの取得（Storybook で差し替える）。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
+  /** 固定ルームの API（Storybook で差し替える）。 */
+  fixedRoomsApi?: FixedRoomsApi;
 }
 
 export function PopupApp({
   loadAnnouncements = fetchActiveAnnouncements,
+  fixedRoomsApi,
 }: PopupAppProps): React.JSX.Element {
   const { settings, update } = useSettings();
   const [tab, setTab] = useState<string>(TABS[0].value);
@@ -112,7 +115,7 @@ export function PopupApp({
           {/* 開いたときに取りに行く（forceMount しない。ポップアップを開くたびに API を叩かない）。 */}
           <TabsContent value="fixed" className={OVERLAY_PANEL}>
             <main className="p-4">
-              <FixedRoomsPanel />
+              <FixedRoomsPanel api={fixedRoomsApi} />
             </main>
           </TabsContent>
 

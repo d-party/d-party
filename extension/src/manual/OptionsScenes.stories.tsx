@@ -4,7 +4,11 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { OptionsApp } from "@/presentation/options/OptionsApp";
 import { installChromeMock } from "@/components/storybookChromeMock";
 
-import { SAKURA_STORAGE, announcementsOf } from "./fixtures";
+import {
+  MANUAL_FIXED_ROOMS_API,
+  SAKURA_STORAGE,
+  announcementsOf,
+} from "./fixtures";
 
 function withMock(initial: Record<string, unknown>): Decorator {
   return (Story) => {
@@ -22,7 +26,10 @@ const meta: Meta<typeof OptionsApp> = {
   component: OptionsApp,
   parameters: { layout: "fullscreen" },
   // 既定では backend からアナウンスを取りにいく。撮影結果が変わらないよう、出さない。
-  args: { loadAnnouncements: announcementsOf() },
+  args: {
+    loadAnnouncements: announcementsOf(),
+    fixedRoomsApi: MANUAL_FIXED_ROOMS_API,
+  },
 };
 export default meta;
 type Story = StoryObj<typeof OptionsApp>;

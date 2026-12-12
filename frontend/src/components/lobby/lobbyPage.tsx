@@ -2,11 +2,17 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { BgGlow } from "@/components/ui/BgGlow";
-import { resolveRoomForMetadata } from "@/infrastructure/lobby";
+import {
+  isFixedRoomCode,
+  loadFixedRoomOnServer,
+  resolveFixedRoomForMetadata,
+  resolveRoomForMetadata,
+} from "@/infrastructure/lobby";
 import { LOBBY_SERVICE_NAME, type RoomLink, roomLinkPath } from "@/lib/links";
 import { OPEN_GRAPH_BASE } from "@/lib/metadata";
 import { OG_SIZE, ROOM_OG_ALT } from "@/lib/og/card";
 
+import { FixedRoomLobby } from "./FixedRoomLobby";
 import { LobbyNotice, LobbyStage } from "./LobbyNotice";
 import { LobbyView } from "./LobbyView";
 
@@ -28,6 +34,9 @@ export async function lobbyMetadata(
   const images = imagePath && [
     { url: imagePath, ...OG_SIZE, alt: ROOM_OG_ALT, type: "image/png" },
   ];
+  if ("code" in link && isFixedRoomCode(link.code)) {
+    return fixedRoomMetadata(link.code, images || undefined);
+  }
   const room = await resolveRoomForMetadata(link);
   const title = room?.title.trim() ?? "";
   // コードで開くロビーは、ルームが引けないとサービスが分からない。
@@ -61,6 +70,45 @@ export async function lobbyMetadata(
   };
 }
 
+type OgImages = { url: string; alt: string; type: string }[];
+
+/**
+ * 固定ルームのロビーのタイトル · 説明 · OGP。固定ルームの名前を出す（作品は替わるので出さない。SNS に
+ * 残ったカードと食い違わないように）。名前は誰でも決められる文字なので、画像では描ける字に切る
+ * （`roomImageResponse`）。
+ */
+async function fixedRoomMetadata(
+  code: string,
+  images: OgImages | undefined,
+): Promise<Metadata> {
+  const fixed = await resolveFixedRoomForMetadata(code);
+  const name = fixed?.name.trim() ?? "";
+  const pageTitle = name
+    ? `「${name}」で一緒に視聴`
+    : "固定ルームに参加して同時視聴";
+  const description = name
+    ? `固定ルーム「${name}」。dアニメストア・DMM TV の動画を、リンクを開いて友だちと同時視聴しよう。`
+    : "dアニメストア・DMM TV の動画を、リンクを開いて友だちと同時視聴しよう。";
+  return {
+    title: pageTitle,
+    description,
+    robots: { index: false, follow: false },
+    openGraph: {
+      ...OPEN_GRAPH_BASE,
+      title: pageTitle,
+      description,
+      url: roomLinkPath({ code }),
+      ...(images ? { images } : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: pageTitle,
+      description,
+      ...(images ? { images } : {}),
+    },
+  };
+}
+
 export function LobbyPage({ link }: { link: RoomLink }): React.JSX.Element {
   return (
     <>
@@ -73,7 +121,14 @@ export function LobbyPage({ link }: { link: RoomLink }): React.JSX.Element {
           </LobbyStage>
         }
       >
-        <LobbyView link={link} />
+        {"code" in link && isFixedRoomCode(link.code) ? (
+          <FixedRoomLobby
+            code={link.code}
+            initial={loadFixedRoomOnServer(link.code)}
+          />
+        ) : (
+          <LobbyView link={link} />
+        )}
       </Suspense>
     </>
   );
