@@ -72,13 +72,13 @@ def _is_alive(room: Room | Room) -> bool:
 
 
 @pytest.mark.django_db
-def test_closes_rooms_older_than_48_hours_even_if_in_use():
-    expired = _make_room(datetime.timedelta(hours=49), users=2)
-    young = _make_room(datetime.timedelta(hours=47), users=2)
+def test_closes_rooms_older_than_24_hours_even_if_in_use():
+    expired = _make_room(datetime.timedelta(hours=25), users=2)
+    young = _make_room(datetime.timedelta(hours=23), users=2)
 
     call_command("close_expired_rooms")
 
-    # 直近に更新されていても（＝利用中でも）48 時間を超えたルームは閉じる。
+    # 直近に更新されていても（＝利用中でも）24 時間を超えたルームは閉じる。
     assert _is_alive(expired) is False
     assert presence.room_exists(expired.room_id) is False
     assert presence.count_members(expired.room_id) == 0
@@ -88,7 +88,7 @@ def test_closes_rooms_older_than_48_hours_even_if_in_use():
 
 @pytest.mark.django_db
 def test_folds_reactions_of_closed_rooms():
-    expired = _make_room(datetime.timedelta(hours=49))
+    expired = _make_room(datetime.timedelta(hours=25))
     young = _make_room(datetime.timedelta(hours=1))
     react(expired, "S")
     react(expired, "S")
@@ -103,7 +103,7 @@ def test_folds_reactions_of_closed_rooms():
 
 @pytest.mark.django_db
 def test_notifies_connections_still_in_the_room():
-    expired = _make_room(datetime.timedelta(hours=49))
+    expired = _make_room(datetime.timedelta(hours=25))
     layer = get_channel_layer()
     channel = async_to_sync(layer.new_channel)()
     async_to_sync(layer.group_add)(str(expired.room_id), channel)
@@ -144,7 +144,7 @@ def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
 ):
     from .management.commands import close_expired_rooms
 
-    _make_room(datetime.timedelta(hours=49))
+    _make_room(datetime.timedelta(hours=25))
     notified = []
     monkeypatch.setattr(close_expired_rooms, "close_room_now", lambda room_id: False)
     monkeypatch.setattr(close_expired_rooms, "notify_room_deleted", notified.append)
@@ -164,7 +164,7 @@ def test_channel_layer_failure_does_not_fail_the_run(monkeypatch, caplog):
         async def group_send(self, group, message):
             raise ConnectionError("redis is down")
 
-    expired = _make_room(datetime.timedelta(hours=49))
+    expired = _make_room(datetime.timedelta(hours=25))
     monkeypatch.setattr(close_expired_rooms, "get_channel_layer", BrokenLayer)
 
     call_command("close_expired_rooms")
@@ -180,9 +180,9 @@ def test_channel_layer_failure_does_not_fail_the_run(monkeypatch, caplog):
 
 @pytest.mark.django_db
 def test_closes_expired_dmm_rooms_too(caplog):
-    expired = _make_dmm_room(datetime.timedelta(hours=49), users=2)
-    young = _make_dmm_room(datetime.timedelta(hours=47), users=2)
-    anime = _make_room(datetime.timedelta(hours=49))
+    expired = _make_dmm_room(datetime.timedelta(hours=25), users=2)
+    young = _make_dmm_room(datetime.timedelta(hours=23), users=2)
+    anime = _make_room(datetime.timedelta(hours=25))
 
     call_command("close_expired_rooms")
 
@@ -192,10 +192,10 @@ def test_closes_expired_dmm_rooms_too(caplog):
     assert presence.count_members(young.room_id) == 2
     assert _is_alive(anime) is False
     (summary,) = _events(caplog, "expired_rooms_closed")
-    assert (summary.rooms, summary.hours) == (2, 48)
+    assert (summary.rooms, summary.hours) == (2, 24)
     assert (
         summary.getMessage()
-        == "closed 2 room(s) older than 48 hour(s) and 0 room(s) without presence"
+        == "closed 2 room(s) older than 24 hour(s) and 0 room(s) without presence"
     )
     closed = {(r.service, r.room_id, r.reason) for r in _events(caplog, "room_closed")}
     assert closed == {
@@ -206,7 +206,7 @@ def test_closes_expired_dmm_rooms_too(caplog):
 
 @pytest.mark.django_db
 def test_folds_reactions_of_closed_dmm_rooms_into_dmm_stats():
-    expired = _make_dmm_room(datetime.timedelta(hours=49))
+    expired = _make_dmm_room(datetime.timedelta(hours=25))
     react(expired, "S")
     react(expired, "C")
 
@@ -221,7 +221,7 @@ def test_folds_reactions_of_closed_dmm_rooms_into_dmm_stats():
 
 @pytest.mark.django_db
 def test_notifies_connections_still_in_a_dmm_room():
-    expired = _make_dmm_room(datetime.timedelta(hours=49))
+    expired = _make_dmm_room(datetime.timedelta(hours=25))
     layer = get_channel_layer()
     channel = async_to_sync(layer.new_channel)()
     async_to_sync(layer.group_add)(str(expired.room_id), channel)

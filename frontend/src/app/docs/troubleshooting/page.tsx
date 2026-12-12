@@ -145,7 +145,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
           招待リンクのルームがもう終わっているか、リンクが途中で切れています。ルームは、全員が退室して約
           1
           分たったとき、オーナーが削除したとき、自動削除がオンのルームでオーナーが退室したとき、作成から
-          48 時間たったときに終わります（
+          24 時間たったときに終わります（
           <TextLink href={`${docPath("leave")}#end`}>
             ルームが終わる条件
           </TextLink>

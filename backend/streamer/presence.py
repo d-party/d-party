@@ -38,7 +38,7 @@ from django.conf import settings
 
 from .playback import Outcome, Playback
 
-# ルームは作成から 48 時間で強制クローズされる（close_expired_rooms。cron は毎時）。それより
+# ルームは作成から 24 時間で強制クローズされる（close_expired_rooms。cron は毎時）。それより
 # 長く残して、生きているルームのキーが先に消えないようにする。
 ROOM_TTL_SECONDS = 72 * 60 * 60
 # 応答しない Redis で consumer のスレッドを塞がない。

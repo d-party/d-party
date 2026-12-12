@@ -37,7 +37,7 @@ streamer/       同時視聴のコア
   fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
   signals.py      管理画面のアカウントまわりの監査ログ（パスキーの登録・削除）
   management/commands/close_active_sessions.py   起動時の ghost 回収
-  management/commands/close_expired_rooms.py     48 時間を超えたルームと、在室情報が消えたルームの強制クローズ（cron）
+  management/commands/close_expired_rooms.py     24 時間を超えたルームと、在室情報が消えたルームの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
 api/            DRF（統計 · バージョン確認 · ルームの取得 · 配信中のアナウンス）
 templates/admin/ 管理画面トップ（Unfold ダッシュボード）· ログイン画面とパスキー一覧への差し込み
@@ -138,7 +138,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   - キーはルームごとに `dparty:room:<room_id>:meta` / `:members`（再接続トークンと今の接続も持つ）/ `:order` /
     `:reactions` · `:effects`（ルームが終わるまで数えている分）/ `:playback`（再生状態。下の「再生の同期」）。入室順は時計ではなく
     ルームごとの連番で決める（ホスト委譲は最も早く入った在室者へ）。どのキーにも 72 時間の期限を付ける
-    （ルームの寿命 48 時間より長く）。
+    （ルームの寿命 24 時間より長く）。
   - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
     目印（`meta` の `alive`）が無いルームは、気付いた接続（`RoomLostError`）· 入室しようとした接続 ·
     `close_expired_rooms` のどれかが通常どおり閉じ（論理削除）、`room_deleted` を
@@ -319,10 +319,10 @@ Helm が Service 名 `<release>-django` を渡す）。
     （`extension/tests/sync/fakeServer.mjs` の `decide`）も一緒に直す。
 - **ghost の回収**: graceful でない停止で alive のまま残ったルームは、起動時の
   `close_active_sessions` が全サービス（`SERVICES`）について `updated_at` が 1 日以上前のものだけ閉じる（別 Pod の稼働中セッションを巻き込まない）。
-  退室できなかった在室者は Redis に残り、ルームが閉じるとき（遅くとも 48 時間）に消える。
+  退室できなかった在室者は Redis に残り、ルームが閉じるとき（遅くとも 24 時間）に消える。
   閉じたルームは 1 件ずつ `room_closed`（`reason` は `stale`）、最後に件数を `stale_sessions_closed`
   で記録する。結果は stdout のテキストではなくログで出す（本番のログを全行 JSON に保つため）。
-- **ルームの寿命**: 作成（`created_at`）から 48 時間を超えたルームは、在室中でも
+- **ルームの寿命**: 作成（`created_at`）から 24 時間を超えたルームは、在室中でも
   `close_expired_rooms` が全サービス（`SERVICES`）について強制クローズする（統計に alive のまま残さない）。ホストの `delete_room` と同じく
   リアクション · エフェクトを統計へ足し、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
   在室情報が消えたルーム（作成から 5 分以内は除く）も同じ run で閉じる（`reason` は `presence_lost`）。起動時ではなく
