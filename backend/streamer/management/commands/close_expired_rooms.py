@@ -3,7 +3,7 @@
 A room normally ends when its host deletes it or when it stays empty past the
 grace period. Rooms that miss both paths stay ``alive`` and keep counting as
 active in the statistics, so this command closes every room created more than
-``--hours`` ago (48 by default), whether or not anyone is still connected,
+``--hours`` ago (24 by default), whether or not anyone is still connected,
 for every streaming service (dアニメストア and DMM TV).
 
 It also closes the rooms whose presence (participants, host: Redis, see
@@ -35,7 +35,7 @@ from streamer.repository import close_room_now
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MAX_AGE_HOURS = 48
+DEFAULT_MAX_AGE_HOURS = 24
 # 在室情報（Redis）は、ルームの行を作った直後に書く。作ったばかりのルームを、その合間に
 # 「在室情報が無い」と見誤って閉じない。
 PRESENCE_GRACE = datetime.timedelta(minutes=5)

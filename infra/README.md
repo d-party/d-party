@@ -169,7 +169,7 @@ sequenceDiagram
 > 畳み込みます。
 >
 > **ルームの寿命**：閉じられずに残ったルームが統計に数えられ続けないよう、CronJob
-> `<release>-close-expired-rooms` が毎時 `close_expired_rooms` を走らせ、**作成から 48 時間を
+> `<release>-close-expired-rooms` が毎時 `close_expired_rooms` を走らせ、**作成から 24 時間を
 > 超えたルームを在室中でも強制クローズ**します（`room_deleted` を配信）。間隔と閾値は
 > `closeExpiredRooms.schedule` / `closeExpiredRooms.maxAgeHours`、止めるなら
 > `closeExpiredRooms.enabled=false`。

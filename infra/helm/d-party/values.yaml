@@ -98,7 +98,7 @@ closeExpiredRooms:
   enabled: true
   # 毎時 17 分（クラスタのタイムゾーン。毎時なのでずれても影響しない）。
   schedule: "17 * * * *"
-  maxAgeHours: 48
+  maxAgeHours: 24
   backoffLimit: 1
   activeDeadlineSeconds: 600
   resources:
