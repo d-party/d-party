@@ -5,6 +5,7 @@ import {
   LoaderCircle,
   LogOut,
   PartyPopper,
+  Pin,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -30,6 +31,7 @@ import { RoomSettings } from "./RoomSettings";
 const DELETE_HOLD_MS = 3000;
 const DELETE_HOLD_SECONDS = DELETE_HOLD_MS / 1000;
 const DELETE_LABEL = `ルームを削除（${DELETE_HOLD_SECONDS}秒長押し）`;
+const END_SESSION_LABEL = `視聴を終わる（${DELETE_HOLD_SECONDS}秒長押し）`;
 
 function OwnerBadge(): React.JSX.Element {
   return (
@@ -86,6 +88,7 @@ function UpdateRequiredNotice(): React.JSX.Element {
 
 export function CreatePanel({
   onCreateRoom,
+  onOpenFixedRooms,
   maintenance = false,
   updateRequired = false,
   pending = false,
@@ -93,6 +96,8 @@ export function CreatePanel({
   onChangeDraftSettings,
 }: {
   onCreateRoom: () => void;
+  /** 「固定ルームに読み込む」の画面を開く。省くとボタンを出さない。 */
+  onOpenFixedRooms?: () => void;
   /** ヘルスチェックが通っていない間は作成させない。 */
   maintenance?: boolean;
   /** 拡張機能が backend の求める版に届いていなければ作成させず、アップデートを促す。 */
@@ -171,6 +176,27 @@ export function CreatePanel({
             )}
           </Button>
         )}
+
+        {onOpenFixedRooms && (
+          <div className="flex flex-col gap-2">
+            <div
+              className="flex items-center gap-2.5 text-[11px] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
+              aria-hidden
+            >
+              または
+            </div>
+            <Button
+              variant="outline"
+              className="w-full border-amber-500/50 text-amber-700 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-300"
+              onClick={onOpenFixedRooms}
+            >
+              <Pin aria-hidden /> 固定ルームに読み込む
+            </Button>
+            <p className="text-center text-[11px] text-muted-foreground">
+              いつも同じ URL のルームで、この話を見ます
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -226,12 +252,15 @@ export function ControlPanel({
   onLeave,
   onDeleteRoom,
   isOwner,
+  fixedRoom = false,
   roomSettings,
   onChangeRoomSettings,
 }: {
   onLeave: () => void;
   onDeleteRoom: () => void;
   isOwner: boolean;
+  /** 固定ルームの集まり。ルームを消しても固定ルームは残るので、「今回の視聴を終わる」と言う。 */
+  fixedRoom?: boolean;
   roomSettings: RoomSettingsValue;
   onChangeRoomSettings: (next: RoomSettingsValue) => void;
 }): React.JSX.Element {
@@ -258,14 +287,21 @@ export function ControlPanel({
         <div className="flex flex-col gap-3 border-t border-border pt-6">
           <div>
             <div className="flex items-center gap-1.5">
-              <p className="text-sm font-semibold">ルームを削除</p>
+              <p className="text-sm font-semibold">
+                {fixedRoom ? "今回の視聴を終わる" : "ルームを削除"}
+              </p>
               <OwnerBadge />
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              オーナーのみが実行できます。全員が退室になります。
+              {fixedRoom
+                ? "オーナーのみが実行できます。全員が退室になります。固定ルームは残り、同じ URL から続きを見られます。"
+                : "オーナーのみが実行できます。全員が退室になります。"}
             </p>
           </div>
-          <HoldToDeleteButton onConfirm={onDeleteRoom} />
+          <HoldToDeleteButton
+            onConfirm={onDeleteRoom}
+            label={fixedRoom ? END_SESSION_LABEL : DELETE_LABEL}
+          />
         </div>
       )}
 
@@ -294,8 +330,10 @@ export function ControlPanel({
 /** 長押しで {@link onConfirm} を呼ぶ。押している間、背景が左から満ちる。 */
 function HoldToDeleteButton({
   onConfirm,
+  label = DELETE_LABEL,
 }: {
   onConfirm: () => void;
+  label?: string;
 }): React.JSX.Element {
   const [progress, setProgress] = useState(0);
   const rafRef = useRef<number | null>(null);
@@ -356,7 +394,7 @@ function HoldToDeleteButton({
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
-      aria-label={DELETE_LABEL}
+      aria-label={label}
       className="relative h-10 w-full cursor-pointer select-none overflow-hidden rounded-md border border-destructive/60 bg-destructive/10 px-3 text-sm font-semibold text-destructive transition-all duration-150 ease-out hover:bg-destructive/15 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 active:shadow-none"
     >
       <span
@@ -366,7 +404,7 @@ function HoldToDeleteButton({
       />
       <span className="relative z-10 flex items-center justify-center gap-1.5">
         <Trash2 className="size-4" aria-hidden />
-        {holding ? `押し続けて削除… ${remaining}` : DELETE_LABEL}
+        {holding ? `押し続けてください… ${remaining}` : label}
       </span>
     </button>
   );

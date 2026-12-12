@@ -1,7 +1,7 @@
 import type { SidebarView } from "@/application/ports";
 import type { ConnectionStatus } from "@/domain/connectionStatus";
 import type { HistoryEntryInput } from "@/domain/history";
-import type { User } from "@/domain/protocol";
+import type { FixedRoomRef, User } from "@/domain/protocol";
 import {
   type RoomSettings,
   DEFAULT_ROOM_SETTINGS,
@@ -43,6 +43,10 @@ export interface SidebarState {
   roomSettings: RoomSettings;
   /** ルーム作成前に選んでいる設定。 */
   draftRoomSettings: RoomSettings;
+  /** 固定ルームの集まりに入っていれば、その固定ルーム。 */
+  fixedRoom: FixedRoomRef | null;
+  /** 作成画面のうち、「固定ルームに読み込む」の画面を開いているか。 */
+  pickingFixedRoom: boolean;
 }
 
 const INITIAL_STATE: SidebarState = {
@@ -61,6 +65,8 @@ const INITIAL_STATE: SidebarState = {
   history: [],
   roomSettings: DEFAULT_ROOM_SETTINGS,
   draftRoomSettings: DEFAULT_ROOM_SETTINGS,
+  fixedRoom: null,
+  pickingFixedRoom: false,
 };
 
 const EXPANDED_WIDTH_PX = 320;
@@ -130,6 +136,12 @@ export class SidebarStore {
   setDraftRoomSettings(draftRoomSettings: RoomSettings): void {
     this.patch({ draftRoomSettings });
   }
+  setFixedRoom(fixedRoom: FixedRoomRef | null): void {
+    this.patch({ fixedRoom });
+  }
+  setPickingFixedRoom(pickingFixedRoom: boolean): void {
+    this.patch({ pickingFixedRoom });
+  }
   show(): void {
     this.patch({ visible: true });
   }
@@ -190,6 +202,9 @@ export class SidebarController implements SidebarView {
   }
   setRoomSettings(settings: RoomSettings): void {
     this.store.setRoomSettings(settings);
+  }
+  setFixedRoom(fixedRoom: FixedRoomRef | null): void {
+    this.store.setFixedRoom(fixedRoom);
   }
   resetToCreate(): void {
     this.store.resetToCreate();

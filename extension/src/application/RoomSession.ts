@@ -1,4 +1,5 @@
 import { type EffectType, isEffect } from "@/domain/effects";
+import { type RoomMove, isStreamingService } from "@/domain/fixedRooms";
 import { describeOperation } from "@/domain/history";
 import {
   type CreateEvent,
@@ -6,6 +7,7 @@ import {
   type JoinEvent,
   type NavHint,
   type OutgoingMessage,
+  type RoomMovedEvent,
   type User,
   isNavHint,
 } from "@/domain/protocol";
@@ -53,6 +55,18 @@ export interface RoomSessionDeps {
   userActive?: () => boolean;
   /** 操作ごとの id。既定は乱数。 */
   newOpId?: () => string;
+  /**
+   * 固定ルームの集まりが移った（別の作品が読み込まれた）ので、新しい集まりの再生ページへ移る。
+   * 省くと移らずに作成画面へ戻る。
+   */
+  moveTo?: (move: RoomMove) => void;
+}
+
+/** 固定ルームに読み込むときの宛先（`createRoom`）。 */
+export interface FixedRoomTarget {
+  code: string;
+  /** オーナーの鍵（持っていれば）。オーナーだけが読み込める固定ルームで要る。 */
+  ownerKey?: string;
 }
 
 const SERVER_DISCONNECTED = "サーバーとの通信が終了";
@@ -63,6 +77,8 @@ const RECONNECTING_HISTORY = "接続が切れました（再接続中）";
 const RECONNECTED = "再接続しました";
 const FOLLOW_FAILED =
   "参加者が別の話へ移りましたが、この画面では自動で移れませんでした。同じ話を開くと同期が続きます";
+const LOAD_FAILED =
+  "固定ルームに読み込めませんでした（固定ルームが削除された · オーナーだけが読み込める設定です）";
 /**
  * サーバーがこの code で閉じたら入り直さない。1008 は送った内容を受け付けなかった（入り直しても
  * 繰り返す）、4001 は同じ参加者の別の接続に取って代わられた。
@@ -140,6 +156,8 @@ export class RoomSession {
   private roomSettingsInitialized = false;
   // 作成時に選んだ設定。create の応答後に update_setting で送る。
   private pendingSettings: RoomSettings | null = null;
+  // 固定ルームの集まりが移ったとき、知らせを読む間だけ待ってから移る。
+  private static readonly MOVE_DELAY_MS = 3000;
   private lastOneWayNoticeAt = 0;
   private static readonly ONE_WAY_NOTICE_THROTTLE_MS = 3000;
 
@@ -200,8 +218,16 @@ export class RoomSession {
     return this._roomId;
   }
 
-  /** `settings` は create の応答後に `update_setting` で送る（既定値なら送らない）。 */
-  createRoom(partId: string, title = "", settings?: RoomSettings): void {
+  /**
+   * `settings` は create の応答後に `update_setting` で送る（既定値なら送らない）。`fixedRoom` を渡すと
+   * 固定ルームに読み込む（固定ルームの新しい集まりになり、続いていた集まりの人はここへ移る）。
+   */
+  createRoom(
+    partId: string,
+    title = "",
+    settings?: RoomSettings,
+    fixedRoom?: FixedRoomTarget,
+  ): void {
     this.cancelReconnect();
     this._inRoom = true;
     this.joined = false;
@@ -217,6 +243,12 @@ export class RoomSession {
         title,
         // ルームのタイムラインは、作った人のプレイヤーの今の状態から始まる。
         option: this.deps.player.getOption(),
+        ...(fixedRoom
+          ? {
+              fixed_code: fixedRoom.code,
+              ...(fixedRoom.ownerKey ? { owner_key: fixedRoom.ownerKey } : {}),
+            }
+          : {}),
         request_id: now(),
       });
     });
@@ -761,6 +793,8 @@ export class RoomSession {
           });
         } else if (message.message_type === "room_deleted") {
           this.handleRoomDeleted();
+        } else if (message.message_type === "failed_load") {
+          this.handleLoadFailed();
         } else if (message.message_type === "failed_join") {
           // 戻ろうとしたルームがもう無い。サーバが続けて接続を閉じるが、入り直さない。
           this.cancelReconnect();
@@ -773,6 +807,9 @@ export class RoomSession {
           });
           sidebar.setConnectionStatus("failed");
         }
+        break;
+      case "room_moved":
+        this.handleRoomMoved(message);
         break;
       case "user_add":
         notifier.info(`『${message.user.user_name}』さんが参加 🎉`);
@@ -847,6 +884,7 @@ export class RoomSession {
     room_code,
     user,
     resume_token,
+    fixed_room,
   }: CreateEvent | JoinEvent): void {
     const { sidebar } = this.deps;
     this._roomId = room_id;
@@ -854,18 +892,69 @@ export class RoomSession {
     this.joined = true;
     this.startConnectionTracking();
     sidebar.setSelfUserId(user.user_id);
+    sidebar.setFixedRoom(fixed_room ?? null);
     sidebar.setShareLink(this.deps.shareLinkFor(room_code));
     sidebar.setJoined(true);
     sidebar.setConnectionStatus("connected");
   }
 
   private handleRoomDeleted(): void {
+    this.closeQuietly();
+    this.deps.notifier.alert("ルームが削除されました");
+    this.deps.sidebar.resetToCreate();
+  }
+
+  /** 接続を閉じて、入室前に戻る（切断の知らせ · 再接続はしない）。 */
+  private closeQuietly(): void {
     this.intentionalTeardown = true;
     this.joined = false;
     this.resetRoomState();
     this.deps.client.close();
-    this.deps.notifier.alert("ルームが削除されました");
-    this.deps.sidebar.resetToCreate();
+  }
+
+  /**
+   * 固定ルームに別の作品が読み込まれ、この集まりは閉じる。知らせを出してから、新しい集まりの
+   * 再生ページへ移る。続けて届く `room_deleted` は、もう入室していないので読まない。
+   */
+  private handleRoomMoved(message: RoomMovedEvent): void {
+    const { notifier, sidebar } = this.deps;
+    this.closeQuietly();
+    const what = message.title ? `「${message.title}」` : "別の作品";
+    const label = `『${message.user.user_name}』さんが${what}を固定ルームに読み込みました`;
+    sidebar.addHistory({
+      direction: "system",
+      icon: "party",
+      label,
+      user: message.user.user_name,
+      userIcon: message.user.user_icon,
+    });
+    const { moveTo } = this.deps;
+    if (!moveTo || !isStreamingService(message.service)) {
+      notifier.alert(label);
+      sidebar.resetToCreate();
+      return;
+    }
+    notifier.info(`${label}。移動します`);
+    const move: RoomMove = {
+      service: message.service,
+      partId: message.part_id,
+      roomId: message.room_id,
+    };
+    window.setTimeout(() => moveTo(move), RoomSession.MOVE_DELAY_MS);
+  }
+
+  /** 固定ルームに読み込めなかった。サーバーは続けて接続を閉じる。作成画面へ戻す。 */
+  private handleLoadFailed(): void {
+    const { notifier, sidebar } = this.deps;
+    this.closeQuietly();
+    notifier.alert(LOAD_FAILED);
+    sidebar.addHistory({
+      direction: "system",
+      icon: "error",
+      label: LOAD_FAILED,
+    });
+    sidebar.resetToCreate();
+    sidebar.setConnectionStatus("idle");
   }
 
   private notifyOperation(

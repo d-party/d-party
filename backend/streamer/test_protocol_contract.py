@@ -7,10 +7,9 @@
 import re
 from pathlib import Path
 
-from . import consumers, playback
+from . import consumers, notify, playback
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .format import ResponseBaseFormat
-from .management.commands import close_expired_rooms
 from .models import EffectType, ReactionType
 from .throttle import ACTION_RATES
 
@@ -47,7 +46,7 @@ def test_server_actions_match_format():
 def test_server_message_types_match_the_ones_the_backend_sends():
     (union,) = re.findall(r"message_type:\s*([^;]+);", INCOMING_TS)
     sent = set()
-    for module in (consumers, close_expired_rooms):
+    for module in (consumers, notify):
         source = Path(module.__file__).read_text()
         sent |= set(re.findall(r'message_type="(\w+)"', source))
 

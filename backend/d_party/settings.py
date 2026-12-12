@@ -102,6 +102,7 @@ SPECTACULAR_SETTINGS = {
     # 選択肢の型名（TypeScript の型名になる）。既定の ``LevelEnum`` では何の種別か分からない。
     "ENUM_NAME_OVERRIDES": {
         "AnnouncementLevelEnum": "announcements.models.AnnouncementLevel",
+        "FixedRoomStateEnum": ["empty", "idle", "live"],
     },
 }
 

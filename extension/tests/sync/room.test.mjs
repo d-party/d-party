@@ -690,3 +690,74 @@ test("入室する前は、リアクション · エフェクトを出さず送�
   assert.deepEqual(client.shown, []);
   assert.equal(world.server.received.length, 0);
 });
+
+test("固定ルームに別の作品が読み込まれたら、知らせてから新しい集まりへ移る", async (t) => {
+  const { world, guests } = await room(t, { guests: 1 });
+  const [guest] = guests;
+
+  // 前の集まりを閉じる直前に、サーバーは移動と削除を続けて送る。
+  guest.socket.connection.deliver({
+    action: "room_moved",
+    service: "dmm-tv",
+    part_id: "s1/c4",
+    room_id: "room-2",
+    title: "月面喫茶 第4話",
+    user: { user_id: "x", user_name: "mio" },
+  });
+  guest.socket.connection.deliver({
+    action: "server_message",
+    message_type: "room_deleted",
+  });
+  await world.advance(1000);
+
+  assert.equal(guest.session.inRoom, false);
+  assert.ok(guest.notices.some((notice) => notice.includes("移動します")));
+  // 移動を知っている版は、削除の知らせを出さない。
+  assert.ok(!guest.notices.includes("ルームが削除されました"));
+  // 知らせを読む間は待つ。
+  assert.deepEqual(guest.moves, []);
+  await world.advance(3000);
+  assert.deepEqual(guest.moves, [
+    { service: "dmm-tv", partId: "s1/c4", roomId: "room-2" },
+  ]);
+});
+
+test("固定ルームに読み込めなければ、作成画面へ戻して接続の失敗とは言わない", async (t) => {
+  const world = new World(t);
+  const host = world.client("host", { player: { time: 30 } });
+  const sent = [];
+  const send = host.socket.send.bind(host.socket);
+  host.socket.send = (message) => {
+    sent.push(message);
+    send(message);
+  };
+  // サーバーが断ったときの応答（`failed_load` の後に接続を閉じる）をまねる。
+  host.socket.dropIncoming = (message) => message.action !== "server_message";
+
+  host.session.createRoom("1", "作品", undefined, {
+    code: "abcdefghijkl",
+    ownerKey: "k".repeat(43),
+  });
+  await world.advance(200);
+  assert.equal(sent[0].fixed_code, "abcdefghijkl");
+  assert.equal(sent[0].owner_key, "k".repeat(43));
+  host.socket.connection.deliver({
+    action: "server_message",
+    message_type: "failed_load",
+  });
+  host.socket.connection.closeFromServer(1000);
+  await world.advance(1000);
+
+  assert.equal(host.session.inRoom, false);
+  assert.equal(host.resets, 1);
+  assert.ok(
+    host.notices.some((n) => n.startsWith("固定ルームに読み込めませんでした")),
+  );
+  assert.ok(!host.notices.includes("サーバーへの接続に失敗しました"));
+});
+
+test("ふつうのルームでは、共有パネルに固定ルームを出さない", async (t) => {
+  const { host } = await room(t, { guests: 0 });
+  // 偽のサーバーは固定ルームを知らない（ふつうのルーム）。
+  assert.equal(host.fixedRoom, null);
+});

@@ -17,6 +17,7 @@ import {
 } from "@d-party/ui";
 
 import { BrandHeader } from "./BrandHeader";
+import { FixedRoomsPanel } from "./FixedRoomsPanel";
 import { InfoPanel } from "./InfoPanel";
 import { PersonalStatsPanel } from "./PersonalStatsPanel";
 import { ReactionsPanel } from "./ReactionsPanel";
@@ -105,6 +106,13 @@ export function PopupApp({
           <TabsContent value="settings" forceMount className={OVERLAY_PANEL}>
             <main className="p-4">
               <SettingsPanel settings={settings} update={update} />
+            </main>
+          </TabsContent>
+
+          {/* 開いたときに取りに行く（forceMount しない。ポップアップを開くたびに API を叩かない）。 */}
+          <TabsContent value="fixed" className={OVERLAY_PANEL}>
+            <main className="p-4">
+              <FixedRoomsPanel />
             </main>
           </TabsContent>
 

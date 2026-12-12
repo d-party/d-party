@@ -1,11 +1,14 @@
 import { RoomSession } from "@/application/RoomSession";
 import { PLAYER_EVENTS } from "@/application/SyncEngine";
+import type { FixedRoomOption } from "@/domain/fixedRooms";
 import type { NavHint } from "@/domain/protocol";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { chromeStatsRecorder } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
+import { readOwnerKey } from "@/infrastructure/storage/fixedRoomStorage";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
+import { joinUrlFor } from "../dom/joinUrl";
 import { getParam, partyModeFromUrl, toHttpUrl } from "../dom/utils";
 import { contentSettings, contentSettingsProvider } from "./contentSettings";
 import { PlayerControllerDom, episodeTitle } from "./PlayerControllerDom";
@@ -42,6 +45,7 @@ const {
   backendChecked,
 } = mountSidebar({
   onCreateRoom: () => void createRoomIfAllowed(),
+  onLoadFixedRoom: (option) => void createRoomIfAllowed(option),
   onLeave: () => {
     if (!session.inRoom) return;
     session.leave();
@@ -64,11 +68,12 @@ const {
 const notifier = new ReactNotifier(sidebarStore);
 
 /**
- * サイドバーの「ルームを作成」。ボタンはメンテナンス中 · 拡張機能が古い間は無効にしているが、
- * ヘルスチェック · バージョン確認の応答より先に押されることがあるので、結果を待ってからここでも
- * 確かめる（待つのは確認の途中に押されたときだけで、上限は 5 秒。待つ間はボタンを無効にする）。
+ * サイドバーの「ルームを作成」と「固定ルームに読み込む」（`fixedRoom`）。ボタンはメンテナンス中 ·
+ * 拡張機能が古い間は無効にしているが、ヘルスチェック · バージョン確認の応答より先に押されることが
+ * あるので、結果を待ってからここでも確かめる（待つのは確認の途中に押されたときだけで、上限は 5 秒。
+ * 待つ間はボタンを無効にする）。
  */
-async function createRoomIfAllowed(): Promise<void> {
+async function createRoomIfAllowed(fixedRoom?: FixedRoomOption): Promise<void> {
   sidebarStore.setCreatePending(true);
   try {
     await backendChecked();
@@ -79,6 +84,8 @@ async function createRoomIfAllowed(): Promise<void> {
   if (connectionStatus === "maintenance" || updateRequired) return;
   // 待っている間に重ねて押されても、ルームを 2 つ作らない。
   if (session.inRoom) return;
+  const ownerKey = fixedRoom ? await readOwnerKey() : null;
+  if (session.inRoom) return;
   addControlButtons();
   bindPlayerEvents();
   // タイトルは OGP 用。取れなければ空文字。
@@ -86,6 +93,7 @@ async function createRoomIfAllowed(): Promise<void> {
     getParam("partId") ?? "",
     episodeTitle(),
     sidebarStore.getSnapshot().draftRoomSettings,
+    fixedRoom && { code: fixedRoom.code, ownerKey: ownerKey ?? undefined },
   );
 }
 
@@ -99,6 +107,8 @@ const session: RoomSession = new RoomSession({
   notifier,
   settings: contentSettingsProvider,
   stats: chromeStatsRecorder(),
+  // 固定ルームの集まりが移った（別の作品が読み込まれた）。サービスが変わることもあるので読み込み直す。
+  moveTo: (move) => window.location.assign(joinUrlFor(move)),
 });
 
 sidebarStore.setMode(mode);

@@ -4,6 +4,7 @@ import { Announcements } from "@/components/Announcements";
 import type { Announcement } from "@/domain/announcement";
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
 import { BrandHeader } from "@/presentation/popup/BrandHeader";
+import { FixedRoomsPanel } from "@/presentation/popup/FixedRoomsPanel";
 import { InfoPanel } from "@/presentation/popup/InfoPanel";
 import { PersonalStatsPanel } from "@/presentation/popup/PersonalStatsPanel";
 import { ReactionsPanel } from "@/presentation/popup/ReactionsPanel";
@@ -17,6 +18,8 @@ import { useScrollSpy } from "./useScrollSpy";
 const DESCRIPTIONS: Record<TabValue, string> = {
   settings:
     "表示名とアイコン、サービスごとの有効化、同時視聴とプレイヤーの設定です。変更はその場で保存されます。",
+  fixed:
+    "いつも同じ URL で集まれる固定ルームを作り、管理します。作品は動画のページのサイドバーから読み込みます。",
   reaction: "プレイヤーが送れるリアクションを管理します。",
   stats: "このブラウザでの利用状況から算出する統計情報です。",
   info: "d-party の関連リンクです。",
@@ -113,6 +116,10 @@ export function OptionsApp({
                 update={update}
                 layout="page"
               />
+            </OptionsSection>
+
+            <OptionsSection id="fixed">
+              <FixedRoomsPanel />
             </OptionsSection>
 
             <OptionsSection id="reaction">

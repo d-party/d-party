@@ -1401,7 +1401,7 @@
                     "state": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/StateEnum"
+                                "$ref": "#/components/schemas/FixedRoomStateEnum"
                             }
                         ],
                         "description": "`empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりから続きを始められる）。`live`: 集まりが続いている。\n\n* `empty` - empty\n* `idle` - idle\n* `live` - live"
@@ -1499,7 +1499,7 @@
                     "state": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/StateEnum"
+                                "$ref": "#/components/schemas/FixedRoomStateEnum"
                             }
                         ],
                         "description": "`empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりから続きを始められる）。`live`: 集まりが続いている。\n\n* `empty` - empty\n* `idle` - idle\n* `live` - live"
@@ -1595,6 +1595,15 @@
                 "required": [
                     "data"
                 ]
+            },
+            "FixedRoomStateEnum": {
+                "enum": [
+                    "empty",
+                    "idle",
+                    "live"
+                ],
+                "type": "string",
+                "description": "* `empty` - empty\n* `idle` - idle\n* `live` - live"
             },
             "HourlyAverage": {
                 "type": "object",
@@ -1758,15 +1767,6 @@
                 ],
                 "type": "string",
                 "description": "* `anime-store` - anime-store\n* `dmm-tv` - dmm-tv"
-            },
-            "StateEnum": {
-                "enum": [
-                    "empty",
-                    "idle",
-                    "live"
-                ],
-                "type": "string",
-                "description": "* `empty` - empty\n* `idle` - idle\n* `live` - live"
             },
             "VersionCheckResult": {
                 "type": "object",
