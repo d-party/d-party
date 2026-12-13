@@ -1,6 +1,5 @@
 import datetime
 import logging
-import re
 import urllib.parse
 from collections import Counter
 
@@ -51,9 +50,6 @@ logger = logging.getLogger(__name__)
 
 # ヘルスチェックが Redis の応答を待つ上限（秒）。
 HEALTH_CHECK_REDIS_TIMEOUT_SECONDS = 2
-
-# A strict ``major.minor.patch`` triple.
-_STRICT_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 # 配信中のアナウンスをブラウザ（拡張機能の fetch）に覚えさせる秒数。管理画面での
 # 追加・終了が拡張機能に届くまでの遅れの上限になる。
@@ -127,13 +123,6 @@ def _since(days: int) -> datetime.date:
 
 def _cached(key: str, producer):
     return cache.get_or_set(key, producer, settings.STATS_CACHE_SECONDS)
-
-
-def _parse_strict_version(value: str | None) -> tuple[int, ...] | None:
-    """Parse a strict ``x.y.z`` version into a comparable tuple, else ``None``."""
-    if value is None or not _STRICT_VERSION_RE.match(value):
-        return None
-    return tuple(int(part) for part in value.split("."))
 
 
 def _rooms_per_day(since: datetime.date) -> list[dict]:
@@ -285,10 +274,10 @@ class ChromeExtensionVersionCheckAPI(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        current_version = _parse_strict_version(request.GET["extension-version"])
-        required_version = _parse_strict_version(
-            settings.CHROME_EXTENSION_REQUIRED_VERSION
-        )
+        # Chrome の manifest と同じ形（各部は 0〜65535 の ASCII の数字）だけを読む。``\d+`` で読むと、
+        # 4300 桁を超える数字で ``int()`` が ValueError（500）になり、ASCII でない数字も通ってしまう。
+        current_version = versions.parse(request.GET["extension-version"])
+        required_version = versions.parse(settings.CHROME_EXTENSION_REQUIRED_VERSION)
         if required_version is None:
             # サーバの設定ミス。どの拡張機能にも 406 を返し続けるが、応答は拡張機能の
             # 入力の誤りと同じなので、ここで残さないと気付けない。

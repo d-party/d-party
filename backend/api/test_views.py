@@ -249,6 +249,77 @@ def test_version_check_does_not_blame_the_server_for_a_bad_client_version(
     )
 
 
+class TestVersionCheckInput:
+    """拡張機能のバージョンは Chrome の manifest と同じ形（``x.y.z``。各部は 0〜65535 の ASCII の数字で、0 以外は
+    0 で始めない）だけを読み、ほかは 406 で断る（どれも 500 にしない）。"""
+
+    URL = "/api/v1/chrome-extension/version-check"
+
+    @pytest.mark.parametrize(
+        "version",
+        [
+            "1" * 5000 + ".0.0",
+            "\u0661\u0661.0.0",
+            "1.0.0\n",
+            "01.0.0",
+            "65536.0.0",
+            "1.0",
+            "1.0.0.0",
+            "",
+        ],
+        ids=[
+            "too_many_digits",
+            "arabic_indic_digits",
+            "trailing_newline",
+            "leading_zero",
+            "over_65535",
+            "two_parts",
+            "four_parts",
+            "empty",
+        ],
+    )
+    def test_refused(self, client, settings, caplog, version):
+        """4300 桁を超える数字（``int()`` の上限）でも ValueError にせず、ASCII でない数字も数として読まない。
+
+        サーバの設定ミスとしては記録しない（``required_version_misconfigured`` は出ない）。
+        """
+        settings.CHROME_EXTENSION_REQUIRED_VERSION = "1.0.0"
+
+        response = client.get(self.URL, {"extension-version": version})
+
+        assert response.status_code == 406
+        assert response.json() == {
+            "message": "求めているバージョンの記法と一致しません"
+        }
+        assert not any(
+            getattr(r, "event", None) == "required_version_misconfigured"
+            for r in caplog.records
+        )
+
+    def test_the_largest_version_is_read(self, client, settings):
+        """各部の上限（65535）までは読む。"""
+        settings.CHROME_EXTENSION_REQUIRED_VERSION = "1.0.0"
+
+        response = client.get(self.URL, {"extension-version": "65535.65535.65535"})
+
+        assert response.json() == {"is_possible": True}
+
+    def test_a_required_version_with_too_many_digits_is_a_misconfiguration(
+        self, client, settings, caplog
+    ):
+        """設定の値が読めなくても 500 にせず、設定ミスとして記録して 406 を返す。"""
+        settings.CHROME_EXTENSION_REQUIRED_VERSION = "9" * 5000 + ".0.0"
+
+        response = client.get(self.URL, {"extension-version": "1.0.0"})
+
+        assert response.status_code == 406
+        assert [
+            r
+            for r in caplog.records
+            if getattr(r, "event", None) == "required_version_misconfigured"
+        ]
+
+
 def test_room_rejects_malformed_room_id(client):
     assert client.get("/api/v1/rooms/not-a-uuid").status_code == 404
 
