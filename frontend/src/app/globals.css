@@ -5,32 +5,68 @@
 /* 別パッケージは自動検出されないので、@d-party/ui を明示的に走査する。 */
 @source "../../../packages/ui/src";
 
-/* Dark only. Tokens match the extension popup's dark palette. */
+/*
+ * ダーク固定。地 · カード · 面 · 文字は、拡張機能のサイドバー（動画の横に出るパネル）の黒に合わせる。
+ *
+ * - 下の短い名前（`--bg` · `--ink` · `--red` など）がサイトの色。CSS Modules では `var(--mute)` のように、
+ *   Tailwind では `text-mute` · `bg-raise` · `border-line` · `text-red-ink` · `bg-red-btn` のように使う。
+ * - shadcn の名前（`--background` · `--primary` など）は、`@d-party/ui` の部品のためにそれへ寄せてある。
+ * - 赤 `--red` はブランド · 強調 · 線 · 点。文字の地にはしない。塗りのボタンの地は `--red-btn`（白い文字で
+ *   5.3:1）。暗い地の上の赤い小さな文字は `--red-ink`。
+ * - 差し色（`--missile` · `--party` · `--cracker` · `--fw`）は拡張機能の演出の色。人の印 · 小さな部品 ·
+ *   注記の種類に使う。サービスの色は `@d-party/ui/service-colors.css`（`text-anime-store` など）。
+ */
 :root {
   color-scheme: dark;
   --radius: 0.625rem;
-  --background: oklch(0.165 0.01 270);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.215 0.01 270);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.215 0.01 270);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.637 0.237 25.331);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.27 0.01 270);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.27 0.01 270);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.27 0.01 270);
-  --accent-foreground: oklch(0.985 0 0);
+
+  --bg: #0d0e13;
+  --card: #18191e;
+  --raise: #24262b;
+  --line: rgb(255 255 255 / 9%);
+  --line-2: rgb(255 255 255 / 14%);
+  --ink: #fafafa;
+  --body: #c8c8cc;
+  --mute: #a1a1a1;
+  /* 番号 · 補足など、弱い文字よりさらに控える小さな文字（地の上で 5.6:1）。 */
+  --dim: #8b8b93;
+  --red: #fb2c36;
+  --red-btn: #d4142a;
+  --red-ink: #ff5a62;
+  --missile: #7fc8f8;
+  --party: #b388ff;
+  --cracker: #ff9f43;
+  --fw: #ff6b81;
+  /* 数字 · 時刻 · 番号（JetBrains Mono。変数は lib/fonts.ts が <html> に付ける）。 */
+  --mono:
+    var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
+  --popover: var(--card);
+  --popover-foreground: var(--ink);
+  --primary: var(--red);
+  --primary-foreground: var(--ink);
+  --secondary: var(--raise);
+  --secondary-foreground: var(--ink);
+  --muted: var(--raise);
+  --muted-foreground: var(--mute);
+  --accent: var(--raise);
+  --accent-foreground: var(--ink);
   --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.637 0.237 25.331);
+  --destructive-foreground: var(--ink);
+  --border: var(--line);
+  --input: rgb(255 255 255 / 15%);
+  --ring: var(--ink);
 }
 
 @theme inline {
+  /* Zen Kaku Gothic New は、ラテン文字の分（`--font-zen-kaku`）と残りの分の 2 つに分けて読む（`lib/fonts.ts`）。 */
+  --font-sans:
+    var(--font-zen-kaku), "Zen Kaku Gothic New", "Noto Sans JP", sans-serif;
+  --font-mono:
+    var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -53,18 +89,976 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-raise: var(--raise);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-ink: var(--ink);
+  --color-body: var(--body);
+  --color-mute: var(--mute);
+  --color-dim: var(--dim);
+  --color-red: var(--red);
+  --color-red-btn: var(--red-btn);
+  --color-red-ink: var(--red-ink);
+  --color-missile: var(--missile);
+  --color-party: var(--party);
+  --color-cracker: var(--cracker);
+  --color-fw: var(--fw);
 }
 
 @layer base {
   * {
     @apply border-border;
   }
+  /*
+   * sticky のヘッダー（66px）の下に、アンカーの行き先と、フォーカスで寄せられた要素（Shift+Tab で上へ
+   * 戻るとき）が隠れないように。スクロールの余白はページ全体に取る（行き先の scroll-margin と足し合わさる）。
+   */
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 84px;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
     margin: 0;
     min-height: 100dvh;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* 行頭に長音 · 小書きの仮名を置かない（文節で折れない WebKit で、とくに目立つ）。 */
+  h1,
+  h2,
+  h3 {
+    word-break: auto-phrase;
+    line-break: strict;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+}
+
+/*
+ * 共通の class（デザインの Shell と同じ名前）。React の部品（`components/ui/*`）はこれを組み立てる。
+ * 部品が無いもの（節の見出し · ボタン · チップ · 表 · 色の名前）は class をそのまま書く。
+ *
+ * - 枠: `.wrap`（最大 1200px · 左右 32px / スマホ 20px）· `.nw`（改行させない）· `.num`（等幅の数字）
+ * - 節の見出し: `section.wrap.sec` > `.sec-head` > `.kicker` + `h2.sec-title` + `.sec-lead`
+ * - ボタン: `.btn-row` に `.btn.btn-pri`（主。1 画面に 1 つ）· `.btn.btn-sec`（副）· `.btn-sm`（44px）·
+ *   文字のリンク `.more`（`<span>文</span><svg/>`）。a でも button でも効く
+ * - チップ: `ul.chips` > `li.chip`（中に svg か `span.chip-dot`）。押せるチップは `a.chip` / `button.chip`、
+ *   選択中は `.is-on` か `aria-pressed="true"`
+ * - 画面の部品の名前: `span.ui`（例: `<span className="ui">シェア</span>` タブ）
+ * - 表: `div.table-wrap[role=region][aria-label][tabIndex=0]` > table。3 列以上で文が長い表は
+ *   `table-wrap table-stack` にし、2 列目からの td に `data-label="列名"`（スマホで縦に積む）
+ * - 色の名前（`--c` を決める。カード · チップ · 印）: `.c-red` · `.c-missile` · `.c-party` · `.c-cracker` ·
+ *   `.c-fw` · `.c-mono`
+ */
+@layer components {
+  .wrap {
+    max-width: 1200px;
+    margin-inline: auto;
+    padding-inline: 32px;
+    box-sizing: border-box;
+  }
+  .nw {
+    white-space: nowrap;
+  }
+  .num {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  /* ===== ページの頭（components/ui/PageHead.tsx） ===== */
+  .page-head {
+    position: relative;
+    padding-top: 76px;
+  }
+  .page-title {
+    margin: 16px 0 0;
+    font-size: 54px;
+    line-height: 1.3;
+    font-weight: 900;
+    letter-spacing: 0.005em;
+  }
+  .page-lead {
+    margin: 18px 0 0;
+    max-width: 42em;
+    font-size: 17px;
+    line-height: 1.95;
+    color: var(--body);
+    word-break: auto-phrase;
+  }
+  .page-rule {
+    position: relative;
+    height: 2px;
+    margin-top: 44px;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 8%);
+    /* 入ってくる赤い区間の左端だけを切り、白い玉は上下にはみ出させる。overflow-x: clip は WebKit で
+       上下も切って玉が平たくなるので使わない。 */
+    clip-path: inset(-10px -10px -10px 0);
+  }
+  .page-rule i {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 132px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgb(251 44 54 / 25%), var(--red));
+    animation: rule-in 1.1s cubic-bezier(0.6, 0, 0.2, 1) 0.5s both;
+  }
+  .page-rule i::after {
+    content: "";
+    position: absolute;
+    right: -5px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgb(251 44 54 / 35%);
+  }
+
+  /* ===== 節の見出し ===== */
+  .sec {
+    position: relative;
+    padding-top: 112px;
+  }
+  .sec-head {
+    max-width: 760px;
+  }
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: var(--red-ink);
+  }
+  .kicker::before {
+    content: "";
+    width: 26px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  .sec-title {
+    margin: 14px 0 0;
+    font-size: 40px;
+    line-height: 1.4;
+    font-weight: 900;
+    letter-spacing: 0.01em;
+  }
+  .sec-lead {
+    margin: 12px 0 0;
+    font-size: 17px;
+    color: var(--mute);
+  }
+
+  /* ===== ボタン（主 = 赤い地に白 · 副 = 枠だけ）。a でも button でも ===== */
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 54px;
+    padding: 0 26px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1),
+      box-shadow 0.25s ease,
+      background-color 0.2s ease,
+      border-color 0.2s ease;
+  }
+  .btn svg {
+    flex: none;
+    width: 19px;
+    height: 19px;
+    transition: transform 0.25s ease;
+  }
+  .btn-sm {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 12px;
+    font-size: 14px;
+    gap: 8px;
+  }
+  .btn-sm svg {
+    width: 16px;
+    height: 16px;
+  }
+  .btn-pri {
+    background: var(--red-btn);
+    color: #fff;
+    border: 0;
+    box-shadow:
+      0 10px 26px -12px rgb(212 20 42 / 75%),
+      inset 0 1px 0 rgb(255 255 255 / 22%);
+  }
+  .btn-pri:hover {
+    background: #df1830;
+    transform: translateY(-2px);
+    box-shadow:
+      0 16px 34px -14px rgb(212 20 42 / 90%),
+      0 0 0 4px rgb(251 44 54 / 14%),
+      inset 0 1px 0 rgb(255 255 255 / 26%);
+  }
+  .btn-pri:hover svg {
+    transform: translateY(2px);
+  }
+  .btn-sec {
+    background: rgb(255 255 255 / 3.5%);
+    color: #fff;
+    border: 1px solid rgb(255 255 255 / 20%);
+  }
+  .btn-sec:hover {
+    transform: translateY(-2px);
+    border-color: rgb(255 255 255 / 42%);
+    background: rgb(255 255 255 / 7%);
+  }
+  .btn-sec:hover svg {
+    transform: translateX(4px);
+  }
+  .btn:active {
+    transform: translateY(1px) scale(0.97);
+  }
+  /* 押せない間は薄く。待っている間（aria-busy）は薄くしない（中に Loader を出す）。 */
+  .btn:is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
+    transform: none;
+  }
+  .btn:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+    opacity: 0.6;
+  }
+  .more {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 4px;
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .more span {
+    padding-bottom: 2px;
+    background: linear-gradient(var(--red), var(--red)) 0 100% / 0 2px no-repeat;
+    transition: background-size 0.3s ease;
+  }
+  .more svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    color: var(--red-ink);
+    transition: transform 0.25s ease;
+  }
+  .more:hover span {
+    background-size: 100% 2px;
+  }
+  .more:hover svg {
+    transform: translateX(5px);
+  }
+
+  /* ===== チップ ===== */
+  .chips {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 14px 0 11px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 3.5%);
+    border: 1px solid rgb(255 255 255 / 12%);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    color: #e4e4e7;
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      border-color 0.2s ease,
+      background-color 0.2s ease,
+      color 0.2s ease,
+      transform 0.2s ease;
+  }
+  .chip svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--c, var(--red-ink));
+  }
+  .chip-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c, var(--red));
+  }
+  .chip:hover {
+    border-color: rgb(255 255 255 / 30%);
+    background: rgb(255 255 255 / 6%);
+  }
+  a.chip,
+  button.chip {
+    height: auto;
+    min-height: 44px;
+    padding: 0 16px 0 14px;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .chip.is-on,
+  .chip[aria-pressed="true"] {
+    color: #fff;
+    border-color: rgb(251 44 54 / 60%);
+    background: rgb(251 44 54 / 12%);
+  }
+
+  /* ===== カード（components/ui/Card.tsx）。a.card は押せるカード: 浮く · 矢印が進む ===== */
+  .grid-3,
+  .grid-2 {
+    list-style: none;
+    display: grid;
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+  }
+  .grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .card {
+    position: relative;
+    display: block;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 28px 26px 26px;
+    border-radius: 18px;
+    background: rgb(24 25 30 / 88%);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    text-decoration: none;
+    transition:
+      transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 0.3s ease,
+      box-shadow 0.38s ease,
+      background-color 0.3s ease;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    left: 26px;
+    right: 26px;
+    top: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--c, #c8c8cc), transparent);
+    transform: scaleX(0.18);
+    transform-origin: left;
+    transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .card:hover {
+    border-color: color-mix(in srgb, var(--c, #c8c8cc) 34%, transparent);
+  }
+  .card:hover::before {
+    transform: scaleX(1);
+  }
+  a.card:hover {
+    transform: translateY(-5px);
+    background: rgb(28 29 35 / 92%);
+    box-shadow: 0 22px 46px -28px
+      color-mix(in srgb, var(--c, #000) 55%, transparent);
+  }
+  a.card:active {
+    transform: translateY(-2px) scale(0.99);
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .card-ico {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 50px;
+    height: 50px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    color: var(--c, #d4d4d8);
+    background: color-mix(in srgb, var(--c, #ffffff) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--c, #ffffff) 26%, transparent);
+    transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  .card-ico svg {
+    width: 25px;
+    height: 25px;
+  }
+  .card:hover .card-ico {
+    transform: rotate(-8deg) scale(1.06);
+  }
+  .card-no {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--dim);
+  }
+  .card-title {
+    margin: 20px 0 0;
+    font-size: 20px;
+    font-weight: 900;
+    line-height: 1.45;
+  }
+  .card > .card-title:first-child {
+    margin-top: 0;
+  }
+  .card-text {
+    margin: 10px 0 0;
+    font-size: 15px;
+    line-height: 1.85;
+    color: var(--body);
+  }
+  .card-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 16px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .card-go svg {
+    width: 16px;
+    height: 16px;
+    color: var(--c, var(--red-ink));
+    transition: transform 0.25s ease;
+  }
+  a.card:hover .card-go svg {
+    transform: translateX(5px);
+  }
+
+  /* ===== 読み物の本文（components/ui/Prose.tsx。プライバシーポリシー · 使い方の章 · Q&A の答え） ===== */
+  .prose {
+    max-width: 760px;
+    font-size: 16px;
+    line-height: 1.95;
+    color: var(--body);
+    overflow-wrap: break-word;
+  }
+  .prose > :first-child {
+    margin-top: 0;
+  }
+  .prose h2 {
+    position: relative;
+    margin: 64px 0 0;
+    padding-top: 30px;
+    font-size: 26px;
+    line-height: 1.45;
+    font-weight: 900;
+    color: var(--ink);
+    border-top: 1px solid var(--line);
+  }
+  .prose h2::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: -1px;
+    width: 56px;
+    height: 2px;
+    border-radius: 0 2px 2px 0;
+    background: var(--red);
+  }
+  .prose > h2:first-child {
+    margin-top: 0;
+  }
+  .prose h3 {
+    margin: 36px 0 0;
+    font-size: 19px;
+    line-height: 1.55;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .prose p {
+    margin: 14px 0 0;
+  }
+  .prose strong {
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .prose a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: rgb(251 44 54 / 70%);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+    overflow-wrap: anywhere;
+    transition:
+      text-decoration-color 0.2s ease,
+      color 0.2s ease;
+  }
+  .prose a:hover {
+    color: #fff;
+    text-decoration-color: var(--red);
+  }
+  .prose ul,
+  .prose ol {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .prose li {
+    position: relative;
+    padding-left: 26px;
+  }
+  .prose li + li {
+    margin-top: 6px;
+  }
+  .prose li > ul,
+  .prose li > ol {
+    margin-top: 6px;
+  }
+  .prose ul > li::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 13px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--red);
+  }
+  .prose ol {
+    counter-reset: li;
+  }
+  .prose ol > li {
+    padding-left: 38px;
+    counter-increment: li;
+  }
+  .prose ol > li::before {
+    content: counter(li, decimal-leading-zero);
+    position: absolute;
+    left: 0;
+    top: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 2.4;
+    color: var(--red-ink);
+  }
+  .prose code {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--raise);
+    font-family: var(--mono);
+    font-size: 0.86em;
+    color: #ececef;
+    overflow-wrap: anywhere;
+  }
+  .prose pre {
+    margin: 18px 0 0;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: #111217;
+    border: 1px solid var(--line);
+    overflow-x: auto;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .prose pre code {
+    padding: 0;
+    background: none;
+    font-size: inherit;
+  }
+  .prose hr {
+    margin: 48px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .prose .callout,
+  .prose .table-wrap {
+    margin-top: 22px;
+  }
+  .prose .callout + p,
+  .prose .table-wrap + p {
+    margin-top: 18px;
+  }
+
+  /* ===== 注記（components/ui/Callout.tsx。メモ = ミサイル · ヒント = パーティー · 注意 = クラッカー）。
+     .prose の後ろに置く（.prose p の余白より、注記の中の p の余白を勝たせる）。 ===== */
+  .callout {
+    position: relative;
+    margin: 0;
+    padding: 16px 20px 16px 54px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--c) 6%, rgb(24 25 30 / 70%));
+    border: 1px solid color-mix(in srgb, var(--c) 32%, transparent);
+    font-size: 15px;
+    line-height: 1.85;
+    color: var(--body);
+  }
+  .callout > svg {
+    position: absolute;
+    left: 19px;
+    top: 19px;
+    width: 20px;
+    height: 20px;
+    color: var(--c);
+  }
+  .callout p {
+    margin: 4px 0 0;
+  }
+  .callout > :nth-child(2) {
+    margin-top: 0;
+  }
+  .callout .callout-t {
+    display: block;
+    margin: 0;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .callout-note {
+    --c: var(--missile);
+  }
+  .callout-tip {
+    --c: var(--party);
+  }
+  .callout-warn {
+    --c: var(--cracker);
+  }
+  .ui {
+    display: inline-block;
+    padding: 0 7px;
+    border-radius: 6px;
+    border: 1px solid var(--line-2);
+    background: var(--raise);
+    font-size: 0.92em;
+    font-weight: 500;
+    line-height: 1.6;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  /* ===== 表（.table-wrap。狭い画面では表だけが横に動き、ページははみ出さない） ===== */
+  .table-wrap {
+    overflow-x: auto;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: rgb(24 25 30 / 72%);
+  }
+  .table-wrap table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14.5px;
+    line-height: 1.75;
+  }
+  .table-wrap th {
+    padding: 12px 18px;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--mute);
+    background: rgb(255 255 255 / 3%);
+    white-space: nowrap;
+  }
+  .table-wrap td {
+    padding: 13px 18px;
+    border-top: 1px solid var(--line);
+    vertical-align: top;
+    color: var(--body);
+  }
+  .table-wrap td:first-child {
+    min-width: 8em;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .table-wrap th,
+  .table-wrap td {
+    word-break: auto-phrase;
+  }
+
+  /* ===== 色の名前（--c を決める） ===== */
+  .c-red {
+    --c: var(--red);
+  }
+  .c-missile {
+    --c: var(--missile);
+  }
+  .c-party {
+    --c: var(--party);
+  }
+  .c-cracker {
+    --c: var(--cracker);
+  }
+  .c-fw {
+    --c: var(--fw);
+  }
+  .c-mono {
+    --c: #c8c8cc;
+  }
+
+  @media (max-width: 1020px) {
+    .grid-3 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    .wrap {
+      padding-inline: 20px;
+    }
+    .page-head {
+      padding-top: 48px;
+    }
+    .page-title {
+      margin-top: 12px;
+      /* 375px 以下の端末でも「プライバシーポリシー」（10 字）が 1 行に入るように、幅に合わせて縮める。 */
+      font-size: min(34px, 8.6vw);
+      line-height: 1.35;
+    }
+    .page-lead {
+      margin-top: 14px;
+      font-size: 16px;
+      line-height: 1.9;
+    }
+    .page-rule {
+      margin-top: 32px;
+    }
+    .sec {
+      padding-top: 80px;
+    }
+    .sec-title {
+      font-size: 28px;
+    }
+    .sec-lead {
+      font-size: 16px;
+    }
+    .btn-row {
+      gap: 10px;
+    }
+    .btn-row .btn {
+      flex: 1 1 100%;
+    }
+    .grid-3,
+    .grid-2 {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    .card {
+      padding: 24px 20px 22px;
+    }
+    .card::before {
+      left: 20px;
+      right: 20px;
+    }
+    .prose {
+      font-size: 15.5px;
+    }
+    .prose h2 {
+      margin-top: 52px;
+      padding-top: 26px;
+      font-size: 22px;
+    }
+    .prose h3 {
+      margin-top: 30px;
+      font-size: 17.5px;
+    }
+    .prose ul > li::before {
+      top: 12px;
+    }
+    .prose ol > li::before {
+      line-height: 2.32;
+    }
+    .table-wrap th,
+    .table-wrap td {
+      padding-left: 14px;
+      padding-right: 14px;
+    }
+    .table-stack thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .table-stack table,
+    .table-stack tbody,
+    .table-stack tr,
+    .table-stack td {
+      display: block;
+    }
+    .table-stack tr + tr {
+      border-top: 1px solid var(--line);
+    }
+    .table-stack td {
+      padding: 3px 16px;
+      border-top: 0;
+    }
+    .table-stack td:first-child {
+      min-width: 0;
+      padding-top: 14px;
+      font-size: 15px;
+    }
+    .table-stack td:last-child {
+      padding-bottom: 15px;
+    }
+    .table-stack td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      line-height: 1.8;
+      color: var(--mute);
+    }
+    .callout {
+      padding: 14px 16px 14px 46px;
+      font-size: 14.5px;
+    }
+    .callout > svg {
+      left: 15px;
+      top: 17px;
+      width: 18px;
+      height: 18px;
+    }
+  }
+  @media (max-width: 359px) {
+    .wrap {
+      padding-inline: 16px;
+    }
+  }
+}
+
+/*
+ * 共通の動き。ここはレイヤーの外に置く（動きを減らす設定の !important を、部品の CSS Modules の
+ * !important と詳細度で比べられるように。レイヤーの中の !important はレイヤーの外より強い）。
+ *
+ * - 読み込みの登場: `.enter`（下から）· `.enter-fade`（ふわっと）。遅らせるのは
+ *   `style={{ animationDelay: ".2s" }}`。CSS だけで動くので、スクリプトを待たない。ページの頭など、
+ *   最初の画面に入るものに使う。
+ * - スクロールで現れる: `components/motion/Reveal.tsx`（`[data-reveal]` · 待つ間 `[data-out]` · 現れたら `[data-in]`）。
+ * - 画面外のループを止める: `components/motion/offscreen.ts` の `pauseWhenOffscreen` を ref に渡すと
+ *   （サーバーコンポーネントでは `components/motion/Loop.tsx` で包むと）、画面外の間 `data-idle` が付き、
+ *   要素と中身の CSS アニメーションが止まる。無限に続く動きはページあたり 6 個まで（背景の光で 1 個）。
+ * - 動きを減らす設定（prefers-reduced-motion）では、アニメーションとトランジションを全部止める。
+ */
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes rule-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.enter {
+  animation: enter-up 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.enter-fade {
+  animation: enter-fade 1s ease both;
+}
+
+[data-reveal] {
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* 隠すのは、Reveal のスクリプトが「まだ画面の外」と印を付けたものだけ（サーバーの HTML は見えている）。 */
+[data-reveal][data-out] {
+  opacity: 0;
+  transform: translateY(24px);
+}
+/* ずらした 24px の分、ページ内リンクの行き先の余白を足す（現れた後と同じ位置に止まる）。動きを減らす
+   設定ではずらさない（下の reduce）ので、足さない。 */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal][data-out] {
+    scroll-margin-top: 24px;
+  }
+}
+/* フォーカスで現すときは動かさない（`Reveal.tsx`。動きの途中だと、フォーカスへ寄せるスクロールが
+   WebKit で起きないことがある）。 */
+[data-reveal][data-instant] {
+  transition: none;
+}
+
+/* 画面の外（`data-idle`）では、中の動きを全部止める。 */
+[data-idle],
+[data-idle]::before,
+[data-idle]::after,
+[data-idle] *,
+[data-idle] *::before,
+[data-idle] *::after {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  [data-reveal][data-out] {
+    opacity: 1;
+    transform: none;
   }
 }

@@ -2,13 +2,11 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 
 import { loadOf, SAMPLE_WARNING } from "@/components/announcementSamples";
 import { STORAGE_KEYS } from "@/domain/settings";
-import { installChromeMock } from "@/presentation/popup/storybookChromeMock";
+import { installChromeMock } from "@/components/storybookChromeMock";
 
 import { OptionsApp } from "./OptionsApp";
 
-function withChromeMock(
-  initial: Record<string, unknown> = {},
-): Decorator {
+function withChromeMock(initial: Record<string, unknown> = {}): Decorator {
   return (Story) => {
     installChromeMock(initial);
     return <Story />;

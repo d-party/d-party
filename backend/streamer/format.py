@@ -225,6 +225,14 @@ OpId = Annotated[str | None, _optional(_read_op_id)]
 OptionalPartId = Annotated[str | None, _optional(_read_part_id)]
 
 
+# 常設ルームのコードとオーナーの鍵。形は ``fixed_rooms`` が確かめるので、ここでは長さだけを抑える
+# （ちょうどの長さへ切ると、長すぎる値が別の正しい値に化ける）。
+FIXED_CODE_MAX_LENGTH = 32
+OWNER_KEY_MAX_LENGTH = 64
+FixedCode = Annotated[str, _clipped(FIXED_CODE_MAX_LENGTH)]
+OwnerKey = Annotated[str, _clipped(OWNER_KEY_MAX_LENGTH)]
+
+
 class CreateRequest(BaseModel):
     part_id: PartId
     user_name: UserName
@@ -234,6 +242,11 @@ class CreateRequest(BaseModel):
     # 拡張機能）、ホストの次の操作か定期報告から始める（``playback.decide``）。
     option: Option | None = None
     at: Millis = None
+    # 常設ルームに読み込むときだけ付ける（共有 URL のコード）。そのときのルームは常設ルームの集まりになり、
+    # 続いていた前の集まりは閉じる（そこにいた人へは ``room_moved``）。
+    fixed_code: FixedCode = ""
+    # オーナーだけが読み込める常設ルームへ読み込むときの、オーナーの鍵。
+    owner_key: OwnerKey = ""
 
 
 class JoinRequest(BaseModel):
@@ -322,7 +335,8 @@ class ReactionRequest(BaseModel):
 
 class EffectRequest(BaseModel):
     # 文字列でない・長すぎるものは配信しない（consumer が捨てる）。種類の一覧は拡張機能が持ち
-    # （``extension/src/domain/effects.ts``）、知らない種類は受け手が捨てる。
+    # （``extension/src/domain/effects.ts``）、知らない種類は受け手が捨てる。統計に数えるのは
+    # ``models.EffectType`` にある種類だけ。
     effect_type: Any = None
 
     @property
@@ -347,10 +361,19 @@ class ResponseBaseFormat(BaseModel):
     action: str
 
 
+class FixedRoomRef(BaseModel):
+    """ルームを今の集まりにしている常設ルーム。共有 URL は ``code`` で作る。"""
+
+    code: str
+    name: str
+    # react-icons (Font Awesome 6) のキー。
+    icon: str
+
+
 class Join(ResponseBaseFormat):
     action: str = "join"
     room_id: UUID
-    # 共有 URL（``/room?code=...``）に載せるコード。
+    # 共有 URL（``/room?code=...``）に載せるコード。常設ルームの集まりでは常設ルームのコード。
     room_code: str
     user: User
     # 本人にだけ返す。切断から戻るときの join に付けると、同じ参加者として戻れる。
@@ -358,6 +381,8 @@ class Join(ResponseBaseFormat):
     # 今の再生状態（状態の無いルームでは None）と、サーバー時刻（ms）。
     state: PlaybackState | None = _omitted_when_none()
     server_time: int | None = _omitted_when_none()
+    # 常設ルームの集まりなら、その常設ルーム。
+    fixed_room: FixedRoomRef | None = _omitted_when_none()
 
 
 class Leave(ResponseBaseFormat):
@@ -373,6 +398,25 @@ class Create(ResponseBaseFormat):
     resume_token: str = ""
     state: PlaybackState | None = _omitted_when_none()
     server_time: int | None = _omitted_when_none()
+    fixed_room: FixedRoomRef | None = _omitted_when_none()
+
+
+class RoomMoved(ResponseBaseFormat):
+    """常設ルームに別の作品が読み込まれた。前の集まりにいた全員へ、閉じる直前に送る。
+
+    受け手は新しい集まり（``service`` の再生ページの ``part_id`` の話 · ``room_id``）へ移る。
+    URL は載せない（受け手がサービスの再生ページの URL を組む。外の URL へ飛ばす口を作らない）。
+    続けて ``room_deleted`` も届く（これを知らない版の拡張機能のため）。
+    """
+
+    action: str = "room_moved"
+    # ``Service.slug``（``anime-store`` / ``dmm-tv``）。
+    service: str
+    part_id: str
+    room_id: UUID
+    title: str = ""
+    # 読み込んだ人。
+    user: User
 
 
 class VideoOperation(ResponseBaseFormat):
@@ -453,8 +497,9 @@ class UserAdd(ResponseBaseFormat):
 
 class ServerMessage(ResponseBaseFormat):
     action: str = "server_message"
+    # ``failed_load``: 常設ルームに読み込めなかった（常設ルームが無い · オーナーだけが読み込める）。
     message_type: Literal[
-        "failed_join", "failed_spectate", "host_change", "room_deleted"
+        "failed_join", "failed_spectate", "failed_load", "host_change", "room_deleted"
     ]
 
 

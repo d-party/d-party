@@ -26,21 +26,29 @@ streamer/       同時視聴のコア
   repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
   playback.py     再生状態（タイムライン）の規則。届いた操作を今の状態へ当てた結果を決める純粋な関数（I/O を持たない）
   testdata/       playback.py の入出力例（`playback_cases.json`）。拡張機能のテスト（偽のサーバー）も同じ例で確かめる
-  presence.py     在室情報（参加者 · ホスト · 再生中の話）· 再生状態 · ルームごとのリアクション数。Redis（DB 2）にだけ持つ
+  presence.py     在室情報（参加者 · ホスト · 再生中の話）· 再生状態 · ルームごとのリアクション数 · エフェクト数。Redis（DB 2）にだけ持つ
   throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
-  reactions.py    リアクションの集計（ルーム終了時に DailyReactionStat へ加算 · 全サービス合算の種別ごとの累計）
-  entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し）
-  models.py       全サービス共通のテーブル（Room / DailyReactionStat / HourlyEntryStat。`service` 列で分ける）
+  reactions.py    リアクションとエフェクトの集計（ルーム終了時に DailyReactionStat · DailyEffectStat へ加算 · 全サービス合算の種別ごとの累計）
+  entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し ·
+                  閉じたルームの延べ人数を RoomEntryStat へ）
+  models.py       全サービス共通のテーブル（Room / DailyReactionStat / DailyEffectStat / HourlyEntryStat。`service` 列で分ける）
+                  · RoomEntryStat（閉じたルームの延べ人数。ルームと 1 対 1）
+                  · FixedRoom / FixedRoomHistory（常設ルームとその視聴の履歴）
                   · サービスの組（ANIME_STORE / DMM_TV。`part_id` と `Room.meta` の変換を持つ）
-  codes.py        ルームのコード（共有 URL に載せる base62 の 11 文字。`secrets` で作る）
+  fixed_rooms.py  常設ルームの操作（作る · 読み込む · しおり · 履歴 · 続きから · オーナーの鍵 · 今の状態）。REST API と repository から呼ぶ同期の関数
+  notify.py       接続の外からルームの接続へ `room_deleted` を配る（チャンネルレイヤ越し）
+  closing.py      接続の外（REST API · 管理画面 · 管理コマンド）からルームを閉じる（閉じる · `room_closed` を記録 · 知らせる）。常設ルームの削除もここ
+  codes.py        共有 URL に載せるコード（ルームは base62 の 11 文字、常設ルームは 12 文字。`secrets` で作る）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
   signals.py      管理画面のアカウントまわりの監査ログ（パスキーの登録・削除）
   management/commands/close_active_sessions.py   起動時の ghost 回収
-  management/commands/close_expired_rooms.py     48 時間を超えたルームと、在室情報が消えたルームの強制クローズ（cron）
+  management/commands/close_expired_rooms.py     24 時間を超えたルーム · 在室情報が消えたルーム · 誰も入らなかった常設ルームの集まりの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
-api/            DRF（統計 · バージョン確認 · ルームの取得 · 配信中のアナウンス）
-templates/admin/ 管理画面トップ（Unfold ダッシュボード）· ログイン画面とパスキー一覧への差し込み
+api/            DRF（統計 · バージョン確認 · ルームの取得 · 配信中のアナウンス · 常設ルーム（`fixed_room_views.py`））
+templates/admin/ 管理画面トップ（Unfold ダッシュボード。`d_party/dashboard.py` が KPI を載せる。「アクティブなルーム」には
+                常設ルームの集まりの数も出す。常設ルームの表が無い（migrate の前）ときは出さずに開く）
+                · ログイン画面とパスキー一覧への差し込み
 entrypoint.sh   close_active_sessions → devserver（DEBUG=1）/ gunicorn
 conftest.py     テストでは InMemoryChannelLayer と、在室情報用の偽の Redis（fakeredis）を使う
 manage.py       /env_files/*.env があれば読む
@@ -74,7 +82,11 @@ Helm が Service 名 `<release>-django` を渡す）。
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`。離席のまま猶予が切れたときは
   `reason` が `away_expired`）· `user_away`（`close_code`）· `user_resumed` · `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
-  `host_delete` / `owner_left` / `empty` / `presence_lost`。管理コマンドが閉じたものは `stale` / `expired` / `presence_lost`）·
+  `host_delete` / `owner_left` / `empty` / `presence_lost` / `replaced`（常設ルームに別の作品が読み込まれた）。
+  管理コマンドが閉じたものは `stale` / `expired` / `presence_lost` / `unused`（常設ルームの「続きから」で作ったのに誰も
+  入らなかった）、常設ルームの削除（REST API · 管理画面）で閉じたものは `fixed_room_deleted`）·
+  常設ルームの `fixed_room_created` · `fixed_room_deleted` · `fixed_room_resumed` · `fixed_room_load_failed`（`fixed_room_id`。
+  常設ルームのコードは出さない）· `fixed_room_fold_failed` · `fixed_room_follow_failed` · `fixed_room_lookup_failed`（ERROR）·
   `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
   流量の上限で捨てた接続と action の組ごとに 1 回だけ）· `unknown_envelope`（WARNING · `envelope`。
   受け口の無い型のグループ配信を捨てた接続と型の組ごとに 1 回だけ。デプロイの途中は新旧の Pod が同じ
@@ -115,26 +127,39 @@ Helm が Service 名 `<release>-django` を渡す）。
   拡張機能の送り方を変えたらここも見直す（拡張機能のテストの偽のサーバーが同じ数字を持ち、
   100 人のシミュレーションで 1 件も捨てられないことを確かめている。数字は `test_protocol_contract.py` が比べる）。
   エフェクト（`effect`。花火など、全員の画面を数秒おおう演出）だけは意図して絞っている（続けて 2 回、
-  その後は 5 秒に 1 回）。配信するだけで保存も集計もせず、種類の一覧は拡張機能だけが持つ
-  （`extension/src/domain/effects.ts`）。
+  その後は 5 秒に 1 回）。種類の一覧は拡張機能が持ち（`extension/src/domain/effects.ts`）、backend は
+  文字列として配る。統計に数えるのは `models.EffectType`（一覧の写し。`test_protocol_contract.py` が
+  拡張機能 · 公開サイトの統計の `Effects.tsx` と突き合わせる）にある種類だけで、知らない種類は配るが数えない
+  （拡張機能が先に種類を足しても、統計に知らない値が入らない）。
 - **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均 · 曜日別の平均）は、
   参加ユーザーの行数ではなく入室数の集計（`HourlyEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
   新しい Pod が動き出した後に走る）。「接続中」の人数だけは、alive なルームの在室者を Redis から数える。
-  リアクション数は `DailyReactionStat` に入った分だけで、続いているルームの分はルームが終わってから入る。
-- **リアクションの数え方**: 押されるたびに行を作らず、ルームごとの Redis のハッシュ
-  （`dparty:room:<room_id>:reactions`。`<日付>:<種別>` → 件数）へ足す。ルームを閉じるとき
-  （`repository.close_room_now`）に、ルームの行をロックしてから読んで `DailyReactionStat` へ足し、
+  管理画面のルーム一覧の延べ人数（`total joined`。作成と参加の数で、再接続で戻った分は数えない）は、続いている
+  ルームは `meta` の `seq`（入室順の採番）から読み、閉じるとき（`repository.close_room_now`）に `RoomEntryStat`
+  （ルームと 1 対 1）へ移す。`Room` の列にはしない（migrate の前の新しい Pod でルームを引けなくなる）。
+  移せなかったとき（テーブルがまだ無い）は、エフェクトと同じく捨てて `entry_fold_failed`（ERROR）を記録し、
+  ルームは閉じる。在室情報が消えていたルームは数が分からないので行を作らない（一覧は空欄）。
+  リアクション数 · エフェクト数は `DailyReactionStat` · `DailyEffectStat` に入った分だけで、続いているルームの分は
+  ルームが終わってから入る。
+- **リアクション · エフェクトの数え方**: 押されるたびに行を作らず、ルームごとの Redis のハッシュ
+  （`dparty:room:<room_id>:reactions` · `:effects`。`<日付>:<種別>` → 件数）へ足す。ルームを閉じるとき
+  （`repository.close_room_now`）に、ルームの行をロックしてから読んで `DailyReactionStat` · `DailyEffectStat` へ足し、
   同じトランザクションで論理削除する（終了が重なっても 2 回足さない。途中で落ちたら Redis に残る）。
+  リアクション禁止のルームでは、どちらも配らず数えない。統計 API は `statistics/reaction-count` ·
+  `reaction-all-count` · `effect-count`（種類ごと。エフェクトの合計の API は作っていない）。
+  エフェクトの数を足せなかったとき（`DailyEffectStat` がまだ無い。本番の migrate は新しい Pod が動き出した後に
+  走る）は、その分を捨てて `effect_fold_failed`（ERROR）を記録し、ルームは閉じる。`DailyEffectStat.effect_type` は
+  choices にしていないので、種類を足しても migration は要らない。
   Redis が再起動すると、続いていたルームの分は統計に入らない。以前の 1 件ずつのテーブル
   （`streamer_animereaction` / `streamer_dmmreaction`）は migration 0010 で集計へ足してから消した。
 - **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホスト · 再生中の話は Redis にだけ持ち、
   PostgreSQL には書かない（残るのはルームの行 · ルーム設定 · 統計の集計）。以前の参加ユーザーの
   テーブル（`streamer_animeuser` / `streamer_dmmuser`）は migration 0009 で消した。
   - キーはルームごとに `dparty:room:<room_id>:meta` / `:members`（再接続トークンと今の接続も持つ）/ `:order` /
-    `:playback`（再生状態。下の「再生の同期」）。入室順は時計ではなく
+    `:reactions` · `:effects`（ルームが終わるまで数えている分）/ `:playback`（再生状態。下の「再生の同期」）。入室順は時計ではなく
     ルームごとの連番で決める（ホスト委譲は最も早く入った在室者へ）。どのキーにも 72 時間の期限を付ける
-    （ルームの寿命 48 時間より長く）。
+    （ルームの寿命 24 時間より長く）。
   - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
     目印（`meta` の `alive`）が無いルームは、気付いた接続（`RoomLostError`）· 入室しようとした接続 ·
     `close_expired_rooms` のどれかが通常どおり閉じ（論理削除）、`room_deleted` を
@@ -144,7 +169,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 同期クライアントなので、consumer からは `repository.py` 越しに呼ぶ。Redis にしか触らない関数は
     `_redis_only`（スレッドプール）で包み、DB 用の 1 本のスレッド（`database_sync_to_async`）に並べない。
 - **ルームのテーブル**: 全サービス共通の `Room`（`service` · `code` · `meta`（JSON）· ルーム設定の 3 列）·
-  `DailyReactionStat` · `HourlyEntryStat`。サービスは `service` 列（`Service.key`）で分ける。
+  `DailyReactionStat` · `DailyEffectStat` · `HourlyEntryStat` · `RoomEntryStat`（閉じたルームの延べ人数）。
+  サービスは `service` 列（`Service.key`）で分ける。
   - 作品の指定は `meta` に持つ（dアニメストアは `{"part_id": ..}`、DMM TV は `{"season": .., "content": ..}`）。
     WebSocket に載る `part_id`（文字列）との変換は `Service.to_meta` / `to_part_id` だけが行う。サービスを
     足すときは `ServiceKey` と `Service` を足し、列は増やさない。
@@ -159,6 +185,50 @@ Helm が Service 名 `<release>-django` を渡す）。
     トリガーで同期し、0012 がモデルだけを消し（DB はそのまま。前のリリースへ戻せた）、0013 が元のテーブル ·
     トリガー · 関数を DB から消した。0013 を当てた後は、0012 より前のリリースへ戻せない。0013 の逆向きは
     空のテーブルを作り直すだけ（開発 · テストで前の migration へ戻るためのもの。行は戻らない）。
+- **常設ルーム（`fixed_rooms.py`）**: ずっと同じ共有 URL（`/room?code=<12 文字>`）で集まれ、作品を差し替えられる
+  ルーム。1 回ごとの集まりは今までどおりの `Room` で、常設ルームの側の `FixedRoom.session`（`Room` への
+  OneToOne）で結び付ける。入退室 · 同期 · 統計 · 寿命（24 時間）は `Room` のまま変えない。
+  - **`Room` に列を足さない。** `RoomEntryStat` と同じ理由（本番の migrate は新しい Pod が動き出した後に走るので、
+    `Room` に列を足すと migrate までの間ルームを引けなくなる）。ふつうのルームの処理から常設ルームの表に触る所
+    （閉じるときのしおり · 話が移ったときの履歴 · 入室の応答の `fixed_room` · cron）は、表がまだ無くても止めない
+    （`repository._guarded` · `fixed_room_of` · `close_expired_rooms._fixed_room_sessions`）。
+  - コードは base62 の 12 文字（ルームは 11 文字）。共有 URL の形は同じで、長さでどちらの表を引くかが決まる。
+    `GET /api/v1/rooms?code=` に常設ルームのコードを渡すと、続いている集まりのルーム（`code` は常設ルームの
+    コード）を返す。拡張機能の `content-version` がロビーでサービスを調べるのに使う。
+  - **読み込み**: WebSocket の `create` に `fixed_code`（とオーナーだけが読み込める常設ルームでは `owner_key`）を
+    付ける。常設ルームの行をロックして新しい `Room` を作り、結び付け直し、しおり · 履歴をその話にする。続いていた
+    前の集まりがあれば、そこにいた全員へ `room_moved`（サービス · `part_id` · 新しい `room_id` · 題名 · 読み込んだ人）を
+    送ってから、ふつうに閉じる（`room_deleted` も届く。`room_moved` を知らない版の拡張機能のため）。URL は載せない
+    （受け手が組む）。読み込めなければ `failed_load` を返して接続を閉じる。`create` / `join` の応答には
+    `fixed_room`（コード · 名前 · アイコン）を載せ、`room_code` は常設ルームのコードにする（共有 URL が固定の URL になる）。
+  - **しおり**（`bookmark_*`）: 読み込んだとき · 話が移ったとき（`follow_part`）· 集まりが閉じるとき
+    （`close_room_now`。Redis の再生状態の位置から 10 秒戻す。状態が無ければ話はそのまま）に書く。閉じるときに
+    `session` を外す。前の集まりを差し替えで閉じるときは、もう結び付いていないので書かない。
+  - **履歴**（`FixedRoomHistory`）: 話が常設ルームの話になるたびに 1 行。直前と同じ話なら時刻だけを新しくする。
+    常設ルームごとに新しい方から `HISTORY_LIMIT`（100）行。誰が見たかは持たない。
+  - **続きから**（`POST /api/v1/fixed-rooms/{code}/session`）: しおりから `Room` を作り、在室情報を開き、再生状態を
+    停止で始めておく（`presence.start_playback`）。最初に入った人がホストになる（`ensure_host`）。作ったら 201、続いている
+    集まりがあればそれを 200 で返す（常設ルームの行のロックで、同時に押されても 1 つ）。誰も入らなかった集まりは
+    `close_expired_rooms` が閉じる（`reason` は `unused`。作成から 5 分 · 入室順の採番が 0 · 常設ルームの集まり）。
+  - **オーナー**: 拡張機能が作る匿名の鍵（32 バイトの乱数の base64url。`chrome.storage.sync`）。REST は
+    `X-Owner-Key` ヘッダーで受け、DB には SHA-256（`owner_key_hash`）だけを持つ。鍵も常設ルームのコードもログに
+    出さない（ログは `fixed_room_id`）。1 つの鍵で `MAX_FIXED_ROOMS_PER_OWNER`（5）まで（鍵ごとの
+    `pg_advisory_xact_lock` で、同時に作っても超えない）。作る · 変える · URL の作り直し · 履歴の消去 · 削除は
+    オーナーだけ。読む · 続きからは、コードを知っていれば誰でもできる。
+  - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
+    オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `closing.delete_fixed_room` を通す。
+  - 今の状態（`live` · `idle` · `empty`）は列に持たず、集まり · 在室情報 · しおりから `fixed_rooms.status` が決める。view は
+    状態の判定 · 履歴のクエリ · 在室情報の読みを持たない（応答の形へ並べるだけ）。
+  - REST の書き込みは IP ごとに回数を抑える（`fixed_room_views.py` の `FixedRoomWriteThrottle` · `FixedRoomSessionThrottle`。
+    IP は `client_ip`）。名前は 1〜30 文字で、制御文字 · 書式文字は使えない（`clean_name`。拡張機能の
+    `cleanFixedRoomName` と同じ規則）。名前は OGP に出る。
+  - アイコン（`FixedRoom.icon`）は react-icons のキー。選べる一覧は `packages/ui/src/roomIcons.tsx` が持ち、backend は
+    形（英数字 64 文字まで。`clean_icon`）だけを確かめる（ユーザーのアイコンと同じ。一覧に無いキーは表示する側が既定の
+    絵にする）。既定の `DEFAULT_FIXED_ROOM_ICON`（`FaCouch`）は一覧の既定と揃える（`test_protocol_contract.py`）。
+    `create` / `join` の応答の `fixed_room` にも載せる（共有パネルに出す）。
+  - 画面での呼び名は「常設ルーム」。コード · API · 表の名前は fixed room のまま（`FixedRoom` · `/fixed-rooms`）。
+    管理画面のサイドバーの「同時視聴」に一覧がある。コードは管理画面でも読むだけ（共有 URL として配られている。
+    変えるのはオーナーの「URL の作り直し」だけ）。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。
@@ -166,12 +236,22 @@ Helm が Service 名 `<release>-django` を渡す）。
   レスポンスの形は `api/serializers.py` に宣言し、`@extend_schema` の `operation_id` が
   TypeScript の関数名になる。変えたら `openapi.json` を再生成する（手順はルートの `AGENTS.md`）。
   バージョン確認は `CHROME_EXTENSION_REQUIRED_VERSION` が `x.y.z` でないと全員に 406 を返すので、
-  そのときは `required_version_misconfigured`（ERROR）を記録する。
+  そのときは `required_version_misconfigured`（ERROR）を記録する。拡張機能はロビー（`content-version`）と
+  サイドバーで呼び、`is_possible: false` ならロビーは更新を促し、サイドバーは「ルームを作成」を無効にする
+  （406 では止めない）。値を上げると、それより古い版はその場でルームを作れなくなる。
   - ルームは 1 つのリソース。`GET /api/v1/rooms?code=<code>`（共有 URL のコードで引く。`code` が無ければ
     400、形が違えば DB を引かずに 404）と `GET /api/v1/rooms/{room_id}`（id で引く。id で開くロビー用）が
     同じ形（`room_id` · `code` · `service`（`Service.slug`）· `title` · `meta` · `redirect_url`）を返す。
     生きているルームだけを返し、無ければ 404。サービスはパスに入れない（応答の `service` で分かる）。
   - 統計は `GET /api/v1/statistics/<名前>`。全サービスの合算。
+  - 常設ルームは `/api/v1/fixed-rooms`（上の「常設ルーム」）。REST の書き込みの口はここだけで、認証は DRF ではなく
+    `X-Owner-Key` を view で見る（`DEFAULT_AUTHENTICATION_CLASSES` は空のまま）。
+  - **パスはリソース（名詞）だけにし、操作は HTTP のメソッドで表す。** 動詞のパス（`/rotate` など）· 一覧の絞り込みを
+    パスにしたもの（`/owned` など）· 操作のフラグを PATCH の本文に入れること（`clear_bookmark: true` など）はしない。
+    常設ルームの一覧は `GET /fixed-rooms`（`code` を渡せばそのコードのもの、渡さなければ `X-Owner-Key` の鍵のもの）、
+    下のリソースは `POST .../codes`（新しいコードの発行。前のコードは使えなくなる）· `DELETE .../bookmark` ·
+    `DELETE .../history` · `POST .../session`。作ったら 201 と `Location`、消したら 204、リソースに無いメソッドは 405。
+    PATCH は属性（名前 · アイコン · 読み込める人）だけを変える。一覧は `api/fixed_room_views.py` の頭。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、
@@ -312,12 +392,12 @@ Helm が Service 名 `<release>-django` を渡す）。
     （`extension/tests/sync/fakeServer.mjs` の `decide`）も一緒に直す。
 - **ghost の回収**: graceful でない停止で alive のまま残ったルームは、起動時の
   `close_active_sessions` が全サービス（`SERVICES`）について `updated_at` が 1 日以上前のものだけ閉じる（別 Pod の稼働中セッションを巻き込まない）。
-  退室できなかった在室者は Redis に残り、ルームが閉じるとき（遅くとも 48 時間）に消える。
+  退室できなかった在室者は Redis に残り、ルームが閉じるとき（遅くとも 24 時間）に消える。
   閉じたルームは 1 件ずつ `room_closed`（`reason` は `stale`）、最後に件数を `stale_sessions_closed`
   で記録する。結果は stdout のテキストではなくログで出す（本番のログを全行 JSON に保つため）。
-- **ルームの寿命**: 作成（`created_at`）から 48 時間を超えたルームは、在室中でも
+- **ルームの寿命**: 作成（`created_at`）から 24 時間を超えたルームは、在室中でも
   `close_expired_rooms` が全サービス（`SERVICES`）について強制クローズする（統計に alive のまま残さない）。ホストの `delete_room` と同じく
-  リアクションを統計へ足し、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
+  リアクション · エフェクトを統計へ足し、ルームを論理削除して在室情報を消し、`room_deleted` を配信する。
   在室情報が消えたルーム（作成から 5 分以内は除く）も同じ run で閉じる（`reason` は `presence_lost`）。起動時ではなく
   cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
   `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。

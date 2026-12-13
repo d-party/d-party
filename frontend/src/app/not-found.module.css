@@ -1,0 +1,77 @@
+/* 404: 大きな数字と文言だけ（プレイヤー風の部品は出さない）。 */
+.nf {
+  display: grid;
+  justify-items: center;
+  padding-top: 140px;
+  padding-bottom: 140px;
+  text-align: center;
+}
+.title {
+  margin: 0;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.code {
+  display: block;
+  font-family: var(--mono);
+  font-size: 168px;
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.en {
+  display: block;
+  margin-top: 22px;
+  font-size: 40px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+.text {
+  margin: 20px 0 0;
+  font-size: 18px;
+  line-height: 1.8;
+  color: var(--body);
+}
+.actions {
+  justify-content: center;
+  margin-top: 36px;
+}
+/* 「戻る」のアイコンは、hover で左へ。 */
+.home:hover svg {
+  transform: translateX(-3px);
+}
+
+@media (max-width: 1020px) {
+  .code {
+    font-size: 132px;
+  }
+}
+@media (max-width: 860px) {
+  .nf {
+    padding-top: 96px;
+    padding-bottom: 96px;
+  }
+}
+@media (max-width: 640px) {
+  .nf {
+    padding-top: 64px;
+    padding-bottom: 72px;
+  }
+  .code {
+    font-size: 112px;
+  }
+  .en {
+    margin-top: 16px;
+    font-size: 30px;
+  }
+  .text {
+    margin-top: 14px;
+    font-size: 16px;
+  }
+  .actions {
+    margin-top: 28px;
+  }
+}

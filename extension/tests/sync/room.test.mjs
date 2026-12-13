@@ -31,6 +31,44 @@ async function room(
   return { world, host: owner, guests: joined };
 }
 
+test("リアクションとエフェクトは送信できたときだけ個人の実績に数える", async (t) => {
+  const { world, host } = await room(t, { guests: 0 });
+
+  host.session.sendEffect("fireworks");
+  host.session.sendReaction("fav");
+  // エクストラリアクションは送るが、実績には数えない。
+  host.session.sendReaction("2604");
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
+
+  const send = host.socket.send;
+  host.socket.send = () => {
+    throw new Error("socket closed");
+  };
+  host.session.sendEffect("party");
+  host.session.sendReaction("smile");
+  host.socket.send = send;
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
+
+  host.session.updateSetting({
+    oneWay: false,
+    ownerLeaveDelete: false,
+    disableReaction: true,
+  });
+  await world.advance(1000);
+  host.session.sendEffect("clap");
+  host.session.sendReaction("cry");
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
+
+  host.session.leave();
+  host.session.sendEffect("party");
+  host.session.sendReaction("thumbs_up");
+  assert.deepEqual(host.sentEffects, ["fireworks"]);
+  assert.deepEqual(host.sentReactions, ["fav"]);
+});
+
 test("入室したゲストは、ホストに聞かずにルームの位置へ合わせる", async (t) => {
   const { world, host, guests } = await room(t);
 
@@ -611,4 +649,137 @@ test("ルームと違う話のページで入室した人は、ルームの話�
   assert.equal(world.server.state.part_id, "6");
   assert.deepEqual(world.outOfSync(), []);
   assert.deepEqual(late.operations(), []);
+});
+
+test("自分のリアクション · エフェクトは自分の画面に出してから送り、リアクション禁止のルームでは送らない", async (t) => {
+  const { world, host, guests } = await room(t, { guests: 1 });
+  const guest = guests[0];
+
+  guest.session.sendReaction("smile");
+  assert.equal(guest.session.sendEffect("fireworks"), true);
+  await world.advance(1000);
+  assert.deepEqual(guest.shown, ["reaction:smile", "effect:fireworks"]);
+  assert.equal(world.server.receivedFrom(guest.userId, "reaction").length, 1);
+  assert.equal(world.server.receivedFrom(guest.userId, "effect").length, 1);
+
+  host.session.updateSetting({
+    oneWay: false,
+    ownerLeaveDelete: false,
+    disableReaction: true,
+  });
+  await world.advance(1000);
+  guest.session.sendReaction("smile");
+  assert.equal(guest.session.sendEffect("clap"), true);
+  await world.advance(1000);
+
+  // 自分の画面には出る。ルームへは送らない。
+  assert.deepEqual(guest.shown.slice(2), ["reaction:smile", "effect:clap"]);
+  assert.equal(world.server.receivedFrom(guest.userId, "reaction").length, 1);
+  assert.equal(world.server.receivedFrom(guest.userId, "effect").length, 1);
+});
+
+test("入室する前は、リアクション · エフェクトを出さず送らない（エフェクトのボタンは待ち時間に入らない）", async (t) => {
+  const world = new World(t);
+  const client = world.client("solo");
+
+  client.session.sendReaction("smile");
+  assert.equal(client.session.sendEffect("fireworks"), false);
+  await world.advance(1000);
+
+  assert.deepEqual(client.shown, []);
+  assert.equal(world.server.received.length, 0);
+});
+
+test("常設ルームに別の作品が読み込まれたら、知らせてから新しい集まりへ移る", async (t) => {
+  const { world, guests } = await room(t, { guests: 1 });
+  const [guest] = guests;
+
+  // 前の集まりを閉じる直前に、サーバーは移動と削除を続けて送る。
+  guest.socket.connection.deliver({
+    action: "room_moved",
+    service: "dmm-tv",
+    part_id: "s1/c4",
+    room_id: "room-2",
+    title: "月面喫茶 第4話",
+    user: { user_id: "x", user_name: "mio" },
+  });
+  guest.socket.connection.deliver({
+    action: "server_message",
+    message_type: "room_deleted",
+  });
+  await world.advance(1000);
+
+  assert.equal(guest.session.inRoom, false);
+  assert.ok(guest.notices.some((notice) => notice.includes("移動します")));
+  // 移動を知っている版は、削除の知らせを出さない。
+  assert.ok(!guest.notices.includes("ルームが削除されました"));
+  // 知らせを読む間は待つ。
+  assert.deepEqual(guest.moves, []);
+  await world.advance(3000);
+  assert.deepEqual(guest.moves, [
+    { service: "dmm-tv", partId: "s1/c4", roomId: "room-2" },
+  ]);
+});
+
+test("新しい集まりへ移るのを待つ間にやめたら（再生ページを離れた · 別のルームへ入った）、移らない", async (t) => {
+  const { world, guests } = await room(t, { guests: 2 });
+  const moved = {
+    action: "room_moved",
+    service: "anime-store",
+    part_id: "9",
+    room_id: "room-2",
+    user: { user_id: "x", user_name: "mio" },
+  };
+  for (const guest of guests) guest.socket.connection.deliver(moved);
+  await world.advance(1000);
+
+  // 待っている間だけ取り消せる。
+  assert.equal(guests[0].session.cancelMove(), true);
+  assert.equal(guests[0].session.cancelMove(), false);
+  // 自分で別のルームへ入ったら、そちらを優先する。
+  guests[1].session.joinRoom("another-room");
+  await world.advance(5000);
+
+  assert.deepEqual(guests[0].moves, []);
+  assert.deepEqual(guests[1].moves, []);
+});
+
+test("常設ルームに読み込めなければ、作成画面へ戻して接続の失敗とは言わない", async (t) => {
+  const world = new World(t);
+  const host = world.client("host", { player: { time: 30 } });
+  const sent = [];
+  const send = host.socket.send.bind(host.socket);
+  host.socket.send = (message) => {
+    sent.push(message);
+    send(message);
+  };
+  // サーバーが断ったときの応答（`failed_load` の後に接続を閉じる）をまねる。
+  host.socket.dropIncoming = (message) => message.action !== "server_message";
+
+  host.session.createRoom("1", "作品", undefined, {
+    code: "abcdefghijkl",
+    ownerKey: "k".repeat(43),
+  });
+  await world.advance(200);
+  assert.equal(sent[0].fixed_code, "abcdefghijkl");
+  assert.equal(sent[0].owner_key, "k".repeat(43));
+  host.socket.connection.deliver({
+    action: "server_message",
+    message_type: "failed_load",
+  });
+  host.socket.connection.closeFromServer(1000);
+  await world.advance(1000);
+
+  assert.equal(host.session.inRoom, false);
+  assert.equal(host.resets, 1);
+  assert.ok(
+    host.notices.some((n) => n.startsWith("常設ルームに読み込めませんでした")),
+  );
+  assert.ok(!host.notices.includes("サーバーへの接続に失敗しました"));
+});
+
+test("ふつうのルームでは、共有パネルに常設ルームを出さない", async (t) => {
+  const { host } = await room(t, { guests: 0 });
+  // 偽のサーバーは常設ルームを知らない（ふつうのルーム）。
+  assert.equal(host.fixedRoom, null);
 });

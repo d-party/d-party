@@ -16,12 +16,15 @@ const repo = new ChromeDismissedAnnouncementsRepository();
  * 一瞬見えないよう、それまで何も出さない。別のコンテキスト（ポップアップ ⇔ サイドバー）で
  * 閉じたものにも追従する。
  */
-const dismissedStore = createStorageStore<readonly number[] | null>(() => null, {
-  // 拡張機能を再読み込みした後の content script では storage が使えない。そのときは閉じた
-  // 記録が無いものとして出し、× はその場でだけ効く。
-  getAll: () => repo.getAll().catch(() => []),
-  onChange: (listener) => repo.onChange(listener),
-});
+const dismissedStore = createStorageStore<readonly number[] | null>(
+  () => null,
+  {
+    // 拡張機能を再読み込みした後の content script では storage が使えない。そのときは閉じた
+    // 記録が無いものとして出し、× はその場でだけ効く。
+    getAll: () => repo.getAll().catch(() => []),
+    onChange: (listener) => repo.onChange(listener),
+  },
+);
 
 /** `load` ごとに 1 度だけ取る（描画のたびに取り直さない）。 */
 const loaded = new WeakMap<

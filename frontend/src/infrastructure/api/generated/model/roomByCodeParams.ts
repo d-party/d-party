@@ -6,6 +6,6 @@
  */
 
 export type RoomByCodeParams = {
-  /** ルームのコード（共有 URL の `code`）。 */
+  /** ルームのコード（共有 URL の `code`）。常設ルームのコードなら、続いている集まりのルーム（`code` は常設ルームのコード）。 */
   code: string;
 };

@@ -2,6 +2,7 @@ import { Check, Copy, Timer } from "lucide-react";
 import { FaEnvelope, FaFacebookF, FaXTwitter } from "react-icons/fa6";
 import { SiLine } from "react-icons/si";
 
+import { RoomIconTile } from "@/components/RoomIconTile";
 import { Button } from "@/components/ui/button";
 import { useTransientFlag } from "@/components/useTransientFlag";
 import type { StreamingService } from "@/domain/settings";
@@ -98,13 +99,37 @@ export function SharePanel({
   const service = SHARE_SERVICES[serviceKey];
 
   const text = `${service.on}『${state.shareTitle}』を一緒に見ませんか？ 拡張機能『d-party』を使ってパーティーに参加してください`;
-  const open = (shareUrl: string) => window.open(shareUrl, "", "width=700,height=400");
+  const open = (shareUrl: string) =>
+    window.open(shareUrl, "", "width=700,height=400");
 
   return (
     <div className="flex h-full flex-col justify-center gap-5 px-1">
-      <p className="text-xs text-muted-foreground">
-        パーティーリンクを共有して友達をルームに招待
-      </p>
+      {state.fixedRoom ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <RoomIconTile
+              iconKey={state.fixedRoom.icon}
+              className="size-9"
+              iconClassName="size-[18px]"
+            />
+            <p className="flex min-w-0 flex-col">
+              <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                常設ルーム
+              </span>
+              <span className="truncate text-sm font-semibold">
+                {state.fixedRoom.name}
+              </span>
+            </p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            このリンクは、作品を替えてもずっと同じです
+          </p>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          パーティーリンクを共有して友達をルームに招待
+        </p>
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <CopyField
@@ -129,11 +154,11 @@ export function SharePanel({
           onClick={() =>
             open(
               "https://twitter.com/intent/tweet?text=" +
-              encodeURIComponent(text) +
-              "&url=" +
-              encodeURIComponent(url) +
-              "&hashtags=" +
-              encodeURIComponent(`${service.hashtag},dパーティー`),
+                encodeURIComponent(text) +
+                "&url=" +
+                encodeURIComponent(url) +
+                "&hashtags=" +
+                encodeURIComponent(`${service.hashtag},dパーティー`),
             )
           }
         >
@@ -145,7 +170,7 @@ export function SharePanel({
           onClick={() =>
             open(
               "https://social-plugins.line.me/lineit/share?url=" +
-              encodeURIComponent(url),
+                encodeURIComponent(url),
             )
           }
         >
@@ -157,9 +182,9 @@ export function SharePanel({
           onClick={() =>
             open(
               "https://www.facebook.com/dialog/share?app_id=" +
-              FACEBOOK_APP_ID +
-              "&href=" +
-              encodeURIComponent(url),
+                FACEBOOK_APP_ID +
+                "&href=" +
+                encodeURIComponent(url),
             )
           }
         >
@@ -171,10 +196,10 @@ export function SharePanel({
           onClick={() =>
             open(
               "mailto:?&subject=" +
-              encodeURIComponent(`${service.on}一緒にアニメを観ませんか？`) +
-              "&body=" +
-              encodeURIComponent(text + "\n\n") +
-              encodeURIComponent(url + "\n"),
+                encodeURIComponent(`${service.on}一緒にアニメを観ませんか？`) +
+                "&body=" +
+                encodeURIComponent(text + "\n\n") +
+                encodeURIComponent(url + "\n"),
             )
           }
         >

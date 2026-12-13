@@ -22,5 +22,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Filled: Story = { args: { defaultValue: "たかし" } };
-export const Disabled: Story = { args: { disabled: true, defaultValue: "編集できません" } };
-export const Password: Story = { args: { type: "password", defaultValue: "secret123" } };
+export const Disabled: Story = {
+  args: { disabled: true, defaultValue: "編集できません" },
+};
+export const Password: Story = {
+  args: { type: "password", defaultValue: "secret123" },
+};

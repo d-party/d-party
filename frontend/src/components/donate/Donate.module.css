@@ -1,0 +1,829 @@
+/*
+ * 寄付のページ。
+ * 看板の動き: 真ん中のハートからパルスが左右へ配られ、カードの大きなアイコンに届いて光る。その合間に、
+ * ハートが 1 つずつゆっくり浮かぶ。どれも .grid の中（Ways.tsx が画面外で止める）。
+ * 動きを減らす設定では、globals.css がアニメーションを全部止める（隠して始めるものは無いので、そのまま見える）。
+ */
+.sec {
+  padding-top: 64px;
+}
+.sec2 {
+  padding-top: 104px;
+}
+/* 節の見出し: 赤い線 + 見出し + 右へ伸びる罫 */
+.grpTitle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.5;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.grpTitle::before {
+  content: "";
+  flex: none;
+  width: 26px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--red);
+}
+.grpTitle::after {
+  content: "";
+  flex: 1 1 auto;
+  min-width: 24px;
+  height: 1px;
+  background: var(--line);
+}
+
+/* ----- 寄付の方法（2 枚の大きなカード + 真ん中のハート） ----- */
+.grid {
+  position: relative;
+  margin-top: 30px;
+}
+.list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+}
+.list > li {
+  position: relative;
+}
+.list > .second {
+  grid-column: 3;
+}
+.deco {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.card {
+  --c: #e4e4e7;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 20px 20px 30px;
+  border-radius: 22px;
+  background: rgb(24 25 30 / 90%);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.4s ease,
+    background-color 0.3s ease,
+    transform 0.2s ease;
+}
+.amazon {
+  --c: var(--cracker);
+}
+a.card:hover {
+  border-color: color-mix(in srgb, var(--c) 38%, transparent);
+  background: rgb(27 28 34 / 94%);
+  box-shadow: 0 26px 56px -34px color-mix(in srgb, var(--c) 60%, transparent);
+}
+a.card:active {
+  transform: scale(0.992);
+}
+
+/* 舞台（暗い面。アイコンが主役） */
+.stage {
+  position: relative;
+  box-sizing: border-box;
+  height: 236px;
+  border-radius: 15px;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      closest-side at 50% 50%,
+      color-mix(in srgb, var(--c) 9%, transparent),
+      transparent
+    ),
+    #111217;
+  border: 1px solid rgb(255 255 255 / 6%);
+}
+.rings {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 360px;
+  height: 360px;
+  margin: -180px 0 0 -180px;
+  pointer-events: none;
+}
+.rings circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--c) 16%, transparent);
+  stroke-width: 1;
+}
+.rings circle + circle {
+  stroke: color-mix(in srgb, var(--c) 9%, transparent);
+}
+.glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 300px;
+  margin: -150px 0 0 -150px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--c) 26%, transparent),
+    color-mix(in srgb, var(--c) 12%, transparent) 45%,
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+  animation: flare 7.5s ease-out 2.8s infinite none;
+}
+.orb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 124px;
+  height: 124px;
+  margin: -62px 0 0 -62px;
+  animation: pop 0.8s cubic-bezier(0.3, 1.5, 0.5, 1) 0.85s both;
+}
+.second .orb {
+  animation-delay: 1s;
+}
+.ico {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 8%, #16171c);
+  border: 1.5px solid color-mix(in srgb, var(--c) 42%, transparent);
+  box-shadow:
+    0 0 0 9px rgb(13 14 19 / 55%),
+    0 18px 40px -18px rgb(0 0 0 / 80%);
+  transition:
+    transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1),
+    border-color 0.3s ease;
+}
+.ico::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  opacity: 0;
+  pointer-events: none;
+  animation: hit 7.5s ease-out 2.8s infinite none;
+}
+.ico svg {
+  display: block;
+  width: 60px;
+  height: 60px;
+  animation: bump 7.5s ease-out 2.8s infinite none;
+}
+.ico .gh {
+  fill: #fff;
+}
+.ico .gift {
+  width: 58px;
+  height: 58px;
+  color: var(--cracker);
+}
+a.card:hover .glow {
+  animation: none;
+  opacity: 0.7;
+}
+a.card:hover .ico {
+  transform: scale(1.07);
+  border-color: color-mix(in srgb, var(--c) 75%, transparent);
+}
+.name {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 70px);
+  margin: 0;
+  padding: 2px 13px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #15161b;
+  border: 1px solid color-mix(in srgb, var(--c) 30%, rgb(255 255 255 / 8%));
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  letter-spacing: 0.06em;
+  color: #ececef;
+  white-space: nowrap;
+}
+
+/* 本文 */
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 28px 10px 0;
+}
+.title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+.text {
+  flex: 1 1 auto;
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.85;
+  color: var(--body);
+  word-break: auto-phrase;
+}
+.act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 24px;
+}
+.act :global(.btn) svg {
+  width: 17px;
+  height: 17px;
+}
+a.card:hover :global(.btn-pri) {
+  background: #df1830;
+  box-shadow:
+    0 16px 34px -14px rgb(212 20 42 / 90%),
+    0 0 0 4px rgb(251 44 54 / 14%),
+    inset 0 1px 0 rgb(255 255 255 / 26%);
+}
+a.card:hover :global(.btn-sec) {
+  border-color: color-mix(in srgb, var(--c) 70%, transparent);
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+}
+a.card:hover :global(.btn) svg {
+  transform: translate(2px, -2px);
+}
+.url {
+  padding-left: 4px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--mute);
+}
+
+/* ----- 準備中（ほしい物リストの URL がまだ無い）: 押せない。色を落とし、パルスも届けない ----- */
+.soon .stage {
+  filter: saturate(0.5);
+  opacity: 0.62;
+}
+.soon .glow,
+.soon .ico::after,
+.soon .ico svg,
+.gridSoon .wireR i {
+  animation: none;
+}
+.gridSoon .wireR {
+  opacity: 0.45;
+}
+.soon .title {
+  color: #d4d4d8;
+}
+/* 並んだ隣のカード（ボタン + 行き先）と、札の上端をそろえる。 */
+@media (min-width: 761px) {
+  .soon .act {
+    min-height: 86px;
+  }
+}
+/* ボタンの場所に置く札（ボタンと同じ高さ。点線の枠で、押せないことを示す） */
+.soonTag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 54px;
+  padding: 0 24px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px dashed rgb(255 255 255 / 22%);
+  background: rgb(255 255 255 / 2.5%);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+.soonTag svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+/* 真ん中のハート（パルスの出どころ）と、アイコンへ伸びる線 */
+.hub {
+  position: absolute;
+  left: 50%;
+  top: 139px;
+  z-index: 2;
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  pointer-events: none;
+  animation: pop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 1.2s both;
+}
+.hubC {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #1b1418;
+  border: 1.6px solid rgb(255 107 129 / 80%);
+  box-shadow:
+    0 0 0 7px var(--bg),
+    0 0 22px rgb(255 107 129 / 22%);
+  animation: beat 7.5s ease-out 2.8s infinite none;
+}
+.hubC svg {
+  width: 24px;
+  height: 24px;
+  fill: rgb(255 107 129 / 16%);
+  color: var(--fw);
+}
+.hub::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  border: 1px solid rgb(255 107 129 / 16%);
+}
+.hub::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--fw);
+  opacity: 0;
+  animation: ring 7.5s ease-out 2.8s infinite none;
+}
+.wire {
+  position: absolute;
+  top: 138px;
+  z-index: 0;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: wire-in 0.8s cubic-bezier(0.6, 0, 0.2, 1) 1.55s both;
+}
+.wireL {
+  left: calc(25% + 36px);
+  right: calc(50% + 29px);
+  background: linear-gradient(
+    90deg,
+    rgb(228 228 231 / 30%),
+    rgb(255 107 129 / 32%)
+  );
+  transform-origin: right;
+}
+.wireR {
+  left: calc(50% + 29px);
+  right: calc(25% + 36px);
+  background: linear-gradient(
+    90deg,
+    rgb(255 107 129 / 32%),
+    rgb(255 159 67 / 36%)
+  );
+  transform-origin: left;
+}
+.wire i {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.wireL i {
+  transform: translateX(100%);
+  animation: run-l 7.5s cubic-bezier(0.45, 0, 0.4, 1) 2.8s infinite both;
+}
+.wireR i {
+  transform: translateX(-100%);
+  animation: run-r 7.5s cubic-bezier(0.45, 0, 0.4, 1) 2.8s infinite both;
+}
+.wire i::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #ffc2cc;
+  box-shadow:
+    0 0 0 3px rgb(255 107 129 / 22%),
+    0 0 14px rgb(255 107 129 / 85%);
+}
+.wireL i::after {
+  left: -5px;
+}
+.wireR i::after {
+  right: -5px;
+}
+/* 浮かぶハート（1 つずつ） */
+.hearts {
+  position: absolute;
+  left: 50%;
+  top: 104px;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.heart {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  fill: var(--fw);
+  stroke: none;
+  animation: float 22.5s cubic-bezier(0.3, 0.2, 0.4, 1) 5.2s infinite none;
+}
+.heart2 {
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  animation-delay: 12.7s;
+}
+.heart3 {
+  left: -14px;
+  width: 14px;
+  height: 14px;
+  animation-delay: 20.2s;
+}
+
+/* 登場: カードが順に現れ（.enter）、アイコンが弾んで出て、線がハートから外へ引かれる */
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wire-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* 看板のループ（7.5 秒で 1 周）: 0% ハートが打つ → 13% 両方のアイコンへ届く */
+@keyframes beat {
+  0% {
+    transform: scale(1);
+  }
+  4% {
+    transform: scale(1.14);
+  }
+  10%,
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes ring {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.9);
+  }
+  20%,
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+@keyframes run-l {
+  0% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  2% {
+    opacity: 1;
+  }
+  12.5% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  14%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+@keyframes run-r {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  2% {
+    opacity: 1;
+  }
+  12.5% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  14%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+@keyframes hit {
+  0%,
+  12.5% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  13.5% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  32%,
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+@keyframes flare {
+  0%,
+  12.5% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.95;
+  }
+  44%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes bump {
+  0%,
+  12.5% {
+    transform: scale(1);
+  }
+  15.5% {
+    transform: scale(1.09);
+  }
+  22%,
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes float {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5) rotate(-8deg);
+  }
+  4% {
+    opacity: 0.9;
+  }
+  14% {
+    opacity: 0.55;
+  }
+  22%,
+  100% {
+    opacity: 0;
+    transform: translate(6px, -132px) scale(1.05) rotate(8deg);
+  }
+}
+
+/* ----- お金をかけない応援（小さなカード 3 枚。地は globals.css の .card） ----- */
+.miniGrid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 30px 0 0;
+  padding: 0;
+}
+.mini {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 20px 22px 22px;
+  border-radius: 18px;
+}
+.mini::before {
+  left: 22px;
+  right: 22px;
+}
+.mini :global(.card-ico) {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+}
+.mini :global(.card-ico) svg {
+  width: 23px;
+  height: 23px;
+}
+.miniT {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mini :global(.card-title) {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.miniGo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  color: var(--c);
+  transition:
+    transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1),
+    border-color 0.25s ease,
+    background-color 0.25s ease;
+}
+.miniGo svg {
+  width: 17px;
+  height: 17px;
+}
+.mini:hover .miniGo {
+  transform: translateX(4px);
+  border-color: color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+.mini:hover .miniGo.ext {
+  transform: translate(3px, -3px);
+}
+
+/* ----- 幅の狭い画面 ----- */
+@media (max-width: 1100px) {
+  .list {
+    grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
+  }
+  .wireL {
+    left: calc(25% + 41px);
+  }
+  .wireR {
+    right: calc(25% + 41px);
+  }
+}
+@media (max-width: 1020px) {
+  /* 小さなカードは縦に（アイコンと矢印が上、見出しが下） */
+  .mini {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .miniT {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .miniGo {
+    margin-left: auto;
+  }
+}
+@media (max-width: 900px) {
+  /* 真ん中のハートと線は消し、アイコンの光だけ残す（2 枚目は少し遅れて光る） */
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .list > .second {
+    grid-column: auto;
+  }
+  .hub,
+  .wire,
+  .hearts {
+    display: none;
+  }
+  .second .ico::after,
+  .second .glow,
+  .second .ico svg {
+    animation-delay: 3.05s;
+  }
+  .card {
+    padding: 16px 16px 24px;
+  }
+  .body {
+    padding: 24px 6px 0;
+  }
+  .title {
+    font-size: 22px;
+  }
+  .act {
+    align-self: stretch;
+    align-items: stretch;
+  }
+  .act :global(.btn) {
+    padding: 0 16px;
+    font-size: 15px;
+  }
+  .url {
+    padding-left: 0;
+    text-align: center;
+  }
+}
+@media (max-width: 760px) {
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .miniGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .mini {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .miniT {
+    order: 0;
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 640px) {
+  .sec {
+    padding-top: 52px;
+  }
+  .sec2 {
+    padding-top: 80px;
+  }
+  .grpTitle {
+    font-size: 19px;
+    gap: 12px;
+  }
+  .grpTitle::before {
+    width: 20px;
+  }
+  .grid,
+  .miniGrid {
+    margin-top: 22px;
+  }
+  .card {
+    padding: 12px 12px 22px;
+    border-radius: 20px;
+  }
+  .stage {
+    height: 204px;
+    border-radius: 13px;
+  }
+  .orb {
+    width: 108px;
+    height: 108px;
+    margin: -54px 0 0 -54px;
+  }
+  .ico svg {
+    width: 52px;
+    height: 52px;
+  }
+  .ico .gift {
+    width: 50px;
+    height: 50px;
+  }
+  .name {
+    top: calc(50% + 62px);
+  }
+  .body {
+    padding: 22px 8px 0;
+  }
+  .text {
+    font-size: 15.5px;
+  }
+  .act {
+    margin-top: 20px;
+  }
+  .act :global(.btn) {
+    font-size: 16px;
+  }
+  .mini {
+    padding: 18px 16px 18px 18px;
+    gap: 14px;
+  }
+  .mini::before {
+    left: 18px;
+    right: 18px;
+  }
+  .mini :global(.card-title) {
+    font-size: 16px;
+  }
+}

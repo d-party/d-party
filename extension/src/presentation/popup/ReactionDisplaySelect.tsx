@@ -49,7 +49,9 @@ export function ReactionDisplaySelect({
       <span className="flex flex-col text-left">
         <span className="text-sm font-medium leading-tight">{TITLE}</span>
         <span className="text-xs text-muted-foreground">
-          {collapsible ? OPTIONS[value].label : "プレイヤーでのリアクションの見え方"}
+          {collapsible
+            ? OPTIONS[value].label
+            : "プレイヤーでのリアクションの見え方"}
         </span>
       </span>
     </span>

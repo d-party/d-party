@@ -1,7 +1,7 @@
 import type { SidebarView } from "@/application/ports";
 import type { ConnectionStatus } from "@/domain/connectionStatus";
 import type { HistoryEntryInput } from "@/domain/history";
-import type { User } from "@/domain/protocol";
+import type { FixedRoomRef, User } from "@/domain/protocol";
 import {
   type RoomSettings,
   DEFAULT_ROOM_SETTINGS,
@@ -24,6 +24,16 @@ export interface SidebarState {
   mode: PartyMode;
   joined: boolean;
   connectionStatus: ConnectionStatus;
+  /**
+   * この版の拡張機能では、backend がルームを作らせない（求める版に届いていない）。
+   * 版はページを開いている間は変わらないので、一度立てたら戻さない。
+   */
+  updateRequired: boolean;
+  /**
+   * 「ルームを作成」が押されたが、最初のヘルスチェック · バージョン確認の結果を待っている。
+   * その間はボタンを無効にして「確認しています…」を出す。
+   */
+  createPending: boolean;
   activeTab: SidebarTab;
   shareUrl: string;
   shareTitle: string;
@@ -33,6 +43,10 @@ export interface SidebarState {
   roomSettings: RoomSettings;
   /** ルーム作成前に選んでいる設定。 */
   draftRoomSettings: RoomSettings;
+  /** 常設ルームの集まりに入っていれば、その常設ルーム。 */
+  fixedRoom: FixedRoomRef | null;
+  /** 作成画面のうち、「常設ルームに読み込む」の画面を開いているか。 */
+  pickingFixedRoom: boolean;
 }
 
 const INITIAL_STATE: SidebarState = {
@@ -41,6 +55,8 @@ const INITIAL_STATE: SidebarState = {
   mode: "normal",
   joined: false,
   connectionStatus: "idle",
+  updateRequired: false,
+  createPending: false,
   activeTab: "share",
   shareUrl: "",
   shareTitle: "",
@@ -49,6 +65,8 @@ const INITIAL_STATE: SidebarState = {
   history: [],
   roomSettings: DEFAULT_ROOM_SETTINGS,
   draftRoomSettings: DEFAULT_ROOM_SETTINGS,
+  fixedRoom: null,
+  pickingFixedRoom: false,
 };
 
 const EXPANDED_WIDTH_PX = 320;
@@ -91,6 +109,12 @@ export class SidebarStore {
   setConnectionStatus(status: ConnectionStatus): void {
     this.patch({ connectionStatus: status });
   }
+  setUpdateRequired(updateRequired: boolean): void {
+    this.patch({ updateRequired });
+  }
+  setCreatePending(createPending: boolean): void {
+    this.patch({ createPending });
+  }
   setActiveTab(activeTab: SidebarTab): void {
     this.patch({ activeTab });
   }
@@ -112,6 +136,12 @@ export class SidebarStore {
   setDraftRoomSettings(draftRoomSettings: RoomSettings): void {
     this.patch({ draftRoomSettings });
   }
+  setFixedRoom(fixedRoom: FixedRoomRef | null): void {
+    this.patch({ fixedRoom });
+  }
+  setPickingFixedRoom(pickingFixedRoom: boolean): void {
+    this.patch({ pickingFixedRoom });
+  }
   show(): void {
     this.patch({ visible: true });
   }
@@ -121,7 +151,10 @@ export class SidebarStore {
   setCollapsed(collapsed: boolean): void {
     this.patch({ collapsed });
   }
-  /** Back to the create screen; the collapsed state and the episode title survive. */
+  /**
+   * Back to the create screen; the collapsed state, the episode title and the
+   * version check's verdict survive.
+   */
   resetToCreate(): void {
     this.patch({
       ...INITIAL_STATE,
@@ -129,6 +162,7 @@ export class SidebarStore {
       visible: true,
       collapsed: this.state.collapsed,
       shareTitle: this.state.shareTitle,
+      updateRequired: this.state.updateRequired,
     });
   }
 
@@ -168,6 +202,9 @@ export class SidebarController implements SidebarView {
   }
   setRoomSettings(settings: RoomSettings): void {
     this.store.setRoomSettings(settings);
+  }
+  setFixedRoom(fixedRoom: FixedRoomRef | null): void {
+    this.store.setFixedRoom(fixedRoom);
   }
   resetToCreate(): void {
     this.store.resetToCreate();

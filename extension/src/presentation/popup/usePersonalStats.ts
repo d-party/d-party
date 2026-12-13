@@ -21,6 +21,9 @@ const reset = async (): Promise<void> => {
 };
 
 export function usePersonalStats(): UsePersonalStats {
-  const stats = useSyncExternalStore(statsStore.subscribe, statsStore.getSnapshot);
+  const stats = useSyncExternalStore(
+    statsStore.subscribe,
+    statsStore.getSnapshot,
+  );
   return { stats, reset };
 }

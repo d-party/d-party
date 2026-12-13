@@ -11,10 +11,17 @@ from rest_framework.test import APIClient, APITestCase
 
 from api import serializers, views
 from streamer.entries import record_entry
-from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter, react
+from streamer.factories import (
+    AnimeRoomFactory,
+    DmmRoomFactory,
+    enter,
+    react,
+    send_effect,
+)
 from streamer.models import (
     ANIME_STORE,
     DMM_TV,
+    DailyEffectStat,
     DailyReactionStat,
     Room,
 )
@@ -221,11 +228,12 @@ class TestRoomByCodeAPI(APITestCase):
     @pytest.mark.django_db
     def test_a_value_that_is_not_a_code_never_reaches_the_database(self):
         room = AnimeRoomFactory()
-        # 形が違う値（別の長さ · 記号 · ルームの id · NUL）では DB を引かない。
+        # 形が違う値（別の長さ · 記号 · ルームの id · NUL）では DB を引かない。12 文字は常設ルームの
+        # コードの形なので、ここには入れない（``test_fixed_rooms.py``）。
         for value in [
             "",
             "short",
-            room.code + "0",
+            room.code + "00",
             "!" * 11,
             str(room.room_id),
             "\x00" * 11,
@@ -313,6 +321,39 @@ class TestStatsPeriodScope(APITestCase):
 
         total = self.client.get("/api/v1/statistics/reaction-all-count", {"days": "30"})
         assert total.data["data"]["count"] == 5
+
+    @pytest.mark.django_db
+    def test_effect_counts_come_from_effectstat_only(self):
+        """エフェクトの集計も DailyEffectStat（畳み込み済み）だけ。全サービスを合算し、
+        続いているルームの分と期間の外の分は数えない。種類はすべて（0 件も）返す。"""
+        today = timezone.localdate()
+        DailyEffectStat.objects.create(
+            service=ANIME_STORE.key, date=today, effect_type="fireworks", count=2
+        )
+        DailyEffectStat.objects.create(
+            service=DMM_TV.key, date=today, effect_type="fireworks", count=3
+        )
+        DailyEffectStat.objects.create(
+            service=ANIME_STORE.key,
+            date=today - datetime.timedelta(days=40),
+            effect_type="clap",
+            count=7,
+        )
+        send_effect(AnimeRoomFactory(), "fireworks")  # alive
+
+        by_type = self.client.get("/api/v1/statistics/effect-count", {"days": "30"})
+        counts = {r["effect_type"]: r["count"] for r in by_type.data["data"]}
+        assert counts == {
+            "fireworks": 5,
+            "clap": 0,
+            "party": 0,
+            "cracker": 0,
+            "missile": 0,
+        }
+
+        longer = self.client.get("/api/v1/statistics/effect-count", {"days": "365"})
+        clap = next(r for r in longer.data["data"] if r["effect_type"] == "clap")
+        assert clap["count"] == 7  # 40 日前の分は 365 日なら入る
 
     @pytest.mark.django_db
     def test_reaction_counts_include_dmm_sources(self):

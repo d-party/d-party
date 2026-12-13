@@ -17,6 +17,9 @@ export function resolveTheme(): Theme {
  * popup と options では <html>、Shadow DOM では shadow root の中のマウント先に付ける（shadow tree の
  * セレクタはホストより外の祖先を見られない）。
  */
-export function applyTheme(root: HTMLElement, theme: Theme = resolveTheme()): void {
+export function applyTheme(
+  root: HTMLElement,
+  theme: Theme = resolveTheme(),
+): void {
   root.dataset.theme = theme;
 }

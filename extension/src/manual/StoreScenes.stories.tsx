@@ -70,12 +70,17 @@ function StorePage(): React.JSX.Element {
             </p>
           </div>
         </section>
-        <h2 className="mb-3 mt-6 text-sm font-semibold text-neutral-400">エピソード</h2>
+        <h2 className="mb-3 mt-6 text-sm font-semibold text-neutral-400">
+          エピソード
+        </h2>
         <div className="grid grid-cols-4 gap-4">
           {EPISODES.map((ep, i) => (
             <div key={ep.no} className="itemModule list">
               <section className="clearfix rounded-lg bg-neutral-900 pb-12 shadow-sm">
-                <NightCafeArt variant={i} className="aspect-video w-full rounded-t-lg" />
+                <NightCafeArt
+                  variant={i}
+                  className="aspect-video w-full rounded-t-lg"
+                />
                 <div className="px-3 pt-2">
                   <p className="text-xs text-neutral-400">{ep.no}</p>
                   <p className="text-sm font-semibold">{ep.sub}</p>
@@ -85,7 +90,10 @@ function StorePage(): React.JSX.Element {
                   <OverlayButton variant="play" tooltip="別タブで再生">
                     <MdPlayCircleFilled className="dparty-icon" />
                   </OverlayButton>
-                  <OverlayButton variant="party" tooltip="パーティールームを作成">
+                  <OverlayButton
+                    variant="party"
+                    tooltip="パーティールームを作成"
+                  >
                     <MdGroups className="dparty-icon" />
                   </OverlayButton>
                 </div>
@@ -98,7 +106,10 @@ function StorePage(): React.JSX.Element {
   );
 }
 
-const meta: Meta = { title: "Manual/Store", parameters: { layout: "fullscreen" } };
+const meta: Meta = {
+  title: "Manual/Store",
+  parameters: { layout: "fullscreen" },
+};
 export default meta;
 
 export const EpisodeList: StoryObj = { render: () => <StorePage /> };

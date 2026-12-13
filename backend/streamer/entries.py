@@ -4,17 +4,21 @@
 1 を足す。統計 API の利用者数はここから数える（在室者は Redis にしか持たないので、行としては
 残らない。``presence.py``）。
 
+ルームごとの延べ人数（管理画面に出す）は、ルームが続く間は Redis で数え、閉じるときに
+``RoomEntryStat`` へ移す。
+
 日付と時間帯は settings の TIME_ZONE で切る（統計 API の期間の切り方と同じ）。
 """
 
 from collections import Counter
 lazy import datetime
+lazy import uuid
 
 from django.db import IntegrityError, transaction
 from django.db.models import F, Min, Sum
 from django.utils import timezone
 
-from .models import HourlyEntryStat, Service
+from .models import HourlyEntryStat, RoomEntryStat, Service
 
 
 def record_entry(service: Service, at: datetime.datetime | None = None) -> None:
@@ -31,6 +35,19 @@ def record_entry(service: Service, at: datetime.datetime | None = None) -> None:
             )
     except IntegrityError:
         slot.update(count=F("count") + 1)
+
+
+def add_room_entries(room_id: uuid.UUID, count: int) -> None:
+    """閉じるルーム ``room_id`` に入った延べ人数 ``count`` を残す。
+
+    ``count`` が 0（在室情報が消えていて分からない）なら何も残さない。管理画面で戻したルームを
+    もう一度閉じたときは、前に残した分へ足す。
+    """
+    if not count:
+        return
+    stats = RoomEntryStat.objects.filter(room_id=room_id)
+    if not stats.update(count=F("count") + count):
+        RoomEntryStat.objects.create(room_id=room_id, count=count)
 
 
 def entries_per_day(since: datetime.date | None = None) -> list[dict]:

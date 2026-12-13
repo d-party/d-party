@@ -4,3 +4,4 @@
 *.png binary
 *.jpg binary
 *.svg text eol=lf
+*.woff2 binary

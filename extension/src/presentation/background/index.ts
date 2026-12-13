@@ -1,20 +1,30 @@
 /**
  * Opens the user manual (/docs) once on first install (onInstalled also fires on reload
- * and update, hence the stored flag), and runs the sidebar's health check and
- * announcement fetch, which content scripts cannot fetch under Local Network
- * Access.
+ * and update, hence the stored flag), and runs the sidebar's health check,
+ * version check, announcement fetch and fixed-room calls, which content scripts
+ * cannot fetch under Local Network Access.
  */
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
-import { health } from "@/infrastructure/api/generated/d-party";
+import {
+  createFixedRoom,
+  fetchFixedRoomOptions,
+} from "@/infrastructure/api/fixedRooms";
+import { health, versionCheck } from "@/infrastructure/api/generated/d-party";
 import { DOCS_URL } from "@/infrastructure/env";
 import type {
   AnnouncementsRequest,
   AnnouncementsResponse,
+  FixedRoomCreateRequest,
+  FixedRoomCreateResponse,
+  FixedRoomsRequest,
+  FixedRoomsResponse,
   HealthCheckRequest,
   HealthCheckResponse,
   InjectDmmPlayerRequest,
   SpaNavigateRequest,
   SpaNavigateResponse,
+  VersionCheckRequest,
+  VersionCheckResponse,
 } from "@/infrastructure/messages";
 
 // 旧「使い方」ページの頃からのキー。変えると既存の利用者にもう一度ページが開くので、
@@ -47,6 +57,33 @@ chrome.runtime.onMessage.addListener(
   },
 );
 
+/**
+ * バージョン確認の応答を待つ上限。作成ボタンが応答の前に押されたら結果を待つので、応答の無い
+ * backend で作成を止めたままにしない（見切ったら止めない側に倒す）。
+ */
+const VERSION_CHECK_TIMEOUT_MS = 5000;
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: VersionCheckRequest,
+    _sender,
+    sendResponse: (response: VersionCheckResponse) => void,
+  ) => {
+    if (message?.type !== "versionCheck") return undefined;
+    versionCheck(
+      { "extension-version": chrome.runtime.getManifest().version },
+      { signal: AbortSignal.timeout(VERSION_CHECK_TIMEOUT_MS) },
+    )
+      .then((response) =>
+        sendResponse({
+          updateRequired: response.status === 200 && !response.data.is_possible,
+        }),
+      )
+      .catch(() => sendResponse({ updateRequired: false }));
+    return true;
+  },
+);
+
 chrome.runtime.onMessage.addListener(
   (
     message: AnnouncementsRequest,
@@ -57,6 +94,36 @@ chrome.runtime.onMessage.addListener(
     // 失敗しても reject せず空の配列で解決する。
     void fetchActiveAnnouncements().then((announcements) =>
       sendResponse({ announcements }),
+    );
+    return true;
+  },
+);
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: FixedRoomsRequest,
+    _sender,
+    sendResponse: (response: FixedRoomsResponse) => void,
+  ) => {
+    if (message?.type !== "fixedRooms") return undefined;
+    void fetchFixedRoomOptions().then((options) => sendResponse({ options }));
+    return true;
+  },
+);
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: FixedRoomCreateRequest,
+    _sender,
+    sendResponse: (response: FixedRoomCreateResponse) => void,
+  ) => {
+    if (message?.type !== "fixedRoomCreate") return undefined;
+    if (typeof message.name !== "string" || typeof message.icon !== "string") {
+      sendResponse({ result: { ok: false, reason: "invalid" } });
+      return undefined;
+    }
+    void createFixedRoom(message.name, message.icon).then((result) =>
+      sendResponse({ result }),
     );
     return true;
   },

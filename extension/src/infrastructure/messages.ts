@@ -4,6 +4,10 @@
  */
 
 import type { Announcement } from "@/domain/announcement";
+import type {
+  CreateFixedRoomResult,
+  FixedRoomOption,
+} from "@/domain/fixedRooms";
 
 export interface HealthCheckRequest {
   type: "healthCheck";
@@ -12,6 +16,18 @@ export interface HealthCheckRequest {
 /** `ok` は backend が 200 を返したか。 */
 export interface HealthCheckResponse {
   ok: boolean;
+}
+
+export interface VersionCheckRequest {
+  type: "versionCheck";
+}
+
+/**
+ * `updateRequired` は、backend がこの版の拡張機能を受け付けない（`is_possible: false`）と
+ * 答えたか。確かめられなかったとき（通信の失敗 · backend の設定の誤りの 406）は false。
+ */
+export interface VersionCheckResponse {
+  updateRequired: boolean;
 }
 
 export interface AnnouncementsRequest {
@@ -45,4 +61,26 @@ export interface SpaNavigateResponse {
  */
 export interface InjectDmmPlayerRequest {
   type: "injectDmmPlayer";
+}
+
+/** 常設ルームの読み込み先の一覧（自分がオーナーのものと、入ったことのあるもの）。 */
+export interface FixedRoomsRequest {
+  type: "fixedRooms";
+}
+
+/** 取れなかったときは `options` が null。 */
+export interface FixedRoomsResponse {
+  options: FixedRoomOption[] | null;
+}
+
+/** 常設ルームを作る（オーナーの鍵がまだ無ければ作る）。 */
+export interface FixedRoomCreateRequest {
+  type: "fixedRoomCreate";
+  name: string;
+  /** react-icons のキー。 */
+  icon: string;
+}
+
+export interface FixedRoomCreateResponse {
+  result: CreateFixedRoomResult;
 }

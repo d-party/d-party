@@ -14,27 +14,32 @@ import logging
 import secrets
 import time
 import uuid
+lazy from collections.abc import Callable
 
 from asgiref.sync import sync_to_async
 from channels.db import database_sync_to_async
-from django.db import DatabaseError, IntegrityError, transaction
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
-from . import presence
-from .codes import new_room_code
-from .entries import record_entry
-from .format import RoomSetting, User
-from .models import ReactionType, Room, Service, service_of
+from . import fixed_rooms, presence
+from .entries import add_room_entries, record_entry
+from .format import FixedRoomRef, RoomSetting, User
+from .models import (
+    EffectType,
+    ReactionType,
+    Room,
+    Service,
+    insert_room,
+    service_of,
+)
 from .playback import Operation, Outcome, Playback, Status, decide
 from .presence import Member
-from .reactions import add_reaction_counts
+from .reactions import add_effect_counts, add_reaction_counts
 from .util import is_valid_uuid
 
 logger = logging.getLogger(__name__)
 
 _SETTING_FIELDS = ("one_way", "owner_leave_delete", "disable_reaction")
-# ルームの行を作るのを試す回数。コードが既存のルームと重なったら引き直す（重なる確率は ``codes.py``）。
-_CODE_ATTEMPTS = 3
 
 # Redis のクライアントはスレッドをまたいで使える。DB の接続の後始末も要らない。
 _redis_only = sync_to_async(thread_sensitive=False)
@@ -57,35 +62,48 @@ def _count_entry(service: Service) -> None:
         )
 
 
-def _insert_room(service: Service, part_id: str, title: str) -> Room:
-    """ルームの行を作る。コードが既存のルームと重なったら引き直す。"""
-
-    def insert() -> Room:
-        return Room.objects.create(
-            service=service.key,
-            code=new_room_code(),
-            meta=service.to_meta(part_id),
-            title=title,
-        )
-
-    for _ in range(_CODE_ATTEMPTS - 1):
-        try:
-            # 失敗しても、外側のトランザクション（テストなど）を壊さない。
-            with transaction.atomic():
-                return insert()
-        except IntegrityError:
-            continue
-    # 最後の 1 回は、失敗をそのまま上げる。
-    return insert()
-
-
 @database_sync_to_async
 def create_room(service: Service, *, part_id: str, title: str) -> Room:
     """ルームを作る（設定は既定値）。作った人は、続けて ``add_user(is_host=True)`` で入れる。"""
-    room = _insert_room(service, part_id, title)
+    room = insert_room(service, part_id, title)
     # ここで落ちると在室情報の無いルームが残るが、close_expired_rooms が閉じる。
     presence.open_room(room.room_id, part_id)
     return room
+
+
+@database_sync_to_async
+def load_fixed_room(
+    code: str, owner_key: str, episode: fixed_rooms.Episode
+) -> tuple[FixedRoomRef, Room, Room | None]:
+    """常設ルームに作品を読み込む（新しい集まりを作って結び付ける）。
+
+    ``(常設ルーム, 新しい集まり, 続いていた前の集まり)``。読み込めなければ
+    ``fixed_rooms.LoadRefusedError``。作った人は、続けて ``add_user(is_host=True)`` で入れる。
+    """
+    fixed, room, previous = fixed_rooms.load(code, owner_key, episode)
+    ref = FixedRoomRef(code=fixed.code, name=fixed.name, icon=fixed.icon)
+    return ref, room, previous
+
+
+@database_sync_to_async
+def fixed_room_of(room: Room) -> FixedRoomRef | None:
+    """``room`` を今の集まりにしている常設ルーム。無い · 引けない（migrate の前）なら ``None``。"""
+    try:
+        fixed = fixed_rooms.ref_of_session(room.room_id)
+    except DatabaseError:
+        logger.exception(
+            "failed to look up the fixed room of a room",
+            extra={
+                "event": "fixed_room_lookup_failed",
+                "service": room.service,
+                "room_id": str(room.room_id),
+            },
+        )
+        return None
+    if fixed is None:
+        return None
+    code, name, icon = fixed
+    return FixedRoomRef(code=code, name=name, icon=icon)
 
 
 @database_sync_to_async
@@ -223,6 +241,12 @@ def follow_part(room: Room) -> None:
         # 接続ごとに持つ古い行で他のカラムを上書きしない。
         room.save(update_fields=["meta", "updated_at"])
         presence.set_part_id(room.room_id, state.part_id)
+        _guarded(
+            service_of(room),
+            room.room_id,
+            "fixed_room_follow_failed",
+            lambda: fixed_rooms.follow_part(room, state),
+        )
 
 
 @_redis_only
@@ -267,22 +291,68 @@ def count_alive_users(service: Service | None = None) -> int:
 
 
 def close_room_now(room_id: object) -> bool:
-    """ルームのリアクションを統計へ足し、ルームを論理削除して、在室情報を消す。
+    """ルームのリアクション · エフェクトを統計へ足し、ルームを論理削除して、在室情報を消す。
 
     もう閉じられていたら ``False``（ホストの削除と猶予後の削除が重なったときなど）。
     管理コマンドからも呼ぶ（同期）。ログは呼び出し側が残す。
 
-    ルームの行をロックしてから数を読むので、終了が重なっても同じリアクションを 2 回足さない。
+    ルームの行をロックしてから数を読むので、終了が重なっても同じ分を 2 回足さない。
     途中で落ちたら統計への加算ごと巻き戻り、Redis の数は残る（次に閉じるときに足す）。
     """
     with transaction.atomic():
         rooms = Room.objects.alive().filter(room_id=room_id)
         locked = rooms.select_for_update().first()
         if locked is not None:
-            add_reaction_counts(service_of(locked), presence.reaction_counts(room_id))
+            service = service_of(locked)
+            add_reaction_counts(service, presence.reaction_counts(room_id))
+            _guarded(
+                service,
+                room_id,
+                "effect_fold_failed",
+                lambda: add_effect_counts(service, presence.effect_counts(room_id)),
+            )
+            _guarded(
+                service,
+                room_id,
+                "entry_fold_failed",
+                lambda: add_room_entries(
+                    locked.room_id, presence.count_entries(room_id)
+                ),
+            )
+            # 常設ルームの集まりなら、閉じる時点の話と位置をしおりに書く。
+            _guarded(
+                service,
+                room_id,
+                "fixed_room_fold_failed",
+                lambda: fixed_rooms.session_closed(
+                    locked, *presence.read_playback(room_id)
+                ),
+            )
             rooms.delete()
     presence.close_room(room_id)
     return locked is not None
+
+
+def _guarded(
+    service: Service, room_id: object, event: str, write: Callable[[], None]
+) -> None:
+    """ルームを閉じる · 話を移すのに付いてくる書き込み（``write``）をする。
+
+    ルームで数えた分（エフェクト · 延べ人数）を DB へ移す · 常設ルームのしおりを書く、など。
+    書けなくてもルームの処理は続ける（その分は捨てて ``event`` で記録する）。本番の migrate は
+    新しい Pod が動き出した後に走る（Helm の post-upgrade hook）ので、書く先のテーブル
+    （``DailyEffectStat`` · ``RoomEntryStat`` · ``FixedRoom``）がまだ無い間にも閉じるルームはある
+    （``_count_entry`` と同じ）。
+    """
+    try:
+        # 失敗しても、ルームを閉じる外側のトランザクションを壊さない。
+        with transaction.atomic():
+            write()
+    except DatabaseError:
+        logger.exception(
+            "failed to write alongside closing a room or moving its episode",
+            extra={"event": event, "service": service.key, "room_id": str(room_id)},
+        )
 
 
 @database_sync_to_async
@@ -304,6 +374,12 @@ def count_reaction(room: Room, reaction_type: ReactionType) -> None:
     """押されたリアクションを数える。統計へ入るのはルームが終わったとき。"""
     # 日付は統計 API の期間の切り方と同じ settings の TIME_ZONE で切る。
     presence.count_reaction(room.room_id, timezone.localdate(), reaction_type.value)
+
+
+@_redis_only
+def count_effect(room: Room, effect_type: EffectType) -> None:
+    """送られたエフェクトを数える。統計へ入るのはルームが終わったとき。"""
+    presence.count_effect(room.room_id, timezone.localdate(), effect_type.value)
 
 
 @database_sync_to_async

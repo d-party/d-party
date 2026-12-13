@@ -19,6 +19,12 @@ export const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
 
 export const GITHUB_SPONSORS_URL = "https://github.com/sponsors/d-party";
 
+/**
+ * Amazon のほしい物リスト（寄付のページ `/donate`）。まだ用意していないので `null`。`null` の間、
+ * 寄付のページはカードを「準備中」として押せない形で出す。用意できたら URL を入れるだけでよい。
+ */
+export const AMAZON_WISHLIST_URL: string | null = null;
+
 export const FEEDBACK_FORM_URL = "https://forms.gle/kKPbAPGY96rbaKgK8";
 
 /**
@@ -47,8 +53,7 @@ export const LOBBY_HAS_TIMER: Record<LobbyService, boolean> = {
  *   対応する前の拡張機能はこのパスでしか動かない（manifest の対象）ので、残している。
  */
 export type RoomLink =
-  | { code: string }
-  | { roomId: string; service: LobbyService };
+  { code: string } | { roomId: string; service: LobbyService };
 
 /** ルームのコードで開くロビー。 */
 export const ROOM_PATH = "/room";
@@ -73,7 +78,8 @@ export function roomLinkPath(
   const query = new URLSearchParams(
     "code" in link ? { code: link.code, ...params } : params,
   ).toString();
-  const path = "code" in link ? ROOM_PATH : lobbyPath(link.roomId, link.service);
+  const path =
+    "code" in link ? ROOM_PATH : lobbyPath(link.roomId, link.service);
   return query ? `${path}?${query}` : path;
 }
 
@@ -90,5 +96,8 @@ export function legacyProbePath(roomId: string, service: LobbyService): string {
 
 /** タイマー画面。`popup` は `openTimerPopup` が開く小窓用。 */
 export function timerPath(link: RoomLink, { popup = false } = {}): string {
-  return roomLinkPath(link, { timer: "true", ...(popup ? { popup: "1" } : {}) });
+  return roomLinkPath(link, {
+    timer: "true",
+    ...(popup ? { popup: "1" } : {}),
+  });
 }

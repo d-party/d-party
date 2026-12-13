@@ -7,11 +7,10 @@
 import re
 from pathlib import Path
 
-from . import consumers, playback
+from . import consumers, fixed_rooms, notify, playback
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .format import ResponseBaseFormat
-from .management.commands import close_expired_rooms
-from .models import ReactionType
+from .models import DEFAULT_FIXED_ROOM_ICON, EffectType, ReactionType
 from .throttle import ACTION_RATES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -48,7 +47,7 @@ def test_server_message_types_match_the_ones_the_backend_sends():
     # prettier が型を折り返しても読めるよう、":" の後の空白（改行を含む）を許す。
     (union,) = re.findall(r"message_type:\s*([^;]+);", INCOMING_TS)
     sent = set()
-    for module in (consumers, close_expired_rooms):
+    for module in (consumers, notify):
         source = Path(module.__file__).read_text()
         sent |= set(re.findall(r'message_type="(\w+)"', source))
 
@@ -64,16 +63,49 @@ def test_reaction_names_match_the_extension():
 
 def test_reaction_labels_match_the_stats_page():
     """統計 API は ``reaction_type`` に label を返し、フロントはそれをキーに引く。"""
-    dashboard = (
-        REPO_ROOT / "frontend/src/components/stats/StatsDashboard.tsx"
-    ).read_text()
+    reactions = (REPO_ROOT / "frontend/src/components/stats/Reactions.tsx").read_text()
     (meta,) = re.findall(
-        r"const REACTION_META.*?= \{(.*?)\n\};", dashboard, flags=re.DOTALL
+        r"const REACTION_META.*?= \{(.*?)\n\};", reactions, flags=re.DOTALL
     )
 
     assert set(re.findall(r"^\s+(\w+): \{", meta, flags=re.MULTILINE)) == set(
         ReactionType.labels
     )
+
+
+def test_effect_names_match_the_extension():
+    """統計に数えるエフェクトの種類は、拡張機能の一覧（``EFFECT_TYPES``）と同じ。"""
+    effects_ts = (REPO_ROOT / "extension/src/domain/effects.ts").read_text()
+    (names,) = re.findall(r"EFFECT_TYPES = \[(.*?)\]", effects_ts, flags=re.DOTALL)
+
+    assert set(re.findall(r'"(\w+)"', names)) == set(EffectType.values)
+
+
+def test_effect_names_match_the_stats_page():
+    """統計 API は ``effect_type`` に種類の値を返し、フロントはそれをキーに引く。"""
+    effects = (REPO_ROOT / "frontend/src/components/stats/Effects.tsx").read_text()
+    (meta,) = re.findall(
+        r"const EFFECT_META.*?= \{(.*?)\n\};", effects, flags=re.DOTALL
+    )
+
+    assert set(re.findall(r"^\s+(\w+): \{", meta, flags=re.MULTILINE)) == set(
+        EffectType.values
+    )
+
+
+def test_room_icons_match_the_shared_list():
+    """常設ルームのアイコンの一覧（``packages/ui``）の既定は backend の既定と同じで、どのキーも保存できる。"""
+    icons = (REPO_ROOT / "packages/ui/src/roomIcons.tsx").read_text()
+    (default,) = re.findall(r'DEFAULT_ROOM_ICON = "(\w+)";', icons)
+    (listed,) = re.findall(
+        r"ROOM_ICONS: Record<string, IconType> = \{(.*?)\n\};", icons, flags=re.DOTALL
+    )
+    keys = re.findall(r"^\s+(\w+),", listed, flags=re.MULTILINE)
+
+    assert default == DEFAULT_FIXED_ROOM_ICON
+    assert default in keys
+    assert len(keys) == len(set(keys)) > 1
+    assert all(fixed_rooms.clean_icon(key) == key for key in keys)
 
 
 def _ts_number(source: str, name: str) -> float:

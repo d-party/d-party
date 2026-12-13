@@ -9,13 +9,21 @@ import type {
   AnnouncementsActiveParams,
   ApiMessage,
   CountResult,
+  EffectTypeCountResult,
+  FixedRoom,
+  FixedRoomCreateRequest,
+  FixedRoomDetail,
+  FixedRoomListParams,
+  FixedRoomListResult,
   HourlyAverageResult,
+  PatchedFixedRoomUpdateRequest,
   PerDayResult,
   ReactionTypeCountResult,
   Room,
   RoomByCodeParams,
   StatsActiveRoomPerDayParams,
   StatsActiveUserPerDayParams,
+  StatsEffectCountParams,
   StatsHourlyAverageUserParams,
   StatsReactionAllCountParams,
   StatsReactionCountParams,
@@ -28,6 +36,32 @@ import type {
 } from './model';
 
 import { customFetch } from '../fetcher';
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
+
 export type announcementsActiveResponse200 = {
   data: AnnouncementListResult
   status: 200
@@ -137,6 +171,497 @@ export const versionCheck = async (params: VersionCheckParams, options?: Paramet
 
 
 
+export type fixedRoomListResponse200 = {
+  data: FixedRoomListResult
+  status: 200
+}
+
+export type fixedRoomListResponse401 = {
+  data: ApiMessage
+  status: 401
+}
+
+export type fixedRoomListResponseSuccess = (fixedRoomListResponse200) & {
+  headers: Headers;
+};
+export type fixedRoomListResponseError = (fixedRoomListResponse401) & {
+  headers: Headers;
+};
+
+export type fixedRoomListResponse = (fixedRoomListResponseSuccess | fixedRoomListResponseError)
+
+export const getFixedRoomListUrl = (params?: FixedRoomListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["code"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/fixed-rooms?${stringifiedParams}` : `/api/v1/fixed-rooms`
+}
+
+/**
+ * Fixed rooms: the ones with the given codes, or the ones the owner key owns; create one.
+ *
+ * With `code` (repeatable), the fixed rooms that exist among them, in the given
+ * order. Without it, the fixed rooms the key in `X-Owner-Key` owns, oldest first.
+ */
+export const fixedRoomList = async (params?: FixedRoomListParams, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomListResponse> => {
+
+  return customFetch<fixedRoomListResponse>(getFixedRoomListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type fixedRoomCreateResponse201 = {
+  data: FixedRoom
+  status: 201
+}
+
+export type fixedRoomCreateResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type fixedRoomCreateResponse401 = {
+  data: ApiMessage
+  status: 401
+}
+
+export type fixedRoomCreateResponse409 = {
+  data: ApiMessage
+  status: 409
+}
+
+export type fixedRoomCreateResponseSuccess = (fixedRoomCreateResponse201) & {
+  headers: Headers;
+};
+export type fixedRoomCreateResponseError = (fixedRoomCreateResponse400 | fixedRoomCreateResponse401 | fixedRoomCreateResponse409) & {
+  headers: Headers;
+};
+
+export type fixedRoomCreateResponse = (fixedRoomCreateResponseSuccess | fixedRoomCreateResponseError)
+
+export const getFixedRoomCreateUrl = () => {
+
+
+
+
+  return `/api/v1/fixed-rooms`
+}
+
+/**
+ * Fixed rooms: the ones with the given codes, or the ones the owner key owns; create one.
+ *
+ * With `code` (repeatable), the fixed rooms that exist among them, in the given
+ * order. Without it, the fixed rooms the key in `X-Owner-Key` owns, oldest first.
+ */
+export const fixedRoomCreate = async (fixedRoomCreateRequest: FixedRoomCreateRequest, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomCreateResponse> => {
+
+  return customFetch<fixedRoomCreateResponse>(getFixedRoomCreateUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', fixedRoomCreateRequest, options?.headers)
+  }
+);}
+
+
+
+export type fixedRoomByCodeResponse200 = {
+  data: FixedRoomDetail
+  status: 200
+}
+
+export type fixedRoomByCodeResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomByCodeResponseSuccess = (fixedRoomByCodeResponse200) & {
+  headers: Headers;
+};
+export type fixedRoomByCodeResponseError = (fixedRoomByCodeResponse404) & {
+  headers: Headers;
+};
+
+export type fixedRoomByCodeResponse = (fixedRoomByCodeResponseSuccess | fixedRoomByCodeResponseError)
+
+export const getFixedRoomByCodeUrl = (code: string,) => {
+
+
+
+
+  return `/api/v1/fixed-rooms/${code}`
+}
+
+/**
+ * One fixed room: its state, bookmark, history and current session.
+ *
+ * Anyone with the code can read it (the lobby polls it while waiting). Only
+ * its owner can change or delete it.
+ */
+export const fixedRoomByCode = async (code: string, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomByCodeResponse> => {
+
+  return customFetch<fixedRoomByCodeResponse>(getFixedRoomByCodeUrl(code),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type fixedRoomUpdateResponse200 = {
+  data: FixedRoom
+  status: 200
+}
+
+export type fixedRoomUpdateResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type fixedRoomUpdateResponse401 = {
+  data: ApiMessage
+  status: 401
+}
+
+export type fixedRoomUpdateResponse403 = {
+  data: ApiMessage
+  status: 403
+}
+
+export type fixedRoomUpdateResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomUpdateResponseSuccess = (fixedRoomUpdateResponse200) & {
+  headers: Headers;
+};
+export type fixedRoomUpdateResponseError = (fixedRoomUpdateResponse400 | fixedRoomUpdateResponse401 | fixedRoomUpdateResponse403 | fixedRoomUpdateResponse404) & {
+  headers: Headers;
+};
+
+export type fixedRoomUpdateResponse = (fixedRoomUpdateResponseSuccess | fixedRoomUpdateResponseError)
+
+export const getFixedRoomUpdateUrl = (code: string,) => {
+
+
+
+
+  return `/api/v1/fixed-rooms/${code}`
+}
+
+/**
+ * One fixed room: its state, bookmark, history and current session.
+ *
+ * Anyone with the code can read it (the lobby polls it while waiting). Only
+ * its owner can change or delete it.
+ */
+export const fixedRoomUpdate = async (code: string,
+    patchedFixedRoomUpdateRequest?: PatchedFixedRoomUpdateRequest, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomUpdateResponse> => {
+
+  return customFetch<fixedRoomUpdateResponse>(getFixedRoomUpdateUrl(code),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', patchedFixedRoomUpdateRequest, options?.headers)
+  }
+);}
+
+
+
+export type fixedRoomDeleteResponse204 = {
+  data: void
+  status: 204
+}
+
+export type fixedRoomDeleteResponse401 = {
+  data: ApiMessage
+  status: 401
+}
+
+export type fixedRoomDeleteResponse403 = {
+  data: ApiMessage
+  status: 403
+}
+
+export type fixedRoomDeleteResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomDeleteResponseSuccess = (fixedRoomDeleteResponse204) & {
+  headers: Headers;
+};
+export type fixedRoomDeleteResponseError = (fixedRoomDeleteResponse401 | fixedRoomDeleteResponse403 | fixedRoomDeleteResponse404) & {
+  headers: Headers;
+};
+
+export type fixedRoomDeleteResponse = (fixedRoomDeleteResponseSuccess | fixedRoomDeleteResponseError)
+
+export const getFixedRoomDeleteUrl = (code: string,) => {
+
+
+
+
+  return `/api/v1/fixed-rooms/${code}`
+}
+
+/**
+ * One fixed room: its state, bookmark, history and current session.
+ *
+ * Anyone with the code can read it (the lobby polls it while waiting). Only
+ * its owner can change or delete it.
+ */
+export const fixedRoomDelete = async (code: string, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomDeleteResponse> => {
+
+  return customFetch<fixedRoomDeleteResponse>(getFixedRoomDeleteUrl(code),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type fixedRoomBookmarkDeleteResponse204 = {
+  data: void
+  status: 204
+}
+
+export type fixedRoomBookmarkDeleteResponse401 = {
+  data: ApiMessage
+  status: 401
+}
+
+export type fixedRoomBookmarkDeleteResponse403 = {
+  data: ApiMessage
+  status: 403
+}
+
+export type fixedRoomBookmarkDeleteResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomBookmarkDeleteResponseSuccess = (fixedRoomBookmarkDeleteResponse204) & {
+  headers: Headers;
+};
+export type fixedRoomBookmarkDeleteResponseError = (fixedRoomBookmarkDeleteResponse401 | fixedRoomBookmarkDeleteResponse403 | fixedRoomBookmarkDeleteResponse404) & {
+  headers: Headers;
+};
+
+export type fixedRoomBookmarkDeleteResponse = (fixedRoomBookmarkDeleteResponseSuccess | fixedRoomBookmarkDeleteResponseError)
+
+export const getFixedRoomBookmarkDeleteUrl = (code: string,) => {
+
+
+
+
+  return `/api/v1/fixed-rooms/${code}/bookmark`
+}
+
+/**
+ * Forget the bookmark: the fixed room goes back to having nothing loaded. The history stays.
+ */
+export const fixedRoomBookmarkDelete = async (code: string, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomBookmarkDeleteResponse> => {
+
+  return customFetch<fixedRoomBookmarkDeleteResponse>(getFixedRoomBookmarkDeleteUrl(code),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type fixedRoomCodeCreateResponse201 = {
+  data: FixedRoom
+  status: 201
+}
+
+export type fixedRoomCodeCreateResponse401 = {
+  data: ApiMessage
+  status: 401
+}
+
+export type fixedRoomCodeCreateResponse403 = {
+  data: ApiMessage
+  status: 403
+}
+
+export type fixedRoomCodeCreateResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomCodeCreateResponseSuccess = (fixedRoomCodeCreateResponse201) & {
+  headers: Headers;
+};
+export type fixedRoomCodeCreateResponseError = (fixedRoomCodeCreateResponse401 | fixedRoomCodeCreateResponse403 | fixedRoomCodeCreateResponse404) & {
+  headers: Headers;
+};
+
+export type fixedRoomCodeCreateResponse = (fixedRoomCodeCreateResponseSuccess | fixedRoomCodeCreateResponseError)
+
+export const getFixedRoomCodeCreateUrl = (code: string,) => {
+
+
+
+
+  return `/api/v1/fixed-rooms/${code}/codes`
+}
+
+/**
+ * The codes (share URLs) of a fixed room. Issuing a new one retires the old one.
+ */
+export const fixedRoomCodeCreate = async (code: string, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomCodeCreateResponse> => {
+
+  return customFetch<fixedRoomCodeCreateResponse>(getFixedRoomCodeCreateUrl(code),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export type fixedRoomHistoryDeleteResponse204 = {
+  data: void
+  status: 204
+}
+
+export type fixedRoomHistoryDeleteResponse401 = {
+  data: ApiMessage
+  status: 401
+}
+
+export type fixedRoomHistoryDeleteResponse403 = {
+  data: ApiMessage
+  status: 403
+}
+
+export type fixedRoomHistoryDeleteResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomHistoryDeleteResponseSuccess = (fixedRoomHistoryDeleteResponse204) & {
+  headers: Headers;
+};
+export type fixedRoomHistoryDeleteResponseError = (fixedRoomHistoryDeleteResponse401 | fixedRoomHistoryDeleteResponse403 | fixedRoomHistoryDeleteResponse404) & {
+  headers: Headers;
+};
+
+export type fixedRoomHistoryDeleteResponse = (fixedRoomHistoryDeleteResponseSuccess | fixedRoomHistoryDeleteResponseError)
+
+export const getFixedRoomHistoryDeleteUrl = (code: string,) => {
+
+
+
+
+  return `/api/v1/fixed-rooms/${code}/history`
+}
+
+/**
+ * Forget the watch history. The bookmark stays.
+ */
+export const fixedRoomHistoryDelete = async (code: string, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomHistoryDeleteResponse> => {
+
+  return customFetch<fixedRoomHistoryDeleteResponse>(getFixedRoomHistoryDeleteUrl(code),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type fixedRoomSessionCreateResponse200 = {
+  data: Room
+  status: 200
+}
+
+export type fixedRoomSessionCreateResponse201 = {
+  data: Room
+  status: 201
+}
+
+export type fixedRoomSessionCreateResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomSessionCreateResponse409 = {
+  data: ApiMessage
+  status: 409
+}
+
+export type fixedRoomSessionCreateResponseSuccess = (fixedRoomSessionCreateResponse200 | fixedRoomSessionCreateResponse201) & {
+  headers: Headers;
+};
+export type fixedRoomSessionCreateResponseError = (fixedRoomSessionCreateResponse404 | fixedRoomSessionCreateResponse409) & {
+  headers: Headers;
+};
+
+export type fixedRoomSessionCreateResponse = (fixedRoomSessionCreateResponseSuccess | fixedRoomSessionCreateResponseError)
+
+export const getFixedRoomSessionCreateUrl = (code: string,) => {
+
+
+
+
+  return `/api/v1/fixed-rooms/${code}/session`
+}
+
+/**
+ * Start a session from the bookmark ("continue watching").
+ *
+ * 201 with the new session: it starts paused at the bookmark's position,
+ * and the first person to join it becomes its host. 200 with the current
+ * session when one is already going on. 409 when nothing has been loaded yet.
+ */
+export const fixedRoomSessionCreate = async (code: string, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomSessionCreateResponse> => {
+
+  return customFetch<fixedRoomSessionCreateResponse>(getFixedRoomSessionCreateUrl(code),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export type healthResponse200 = {
   data: void
   status: 200
@@ -229,6 +754,8 @@ export const getRoomByCodeUrl = (params: RoomByCodeParams,) => {
  * Look a room up by the code in its share URL (`/room?code=...`).
  *
  * Called by the frontend's lobby page and by the extension on that page.
+ * The code of a fixed room (12 characters) gives the room of its current
+ * session, if one is going on.
  */
 export const roomByCode = async (params: RoomByCodeParams, options?: Parameters<typeof customFetch>[1]): Promise<roomByCodeResponse> => {
 
@@ -379,6 +906,56 @@ export const getStatsActiveUserPerDayUrl = (params?: StatsActiveUserPerDayParams
 export const statsActiveUserPerDay = async (params?: StatsActiveUserPerDayParams, options?: Parameters<typeof customFetch>[1]): Promise<statsActiveUserPerDayResponse> => {
 
   return customFetch<statsActiveUserPerDayResponse>(getStatsActiveUserPerDayUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type statsEffectCountResponse200 = {
+  data: EffectTypeCountResult
+  status: 200
+}
+
+export type statsEffectCountResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type statsEffectCountResponseSuccess = (statsEffectCountResponse200) & {
+  headers: Headers;
+};
+export type statsEffectCountResponseError = (statsEffectCountResponse400) & {
+  headers: Headers;
+};
+
+export type statsEffectCountResponse = (statsEffectCountResponseSuccess | statsEffectCountResponseError)
+
+export const getStatsEffectCountUrl = (params?: StatsEffectCountParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/statistics/effect-count?${stringifiedParams}` : `/api/v1/statistics/effect-count`
+}
+
+/**
+ * Per-type effect counts.
+ */
+export const statsEffectCount = async (params?: StatsEffectCountParams, options?: Parameters<typeof customFetch>[1]): Promise<statsEffectCountResponse> => {
+
+  return customFetch<statsEffectCountResponse>(getStatsEffectCountUrl(params),
   {
     ...options,
     method: 'GET'

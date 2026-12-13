@@ -4,9 +4,10 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from . import presence
+from . import closing, fixed_rooms, presence, repository
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter
-from .models import Room
+from .fixed_rooms import Episode
+from .models import ANIME_STORE, FixedRoom, FixedRoomHistory, Room, RoomEntryStat
 
 pytestmark = pytest.mark.django_db
 
@@ -36,6 +37,102 @@ def test_changelist_renders(admin_client, url_name):
     response = admin_client.get(reverse(url_name))
 
     assert response.status_code == 200
+
+
+def _owner() -> str:
+    owner = fixed_rooms.hash_owner_key("k" * 43)
+    assert owner is not None
+    return owner
+
+
+def _watching(name: str) -> tuple[FixedRoom, Room]:
+    """集まりが続いている（1 人が見ている）常設ルーム。"""
+    fixed = fixed_rooms.create(_owner(), name, "FaMoon")
+    _, room, _ = fixed_rooms.load(
+        fixed.code, "", Episode(ANIME_STORE, {"part_id": "1"}, "第1話")
+    )
+    enter(room, is_host=True)
+    return fixed, room
+
+
+@pytest.fixture
+def notified(monkeypatch):
+    """``room_deleted`` を配ったルームとサービス。"""
+    sent: list = []
+    monkeypatch.setattr(
+        closing,
+        "notify_room_deleted",
+        lambda room_id, *, service: sent.append((room_id, service)),
+    )
+    return sent
+
+
+def test_fixed_room_changelist_shows_who_is_in_the_session(admin_client):
+    _, room = _watching("金曜アニメ会")
+    enter(room)
+    fixed_rooms.create(_owner(), "家族用")
+
+    response = admin_client.get(reverse("admin:streamer_fixedroom_changelist"))
+
+    assert response.status_code == 200
+    rows = {row.name: row for row in response.context["cl"].result_list}
+    admin_view = response.context["cl"].model_admin
+    assert admin_view.in_room(rows["金曜アニメ会"]) == 2
+    assert admin_view.in_room(rows["家族用"]) is None
+    assert "FaMoon" in response.content.decode()
+
+
+def test_fixed_room_code_is_read_only(admin_client):
+    """コードは共有 URL として配られている。変えるのはオーナーの「URL の作り直し」だけ。"""
+    fixed = fixed_rooms.create(_owner(), "家族用")
+
+    response = admin_client.get(
+        reverse("admin:streamer_fixedroom_change", args=[fixed.pk])
+    )
+
+    assert response.status_code == 200
+    fields = response.context["adminform"].form.fields
+    assert "code" not in fields
+    assert "name" in fields
+    assert fixed.code in response.content.decode()
+
+
+def test_deleting_a_fixed_room_closes_its_session(admin_client, notified):
+    """オーナーが消すときと同じく、続いている集まりを閉じて、いた人へ知らせる。"""
+    fixed, room = _watching("金曜アニメ会")
+
+    response = admin_client.post(
+        reverse("admin:streamer_fixedroom_delete", args=[fixed.pk]), {"post": "yes"}
+    )
+
+    assert response.status_code == 302
+    assert not FixedRoom.objects.exists()
+    assert not FixedRoomHistory.objects.exists()
+    assert not Room.objects.alive().filter(pk=room.pk).exists()
+    assert not presence.room_exists(room.room_id)
+    assert notified == [(room.room_id, "anime_store")]
+
+
+def test_deleting_fixed_rooms_in_bulk_closes_only_their_sessions(
+    admin_client, notified
+):
+    deleted, deleted_room = _watching("金曜アニメ会")
+    idle = fixed_rooms.create(_owner(), "家族用")
+    kept, kept_room = _watching("深夜の映画部")
+
+    response = admin_client.post(
+        reverse("admin:streamer_fixedroom_changelist"),
+        {
+            "action": "delete_selected",
+            "_selected_action": [str(deleted.pk), str(idle.pk)],
+            "post": "yes",
+        },
+    )
+
+    assert response.status_code == 302
+    assert list(FixedRoom.objects.all()) == [kept]
+    assert list(Room.objects.alive()) == [kept_room]
+    assert notified == [(deleted_room.room_id, "anime_store")]
 
 
 def test_sidebar_links_to_the_rooms(admin_client):
@@ -104,6 +201,34 @@ def test_room_changelist_shows_closed_rooms_and_people_counts(admin_client):
     content = response.content.decode()
     assert "生きているルーム" in content
     assert "終了したルーム" in content
+
+
+def test_room_changelist_shows_how_many_entered(
+    admin_client, django_assert_num_queries
+):
+    """延べ人数は、続いているルームは在室情報（Redis）から、閉じたルームは DB から引く。"""
+    room = AnimeRoomFactory()
+    enter(room, is_host=True)
+    presence.remove_member(room.room_id, enter(room).user_id)
+    closed = AnimeRoomFactory()
+    for _ in range(3):
+        enter(closed)
+    repository.close_room_now(closed.room_id)
+    # 在室情報が消えたルームは、延べ人数が分からない。
+    lost = AnimeRoomFactory(open=False)
+    # 管理画面で戻したルーム（在室情報は無い）は、閉じたときに残した分を出す。
+    revived = AnimeRoomFactory(open=False)
+    RoomEntryStat.objects.create(room=revived, count=4)
+
+    response = admin_client.get(reverse("admin:streamer_room_changelist"))
+
+    rows = {row.pk: row for row in response.context["cl"].result_list}
+    num_entries = response.context["cl"].model_admin.num_entries
+    # 閉じたルームの分は一覧と一緒に引いてあり、行ごとに DB を引かない。
+    with django_assert_num_queries(0):
+        counts = {pk: num_entries(row) for pk, row in rows.items()}
+    assert counts == {room.pk: 2, closed.pk: 3, lost.pk: None, revived.pk: 4}
+    assert "Total joined" in response.content.decode()
 
 
 def test_user_change_form_has_no_name_fields(admin_client):

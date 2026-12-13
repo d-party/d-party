@@ -19,10 +19,18 @@ from rest_framework.views import APIView
 
 from announcements import versions
 from announcements.models import Announcement
-from streamer.codes import is_room_code
+from streamer import fixed_rooms
+from streamer.codes import is_fixed_room_code, is_room_code
 from streamer.entries import entries_by_hour, entries_per_day, entries_total
-from streamer.models import ANIME_STORE, DMM_TV, ReactionType, Room, service_of
-from streamer.reactions import reaction_counts_by_type
+from streamer.models import (
+    ANIME_STORE,
+    DMM_TV,
+    EffectType,
+    ReactionType,
+    Room,
+    service_of,
+)
+from streamer.reactions import effect_counts_by_type, reaction_counts_by_type
 from streamer.repository import count_alive_users
 
 from .serializers import (
@@ -30,6 +38,7 @@ from .serializers import (
     AnnouncementSerializer,
     ApiMessageSerializer,
     CountResultSerializer,
+    EffectTypeCountResultSerializer,
     HourlyAverageResultSerializer,
     PerDayResultSerializer,
     ReactionTypeCountResultSerializer,
@@ -405,6 +414,23 @@ class ReactionAllCountAPI(_StatsView):
         return self.respond(request)
 
 
+class EffectCountAPI(_StatsView):
+    """Per-type effect counts."""
+
+    cache_key = "effect-count"
+
+    def produce(self, since):
+        counts = effect_counts_by_type(since)
+        return [
+            {"count": counts[value], "effect_type": value}
+            for value in EffectType.values
+        ]
+
+    @_stats_schema("statsEffectCount", EffectTypeCountResultSerializer)
+    def get(self, request, format=None) -> Response:
+        return self.respond(request)
+
+
 class UserAllCountAPI(_StatsView):
     """User count within the requested period (by creation date)."""
 
@@ -476,7 +502,19 @@ _PLAYER_URLS = {
 }
 
 
-def _room_response(room: Room | None) -> Response:
+def room_data(room: Room, *, code: str | None = None) -> dict:
+    """ルームの応答（``Room``）の中身。``code`` は共有 URL のコード（常設ルームの集まりでは常設ルームの）。"""
+    return {
+        "room_id": str(room.room_id),
+        "code": code or room.code,
+        "service": service_of(room).slug,
+        "title": room.title,
+        "meta": room.meta,
+        "redirect_url": _PLAYER_URLS[room.service](room),
+    }
+
+
+def _room_response(room: Room | None, *, code: str | None = None) -> Response:
     """ルームの応答（``Room``）。無いルームと終了したルームは 404。"""
     if room is None:
         return Response(
@@ -488,22 +526,15 @@ def _room_response(room: Room | None) -> Response:
             {"message": "ルームは終了しています"},
             status=status.HTTP_404_NOT_FOUND,
         )
-    return Response(
-        {
-            "room_id": str(room.room_id),
-            "code": room.code,
-            "service": service_of(room).slug,
-            "title": room.title,
-            "meta": room.meta,
-            "redirect_url": _PLAYER_URLS[room.service](room),
-        }
-    )
+    return Response(room_data(room, code=code))
 
 
 class RoomByCodeAPI(APIView):
     """Look a room up by the code in its share URL (`/room?code=...`).
 
     Called by the frontend's lobby page and by the extension on that page.
+    The code of a fixed room (12 characters) gives the room of its current
+    session, if one is going on.
     """
 
     # docstring は OpenAPI の description になるので、実装の事情はコメントに書く。
@@ -516,7 +547,10 @@ class RoomByCodeAPI(APIView):
                 name="code",
                 type=str,
                 required=True,
-                description="ルームのコード（共有 URL の `code`）。",
+                description=(
+                    "ルームのコード（共有 URL の `code`）。常設ルームのコードなら、"
+                    "続いている集まりのルーム（`code` は常設ルームのコード）。"
+                ),
             )
         ],
         responses={
@@ -532,6 +566,10 @@ class RoomByCodeAPI(APIView):
                 {"message": "code パラメータが存在しません"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if is_fixed_room_code(code):
+            fixed = fixed_rooms.find(code)
+            live = fixed_rooms.live_session(fixed) if fixed else None
+            return _room_response(live, code=code)
         # コードの形をしていない値では DB を引かない。
         room = Room.objects.filter(code=code).first() if is_room_code(code) else None
         return _room_response(room)

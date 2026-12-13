@@ -11,6 +11,7 @@ dアニメストア・DMM TV のページに注入して同時視聴を実現す
 src/
   domain/          フレームワーク非依存の型とロジック
     protocol.ts      WS メッセージ型（backend streamer/format.py と 1 対 1）
+    fixedRooms.ts    常設ルーム（読み込み先の一覧の並び · 覚えておく常設ルーム · 名前の規則 · 移る先）
     playback.ts      再生状態（タイムライン）の読み方と、同期の閾値（backend streamer/playback.py と対）
     roomSettings.ts  ルーム設定
   application/     ユースケースとポート
@@ -35,7 +36,7 @@ src/
                    持つ架空のページに実物の注入処理で当てたもの
 ```
 
-`tests/` は同期のテスト（`node --test`。下の「再生の同期」）。
+`tests/` は `node --test` のテスト。`sync/` は同期のテスト（下の「再生の同期」）、`stats/` は個人の実績の読み書き。
 
 rspack のエントリは `background` · `content-store` · `content-party` · `content-version` ·
 `content-dmm` · `content-dmm-player` · `popup` · `options` · `sidebar-style`。ページへ直接当てる CSS は `manifest.json` の `css`（`public/css/`）で
@@ -58,10 +59,16 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   ボタンを差し込むだけのページ（dアニメストアの一覧・DMM TV の作品ページ）は設定に追従し、オフの間は
   `<html class="dparty-off">` で差し込んだ要素を隠す（`public/css/style.css`）。ロビーでは `content-version` が
   `"disabled"` を書き、frontend が「設定で無効になっています」を出してプレイヤーへは移らない。
-- レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `presentation/` で、内側は外側を
-  import しない（`components/` · `manual/` も外側として扱う）。`eslint.config.mjs` の `layerBoundaries` が
-  `no-restricted-imports` で落とす。React で描くもの（トーストの `ReactNotifier` など）は、`ports.ts` の
-  境界を実装していても `presentation/` に置く。
+- レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `components/` ← `presentation/` ←
+  `manual/` で、内側は外側を import しない。`components/` は注入先（popup · options · content script）が
+  共有する部品と Storybook の補助（`storybookChromeMock` · `announcementSamples` · `fixedRoomSamples`）で、注入先に依存しない。
+  `eslint.config.mjs` の `layerBoundaries` が `no-restricted-imports` で落とす。React で描くもの
+  （トーストの `ReactNotifier` など）は、`ports.ts` の境界を実装していても `presentation/` に置く。
+- プレイヤーのページの入口（`content/party/main.ts` · `content/dmm/player/main.ts`）は、ポートの実装を
+  つなぐだけにして、2 つに同じものを書かない（`PartySocket` は `PartyWebSocketClient`、`StatsRecorder` は
+  `chromeStatsRecorder`、`SettingsProvider` は `contentSettingsProvider`、購読する video のイベントは
+  `SyncEngine` の `PLAYER_EVENTS`）。サービスによらない判断（リアクションを自分の画面に出してから送る ·
+  禁止のルームでは送らない）は `RoomSession` に置く。
 - `application/` は `infrastructure/` を import しない。WebSocket は `ports.ts` の `PartySocket`、
   共有リンクの URL は `RoomSessionDeps.shareLinkFor` で受け取る（`env.ts` の `roomUrl`。create / join の応答の
   `room_code` から `/room?code=<code>` を作る。サービスは URL に載らない）。
@@ -171,12 +178,75 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     ```bash
     SYNC_LIVE_RESTART="docker restart django" node --import ./tests/register.mjs tests/sync/live.mjs
     ```
+- **常設ルーム**（backend の `streamer/fixed_rooms.py`）: ずっと同じ URL（`/room?code=<12 文字>`）で集まれ、
+  作品を差し替えられるルーム。1 回ごとの集まりは今までどおりのルームで、拡張機能から見ると「常設ルームに結び付いた
+  ルーム」に入っているだけ（同期 · 再接続 · 設定は変わらない）。
+  - サイドバーの作成画面の「常設ルームに読み込む」（`sidebar/FixedRoomPicker.tsx`。開いているかは
+    `SidebarState.pickingFixedRoom`）で、読み込み先を選んで今の話を読み込む（`RoomSession.createRoom` の
+    `fixedRoom`。`create` に `fixed_code` と、鍵があれば `owner_key` を付ける）。一覧はオーナーのもの
+    （鍵を付けた `GET /fixed-rooms`）と、入ったことのあるもの（`chrome.storage.sync` の `fixed_rooms_visited`。コードと
+    最後に入った時刻だけを 10 件。名前と今の状態は `GET /fixed-rooms?code=` で引く）を、最後に使った順に並べる（`orderFixedRooms`）。content script
+    からは background 経由（`fixedRooms` · `fixedRoomCreate`）。見ている人がいる常設ルームへ読み込むときは、
+    全員が移動することを確かめてから読み込む。読み込めなければ（`failed_load`）作成画面へ戻す。
+  - 入った常設ルームは覚える（`mountSidebar` が `SidebarState.fixedRoom` の変化を見る）。ロビーで常設ルームを
+    開いたときも `content-version` が覚える（ロビーの「作品を選ぶ」から来た人の一覧の先頭に、その常設ルームが来る）。
+  - 前の集まりにいた人へは `room_moved` が届く。知らせを出し、3 秒後に新しい集まりの再生ページへ移る
+    （`RoomSessionDeps.moveTo` → `dom/joinUrl.ts`。サービスが変わることもあるので、ページを読み込み直す）。
+    続けて届く `room_deleted` は、もう入室していないので読まない（「ルームが削除されました」を出さない）。
+    待っている 3 秒の間に別のルームを作った · 入った · 退室した · DMM TV で再生ページを離れたら、移らない
+    （`RoomSession.cancelMove`）。
+  - 読み込むときに `create` へ付けるもの（コードと鍵）は `infrastructure/api/fixedRooms.ts` の `loadTargetFor` が作る。
+    鍵は、自分がオーナーの常設ルームへ読み込むときだけ付ける。2 つの入口（`party/main.ts` · `dmm/player/main.ts`）は
+    これと `dom/joinUrl.ts` の `moveToRoom` をつなぐだけにする。
+  - backend との通信の形（snake_case の項目 · 状態コード）は `infrastructure/api/fixedRooms.ts` で閉じ、画面には
+    `domain/fixedRooms.ts` の型と成否だけを渡す。画面が backend へのつなぎ方を知らないよう、一覧と作成の口は
+    `domain/fixedRooms.ts` の `FixedRoomSource`（設定タブはそれを広げた `FixedRoomsApi`）で受ける。
+  - 1 行分の中身（アイコン · 名前 · 状態）は `components/FixedRoomSummary.tsx`、作るフォームの状態と部品は
+    `components/FixedRoomCreateFields.tsx`、状態の文言（`describeFixedRoom`）· 失敗の文言は `domain/fixedRooms.ts` に
+    1 つだけ持ち、設定タブ · ポップアップ · サイドバーで使い回す（緑の点は、見ている人がいるときだけ）。
+  - 常設ルームの集まりでは、共有パネルに常設ルームのアイコンと名前を出し（`setFixedRoom`）、操作タブの「ルームを削除」は
+    「今回の視聴を終わる」と言う（常設ルームは残り、しおりから続きを見られる）。
+  - オーナーは匿名の鍵（`chrome.storage.sync` の `fixed_room_owner_key`。32 バイトの乱数の base64url）で見分ける。
+    初めて常設ルームを作るときに作る（`ensureOwnerKey`）。同期していれば別の端末でも同じオーナーになる。鍵を
+    失うと管理はできなくなる（常設ルームは URL で使い続けられる）。キーの名前を変えない。
+  - アイコンは react-icons のキー（`FixedRoomOption.icon` · `FixedRoomRef.icon`）で、絵の一覧と描き方は
+    `@d-party/ui/room-icons`（frontend のロビーと共有）。選ぶ画面はユーザーのアイコンと同じ `components/IconPicker.tsx`
+    （`icons` に一覧を渡す。常設ルームは `accent="amber"`）。一覧 · 共有パネルでは `components/RoomIconTile.tsx` の
+    琥珀色の四角に入れて出す。作るとき（設定タブ · サイドバー）は名前の左のボタンで一覧を開いて選び、変えるのは
+    設定タブの「名前とアイコンを変える」（名前と一緒に「保存」で 1 回だけ送る。書き込みは IP ごとに回数の上限がある）。
+  - 画面での呼び名は「常設ルーム」。コード · 保存のキー · メッセージの名前は fixed room のまま（`fixedRooms.ts` ·
+    `fixed_room_owner_key` · `fixedRoomCreate`）。
+  - 設定タブの「常設ルーム」（`popup/FixedRoomsPanel.tsx` の `layout="page"`）で、作る · 名前とアイコン · 読み込める人 ·
+    しおりを外す · 履歴を消す · URL の作り直し · 削除、入ったことのある常設ルームを一覧から外す。
+    ポップアップ（`layout="popup"`）は一覧（今の状態と URL のコピー）だけで、作る · 変えるは上の「設定タブで作成・管理」から
+    設定タブのその項目を開いて行う。ポップアップではタブを開いたときに取りに行く（`forceMount` しない）。
+  - 設定タブの項目を開くのは `infrastructure/optionsPage.ts`。`chrome.runtime.openOptionsPage()` は開いていればそのタブへ
+    移るだけで `#` の項目を渡せないので、項目を `chrome.storage.session`（`optionsSection`）に置き、設定タブ
+    （`OptionsApp`）が開いたとき · 開いている間に読んで、その項目までスクロールする（読んだら消す）。
+  - 入力欄のキー操作はページへ渡さない（`FixedRoomPicker` の `keepKeysInside`。スペースで再生 · 停止が切り替わる）。
+  - 常設ルームの一覧を取っている間（サイドバーの読み込み先 · ポップアップと設定タブの「常設ルーム」）は、公開サイトのロビーと
+    同じ読み込み中の表示（`@d-party/ui/loader` の `Loader`。文言は出さず、読み上げだけ。ポップアップは半分の 80px で、線の太い `md` の姿）を出す。CSS は `sidebar.css` と
+    ポップアップ · 設定タブの `styles.css` が `@import "@d-party/ui/loader.css"` する（サイドバーは Shadow DOM の中なので、
+    JS から CSS を読み込ませない。Storybook はポップアップの `styles.css` で読む）。
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。
   現在値はサーバの `room_setting` で受け取る。一方通行では非オーナーは `video_operation` を送らず、
-  リアクション禁止では送信せず自分にだけ表示する（`RoomSession`）。
+  リアクション禁止では送信せず自分にだけ表示する（`RoomSession` の `sendReaction` · `sendEffect`。
+  入室前は何もしない）。
 - サイドバーは初回表示時に background 経由で `/api/v1/health` を確かめる。200 以外なら
   `connectionStatus` を `maintenance` にし、「ルームを作成」ボタンを無効化して「メンテナンス中です」
   のツールチップを出す。メンテナンス中は 30 秒ごとに確かめ直し、通れば `idle` に戻す。
+- 同じときに background 経由でバージョン確認（`/api/v1/chrome-extension/version-check`。backend の
+  `CHROME_EXTENSION_REQUIRED_VERSION` と比べる）もする。`is_possible: false` なら `SidebarState.updateRequired`
+  を立て、「ルームを作成」ボタンを無効化して、上に「拡張機能が最新ではありません」の案内と
+  利用マニュアルの更新のしかた（`/docs/troubleshooting#outdated`）へのリンクを出す。確かめるのは 1 度だけ
+  （版はページを開いている間は変わらない）で、`resetToCreate` でも消さない。確かめられなかったとき
+  （通信の失敗 · backend の設定の誤りの 406 · 応答が 5 秒無い）は止めない（backend が落ちていれば
+  ヘルスチェックが止める）。
+- ヘルスチェック · バージョン確認の応答の前に「ルームを作成」が押されたら、最初の結果を待ってから作成する
+  かを決める（`main.ts` の `createRoomIfAllowed` が `mountSidebar` の `backendChecked` を待つ。上限 5 秒で、
+  過ぎたら止めない側に倒す）。待つ間はボタンを無効にして「確認しています…」を出す（`createPending`）。
+  DMM TV では、待つ間にサイト内の移動で再生ページを離れていたら作らない。
+  入室済みの人 · 招待リンクからの参加は止めない（参加の可否はロビーが判定する）。
 - **自動再接続**（`RoomSession`）: 入室後に接続が切れたら（Pod の入れ替え · 回線の瞬断 · スリープ明け）、
   画面は入室中のまま `connectionStatus` を `reconnecting`（黄色の点滅「再接続中」）にして、同じルームへ
   `join` し直す。`create` / `join` の応答で受け取った `resume_token` を付けるので、backend の猶予（60 秒）の
@@ -203,8 +273,11 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   受け手の側でもタブが固まらないようにする。
 - **エフェクト**（花火など、画面全体に出す演出）はリアクションの一種として扱う。専用の設定は、受け取った
   エフェクトを出すかどうかの「エフェクトを表示」（`hideEffect`）だけ。
-  種類の一覧は `domain/effects.ts` だけが持つ（backend は文字列として配るだけ）。WebSocket の action は
-  `effect`。
+  種類の一覧は `domain/effects.ts` が持つ（backend は文字列として配る）。backend の `EffectType`（公開サイトの
+  統計に数える種類）と公開サイトの統計の `Effects.tsx` はその写しで、backend の `test_protocol_contract.py` が
+  突き合わせる。種類を足すときは 3 つとも足す（backend に無い種類は配るが、統計には数えない。DB の列は choices に
+  していないので migration は要らない）。WebSocket の
+  action は `effect`。
   - 送るのはコントロールバーの杖のボタン（`PlayerControls.tsx` の `EffectMenu`）から。「リアクションの
     ボタンを表示」をオフにすると一緒に消える。送った後 `EFFECT_COOLDOWN_MS`（5 秒）は選べず
     （backend の上限 `throttle.py` の `effect` と揃える）、その間は文字ではなく、ボタンのまわりと一覧の
@@ -223,6 +296,16 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - 一覧の CSS は `public/css/player.css` と `dmm-player.css` に同じものを置く。違うのはアクセントの色
     （ボタンのホバー・待ち時間の輪）だけで、サービスのテーマカラー（dアニメストアはオレンジ、DMM TV は黄色）にする。
   - ポップアップと設定タブの「リアクション」には、種類の一覧だけを出す（押せない）。
+- 個人の実績（ポップアップと設定タブの「実績」。`domain/personalStats.ts`）は `chrome.storage.sync` にだけ持ち、
+  サーバーへは送らない。数えるのは、送れた（`RoomSession.send` が true）標準のリアクションとエフェクトだけ
+  （入室前 · 再接続中 · 送信の失敗 · リアクション禁止のルームでは数えない）。エフェクトの数は `personal_stats` の
+  中ではなく別のキー `personal_stats_effects` に持つ。エフェクトを数える前の版は `personal_stats` を知っている
+  項目だけで書き戻すので、同期している別の端末にその版が残っていると、中に入れた数が消えるため。項目を足すときも
+  同じ理由で別のキーにする。どちらのキーも名前を変えない。
+  - `personal_stats_effects` は `{ since, byType }` で、`since` は `personal_stats` の写し。旧版のリセットは
+    `personal_stats` だけを戻す（`since` が null になる）ので、`since` が食い違ったエフェクトの数は 0 として読む。
+  - 書くのは値が変わったキーだけ（`ChromePersonalStatsRepository.mutate`）。同期はキーごとに最後の書き込みが
+    残るので、変わっていないキーを手元の古い写しで書き戻すと、別の端末で数えた分が消える。
 - React の hook は React 19 の使い方に合わせる。
   - `chrome.storage` のような外のストアは `useEffect` + `useState` で購読せず、
     `components/storageStore.ts` の `createStorageStore` を `useSyncExternalStore` で読む
@@ -236,12 +319,12 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   `mountSidebar` に `service: "dmm-tv"` を渡し、共有の文言もそこから決める（`SharePanel` の `SHARE_SERVICES`）。
 - 設定 UI はポップアップ（`popup.html`）と設定タブ（`options.html`、manifest の `options_ui`）の 2 つ。
   設定タブはポップアップのヘッダー右上の歯車のボタン（`chrome.runtime.openOptionsPage()`。開いていれば
-  そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 4 つの
+  そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 5 つの
   項目を上から順に並べた 1 枚のページで、左のメニュー（狭い画面では上に固定）を押すとその項目まで
   スクロールし、表示している位置に合わせて選択が移る（`options/useScrollSpy.ts`。押した項目は、
   最下部で上端まで届かなくても次に利用者がスクロールするまで選択したままにする）。表示中の項目は
   URL の `#` に持つ。キーボードのフォーカスはスクロールでは動かさない。どちらも `popup/` のパネルと `tabs.ts` の `TABS` を使い、`layout`（`popup` /
-  `page`）で変えるのはセクションを畳むかどうかだけ。幅に応じた並べ方は設定タブの `@container` に
+  `page`）で変えるのはセクションを畳むかどうかだけ（常設ルームだけは別で、ポップアップは一覧だけにしている。上の「常設ルーム」）。幅に応じた並べ方は設定タブの `@container` に
   対するコンテナクエリ（`@lg:` など）で書く。ポップアップにはコンテナが無いので当たらない。
 - 初回インストール時に開くページとポップアップ「情報」タブの「使い方」は、公開サイトの利用マニュアル
   （`DOCS_URL` = `/docs`）。開いたかどうかの記録は `chrome.storage.local` の `usagePageOpened`
@@ -267,7 +350,7 @@ pnpm build          # localhost（http / ws）向け → dist/
 pnpm build:prod     # d-party.net（https / wss）向け。manifest から localhost の権限を除く
 pnpm dev            # rspack --watch
 pnpm api:generate && pnpm typecheck && pnpm lint
-pnpm test           # 再生の同期のテスト（node --test。tests/sync/）
+pnpm test           # node --test（再生の同期 tests/sync/ · 個人の実績 tests/stats/）
 pnpm storybook      # :6006
 ```
 

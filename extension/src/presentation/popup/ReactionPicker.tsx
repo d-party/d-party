@@ -50,7 +50,10 @@ export function ReactionPicker({
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              <ReactionIcon iconKey={r.reactIcon} className="size-4 @lg:size-5" />
+              <ReactionIcon
+                iconKey={r.reactIcon}
+                className="size-4 @lg:size-5"
+              />
               {isSelected && (
                 <Check
                   className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-white text-red-600"

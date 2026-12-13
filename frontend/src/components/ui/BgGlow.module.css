@@ -1,0 +1,79 @@
+/* 背景の光（ぼかしの光 3 枚。地は黒のまま。動きは transform だけ · 無限の動き 1 つ分）。
+   入れ物の位置と高さは BgGlow.tsx の Tailwind の class（ページが className で上書きできるように）。 */
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+.a {
+  width: 820px;
+  height: 820px;
+  right: -300px;
+  top: -380px;
+  background: radial-gradient(
+    closest-side,
+    rgb(127 200 248 / 12%),
+    rgb(127 200 248 / 11.35%) 15%,
+    rgb(127 200 248 / 9.53%) 30%,
+    rgb(127 200 248 / 6.93%) 45%,
+    rgb(127 200 248 / 4.14%) 60%,
+    rgb(127 200 248 / 2.28%) 72%,
+    rgb(127 200 248 / 0.75%) 84%,
+    rgb(127 200 248 / 0.15%) 93%,
+    rgb(127 200 248 / 0%)
+  );
+  animation: drift-a 28s ease-in-out infinite alternate;
+}
+.b {
+  width: 720px;
+  height: 720px;
+  left: -360px;
+  top: 300px;
+  background: radial-gradient(
+    closest-side,
+    rgb(179 136 255 / 10%),
+    rgb(179 136 255 / 9.46%) 15%,
+    rgb(179 136 255 / 7.94%) 30%,
+    rgb(179 136 255 / 5.78%) 45%,
+    rgb(179 136 255 / 3.45%) 60%,
+    rgb(179 136 255 / 1.9%) 72%,
+    rgb(179 136 255 / 0.62%) 84%,
+    rgb(179 136 255 / 0.12%) 93%,
+    rgb(179 136 255 / 0%)
+  );
+  animation: drift-b 34s ease-in-out infinite alternate;
+}
+.c {
+  width: 560px;
+  height: 560px;
+  left: 12%;
+  top: -300px;
+  background: radial-gradient(
+    closest-side,
+    rgb(251 44 54 / 10%),
+    rgb(251 44 54 / 9.46%) 15%,
+    rgb(251 44 54 / 7.94%) 30%,
+    rgb(251 44 54 / 5.78%) 45%,
+    rgb(251 44 54 / 3.45%) 60%,
+    rgb(251 44 54 / 1.9%) 72%,
+    rgb(251 44 54 / 0.62%) 84%,
+    rgb(251 44 54 / 0.12%) 93%,
+    rgb(251 44 54 / 0%)
+  );
+}
+@keyframes drift-a {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(-140px, 110px) scale(1.08);
+  }
+}
+@keyframes drift-b {
+  from {
+    transform: translate(0, 0) scale(1.04);
+  }
+  to {
+    transform: translate(170px, -90px) scale(0.94);
+  }
+}

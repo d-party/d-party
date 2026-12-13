@@ -1,15 +1,17 @@
 """在室情報（参加者・ホスト・再生中の話）。接続が続く間だけの値なので Redis に持つ。
 
 PostgreSQL に残るのはルームの行・ルーム設定・統計の集計だけで、参加者の名前はここ
-（メモリ上）にしか置かない。ルームごとに 5 つのキーを持つ。
+（メモリ上）にしか置かない。ルームごとに 6 つのキーを持つ。
 
 * ``…:meta``    hash。``alive``（ルームがここに在る目印）· ``host``（ホストの user_id）·
-  ``part_id``（再生中の話）· ``seq``（入室順の採番）
+  ``part_id``（再生中の話）· ``seq``（入室順の採番。新しい参加者が入るたびに進み、再接続では
+  進まないので、ルームに入った延べ人数でもある。ルームが終わるときに ``entries.py`` へ移す）
 * ``…:members`` hash。user_id → ``{"user_name", "user_icon", "token", "conn"}`` の JSON。
   ``token`` は本人にだけ渡す再接続用の秘密値、``conn`` は今つながっている接続（channel 名）
 * ``…:order``   sorted set。user_id を入室順に並べる
 * ``…:reactions`` hash。``<日付>:<種別>`` → そのルームで押されたリアクションの数。ルームが
   終わるときに統計（``reactions.py``）へ足す
+* ``…:effects`` hash。``<日付>:<種類>`` → そのルームで送られたエフェクトの数。``…:reactions`` と同じ
 * ``…:playback`` string。再生状態（``playback.Playback`` の JSON。同期の基準になるタイムライン）。
   最初の操作が届くまでは無い
 
@@ -37,7 +39,7 @@ from django.conf import settings
 
 from .playback import Outcome, Playback
 
-# ルームは作成から 48 時間で強制クローズされる（close_expired_rooms。cron は毎時）。それより
+# ルームは作成から 24 時間で強制クローズされる（close_expired_rooms。cron は毎時）。それより
 # 長く残して、生きているルームのキーが先に消えないようにする。
 ROOM_TTL_SECONDS = 72 * 60 * 60
 # 応答しない Redis で consumer のスレッドを塞がない。
@@ -95,6 +97,10 @@ def _order(room_id: object) -> str:
 
 def _reactions(room_id: object) -> str:
     return f"dparty:room:{room_id}:reactions"
+
+
+def _effects(room_id: object) -> str:
+    return f"dparty:room:{room_id}:effects"
 
 
 def _playback(room_id: object) -> str:
@@ -406,6 +412,11 @@ def count_members(room_id: object) -> int:
     return _client().zcard(_order(room_id))
 
 
+def count_entries(room_id: object) -> int:
+    """ルームに入った延べ人数（入室順の採番）。ここに無いルームは 0。"""
+    return int(_client().hget(_meta(room_id), "seq") or 0)
+
+
 def count_members_of(room_ids: list) -> list[int]:
     """``room_ids`` と同じ順の在室人数。"""
     if not room_ids:
@@ -416,23 +427,40 @@ def count_members_of(room_ids: list) -> list[int]:
         return pipe.execute()
 
 
-def count_reaction(room_id: object, day: datetime.date, reaction_type: str) -> None:
-    """``day`` に押された ``reaction_type``（保存値。例 ``"S"``）を 1 件数える。"""
-    key = _reactions(room_id)
+def _count(key: str, day: datetime.date, kind: str) -> None:
     with _client().pipeline() as pipe:
-        pipe.hincrby(key, f"{day.isoformat()}:{reaction_type}", 1)
+        pipe.hincrby(key, f"{day.isoformat()}:{kind}", 1)
         pipe.expire(key, ROOM_TTL_SECONDS)
         pipe.execute()
 
 
+def _counts(key: str) -> dict[tuple[datetime.date, str], int]:
+    counts = {}
+    for field, count in _client().hgetall(key).items():
+        # decode_responses=True なので str が返る（型注釈は bytes も含む）。
+        day, _, kind = str(field).partition(":")
+        counts[datetime.date.fromisoformat(day), kind] = int(count)
+    return counts
+
+
+def count_reaction(room_id: object, day: datetime.date, reaction_type: str) -> None:
+    """``day`` に押された ``reaction_type``（保存値。例 ``"S"``）を 1 件数える。"""
+    _count(_reactions(room_id), day, reaction_type)
+
+
 def reaction_counts(room_id: object) -> dict[tuple[datetime.date, str], int]:
     """ルームで押されたリアクションの数。``(日付, 種別)`` → 件数。"""
-    counts = {}
-    for field, count in _client().hgetall(_reactions(room_id)).items():
-        # decode_responses=True なので str が返る（型注釈は bytes も含む）。
-        day, _, reaction_type = str(field).partition(":")
-        counts[datetime.date.fromisoformat(day), reaction_type] = int(count)
-    return counts
+    return _counts(_reactions(room_id))
+
+
+def count_effect(room_id: object, day: datetime.date, effect_type: str) -> None:
+    """``day`` に送られた ``effect_type``（例 ``"fireworks"``）を 1 件数える。"""
+    _count(_effects(room_id), day, effect_type)
+
+
+def effect_counts(room_id: object) -> dict[tuple[datetime.date, str], int]:
+    """ルームで送られたエフェクトの数。``(日付, 種類)`` → 件数。"""
+    return _counts(_effects(room_id))
 
 
 def _millis(redis_time: tuple[int, int]) -> int:
@@ -455,6 +483,11 @@ def read_playback(room_id: object) -> tuple[Playback | None, int]:
         pipe.time()
         raw, now = pipe.execute()
     return Playback.loads(raw), _millis(now)
+
+
+def start_playback(room_id: object, playback: Playback) -> None:
+    """まだ誰もいないルームの再生状態を ``playback`` から始める（常設ルームの「続きから」）。"""
+    _client().set(_playback(room_id), playback.dumps(), ex=ROOM_TTL_SECONDS)
 
 
 def update_playback(
@@ -490,5 +523,7 @@ def update_playback(
 
 
 def close_room(room_id: object) -> None:
-    """ルームの在室情報 · 再生状態と、数えていたリアクションを消す。"""
-    _client().delete(*_keys(room_id), _reactions(room_id), _playback(room_id))
+    """ルームの在室情報 · 再生状態と、数えていたリアクション · エフェクトを消す。"""
+    _client().delete(
+        *_keys(room_id), _reactions(room_id), _effects(room_id), _playback(room_id)
+    )

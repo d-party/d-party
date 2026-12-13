@@ -154,6 +154,19 @@ def test_counts_of_several_rooms_keep_their_order():
     assert presence.count_members_of([]) == []
 
 
+def test_entries_count_everyone_who_entered_but_not_a_resume():
+    """延べ人数は入室順の採番。退室しても減らず、再接続で戻っても増えない。"""
+    room_id = _room()
+    host = _enter(room_id, "host", is_host=True)
+    guest = _enter(room_id, "guest", conn="conn-2")
+    presence.remove_member(room_id, guest.user_id)
+    assert presence.mark_away(room_id, host.user_id, "conn-1", deadline=100.0)
+    assert presence.resume(room_id, host.token, "conn-9") is not None
+
+    assert presence.count_entries(room_id) == 2
+    assert presence.count_entries(uuid.uuid4()) == 0
+
+
 def test_closing_a_room_removes_everything():
     room_id = _room()
     presence.add_member(_member(room_id, is_host=True))

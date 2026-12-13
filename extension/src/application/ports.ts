@@ -1,6 +1,7 @@
 /** Boundaries of the sync logic. The presentation layer implements them. */
 
 import type {
+  FixedRoomRef,
   IncomingMessage,
   NavHint,
   OutgoingMessage,
@@ -93,6 +94,8 @@ export interface SidebarView {
   addHistory(entry: HistoryEntryInput): void;
   updateUserList(users: User[]): void;
   setRoomSettings(settings: RoomSettings): void;
+  /** 常設ルームの集まりなら、その常設ルーム（共有パネルに名前を出す）。そうでなければ null。 */
+  setFixedRoom(fixedRoom: FixedRoomRef | null): void;
   resetToCreate(): void;
 }
 
@@ -121,5 +124,6 @@ export interface StatsRecorder {
   roomCreated(): void;
   roomJoined(): void;
   reactionSent(type: ReactionType): void;
+  effectSent(type: EffectType): void;
   connectionEnded(durationMs: number): void;
 }

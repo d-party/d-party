@@ -13,12 +13,14 @@ from channels.layers import get_channel_layer
 from pydantic import BaseModel, ValidationError
 
 from . import repository
+from .fixed_rooms import Episode, LoadRefusedError
 from .format import (
     BaseGroupSend,
     Create,
     CreateRequest,
     Effect,
     EffectRequest,
+    FixedRoomRef,
     GroupSend,
     HostSend,
     Join,
@@ -34,6 +36,7 @@ from .format import (
     Reaction,
     ReactionRequest,
     ResponseBaseFormat,
+    RoomMoved,
     RoomSend,
     RoomSetting,
     ServerMessage,
@@ -48,7 +51,7 @@ from .format import (
     VideoOperationRequest,
     playback_operation,
 )
-from .models import ANIME_STORE, DMM_TV, ReactionType, Room, Service
+from .models import ANIME_STORE, DMM_TV, EffectType, ReactionType, Room, Service
 from .playback import NAV_HINTS, Outcome, Status
 from .presence import Member, RoomLostError
 from .throttle import ActionThrottle
@@ -428,6 +431,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         self._user: Member | None = None
         # ルーム設定のキャッシュ。メッセージごとに DB を引かないため。setting_send で更新する。
         self._setting = RoomSetting()
+        # 常設ルームの集まりなら、その常設ルーム（入室の応答に載せる）。
+        self._fixed: FixedRoomRef | None = None
         # 閉じた後も、同じ読み込みで届いていたフレームは処理されうる。二重に閉じない。
         self._closing = False
         # action ごとの流量の上限。超えたことは action ごとに 1 回だけ記録する。
@@ -587,12 +592,18 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         # 作った人のプレイヤーの状態は、送られた時点のもの。ルームを作る処理（DB への書き込みなど）の
         # 後の時刻をタイムラインの起点にすると、その時間の分だけルームが作った人より遅れる。
         arrived = await repository.server_time() if request.option else None
-        room = await repository.create_room(
-            self.service,
-            # 受信時はサービスの中で最も長い上限で切っているので、このサービスの上限へ切る。
-            part_id=request.part_id[: self.service.part_id_max_length],
-            title=request.title,
-        )
+        # 受信時はサービスの中で最も長い上限で切っているので、このサービスの上限へ切る。
+        part_id = request.part_id[: self.service.part_id_max_length]
+        previous = None
+        if request.fixed_code:
+            loaded = await self._load_fixed_room(request, part_id)
+            if loaded is None:
+                return
+            room, previous = loaded
+        else:
+            room = await repository.create_room(
+                self.service, part_id=part_id, title=request.title
+            )
         user = await repository.add_user(
             room,
             user_name=request.user_name,
@@ -601,21 +612,73 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             is_host=True,
         )
         await self._enter(room, user)
-        logger.info("room created", extra=self._log_fields(user, event="room_created"))
+        logger.info(
+            "room created",
+            extra=self._log_fields(
+                user, event="room_created", fixed_room=self._fixed is not None
+            ),
+        )
         state, now_ms = await self._start_playback(room, user, request, arrived)
         await self._reply(
             Create(
                 room_id=room.room_id,
-                room_code=room.code,
+                room_code=self._fixed.code if self._fixed else room.code,
                 user=_wire_user(user),
                 resume_token=user.token,
                 state=state,
                 server_time=now_ms,
+                fixed_room=self._fixed,
             )
         )
         await self._broadcast_user_list(room)
         # 設定は既定値で作り、クライアントがこの後 update_setting で変える。
         await self._reply(self._setting)
+        if previous is not None:
+            await self._move_session(previous, room, user)
+
+    async def _load_fixed_room(
+        self, request: CreateRequest, part_id: str
+    ) -> tuple[Room, Room | None] | None:
+        """常設ルームに読み込む。``(新しい集まり, 続いていた前の集まり)``。
+
+        読み込めなければ ``failed_load`` を返して接続を閉じ、``None``。
+        """
+        try:
+            self._fixed, room, previous = await repository.load_fixed_room(
+                request.fixed_code,
+                request.owner_key,
+                Episode(
+                    self.service,
+                    self.service.to_meta(part_id),
+                    request.title,
+                    request.option.time if request.option else 0.0,
+                ),
+            )
+        except LoadRefusedError:
+            # 常設ルームのコードはログに出さない（ルームのコードと同じく、知っていれば入れる値）。
+            logger.info(
+                "fixed room load refused",
+                extra={"event": "fixed_room_load_failed", "service": self.service.key},
+            )
+            await self._reply(ServerMessage(message_type="failed_load"))
+            await self.close()
+            return None
+        return room, previous
+
+    async def _move_session(self, previous: Room, room: Room, user: Member) -> None:
+        """常設ルームの前の集まりにいた全員へ、新しい集まりへ移るよう知らせてから閉じる。"""
+        await _group_send(
+            previous,
+            RoomMoved(
+                service=self.service.slug,
+                part_id=room.part_id,
+                room_id=room.room_id,
+                title=room.title,
+                user=_wire_user(user),
+            ),
+            RoomSend,
+        )
+        await _close_room(previous, reason="replaced")
 
     async def _start_playback(
         self, room: Room, user: Member, request: CreateRequest, arrived: int | None
@@ -700,14 +763,16 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         Pod の入れ替えで全員が入り直しても、1 人につき Redis を 1 回読むだけで済む。
         """
         state, now_ms = await repository.read_playback(room)
+        self._fixed = await repository.fixed_room_of(room)
         await self._reply(
             Join(
                 room_id=room.room_id,
-                room_code=room.code,
+                room_code=self._fixed.code if self._fixed else room.code,
                 user=_wire_user(user),
                 resume_token=user.token,
                 state=PlaybackState.of(state),
                 server_time=now_ms,
+                fixed_room=self._fixed,
             )
         )
 
@@ -880,9 +945,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     @_member_action(EffectRequest)
     async def effect(self, room, user, request: EffectRequest):
-        """画面全体の演出を配信する（保存も集計もしない）。
+        """画面全体の演出を配信し、知っている種類（``EffectType``）だけを統計用に数える。
 
-        リアクションの一種として扱い、リアクション禁止のルームでは配らない。
+        リアクションの一種として扱い、リアクション禁止のルームでは配らない（数えもしない）。
+        知らない種類は配るだけ（拡張機能が先に種類を足しても、統計に知らない値を入れない）。
         """
         # 送信者自身の画面には拡張機能が表示するので、ここでは捨てるだけでよい。
         if self._setting.disable_reaction or not request.is_valid:
@@ -891,6 +957,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             room,
             Effect(effect_type=request.effect_type, user=_wire_user(user)),
         )
+        if request.effect_type in EffectType.values:
+            await repository.count_effect(room, EffectType(request.effect_type))
 
     @_member_action()
     async def user_list(self, room, user):

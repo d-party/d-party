@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import fixed_room_views, views
 
 urlpatterns = [
     path(
@@ -17,6 +17,24 @@ urlpatterns = [
     ),
     path("v1/rooms", views.RoomByCodeAPI.as_view()),
     path("v1/rooms/<uuid:room_id>", views.RoomDetailAPI.as_view()),
+    path("v1/fixed-rooms", fixed_room_views.FixedRoomCollectionAPI.as_view()),
+    path("v1/fixed-rooms/<str:code>", fixed_room_views.FixedRoomDetailAPI.as_view()),
+    path(
+        "v1/fixed-rooms/<str:code>/codes",
+        fixed_room_views.FixedRoomCodesAPI.as_view(),
+    ),
+    path(
+        "v1/fixed-rooms/<str:code>/bookmark",
+        fixed_room_views.FixedRoomBookmarkAPI.as_view(),
+    ),
+    path(
+        "v1/fixed-rooms/<str:code>/history",
+        fixed_room_views.FixedRoomHistoryAPI.as_view(),
+    ),
+    path(
+        "v1/fixed-rooms/<str:code>/session",
+        fixed_room_views.FixedRoomSessionAPI.as_view(),
+    ),
     path(
         "v1/statistics/active-user-per-day",
         views.ActiveUserPerDayAPI.as_view(),
@@ -35,6 +53,7 @@ urlpatterns = [
     ),
     path("v1/statistics/reaction-count", views.ReactionCountAPI.as_view()),
     path("v1/statistics/reaction-all-count", views.ReactionAllCountAPI.as_view()),
+    path("v1/statistics/effect-count", views.EffectCountAPI.as_view()),
     path("v1/statistics/room-all-count", views.RoomAllCountAPI.as_view()),
     path("v1/statistics/user-all-count", views.UserAllCountAPI.as_view()),
     path("v1/statistics/room-alive-count", views.RoomAliveCountAPI.as_view()),

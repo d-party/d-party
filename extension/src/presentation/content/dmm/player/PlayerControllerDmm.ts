@@ -3,7 +3,7 @@ import type { PlayerOption } from "@/domain/protocol";
 
 import { reloadToFollow } from "../../dom/followReload";
 import { getParam } from "../../dom/utils";
-import { PLAYBACK_PATH } from "../paths";
+import { playbackUrl } from "../paths";
 import { EpisodeVideoTracker } from "./episodeVideo";
 
 /**
@@ -59,23 +59,6 @@ export function dmmPartId(): string {
 export function playbackPath(partId: string): string {
   const url = new URL(playbackUrl(partId));
   return `${url.pathname}${url.search}`;
-}
-
-/** `season/content` の part_id から再生ページの URL を組む。`extra` はクエリに足す。 */
-export function playbackUrl(
-  partId: string,
-  extra: Record<string, string> = {},
-): string {
-  const slash = partId.indexOf("/");
-  const season = slash >= 0 ? partId.slice(0, slash) : "";
-  const content = slash >= 0 ? partId.slice(slash + 1) : partId;
-  const url = new URL(PLAYBACK_PATH, window.location.origin);
-  if (season) url.searchParams.set("season", season);
-  if (content) url.searchParams.set("content", content);
-  for (const [key, value] of Object.entries(extra)) {
-    url.searchParams.set(key, value);
-  }
-  return url.href;
 }
 
 /**

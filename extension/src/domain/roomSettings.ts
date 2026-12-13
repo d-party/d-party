@@ -42,18 +42,16 @@ export function diffRoomSettings(
   previous: RoomSettings,
   next: RoomSettings,
 ): RoomSettingChange[] {
-  return ROOM_SETTING_KEYS
-    .filter((key) => previous[key] !== next[key])
-    .map((key) => ({
+  return ROOM_SETTING_KEYS.filter((key) => previous[key] !== next[key]).map(
+    (key) => ({
       key,
       label: ROOM_SETTING_LABELS[key],
       enabled: next[key],
-    }));
+    }),
+  );
 }
 
-export function fromWire(
-  wire: Omit<RoomSettingEvent, "action">,
-): RoomSettings {
+export function fromWire(wire: Omit<RoomSettingEvent, "action">): RoomSettings {
   return {
     oneWay: wire.one_way ?? false,
     ownerLeaveDelete: wire.owner_leave_delete ?? false,

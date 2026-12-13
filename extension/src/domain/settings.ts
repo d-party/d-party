@@ -17,6 +17,11 @@ export const DEFAULT_USER_ICON = "FaRegUser";
 /** d-party が動く動画配信サービス。ロビーのパスの先頭（`/<service>/lobby/…`）と同じ。 */
 export type StreamingService = "anime-store" | "dmm-tv";
 
+/** `value` が対応サービスの slug か（backend から届く値を確かめる）。 */
+export function isStreamingService(value: unknown): value is StreamingService {
+  return value === "anime-store" || value === "dmm-tv";
+}
+
 export interface Settings {
   /** dアニメストアのページで d-party を使うか（ボタン・サイドバー・ロビーからの遷移）。 */
   enableAnimeStore: boolean;
