@@ -2,7 +2,6 @@ import {
   Check,
   Copy,
   Eraser,
-  KeyRound,
   LoaderCircle,
   Lock,
   PencilLine,
@@ -280,12 +279,6 @@ function ManagedRooms({
           full={owned.length >= MAX_OWNED_FIXED_ROOMS}
           onCreated={onChanged}
         />
-        <p className="flex gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-          <KeyRound className="mt-0.5 size-3 shrink-0" aria-hidden />
-          オーナーかどうかは、この拡張機能が持つ鍵で見分けます。Chrome
-          の同期を有効にしていれば、同じアカウントの別のパソコンでも管理できます。拡張機能を削除すると鍵も消え、管理できなくなります（常設ルームは
-          URL で使い続けられます）。
-        </p>
       </section>
 
       {visited.length > 0 && (
