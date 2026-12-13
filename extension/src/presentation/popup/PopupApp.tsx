@@ -193,8 +193,9 @@ function OpenSettingsTabLink(): React.JSX.Element {
  * 背景で示し、背景は選んだタブへ滑らせる。
  *
  * 名前は 10px（5 つで 1 つ 64px。いちばん長い「リアクション」が 60px）。Chrome の最小フォント
- * サイズで大きくなっても、長い名前のタブが広がるだけで全部読める。最大（24px）でも 5 つが並びに
- * 収まるよう、名前は 88px までにして、はみ出す分は省略する。切るのは横だけにする（縦も切ると、
+ * サイズで大きくなっても、長い名前のタブが広がるだけで全部読める。最大（24px）でも 5 つが並びの
+ * 内側（320px）に余裕を持って収まるよう、名前は 84px までにして（84 × 2 + 48 × 3 = 312）、
+ * はみ出す分は省略する。切るのは横だけにする（縦も切ると、
  * 行の高さを詰めた文字の上下が欠ける）。
  */
 function LabeledTab({
@@ -218,14 +219,17 @@ function LabeledTab({
         <motion.span
           layoutId="popup-tab-active"
           aria-hidden
-          className="absolute inset-0 rounded-md bg-card shadow-sm"
+          className="absolute inset-0 bg-card shadow-sm"
+          // 角丸は style で渡す（framer-motion が、幅の違うタブへ滑る間の伸び縮みを補正する。
+          // class の角丸は補正されずにゆがむ）。8px は rounded-md と同じ。
+          style={{ borderRadius: 8 }}
           transition={
             reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
           }
         />
       )}
       <Icon className="relative size-4 shrink-0" aria-hidden />
-      <span className="relative max-w-[88px] overflow-x-clip text-ellipsis whitespace-nowrap">
+      <span className="relative max-w-[84px] overflow-x-clip text-ellipsis whitespace-nowrap">
         {label}
       </span>
     </TabsTrigger>
