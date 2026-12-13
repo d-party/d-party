@@ -38,6 +38,7 @@ import {
 } from "@/infrastructure/api/fixedRooms";
 import { forgetFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
 import { Switch, cn } from "@d-party/ui";
+import { Loader } from "@d-party/ui/loader";
 import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
 
 import type { PanelLayout, TabValue } from "./tabs";
@@ -110,9 +111,9 @@ export function FixedRoomsPanel({
       )}
       <Suspense
         fallback={
-          <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
-            <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            読み込んでいます…
+          // サイドバー · 公開サイトのロビーと同じ読み込み中の表示（文言は出さず、読み上げだけ）。
+          <div className="flex items-center justify-center py-10">
+            <Loader label="常設ルームを読み込んでいます" />
           </div>
         }
       >

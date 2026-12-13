@@ -42,6 +42,11 @@ export const Default: Story = { args: { api: api(SAMPLE_FIXED_ROOMS) } };
 /** ポップアップ: まだ何も無い。 */
 export const Empty: Story = { args: { api: api([]) } };
 
+/** 取っている間（サイドバー · 公開サイトのロビーと同じ読み込み中の表示）。 */
+export const Loading: Story = {
+  args: { api: { ...api([]), load: () => new Promise(() => {}) } },
+};
+
 /** 取れなかった。 */
 export const Failed: Story = { args: { api: api(null) } };
 

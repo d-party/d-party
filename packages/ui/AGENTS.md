@@ -14,10 +14,10 @@ extension と frontend が共有する shadcn/ui プリミティブ。消費側�
   ので、足すだけにする。既定（`DEFAULT_ROOM_ICON`）は backend の `DEFAULT_FIXED_ROOM_ICON` と同じ
   （`backend/streamer/test_protocol_contract.py` が突き合わせる）。
 - `src/loader/`（`@d-party/ui/loader`）は読み込み中の表示 `Loader`（パーティーのグラス。乾杯 · 注ぐ · シャンパンタワーから
-  表示のたびに 1 つ）。frontend（ロビー · 統計 · タイマー）と拡張機能のサイドバー（常設ルームの読み込み先の一覧）が使う。
+  表示のたびに 1 つ）。frontend（ロビー · 統計 · タイマー）と拡張機能（サイドバーの読み込み先 · ポップアップと設定タブの常設ルームの一覧）が使う。
   見た目は `src/loader/loader.css`（`@d-party/ui/loader.css`）で、拡張機能のサイドバーは Shadow DOM の中なので、
   CSS Modules にせず、class とキーフレームの名前に `dpl-` を付けた素の CSS にしている。`Loader.tsx` は CSS を
-  読み込まず、使う側の CSS が `@import` する（frontend の `globals.css` · 拡張機能の `sidebar.css` と Storybook の `preview.ts`）。
+  読み込まず、使う側の CSS が `@import` する（frontend の `globals.css` · 拡張機能の `sidebar.css` とポップアップ · 設定タブの `styles.css`）。
   barrel には入れない（使う画面だけが読む）。動きを減らす設定 · 画面の外（`data-idle`）で止める規則も `loader.css` が持つ。
 - `src/service-colors.css` は対応サービスのテーマカラー（dアニメストアのオレンジ `anime-store`・
   DMM TV の黄色 `dmm-tv`）。Tailwind の `@theme` なので `bg-anime-store` などで使える。
