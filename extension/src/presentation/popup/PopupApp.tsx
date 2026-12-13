@@ -210,16 +210,19 @@ function LabeledTab({
   active: boolean;
 }): React.JSX.Element {
   const reduce = useReducedMotion();
+  // 選んだタブの背景はタブの重なりの一番下（isolate の中の -z-10）に置き、アイコン・名前・フォーカスの
+  // 枠をその上に描く。枠は内側に outline で描く（外に出すと隣の名前に重なり、内側の box-shadow は
+  // 背景に隠れる。矢印キーで移ると選択も移るので、フォーカスのあるタブはいつも背景付き）。
   return (
     <TabsTrigger
       value={value}
-      className="relative flex-col gap-0.5 px-0 py-1 text-[10px] leading-none hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+      className="relative isolate flex-col gap-0.5 px-0 py-1 text-[10px] leading-none hover:text-foreground focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
     >
       {active && (
         <motion.span
           layoutId="popup-tab-active"
           aria-hidden
-          className="absolute inset-0 bg-card shadow-sm"
+          className="absolute inset-0 -z-10 bg-card shadow-sm"
           // 角丸は style で渡す（framer-motion が、幅の違うタブへ滑る間の伸び縮みを補正する。
           // class の角丸は補正されずにゆがむ）。8px は rounded-md と同じ。
           style={{ borderRadius: 8 }}
@@ -228,8 +231,8 @@ function LabeledTab({
           }
         />
       )}
-      <Icon className="relative size-4 shrink-0" aria-hidden />
-      <span className="relative max-w-[84px] overflow-x-clip text-ellipsis whitespace-nowrap">
+      <Icon className="size-4 shrink-0" aria-hidden />
+      <span className="max-w-[84px] overflow-x-clip text-ellipsis whitespace-nowrap">
         {label}
       </span>
     </TabsTrigger>
