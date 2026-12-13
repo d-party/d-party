@@ -9,6 +9,7 @@ import secrets
 import threading
 
 import pytest
+import redis
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from django.core.management import call_command
@@ -30,7 +31,10 @@ from .testing import (
     is_alive,
     join,
     log_fields,
+    received_before_a_reaction,
+    recv_all,
     recv_until,
+    send_action,
     wait_until_blocked,
 )
 
@@ -72,6 +76,7 @@ def test_owner_key_is_hashed_only_in_its_shape():
         ("   ", None),
         ("改行\nあり", None),
         ("向き" + chr(0x202E) + "を変える", None),
+        ("組の無い\ud800サロゲート", None),
         (None, None),
         (5, None),
     ],
@@ -83,6 +88,7 @@ def test_owner_key_is_hashed_only_in_its_shape():
         "blank",
         "newline",
         "bidi_override",
+        "lone_surrogate",
         "none",
         "not_text",
     ],
@@ -359,6 +365,162 @@ async def test_closing_a_session_bookmarks_where_it_was():
     assert stored.session_id is None
     assert stored.bookmark_position == 155.0 - fixed_rooms.RESUME_REWIND_SECONDS
     await host.disconnect()
+
+
+def _fail_add_member(monkeypatch) -> None:
+    """在室情報の Redis が応答しない（読み込んだ人を在室者として書けない）。"""
+
+    def fail(member, conn=""):
+        raise redis.TimeoutError
+
+    monkeypatch.setattr(presence, "add_member", fail)
+
+
+async def _load_and_fail(code: str) -> None:
+    """``code`` の常設ルームへ読み込み、在室者になれずに 1011 で切られたことを確かめる。"""
+    loader = await connect()
+    await send_action(
+        loader,
+        "create",
+        user_name="loader",
+        part_id="2",
+        title="第2話",
+        option=PLAYING,
+        fixed_code=code,
+    )
+    assert await loader.receive_output() == {"type": "websocket.close", "code": 1011}
+
+
+@ws
+class TestFailedLoad:
+    """読み込んだ人が在室者になれなかったら、作った集まりを閉じ、常設ルームを前の集まりへ戻す。
+
+    前の集まりにいた人へは、まだ移動を知らせていない（``room_moved`` は在室者になった後に送る）。戻さないと、
+    前の集まりは常設ルームから外れたまま残り、誰もいない「続きから」の集まりなら cron の ``unused`` にも当たらない。
+    """
+
+    async def test_without_a_previous_session(self, monkeypatch, caplog):
+        """続いていた集まりが無ければ、結び付きを外す（常設ルームは誰もいない状態に戻る）。"""
+        fixed = await database_sync_to_async(_fixed)()
+        _fail_add_member(monkeypatch)
+
+        await _load_and_fail(fixed.code)
+
+        assert (await _reload(fixed)).session_id is None
+        assert not await database_sync_to_async(Room.objects.alive().exists)()
+        assert [r.reason for r in events(caplog, "room_closed")] == ["create_failed"]
+
+    async def test_a_session_with_people_goes_on(self, monkeypatch, caplog):
+        """前の集まりは続き、常設ルームはそこへ戻る。そこにいた人には ``room_moved`` も ``room_deleted`` も届かない。"""
+        fixed = await database_sync_to_async(_fixed)()
+        host = await connect()
+        first = await _load(host, fixed.code)
+        guest = await connect()
+        await join(guest, first["room_id"])
+        await recv_all(host, "user_add", "user_list")
+        _fail_add_member(monkeypatch)
+
+        await _load_and_fail(fixed.code)
+
+        assert str((await _reload(fixed)).session_id) == first["room_id"]
+        assert await is_alive(first["room_id"])
+        assert await received_before_a_reaction(host, guest) == []
+        assert [r.reason for r in events(caplog, "room_closed")] == ["create_failed"]
+        for communicator in (host, guest):
+            await communicator.disconnect()
+
+    async def test_a_failed_restore_still_closes(self, monkeypatch, caplog):
+        """戻すのに失敗しても、作った集まりは閉じる（常設ルームの結び付きは外れ、前の集まりは続く）。"""
+        fixed = await database_sync_to_async(_fixed)()
+        host = await connect()
+        first = await _load(host, fixed.code)
+
+        def restore_fails(room, previous):
+            raise DatabaseError
+
+        monkeypatch.setattr(fixed_rooms, "restore_session", restore_fails)
+        _fail_add_member(monkeypatch)
+
+        await _load_and_fail(fixed.code)
+
+        assert (await _reload(fixed)).session_id is None
+        assert await is_alive(first["room_id"])
+        assert len(events(caplog, "room_close_failed")) == 1
+        assert [r.reason for r in events(caplog, "room_closed")] == ["create_failed"]
+        await host.disconnect()
+
+    async def test_an_unused_resumed_session_stays_for_the_cron(self, monkeypatch):
+        """誰も入っていない「続きから」の集まりへも戻す（cron が ``unused`` として閉じられるように）。"""
+        fixed = await database_sync_to_async(_fixed)()
+        first = await database_sync_to_async(_session)(fixed)
+        await database_sync_to_async(repository.close_room_now)(first.room_id)
+        resumed = await database_sync_to_async(fixed_rooms.resume)(fixed.code)
+        assert resumed is not None
+        previous, _ = resumed
+        _fail_add_member(monkeypatch)
+
+        await _load_and_fail(fixed.code)
+
+        assert (await _reload(fixed)).session_id == previous.room_id
+        session_ids = await database_sync_to_async(fixed_rooms.session_ids)()
+        assert previous.room_id in session_ids
+
+
+class TestRestoreSession:
+    """``fixed_rooms.restore_session`` は、前の集まりが続いているときだけ常設ルームをそこへ戻す。"""
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize("ended", ["closed", "presence_lost"])
+    def test_an_ended_previous_session_is_not_linked(self, ended):
+        """閉じた · 在室情報が消えた前の集まりへは戻さない（読み込んだ集まりを閉じると、結び付きが外れる）。"""
+        fixed = _fixed()
+        previous = _session(fixed)
+        _, room, loaded_previous = fixed_rooms.load(
+            fixed.code, "", Episode(ANIME_STORE, {"part_id": "2"}, "第2話", 0.0)
+        )
+        assert loaded_previous == previous
+        if ended == "closed":
+            repository.close_room_now(previous.room_id)
+        else:
+            presence.close_room(previous.room_id)
+
+        fixed_rooms.restore_session(room, previous)
+
+        assert FixedRoom.objects.get(pk=fixed.pk).session_id == room.room_id
+
+
+@ws
+class TestUnstorableTitleInASession:
+    """題名の NUL（PostgreSQL に書けない）は、受信で U+FFFD になり、しおりに書ける。"""
+
+    async def test_bookmark_is_written_on_close(self, caplog):
+        """以前は閉じるときのしおりの書き込みが落ち（``fixed_room_fold_failed``）、位置が失われていた。"""
+        fixed = await database_sync_to_async(_fixed)()
+        host = await connect()
+        created = await _load(host, fixed.code)
+
+        await send_action(
+            host,
+            "video_operation",
+            operation="seek",
+            option={**PLAYING, "time": 500.0, "paused": True},
+            base_rev=created["state"]["rev"],
+            title="ep\u0000",
+            op_id="seek",
+        )
+        assert (await recv_until(host, "op_result"))["status"] == "applied"
+        await host.send_json_to({"action": "delete_room", "request_id": 2})
+        await recv_until(host, "server_message")
+
+        stored = await _reload(fixed)
+        assert stored.session_id is None
+        assert stored.bookmark_title == "ep\ufffd"
+        # 止めた位置から戻した所（届くまでの時間の分だけ、操作の位置が進むことがある）。
+        assert stored.bookmark_position == pytest.approx(
+            500.0 - fixed_rooms.RESUME_REWIND_SECONDS, abs=1
+        )
+        assert events(caplog, "fixed_room_fold_failed", logger=None) == []
+        await host.disconnect()
 
 
 # --- しおりと履歴（同期の関数） ------------------------------------------------------

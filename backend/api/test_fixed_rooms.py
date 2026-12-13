@@ -56,6 +56,26 @@ def test_creating_needs_a_name(body):
     assert response.status_code == 400
 
 
+class TestUnstorableName:
+    """名前の組の無いサロゲート（JSON の ``"\\ud800"``）は DB に書けない。500 ではなく 400 で断り、書き込まない。"""
+
+    @pytest.mark.parametrize("creating", [True, False], ids=["create", "rename"])
+    def test_refused(self, creating):
+        """作るときも、名前を変えるときも同じ（どちらも ``clean_name`` を通る）。"""
+        key = _key()
+        names = [] if creating else [_create(key)["name"]]
+        client = _client(key)
+        send = client.post if creating else client.patch
+        path = BASE if creating else f"{BASE}/{FixedRoom.objects.get().code}"
+
+        response = send(
+            path, data='{"name": "a\\ud800"}', content_type="application/json"
+        )
+
+        assert response.status_code == 400
+        assert list(FixedRoom.objects.values_list("name", flat=True)) == names
+
+
 def test_a_new_fixed_room_is_empty():
     created = _create(_key())
 

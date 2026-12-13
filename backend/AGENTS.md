@@ -82,7 +82,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`。離席のまま猶予が切れたときは
   `reason` が `away_expired`）· `user_away`（`close_code`）· `user_resumed` · `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
-  `host_delete` / `owner_left` / `empty` / `presence_lost` / `replaced`（常設ルームに別の作品が読み込まれた）。
+  `host_delete` / `owner_left` / `empty` / `presence_lost` / `replaced`（常設ルームに別の作品が読み込まれた）/
+  `create_failed`（作った人が在室者になれなかった）。
   管理コマンドが閉じたものは `stale` / `expired` / `presence_lost` / `unused`（常設ルームの「続きから」で作ったのに誰も
   入らなかった）、常設ルームの削除（REST API · 管理画面）で閉じたものは `fixed_room_deleted`）·
   常設ルームの `fixed_room_created` · `fixed_room_deleted` · `fixed_room_resumed` · `fixed_room_load_failed`（`fixed_room_id`。
@@ -112,6 +113,24 @@ Helm が Service 名 `<release>-django` を渡す）。
     切らない）。どれも `service` と `action`（64 文字まで）を載せ、入力そのものは載せない。
   - JSON として読めない・オブジェクトでない・バイナリ・大きすぎるフレームは、振り分け
     （`receive_json`）より前で落ちるので、`BasePartyConsumer.receive` で同じ後始末をする。
+  - 保存できない文字（組の無いサロゲート（JSON の `"\ud800"`）と NUL（`"\u0000"`））は、フレームを読んだ直後
+    （`consumers._frame_content`）に、値もキーも入れ子の奥まで U+FFFD に置き換える（`format.replace_unstorable_characters`。
+    弾かず、接続も切らない）。サロゲートは UTF-8 にできず、PostgreSQL · 在室情報の Redis · 本番の channel layer（msgpack）·
+    ログのどこにも書けない。NUL は PostgreSQL の text · jsonb に書けない。項目ごとに直すと、後から足した項目で漏れる。
+    元の文字列にそのエスケープ（か生の文字）が無いフレームはたどらない（細工した 64 KiB のフレームでも、たどる分の重さを
+    ふつうのフレームに負わせない）。REST の常設ルームの名前は `clean_name` が断る（400）。
+  - 入室の途中（在室情報への書き込み）で落ちても、在室者 0 人のルームや、誰も片付けない在室者を残さない。例外はどれも、
+    後始末の後で `handle_exception` へ渡す（1011）。
+    - `create` は作ったルームを閉じる（`room_closed` の `reason` は `create_failed`。入室順の採番は延べ人数に残さない）。
+      常設ルームへの読み込みなら、閉じる前に常設ルームを前の集まりへ戻す（`fixed_rooms.restore_session`。前の集まりに
+      いた人へは、まだ移動を知らせていない。しおりと履歴は読み込んだ話へ進んだまま）。後始末の段（戻す · 採番を消す ·
+      閉じる）は、どれが落ちても `room_close_failed` を残して次へ進む。その間に同じ常設ルームへ別の読み込みが進んで
+      いたら戻さない（前の集まりは外れたまま残る。受け入れている競合で、理由は `restore_session` の docstring）。
+    - `join` は、取り消した猶予つきの削除を予約し直す。
+    - 書いた後で応答だけが切れた在室者（MULTI/EXEC は実行された）は、`repository.add_user` がすぐに猶予の切れる離席にし、
+      掃除が通常の退室として片付ける（どの接続にも結び付かないので、そのままでは離席にも退室にもならない）。
+  - 猶予が切れて閉じ始めた空のルームの削除は、取り消さない（DB のスレッドに入った処理は止まらず、取り消すと `room_closed`
+    の記録だけが抜ける）。その間に入りかけた `join` は、閉じた後の読み直し（`RoomLostError`）で `failed_join` を受け取って閉じる。
   - action の振り分けは `consumers.py` の `@action()` と `receive_json`（メッセージの `action` の値が
     メソッド名）。未知の action と action の無いメッセージには `{"errors", "data", "action",
     "response_status": 405, "request_id"}` を返す（以前の djangochannelsrestframework と同じ形）。
@@ -220,7 +239,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 今の状態（`live` · `idle` · `empty`）は列に持たず、集まり · 在室情報 · しおりから `fixed_rooms.status` が決める。view は
     状態の判定 · 履歴のクエリ · 在室情報の読みを持たない（応答の形へ並べるだけ）。
   - REST の書き込みは IP ごとに回数を抑える（`fixed_room_views.py` の `FixedRoomWriteThrottle` · `FixedRoomSessionThrottle`。
-    IP は `client_ip`）。名前は 1〜30 文字で、制御文字 · 書式文字は使えない（`clean_name`。拡張機能の
+    IP は `client_ip`）。名前は 1〜30 文字で、制御文字 · 書式文字 · 組の無いサロゲートは使えない（`clean_name`。拡張機能の
     `cleanFixedRoomName` と同じ規則）。名前は OGP に出る。
   - アイコン（`FixedRoom.icon`）は react-icons のキー。選べる一覧は `packages/ui/src/roomIcons.tsx` が持ち、backend は
     形（英数字 64 文字まで。`clean_icon`）だけを確かめる（ユーザーのアイコンと同じ。一覧に無いキーは表示する側が既定の

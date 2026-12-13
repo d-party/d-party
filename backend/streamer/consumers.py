@@ -50,6 +50,7 @@ from .format import (
     VideoOperation,
     VideoOperationRequest,
     playback_operation,
+    replace_unstorable_characters,
 )
 from .models import ANIME_STORE, DMM_TV, EffectType, ReactionType, Room, Service
 from .playback import NAV_HINTS, Outcome, Status
@@ -110,6 +111,8 @@ def _frame_content(text_data: str | None) -> dict | None:
 
     ``self`` キーはハンドラへ ``**content`` で展開したときに引数の束縛で TypeError になり、
     ``action`` が文字列でないと ``available_actions`` の検索で落ちる。ここで弾く。
+    保存できない文字（組の無いサロゲート · NUL）は、弾かずに U+FFFD に置き換える
+    （``format.replace_unstorable_characters``）。
     """
     if not text_data or len(text_data) > MAX_FRAME_LENGTH:
         return None
@@ -123,7 +126,7 @@ def _frame_content(text_data: str | None) -> dict | None:
         return None
     if not isinstance(content.get("action", ""), str):
         return None
-    return content
+    return replace_unstorable_characters(content, text_data)
 
 
 # 最後の 1 人が抜けてもこの秒数はルームを残す。ホストのリロードや瞬断で
@@ -133,10 +136,13 @@ ROOM_GRACE_SECONDS = 60.0
 _pending_room_deletes: dict[str, asyncio.Task] = {}
 
 
-def _cancel_pending_room_delete(group: str) -> None:
+def _cancel_pending_room_delete(group: str) -> bool:
+    """まだ閉じ始めていない猶予つきの削除の予約を取り消す。取り消したら ``True``。"""
     task = _pending_room_deletes.pop(group, None)
     if task and not task.done():
         task.cancel()
+        return True
+    return False
 
 
 def _schedule_room_delete(room: Room, delay: float = ROOM_GRACE_SECONDS) -> None:
@@ -146,6 +152,10 @@ def _schedule_room_delete(room: Room, delay: float = ROOM_GRACE_SECONDS) -> None
     async def delete_after() -> None:
         try:
             await asyncio.sleep(delay)
+            # 閉じ始めたら取り消させない（DB のスレッドに入った処理は止まらず、取り消すと記録だけが抜ける）。
+            # 入りかけの接続は、閉じた後の読み直しで RoomLostError に当たって知らされる。
+            if _pending_room_deletes.get(group) is task:
+                del _pending_room_deletes[group]
             fields = _room_fields(room)
             try:
                 closed = await repository.close_room_if_empty(group)
@@ -204,6 +214,29 @@ async def _close_room(room: Room, *, reason: str, sender: str = "") -> None:
         "room closed",
         extra=_room_fields(room, event="room_closed", reason=reason),
     )
+
+
+async def _close_abandoned_room(room: Room, previous: Room | None) -> None:
+    """作った人が在室者になれなかったルームを閉じる。呼び出し側の例外を優先する（ここでは投げない）。
+
+    常設ルームの読み込みなら、常設ルームを前の集まり ``previous`` へ結び付け直してから閉じる（前の集まりに
+    いた人には、まだ移動を知らせていない）。誰も入っていないので、入室順の採番も延べ人数に残さない。
+    どの段が落ちても次へ進み、ルームを閉じることを先にする（戻せなければ、常設ルームの結び付きは閉じるときに外れる）。
+    """
+    fields = _room_fields(room, event="room_close_failed")
+    if previous is not None:
+        try:
+            await repository.restore_fixed_session(room, previous)
+        except Exception:
+            logger.exception("failed to relink the previous session", extra=fields)
+    try:
+        await repository.forget_entries(room)
+    except Exception:
+        logger.exception("failed to forget the entries", extra=fields)
+    try:
+        await _close_room(room, reason="create_failed")
+    except Exception:
+        logger.exception("failed to close abandoned room", extra=fields)
 
 
 async def _after_departure(
@@ -604,13 +637,19 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             room = await repository.create_room(
                 self.service, part_id=part_id, title=request.title
             )
-        user = await repository.add_user(
-            room,
-            user_name=request.user_name,
-            user_icon=request.user_icon,
-            conn=self.channel_name,
-            is_host=True,
-        )
+        try:
+            user = await repository.add_user(
+                room,
+                user_name=request.user_name,
+                user_icon=request.user_icon,
+                conn=self.channel_name,
+                is_host=True,
+            )
+        except Exception:
+            # まだ誰も在室していない。ここで閉じないと、作成から 24 時間（close_expired_rooms）まで
+            # 在室者 0 人のまま残る（猶予つきの削除は、誰かが抜けたときにしか予約しない）。
+            await _close_abandoned_room(room, previous)
+            raise
         await self._enter(room, user)
         logger.info(
             "room created",
@@ -722,15 +761,23 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             await self._reply(ServerMessage(message_type="failed_join"))
             await self.close()
             return
-        _cancel_pending_room_delete(_group_of(room))
-        if request.resume_token and await self._resume(room, request.resume_token):
-            return
-        user = await repository.add_user(
-            room,
-            user_name=request.user_name,
-            user_icon=request.user_icon,
-            conn=self.channel_name,
-        )
+        # 入室を書き終える前に猶予つきの削除が走って、入りかけのルームを閉じないようにする（もう閉じ始めて
+        # いたら止められない。そのときは下の読み直しが RoomLostError になる）。
+        cancelled = _cancel_pending_room_delete(_group_of(room))
+        try:
+            if request.resume_token and await self._resume(room, request.resume_token):
+                return
+            user = await repository.add_user(
+                room,
+                user_name=request.user_name,
+                user_icon=request.user_icon,
+                conn=self.channel_name,
+            )
+        except Exception:
+            # 在室者になれなかった。取り消した削除を予約し直す（走るときに、誰もいないことを確かめ直す）。
+            if cancelled:
+                _schedule_room_delete(room)
+            raise
         # 在室者になったら、すぐに接続をルームへ結び付ける。この先で失敗しても離席として
         # 片付き、ほかの接続からホストに選ばれたときの host_change も届く。
         await self._enter(room, user)
@@ -740,7 +787,11 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             # 自分で選んだ場合も、同時に入った接続や委譲に選ばれていた場合も、ここで分かる。
             await repository.refresh(user)
         except RoomLostError:
-            await self._room_lost(room)
+            if not await self._room_lost(room):
+                # 閉じたのは別の処理（入室を書く前に閉じ始めていた猶予つきの削除など）で、知らせは
+                # 届かない。join に答えないまま残さない。
+                await self._reply(ServerMessage(message_type="failed_join"))
+                await self.close()
             return
         logger.info("user joined", extra=self._log_fields(user, event="user_joined"))
         wire_user = _wire_user(user)
@@ -1098,13 +1149,13 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             await self._room_lost(lost.args[0])
             return None
 
-    async def _room_lost(self, room: Room | None) -> None:
+    async def _room_lost(self, room: Room | None) -> bool:
         """在室情報が Redis から消えていた（再起動など）。ルームを終わらせ、残っている接続へ知らせる。
 
-        気付いた接続のうち、実際に閉じた 1 つだけが知らせる。
+        気付いた接続のうち、実際に閉じた 1 つだけが知らせる。閉じたら ``True``（もう閉じていたら ``False``）。
         """
         if room is None or not await repository.close_room(room):
-            return
+            return False
         _cancel_pending_room_delete(_group_of(room))
         logger.warning(
             "room closed: presence is gone",
@@ -1115,6 +1166,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await self._broadcast(
             room, ServerMessage(message_type="room_deleted"), RoomSend
         )
+        return True
 
     async def _leave(
         self, close_code: int | None = None, *, may_return: bool = False

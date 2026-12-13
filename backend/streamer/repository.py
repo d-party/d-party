@@ -10,6 +10,7 @@ PostgreSQL に触る関数は ``database_sync_to_async``（DB 用の 1 本のス
 そのサービスのルームだけを扱う。
 """
 
+import contextlib
 import logging
 import secrets
 import time
@@ -132,9 +133,29 @@ def add_user(
         # 先頭の user_id で持ち主を引く。当てられないのは後ろの乱数。
         token=f"{user_id}.{secrets.token_urlsafe(24)}",
     )
-    presence.add_member(member, conn)
+    try:
+        presence.add_member(member, conn)
+    except Exception:
+        # 応答だけが切れて、書き込みは済んでいることがある（MULTI/EXEC は実行された）。接続はルームに
+        # 結び付かないので、そのままでは離席にも退室にもならない在室者が残る。すぐに猶予の切れる離席に
+        # して、掃除に通常の退室として片付けさせる（書かれていなければ何もしない）。
+        with contextlib.suppress(Exception):
+            presence.mark_away(room.room_id, user_id, conn, time.time())
+        raise
     _count_entry(service_of(room))
     return member
+
+
+@_redis_only
+def forget_entries(room: Room) -> None:
+    """入室順の採番を消す（閉じるときに延べ人数として残さない）。誰も入れなかったルームを閉じる前に使う。"""
+    presence.forget_entries(room.room_id)
+
+
+@database_sync_to_async
+def restore_fixed_session(room: Room, previous: Room) -> None:
+    """常設ルームの読み込みで作った ``room`` に読み込んだ人が入れなかった。前の集まりへ結び付け直す。"""
+    fixed_rooms.restore_session(room, previous)
 
 
 @_redis_only
