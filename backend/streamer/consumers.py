@@ -819,6 +819,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         # 設定は既定値で作り、クライアントがこの後 update_setting で変える。
         await self._reply(self._setting)
         if previous is not None:
+            # 前の集まりの人を閉じた集まりへ移さない（移った先で failed_join になる）。確かめた後に閉じられることは
+            # 残る（常設ルームの行のロックは持たない）。
+            if not await repository.room_exists(room):
+                raise RoomLostError(room)
             await self._move_session(previous, room, user)
 
     async def _lost_while_creating(self, room: Room, previous: Room | None) -> None:
@@ -1417,9 +1421,9 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         閉じたのが別の処理なら、その ``room_deleted`` を取りこぼしている（入室と閉じるのが行き違った ·
         配るのに失敗した）。この接続にも知らせて外す（外さないと、閉じたルームに結び付いたまま残る）。
 
-        閉じ直す（DB のトランザクション）のは最初に気付いたときだけ。自分への知らせは気付くたびに積む（積んだ
-        知らせが届かないことがある。pub/sub のチャンネルレイヤは、受け手がつなぎ直している間の配信を落とす）。
-        外れた後に届く 2 通目以降は ``room_send`` が捨てる。
+        閉じ直す（DB のトランザクション）のは最初に気付いたときだけ。自分への知らせは気付くたびに積む（積めない ·
+        積んだ知らせが届かないことがある。pub/sub のチャンネルレイヤは、受け手がつなぎ直している間の配信を落とす）。
+        届かなくても、次に気付いたとき（ゲストの ``ping`` など）に積み直す。外れた後に届く 2 通目以降は ``room_send`` が捨てる。
         """
         if not self._room_gone_noticed:
             await self._room_lost(room)
@@ -1436,13 +1440,12 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 ).model_dump(mode="json"),
             )
         except Exception:
+            # 直接は知らせない。この worker がもう受け取っている配信（``room_moved`` など）は、積めなくても後から
+            # 届くので、追い越すとそれが捨てられる。次に気付いたときに積み直す。
             logger.exception(
                 "failed to queue the notice of a closed room",
                 extra=self._log_fields(room=room, event="room_notify_failed"),
             )
-            # 積めないなら、先に積まれていた配信も届かない。直接知らせて外す。
-            await self._reply(ServerMessage(message_type="room_deleted"))
-            await self._detach(room)
 
     async def _leave(
         self, close_code: int | None = None, *, may_return: bool = False

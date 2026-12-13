@@ -90,8 +90,9 @@ Helm が Service 名 `<release>-django` を渡す）。
   `fixed_room_rotated`）·
   常設ルームの `fixed_room_created` · `fixed_room_deleted` · `fixed_room_resumed` · `fixed_room_load_failed`（`fixed_room_id`。
   常設ルームのコードは出さない）· `fixed_room_fold_failed` · `fixed_room_follow_failed` · `fixed_room_lookup_failed`（ERROR）·
-  `room_close_failed`（ERROR。URL の再発行で集まりを閉じられなかったときも）· `room_notify_failed`（ERROR。閉じた後の
-  `room_deleted` を配れなかった）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
+  `room_close_failed`（ERROR。URL の再発行 · 常設ルームの削除で集まりを閉じられなかったときも。そのときは `reason` が
+  `fixed_room_rotated` / `fixed_room_deleted`）· `room_notify_failed`（ERROR。閉じた後の `room_deleted` を配れなかった ·
+  自分への知らせを積めなかった）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
   流量の上限で捨てた接続と action の組ごとに 1 回だけ）· `unknown_envelope`（WARNING · `envelope`。
   受け口の無い型のグループ配信を捨てた接続と型の組ごとに 1 回だけ。デプロイの途中は新旧の Pod が同じ
   グループにいて、片方の版にしか無い型が届く。Channels の既定では接続が後始末なしに落ちるので、
@@ -181,11 +182,13 @@ Helm が Service 名 `<release>-django` を渡す）。
     常設ルームへの読み込み。join の新しい入室は `refresh` が確かめる）。自分への知らせは直接送らず、自分の配信の列の
     最後に積む（先に積まれていた `room_moved` などを追い越すと、外れた後に届くそれらが捨てられて消える）。閉じ直す
     （DB のトランザクション）のは最初に気付いたときだけで、知らせは気付くたびに積む（pub/sub のチャンネルレイヤは、
-    受け手がつなぎ直している間の配信を落とす）。積めなければ記録して、直接知らせて外れる。
+    受け手がつなぎ直している間の配信を落とす）。積めなくても直接は知らせない（この worker がもう受け取っている
+    `room_moved` などを追い越すと、それが捨てられる）。記録して、次に気付いたときに積み直す。
     join で入室を書いた後にルームが無いと気付いたら、閉じたのが自分でも別の処理でも `failed_join` で答えて閉じる
     （まだ join に答えていない。全員への知らせが届くのを当てにしない）。常設ルームへの読み込みで作った集まりが、
-    入り終える前に閉じられていたら（URL の再発行が重なった。create の残りの処理のどこで気付いても）、読み込んだ人へは
-    `room_deleted` を返し、前の集まりは移さずに閉じる。
+    入り終える前に閉じられていたら（URL の再発行が重なった）、読み込んだ人へは `room_deleted` を返し、前の集まりは
+    移さずに閉じる。気付くのは、入った直後 · 再生状態を始める所 · 前の集まりを移す直前の 3 か所（常設ルームの行の
+    ロックは持たないので、その後で閉じられると、前の集まりの人は閉じた集まりへ移ろうとして `failed_join` になる）。
   - 1 つのルームの人数は `MAX_ROOM_MEMBERS`（200。離席中の人も数える）まで。入室のたびに全員へ一覧を配るので、
     上限が無いと人数の 3 乗で増える配信で worker を止められる。満員の `join` には `failed_join` を返して閉じる
     （プロトコルは変えない。拡張機能は「ルームに参加できませんでした」を出す）。戻る `join`（`resume_token`）は数えずに通す。
@@ -298,9 +301,10 @@ Helm が Service 名 `<release>-django` を渡す）。
     URL はもう変わっているので、`room_close_failed` を記録して新しいコードを返す（外れた集まりは空になるか寿命で閉じる）。
   - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
     集まりは常設ルームの行をロックした後に読む（URL の再発行と同じく、読み込み · 「続きから」が結び付けた集まりを見落とさない）。
-    集まりを閉じるのは、常設ルームを消したことがコミットされた後（`transaction.on_commit`。管理画面の削除は Django が
-    トランザクションで包むので、その中で閉じると 常設ルーム → ルーム の順にロックすることになる）。閉じるのに失敗しても
-    削除は失敗にしない（`room_close_failed` を記録する。URL の再発行の 2 段目と同じ `closing._close_session`）。
+    集まりを閉じるのは、常設ルームを消したことがコミットされた後（`transaction.on_commit`。管理画面の 1 件の削除は Django が
+    トランザクションで包むので、その中で閉じると 常設ルーム → ルーム の順にロックすることになる。REST と一覧でまとめて
+    消すときは包まれていないので、1 件ずつコミットしてすぐ後に閉じる）。閉じるのに失敗しても削除は失敗にしない
+    （`room_close_failed` を記録する。`reason` で再発行か削除かが分かる。URL の再発行の 2 段目と同じ `closing._close_session`）。
     オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `closing.delete_fixed_room` を通す。
   - 今の状態（`live` · `idle` · `empty`）は列に持たず、集まり · 在室情報 · しおりから `fixed_rooms.status` が決める。view は
     状態の判定 · 履歴のクエリ · 在室情報の読みを持たない（応答の形へ並べるだけ）。

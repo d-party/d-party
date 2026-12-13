@@ -361,36 +361,38 @@ class TestMissedNotice:
         assert len(closed) == 1
         await party.close()
 
-    async def test_a_notice_that_cannot_be_queued_is_sent_directly(
+    async def test_a_notice_that_cannot_be_queued_is_queued_again_later(
         self, monkeypatch, caplog
     ):
-        """チャンネルレイヤが落ちていて、全員への知らせも自分の列への知らせも積めないときは、記録して、この接続へ
-        直接知らせて外す（積めないなら先に積まれていた配信も届かないので、追い越しを気にしなくてよい）。"""
+        """チャンネルレイヤが落ちていて、全員への知らせも自分の列への知らせも積めないときは、記録するだけ（直接は
+        知らせない。この worker がもう受け取っている ``room_moved`` などを追い越さない）。チャンネルレイヤが戻った後に
+        気付いたとき（``ping`` など）に積み直して届ける。"""
         party = await room_with_guests()
         guest = party.guests[0]
         presence._client().delete(*presence._keys(party.room_id))
         layer = get_channel_layer()
         send = layer.send
+        down = True
 
         async def failing_group_send(*args, **kwargs):
             raise ConnectionError("channel layer is down")
 
-        async def send_except_notices(channel, message):
-            if message.get("type") == "room_send":
+        async def send_unless_down(channel, message):
+            if down and message.get("type") == "room_send":
                 raise ConnectionError("channel layer is down")
             return await send(channel, message)
 
         monkeypatch.setattr(consumers, "_group_send", failing_group_send)
-        monkeypatch.setattr(layer, "send", send_except_notices)
+        monkeypatch.setattr(layer, "send", send_unless_down)
 
         await send_action(guest, "video_operation", operation="play", option=PLAYING)
 
-        assert await guest.receive_json_from() == ROOM_DELETED
-        # 外れているので、続けて操作しても何も起きない。
-        await send_action(guest, "video_operation", operation="play", option=PLAYING)
         assert await received_before_a_rejection(guest) == []
         assert not await is_alive(party.room_id)
         assert len(events(caplog, "room_notify_failed")) == 2
+        down = False
+        await send_action(guest, "ping", client_time=1.0)
+        assert await guest.receive_json_from() == ROOM_DELETED
         await party.close()
 
     async def test_a_lost_notice_is_queued_again_on_the_next_notice(self, monkeypatch):

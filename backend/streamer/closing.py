@@ -89,6 +89,8 @@ def _close_session(room: Room, *, reason: str) -> None:
                 "event": "room_close_failed",
                 "service": room.service,
                 "room_id": str(room.room_id),
+                # 再発行（``fixed_room_rotated``）か削除（``fixed_room_deleted``）か。
+                "reason": reason,
             },
         )
 
@@ -107,8 +109,9 @@ def delete_fixed_room(fixed: FixedRoom) -> None:
             return
         live = fixed_rooms.delete(locked)
         if live is not None:
-            # 閉じるのは、常設ルームを消したことがコミットされた後（管理画面の削除は、呼び出し側がトランザクションで
-            # 包んでいる）。常設ルームの行を持ったままルームの行を待たない（ルームを閉じる処理と逆の順になる）。
+            # 閉じるのは、常設ルームを消したことがコミットされた後（管理画面の 1 件の削除は、Django がトランザクションで
+            # 包んでいる。REST · 一覧でまとめて消すときは、このブロックが一番外なので、すぐ後に閉じる）。常設ルームの
+            # 行を持ったままルームの行を待たない（ルームを閉じる処理と逆の順になる）。
             transaction.on_commit(
                 functools.partial(_close_session, live, reason="fixed_room_deleted")
             )

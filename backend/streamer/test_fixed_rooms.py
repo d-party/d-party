@@ -379,6 +379,55 @@ async def test_a_session_closed_while_its_loader_finishes_entering_ends_both_ses
 
 
 @ws
+async def test_members_are_not_moved_to_a_session_closed_just_before_the_move(
+    monkeypatch,
+):
+    """前の集まりの人を移す直前にも確かめる。新しい集まりが再生状態を始めた後で閉じられていたら、``room_moved`` は
+    送らず、前の集まりは移さずに閉じる（閉じた集まりへ移ると failed_join になる）。読み込んだ人には ``room_deleted``。"""
+    fixed = await database_sync_to_async(_fixed)()
+    first_host = await connect()
+    first = await _load(first_host, fixed.code)
+    apply_operation = repository.apply_operation
+
+    async def apply_then_rotated(room, *args, **kwargs):
+        applied = await apply_operation(room, *args, **kwargs)
+        if str(room.room_id) != first["room_id"]:
+            # 新しい集まりが再生状態を始めた直後に、URL の再発行が閉じた。
+            await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return applied
+
+    monkeypatch.setattr(repository, "apply_operation", apply_then_rotated)
+    loader = await connect()
+
+    # ``_load`` は応答の後に届いたものを読み捨てるので、ここでは自分で送って受け取る。
+    await loader.send_json_to(
+        {
+            "action": "create",
+            "user_name": "host",
+            "part_id": "2",
+            "option": {**PLAYING, "part_id": "2"},
+            "fixed_code": fixed.code,
+            "request_id": 1,
+        }
+    )
+
+    assert (await recv_until(loader, "create"))["fixed_room"]["code"] == fixed.code
+    assert (await recv_until(loader, "server_message"))[
+        "message_type"
+    ] == "room_deleted"
+    received = []
+    while (message := await first_host.receive_json_from())[
+        "action"
+    ] != "server_message":
+        received.append(message)
+    assert message["message_type"] == "room_deleted"
+    assert "room_moved" not in [m["action"] for m in received]
+    assert not await is_alive(first["room_id"])
+    await loader.disconnect()
+    await first_host.disconnect()
+
+
+@ws
 async def test_an_ordinary_room_says_nothing_about_fixed_rooms():
     host = await connect()
     await host.send_json_to(
