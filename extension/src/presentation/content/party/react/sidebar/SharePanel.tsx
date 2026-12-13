@@ -2,9 +2,13 @@ import { Check, Copy, Timer } from "lucide-react";
 import { FaEnvelope, FaFacebookF, FaXTwitter } from "react-icons/fa6";
 import { SiLine } from "react-icons/si";
 
+import {
+  CopiedAnnouncement,
+  CopiedLabel,
+  useCopy,
+} from "@/components/CopyFeedback";
 import { RoomIconTile } from "@/components/RoomIconTile";
 import { Button } from "@/components/ui/button";
-import { useTransientFlag } from "@/components/useTransientFlag";
 import type { StreamingService } from "@/domain/settings";
 import { FACEBOOK_APP_ID } from "@/infrastructure/env";
 import {
@@ -15,11 +19,10 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
 } from "@d-party/ui";
 
 import type { SidebarState } from "../sidebarStore";
-
-const COPIED_FEEDBACK_MS = 1200;
 
 /** ロビーのタイマー画面。共有リンク（`/room?code=…`）に `timer=true` を足す。 */
 function timerUrl(shareUrl: string): string {
@@ -29,17 +32,10 @@ function timerUrl(shareUrl: string): string {
   return url.toString();
 }
 
-/** `copied` stays false when the clipboard write is refused (e.g. the page lost focus). */
-function useCopy(text: string): { copied: boolean; copy: () => void } {
-  const [copied, flagCopied] = useTransientFlag(COPIED_FEEDBACK_MS);
-  const copy = () => {
-    if (!text) return;
-    navigator.clipboard.writeText(text).then(flagCopied, () => undefined);
-  };
-  return { copied, copy };
-}
-
-/** The URL with a copy icon; the whole field is the button. Extra props reach the `<button>` (for `TooltipTrigger asChild`). */
+/**
+ * The URL with a copy icon; the whole field is the button. Extra props reach the `<button>` (for `TooltipTrigger asChild`).
+ * コピーできたら、欄の中を緑の「コピーしました」に替える（押した後はツールチップが閉じるので、欄そのもので知らせる）。
+ */
 function CopyField({
   url,
   placeholder,
@@ -54,18 +50,34 @@ function CopyField({
     <button
       type="button"
       disabled={!url}
-      className="flex w-full items-center gap-1.5 rounded-lg border bg-muted/40 p-1.5 text-left transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60"
+      className={cn(
+        "flex w-full items-center gap-1.5 rounded-lg border bg-muted/40 p-1.5 text-left transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60",
+        copied &&
+          "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/10",
+      )}
       {...props}
     >
-      <span className="flex-1 truncate px-1 text-xs" title={url}>
-        {url || placeholder}
-      </span>
+      {copied ? (
+        <CopiedLabel className="flex-1 px-1 text-xs font-medium text-emerald-300" />
+      ) : (
+        <span className="flex-1 truncate px-1 text-xs" title={url}>
+          {url || placeholder}
+        </span>
+      )}
       <span
         aria-hidden
-        className="flex size-7 items-center justify-center rounded-md bg-secondary text-secondary-foreground"
+        className={cn(
+          "flex size-7 items-center justify-center rounded-md bg-secondary text-secondary-foreground transition-colors",
+          copied && "bg-emerald-600 text-white",
+        )}
       >
-        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+        {copied ? (
+          <Check className="size-4 motion-safe:animate-pop-in" />
+        ) : (
+          <Copy className="size-4" />
+        )}
       </span>
+      <CopiedAnnouncement copied={copied} />
     </button>
   );
 }
@@ -140,9 +152,7 @@ export function SharePanel({
             aria-label="リンクをコピー"
           />
         </TooltipTrigger>
-        <TooltipContent side="top">
-          {copied ? "コピーしました" : "リンクをコピー"}
-        </TooltipContent>
+        <TooltipContent side="top">リンクをコピー</TooltipContent>
       </Tooltip>
 
       {service.timer && <TimerUrlAccordion url={timerUrl(url)} />}
