@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   MAX_VISITED_FIXED_ROOMS,
+  cleanFixedRoomName,
   describeFixedRoom,
   readVisited,
   rememberVisit,
@@ -71,4 +72,22 @@ test("見ている人がいるときだけ、視聴中として出す", () => {
     text: "何も読み込まれていません",
     watching: false,
   });
+});
+
+test("名前は前後の空白を除いて 1〜30 文字で、制御文字 · 書式文字 · 組の無いサロゲートを含まない（backend の clean_name と同じ）", () => {
+  assert.equal(cleanFixedRoomName("  金曜アニメ会 "), "金曜アニメ会");
+  assert.equal(cleanFixedRoomName("a".repeat(30)), "a".repeat(30));
+  // コードポイントで数えるので、組になったサロゲート（絵文字）は 1 文字。
+  assert.equal(cleanFixedRoomName("😀".repeat(30)), "😀".repeat(30));
+  for (const bad of [
+    "a".repeat(31),
+    "",
+    "   ",
+    "改行\nあり",
+    "向き\u202eを変える",
+    "組の無い\ud800サロゲート",
+    "\udfff",
+  ]) {
+    assert.equal(cleanFixedRoomName(bad), null, JSON.stringify(bad));
+  }
 });

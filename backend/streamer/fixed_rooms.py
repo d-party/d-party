@@ -98,14 +98,18 @@ def is_owner(fixed: FixedRoom, owner_hash: str | None) -> bool:
 
 
 def clean_name(value: object) -> str | None:
-    """常設ルームの名前。前後の空白を除き、1〜30 文字で制御文字を含まないもの。そうでなければ ``None``。"""
+    """常設ルームの名前。前後の空白を除き、1〜30 文字で制御文字 · 書式文字 · 組の無いサロゲートを含まないもの。
+
+    そうでなければ ``None``。
+    """
     if not isinstance(value, str):
         return None
     name = unicodedata.normalize("NFC", value).strip()
     if not 0 < len(name) <= FIXED_ROOM_NAME_MAX_LENGTH:
         return None
-    # 改行 · タブ · 書式文字（向きを変える文字など）は、一覧や OGP の表示を崩す。
-    if any(unicodedata.category(char) in {"Cc", "Cf"} for char in name):
+    # 改行 · タブ · 書式文字（向きを変える文字など）は、一覧や OGP の表示を崩す。孤立したサロゲート
+    # （JSON の "\ud800"）は UTF-8 にできず、DB に書けない。
+    if any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in name):
         return None
     return name
 
@@ -396,6 +400,30 @@ def _start(fixed: FixedRoom, room: Room, episode: Episode) -> None:
     _set_bookmark(fixed, episode, now)
     fixed.save()
     _record(fixed, episode, now)
+
+
+def restore_session(room: Room, previous: Room) -> None:
+    """``load`` で作った集まり ``room`` に、読み込んだ人が入れなかった。常設ルームを前の集まりへ戻す。
+
+    前の集まりにいた人には、まだ移動を知らせていないので、そのまま見続けられる。前の集まりがもう続いて
+    いなければ（閉じた · 在室情報が消えた）戻さない（``room`` を閉じると、結び付きが外れる）。
+    しおりと履歴は読み込んだ話へ進んだまま（前の集まりが閉じるときに、しおりはその話と位置に書き直される）。
+
+    その間に同じ常設ルームへの別の読み込みが先へ進めていたら、何もしない。前の集まりは常設ルームから外れた
+    まま、移動も知らされずに残る（Redis が応答しない数秒の間に、2 人が続けて読み込んだときだけ）。新しい
+    集まりへ送ると、まだ誰も在室していない集まり（その読み込みも失敗するかもしれない）へ全員を移すことになる。
+    """
+    with transaction.atomic():
+        fixed = FixedRoom.objects.select_for_update().filter(session=room).first()
+        current = Room.objects.alive().filter(room_id=previous.room_id).first()
+        if (
+            fixed is None
+            or current is None
+            or not presence.room_exists(current.room_id)
+        ):
+            return
+        fixed.session = current
+        fixed.save()
 
 
 def follow_part(room: Room, state: Playback) -> None:

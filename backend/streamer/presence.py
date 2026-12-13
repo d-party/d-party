@@ -289,6 +289,9 @@ def resume(room_id: object, token: str, conn: str) -> tuple[Member, str] | None:
     離席していなくても戻せる（サーバーが古い接続の切断に気付く前の再接続）。
     """
     meta, members, _ = _keys(room_id)
+    # 渡したトークンは ASCII（UUID と token_urlsafe）。ASCII でない str は compare_digest が TypeError にする。
+    if not token.isascii():
+        return None
     user_id, _, _ = token.partition(".")
     try:
         member_id = uuid.UUID(user_id)
@@ -410,6 +413,11 @@ def ensure_host(room_id: object) -> uuid.UUID | None:
 
 def count_members(room_id: object) -> int:
     return _client().zcard(_order(room_id))
+
+
+def forget_entries(room_id: object) -> None:
+    """入室順の採番（延べ人数）を消す。"""
+    _client().hdel(_meta(room_id), "seq")
 
 
 def count_entries(room_id: object) -> int:

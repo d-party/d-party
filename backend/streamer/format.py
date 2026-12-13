@@ -10,6 +10,7 @@ as the ``ResponseBaseFormat`` base class.
 """
 
 import math
+import re
 from typing import Annotated, Any, Literal, overload
 from uuid import UUID
 lazy from collections.abc import Callable
@@ -148,6 +149,60 @@ class PlaybackState(BaseModel):
 #
 # 拡張機能側の入力制限は WebSocket を直接叩けば迂回できる。長すぎる文字列は弾かずに
 # 切り詰め、DB の桁あふれ（接続断）と過大なブロードキャストを防ぐ。
+
+# 保存できない文字。組の無いサロゲート（JSON の ``"\ud800"``）は UTF-8 にできず、PostgreSQL · 在室情報の Redis ·
+# 本番の channel layer（channels_redis の msgpack）· ログ（stdout）のどこにも書けない。NUL（``"\u0000"``）は
+# PostgreSQL の text · jsonb に書けない。正しい組は ``json.loads`` が 1 文字にまとめるので、読んだ後に残るのは
+# 組になっていないものだけ。
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+# 保存できない文字のエスケープ（\u0000 · \ud800〜\udfff）。エスケープしたバックスラッシュの ``\\ud800`` にも
+# 当たるが、たどるだけで済む。
+_UNSTORABLE_ESCAPE = re.compile(r"\\u(?:0000|[dD][89a-fA-F])")
+REPLACEMENT_CHARACTER = "\ufffd"
+
+
+def _may_hold_unstorable(text: str) -> bool:
+    """読んだ値に保存できない文字が出てきうるか。元の文字列にそのエスケープか、生のその文字があるときだけ。
+
+    1 つの正規表現でまとめて探すより、部分文字列の検索で先に絞る方が速い（ふつうのフレームを重くしない）。
+    生の NUL は JSON の文字列に書けない（``json.loads`` が弾く）ので、生で探すのは ASCII でない文字だけ。
+    """
+    if "\\u" in text and _UNSTORABLE_ESCAPE.search(text):
+        return True
+    return not text.isascii() and _UNSTORABLE.search(text) is not None
+
+
+def replace_unstorable_characters(content: dict[str, Any], text: str) -> dict[str, Any]:
+    """``text`` を読んだ ``content`` の文字列（値とキー）の保存できない文字を U+FFFD に置き換える（その場で書き換える）。
+
+    項目ごとの検証より前に 1 か所で済ませ、後から足した項目でも漏れないようにする。弾かない（長すぎる
+    文字列と同じ。壊れた文字が題名に混じっただけのホストを切らない）。
+
+    ``text`` にもとになるものが無ければたどらない（ほとんどのフレーム）。入れ子は再帰でなく手元のスタックで
+    たどる（64 KiB のフレームの深い入れ子で ``RecursionError`` にしない）。
+    """
+    if not _may_hold_unstorable(text):
+        return content
+    pending: list[dict[str, Any] | list[Any]] = [content]
+    while pending:
+        node = pending.pop()
+        entries: Any
+        if type(node) is dict:
+            for key in [key for key in node if _UNSTORABLE.search(key)]:
+                node[_UNSTORABLE.sub(REPLACEMENT_CHARACTER, key)] = node.pop(key)
+            entries = node.items()
+        else:
+            entries = enumerate(node)
+        # 既にあるキー · 位置へ書き戻すだけなので、回しながら書き換えてよい（大きさは変わらない）。
+        for index, value in entries:
+            kind = type(value)
+            if kind is str:
+                if _UNSTORABLE.search(value):
+                    node[index] = _UNSTORABLE.sub(REPLACEMENT_CHARACTER, value)
+            elif (kind is dict or kind is list) and value:
+                pending.append(value)
+    return content
+
 
 # 永続化しない（配信するだけの）値の上限。
 OPERATION_MAX_LENGTH = 32

@@ -185,6 +185,7 @@ export function cleanFixedRoomName(value: string): string | null {
   // backend（Python の len）と同じく、コードポイントで数える。
   const length = [...name].length;
   if (length === 0 || length > FIXED_ROOM_NAME_MAX_LENGTH) return null;
-  // 制御文字と書式文字（向きを変える文字など）。backend の `clean_name` と同じ。
-  return /[\p{Cc}\p{Cf}]/u.test(name) ? null : name;
+  // 制御文字 · 書式文字（向きを変える文字など）· 組になっていないサロゲート（backend は DB に書けない）。
+  // backend の `clean_name` と同じ。
+  return /[\p{Cc}\p{Cf}\p{Cs}]/u.test(name) ? null : name;
 }
