@@ -27,7 +27,6 @@ src/
                                 Card · Callout · Prose（読み物の本文）· Table · TextLink（文の中のリンク）· icons（使い回す線画のアイコン）·
                                 phrases（短い題を文節で区切る <wbr>。WebKit は word-break: auto-phrase を持たない）
     motion/                     Reveal（スクロールで現れる）· offscreen（画面外でループを止める）· Loop（その入れ物）· countUp（数え上げ）
-    loader/                     Loader（読み込み中のパーティーのグラス。乾杯 · 注ぐ · シャンパンタワーから表示のたびに 1 つ）· 絵（*Art.tsx · artParts）
     landing/                    トップ（Hero · HeroStats（実績）· SyncSign（看板「同期の連鎖」）· Features · HowTo（HowToPlayer）· FinalCta）
     docs/                       利用マニュアルの章立て（chapters.ts）· 目次（ChapterReel）· 章の外枠（DocArticle · DocsNav · DocsReader）·
                                 本文の部品（DocsContent）· 画像の一覧（images.ts）
@@ -109,7 +108,8 @@ Frontend / Build のイメージの smoke が、ヘッダが付いているこ�
 - 動きの約束は `globals.css` の「共通の動き」の頭: 最初の画面は `.enter` · `.enter-fade`（CSS だけ）、
   スクロールで現れるものは `<Reveal>`、無限の動きは画面外で止める（`components/motion/offscreen.ts`。
   ページあたり 6 個まで）、`prefers-reduced-motion` では全部止める。
-- 読み込み中は `<Loader>`（`components/loader/`）。どの絵にするか · 液の色は、描いた後にクライアントで引く
+- 読み込み中は `<Loader>`（`@d-party/ui/loader`。拡張機能のサイドバーと共有するので `packages/ui/src/loader/` にあり、
+  CSS は `globals.css` が `@import "@d-party/ui/loader.css"` する）。どの絵にするか · 液の色は、描いた後にクライアントで引く
   （サーバーの HTML とずれないように）。そのため、hydrate されない Suspense の fallback（ページを直接開いて、
   中身がスクリプトより先に届く場合）では絵は出ず、同じ大きさの空きになる。
 

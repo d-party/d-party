@@ -1,4 +1,3 @@
-import s from "./Loader.module.css";
 import {
   cx,
   Star,
@@ -47,19 +46,19 @@ export function TowerArt({
           x2="0"
           y2="24"
         >
-          <stop className={s.q2} offset="0" stopOpacity="0" />
-          <stop className={s.q2} offset="1" />
+          <stop className={cx("q2")} offset="0" stopOpacity="0" />
+          <stop className={cx("q2")} offset="1" />
         </linearGradient>
         <radialGradient id={`${uid}r`}>
-          <stop className={s.q2} offset="0" stopOpacity=".3" />
-          <stop className={s.q2} offset="1" stopOpacity="0" />
+          <stop className={cx("q2")} offset="0" stopOpacity=".3" />
+          <stop className={cx("q2")} offset="1" stopOpacity="0" />
         </radialGradient>
         <clipPath id={`${uid}c`}>
           <path d="M-10.4 .7 L10.4 .7 C10 5 5.3 7.8 0 7.8 C-5.3 7.8 -10 5 -10.4 .7 Z" />
         </clipPath>
       </defs>
       <ellipse
-        className={s.glow}
+        className={cx("glow")}
         cx="50"
         cy="56"
         rx="46"
@@ -68,30 +67,30 @@ export function TowerArt({
       />
       <g transform="translate(50 62) scale(1.12) translate(-50 -62)">
         <path
-          className={s.pour}
+          className={cx("pour")}
           d="M50 6 L50 43"
           stroke={`url(#${uid}s)`}
           pathLength="100"
         />
-        <g className={s.dr}>
+        <g className={cx("dr")}>
           <path
-            className={s.d1}
+            className={cx("d1")}
             d="M39.3 36.6 C38.7 40 38.5 44 38.5 57"
             pathLength="100"
           />
           <path
-            className={s.d1}
+            className={cx("d1")}
             d="M60.7 36.6 C61.3 40 61.5 44 61.5 57"
             pathLength="100"
           />
           <path
-            className={s.d2}
+            className={cx("d2")}
             d="M27.8 52.6 C27.2 56 27 60 27 73"
             pathLength="100"
           />
-          <path className={s.d2} d="M50 53.2 L50 73" pathLength="100" />
+          <path className={cx("d2")} d="M50 53.2 L50 73" pathLength="100" />
           <path
-            className={s.d2}
+            className={cx("d2")}
             d="M72.2 52.6 C72.8 56 73 60 73 73"
             pathLength="100"
           />
@@ -112,7 +111,7 @@ export function TowerArt({
                     fill={`url(#${uid}q)`}
                   />
                   <rect
-                    className={s.fz}
+                    className={cx("fz")}
                     x="-12"
                     y=".7"
                     width="24"
@@ -124,16 +123,16 @@ export function TowerArt({
             </g>
           ))}
         </g>
-        <g className={s.ol}>
+        <g className={cx("ol")}>
           {TOWER.map(([x, y]) => (
             <g key={`${x} ${y}`} transform={`translate(${x} ${y})`}>
               <path d={COUPE} />
               <ellipse cx="0" cy="15" rx="5" ry="1" />
-              <path className={s.hl} d="M-8 2.2 C-7 4.6 -5 6 -2.6 6.7" />
+              <path className={cx("hl")} d="M-8 2.2 C-7 4.6 -5 6 -2.6 6.7" />
             </g>
           ))}
         </g>
-        <Star cx={63.5} cy={31} r={4.2} className={s.tw} />
+        <Star cx={63.5} cy={31} r={4.2} className={cx("tw")} />
         <Star cx={23.5} cy={47} r={3.2} className={cx("tw", "w2")} />
         <Star cx={77.5} cy={47.5} r={3.4} className={cx("tw", "w3")} />
         <Star cx={50} cy={62.6} r={2.6} className={cx("tw", "w4")} />
@@ -154,7 +153,7 @@ const SMALL_TOWER: readonly [number, number, "s1" | "s2", string][] = [
 export function TowerSmall({ uid }: { uid: string }): React.JSX.Element {
   return (
     <svg
-      className={s.l03s}
+      className={cx("l03s")}
       viewBox="0 0 24 24"
       aria-hidden="true"
       fill="none"
@@ -171,7 +170,7 @@ export function TowerSmall({ uid }: { uid: string }): React.JSX.Element {
         <g key={`${x} ${y}`} transform={`translate(${x} ${y})`}>
           <g clipPath={`url(#${uid}sc)`}>
             <rect
-              className={s[tier]}
+              className={cx(tier)}
               x="-7"
               y=".6"
               width="14"

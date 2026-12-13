@@ -2,18 +2,16 @@
 
 import { useCallback, useId, useState, useSyncExternalStore } from "react";
 
-import { cn } from "@d-party/ui";
-
-import { pauseWhenOffscreen } from "@/components/motion/offscreen";
-
+import { cn } from "../lib/utils";
 import { LIQUID_COLORS, type LiquidColor } from "./artParts";
-import styles from "./Loader.module.css";
 import { PourArt, PourSmall } from "./PourArt";
 import { ToastArt, ToastSmall } from "./ToastArt";
 import { TowerArt, TowerSmall } from "./TowerArt";
 
 /**
- * サイトの読み込み中の表示（パーティーのグラス）。表示のたびに「乾杯 · 注ぐ · シャンパンタワー」から
+ * 読み込み中の表示（パーティーのグラス）。frontend と拡張機能のサイドバーで共有する（`@d-party/ui/loader`）。
+ * 見た目は `loader.css` で、使う側の CSS が `@import "@d-party/ui/loader.css";` する（ここでは読み込まない。
+ * 拡張機能のサイドバーは Shadow DOM の中なので、JS から読み込んだ CSS は届かない）。表示のたびに「乾杯 · 注ぐ · シャンパンタワー」から
  * 1 つを選ぶ。注ぐ · タワーは、注ぎ直すたびにカクテルの色を 3 色から選び直す（直前と別の色。色は
  * グラスが空の時にだけ変わる）。
  *
@@ -57,6 +55,24 @@ function pick<T>(list: readonly T[], avoid?: T): T {
     const [n] = crypto.getRandomValues(new Uint32Array(1));
     if (n < limit) return options[n % options.length];
   }
+}
+
+/**
+ * 画面の外にある間は入れ物に `data-idle` を付け、`loader.css` が中の動きを止める。React 19 の片付けを返す
+ * ref から呼ぶ。frontend の `components/motion/offscreen.ts` の `pauseWhenOffscreen` と同じ（このパッケージは
+ * frontend を読めないので、ローダーの分だけ持つ）。
+ */
+function pauseWhenOffscreen(el: Element): () => void {
+  if (typeof IntersectionObserver === "undefined") return () => {};
+  const observer = new IntersectionObserver((entries) => {
+    const entry = entries.at(-1);
+    if (entry) el.toggleAttribute("data-idle", !entry.isIntersecting);
+  });
+  observer.observe(el);
+  return () => {
+    observer.disconnect();
+    el.removeAttribute("data-idle");
+  };
 }
 
 const noSubscribe = (): (() => void) => () => {};
@@ -158,7 +174,7 @@ export function Loader({
       const resume = pauseWhenOffscreen(el);
       const quiet = inButton && label ? announce(label) : undefined;
       return () => {
-        resume?.();
+        resume();
         quiet?.();
       };
     },
@@ -169,16 +185,11 @@ export function Loader({
       ref={attach}
       role={inButton ? undefined : "status"}
       data-variant={shown ?? undefined}
-      className={cn(
-        styles.root,
-        styles[size],
-        still && styles.still,
-        className,
-      )}
+      className={cn("dpl-root", `dpl-${size}`, still && "dpl-still", className)}
     >
-      <span className={styles.art}>{art}</span>
+      <span className="dpl-art">{art}</span>
       {caption && !inButton ? (
-        <span className={styles.caption}>{caption}</span>
+        <span className="dpl-caption">{caption}</span>
       ) : (
         label && <span className="sr-only">{label}</span>
       )}

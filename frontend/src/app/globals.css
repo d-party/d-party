@@ -1,6 +1,8 @@
 @import "tailwindcss";
 /* サービスのテーマカラー（`bg-anime-store` など）。拡張機能と共有する。 */
 @import "@d-party/ui/service-colors.css";
+/* 読み込み中の表示（`<Loader>`。`@d-party/ui/loader`）。拡張機能のサイドバーと共有する。 */
+@import "@d-party/ui/loader.css";
 
 /* 別パッケージは自動検出されないので、@d-party/ui を明示的に走査する。 */
 @source "../../../packages/ui/src";

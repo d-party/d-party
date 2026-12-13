@@ -1,18 +1,19 @@
-import s from "./Loader.module.css";
-
 /**
  * ローディングの絵（SVG）の共通の部品。絵は `ToastArt.tsx`（乾杯）· `PourArt.tsx`（注ぐ）·
  * `TowerArt.tsx`（シャンパンタワー）。デザインの L01-04-build.mjs の組み立てを写したもの。座標 · 形を
- * 変えるときはデザインの方と揃える。動きは `Loader.module.css`。
+ * 変えるときはデザインの方と揃える。動きは `loader.css`。
  *
  * - 大きい絵（`*Art`）は 160px と 64px で使う（64px では `.md` が線を太くし、細部を消す）。
  * - 小さい絵（`*Small`）は 20px。ボタンの中で使うので、`currentColor`（白）の 1 色。
  * - `uid` はグラデーション · クリップの id の頭（`useId` から作る）。同じページに複数あってもぶつからない。
  */
 
-/** class の名前（CSS Modules）をつなぐ。 */
+/** `loader.css` の class の名前の頭。CSS Modules を使わない（Shadow DOM の中でも使う）ので、名前がぶつからないよう付ける。 */
+const PREFIX = "dpl-";
+
+/** class の名前（`loader.css`。頭の `dpl-` を除いた名前）をつなぐ。 */
 export function cx(...names: string[]): string {
-  return names.map((n) => s[n]).join(" ");
+  return names.map((n) => PREFIX + n).join(" ");
 }
 
 export const f = (n: number): string => String(+n.toFixed(2));
@@ -44,9 +45,9 @@ export const LIQUID_COLORS: readonly LiquidColor[] = ["lq-a", "lq-b", "lq-c"];
 export function LiquidStops(): React.JSX.Element {
   return (
     <>
-      <stop className={s.q1} offset="0" />
-      <stop className={s.q2} offset=".55" />
-      <stop className={s.q3} offset="1" />
+      <stop className={cx("q1")} offset="0" />
+      <stop className={cx("q2")} offset=".55" />
+      <stop className={cx("q3")} offset="1" />
     </>
   );
 }

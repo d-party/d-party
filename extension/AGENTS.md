@@ -211,6 +211,9 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     移るだけで `#` の項目を渡せないので、項目を `chrome.storage.session`（`optionsSection`）に置き、設定タブ
     （`OptionsApp`）が開いたとき · 開いている間に読んで、その項目までスクロールする（読んだら消す）。
   - 入力欄のキー操作はページへ渡さない（`FixedRoomPicker` の `keepKeysInside`。スペースで再生 · 停止が切り替わる）。
+  - 読み込み先の一覧を取っている間は、公開サイトのロビーと同じ読み込み中の表示（`@d-party/ui/loader` の `Loader`。文言は
+    出さず、読み上げだけ）を出す。CSS は `sidebar.css` が `@import "@d-party/ui/loader.css"` する（Shadow DOM の中なので、
+    JS から CSS を読み込ませない）。Storybook は `sidebar.css` を読まないので `.storybook/preview.ts` でも読む。
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。
   現在値はサーバの `room_setting` で受け取る。一方通行では非オーナーは `video_operation` を送らず、
   リアクション禁止では送信せず自分にだけ表示する（`RoomSession` の `sendReaction` · `sendEffect`。

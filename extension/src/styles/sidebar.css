@@ -1,6 +1,8 @@
 /* Injected into the sidebar's Shadow DOM, so Tailwind's preflight never reaches the page. */
 @import "tailwindcss";
 @import "./theme.css";
+/* 読み込み中の表示（`@d-party/ui/loader`。公開サイトと同じもの）。Shadow DOM の中へは JS から CSS を入れられないので、ここで読む。 */
+@import "@d-party/ui/loader.css";
 
 /* 別パッケージは自動検出されないので、@d-party/ui を明示的に走査する。 */
 @source "../../../packages/ui/src";
