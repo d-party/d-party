@@ -18,7 +18,7 @@
 | api/views.py                                            |      247 |        0 |       36 |        0 |    100% |           |
 | d\_party/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | d\_party/asgi.py                                        |       34 |        0 |        8 |        0 |    100% |           |
-| d\_party/client\_ip.py                                  |       24 |        0 |        8 |        0 |    100% |           |
+| d\_party/client\_ip.py                                  |       32 |        0 |       12 |        0 |    100% |           |
 | d\_party/dashboard.py                                   |       40 |        0 |        4 |        0 |    100% |           |
 | d\_party/devserver.py                                   |        6 |        0 |        2 |        0 |    100% |           |
 | d\_party/logs.py                                        |       28 |        0 |       10 |        0 |    100% |           |
@@ -28,29 +28,29 @@
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/admin.py                                       |      102 |        0 |        6 |        0 |    100% |           |
 | streamer/apps.py                                        |        5 |        0 |        0 |        0 |    100% |           |
-| streamer/closing.py                                     |       16 |        0 |        4 |        0 |    100% |           |
+| streamer/closing.py                                     |       37 |        0 |       10 |        0 |    100% |           |
 | streamer/codes.py                                       |       29 |        0 |        2 |        0 |    100% |           |
-| streamer/consumers.py                                   |      545 |        0 |      144 |        0 |    100% |           |
+| streamer/consumers.py                                   |      668 |        0 |      176 |        0 |    100% |           |
 | streamer/entries.py                                     |       37 |        0 |        8 |        0 |    100% |           |
 | streamer/fields.py                                      |       23 |        0 |        4 |        0 |    100% |           |
-| streamer/fixed\_rooms.py                                |      212 |        1 |       48 |        1 |     99% |       324 |
+| streamer/fixed\_rooms.py                                |      212 |        1 |       48 |        1 |     99% |       327 |
 | streamer/format.py                                      |      224 |        0 |       34 |        0 |    100% |           |
 | streamer/management/\_\_init\_\_.py                     |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/management/commands/\_\_init\_\_.py            |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/management/commands/close\_active\_sessions.py |       20 |        0 |        4 |        0 |    100% |           |
-| streamer/management/commands/close\_expired\_rooms.py   |       35 |        0 |        2 |        0 |    100% |           |
+| streamer/management/commands/close\_expired\_rooms.py   |       51 |        0 |        8 |        0 |    100% |           |
 | streamer/mixins.py                                      |       35 |        0 |        4 |        0 |    100% |           |
-| streamer/models.py                                      |      139 |        0 |        0 |        0 |    100% |           |
+| streamer/models.py                                      |      141 |        0 |        0 |        0 |    100% |           |
 | streamer/notify.py                                      |       11 |        0 |        0 |        0 |    100% |           |
 | streamer/playback.py                                    |      135 |        0 |       46 |        0 |    100% |           |
-| streamer/presence.py                                    |      254 |        0 |       44 |        0 |    100% |           |
+| streamer/presence.py                                    |      270 |        0 |       48 |        0 |    100% |           |
 | streamer/reactions.py                                   |       33 |        0 |        8 |        0 |    100% |           |
-| streamer/repository.py                                  |      178 |        0 |       14 |        0 |    100% |           |
+| streamer/repository.py                                  |      196 |        0 |       18 |        0 |    100% |           |
 | streamer/routing.py                                     |        3 |        0 |        0 |        0 |    100% |           |
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **3037** |    **1** |  **562** |    **1** | **99%** |           |
+| **TOTAL**                                               | **3241** |    **1** |  **618** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
