@@ -1,4 +1,3 @@
-import s from "./Loader.module.css";
 import {
   cx,
   Star,
@@ -40,15 +39,15 @@ export function PourArt({
       </defs>
       <g transform="translate(0 5)">
         <path
-          className={s.strm}
+          className={cx("strm")}
           d="M44.6 24.8 C49 27.5 55 29 58 37 L60 69"
           pathLength="100"
         />
         <g clipPath={`url(#${uid}c)`}>
-          <g className={s.lqr} data-lq-clock="">
+          <g className={cx("lqr")} data-lq-clock="">
             <rect x="50" y="39" width="24" height="34" fill={`url(#${uid}q)`} />
             <rect
-              className={s.fz}
+              className={cx("fz")}
               x="50"
               y="37.6"
               width="24"
@@ -64,7 +63,7 @@ export function PourArt({
           <circle className={cx("bb", "b5")} cx="60" cy="63.5" r=".9" />
           <g transform="rotate(24 62 53)">
             <rect
-              className={s.gl}
+              className={cx("gl")}
               x="38"
               y="12"
               width="4"
@@ -74,20 +73,20 @@ export function PourArt({
           </g>
         </g>
         <path
-          className={s.ol}
+          className={cx("ol")}
           d="M53 36 L71 36 C71 54 69.6 64 62 71 C54.4 64 53 54 53 36 Z M62 71 L62 86.4"
         />
-        <ellipse className={s.ol} cx="62" cy="88.2" rx="9.5" ry="2" />
-        <path className={s.hl} d="M55.8 40 C55.8 52 56.6 60 58.6 65" />
+        <ellipse className={cx("ol")} cx="62" cy="88.2" rx="9.5" ry="2" />
+        <path className={cx("hl")} d="M55.8 40 C55.8 52 56.6 60 58.6 65" />
         <g transform="translate(44 24)">
-          <g className={s.bt}>
+          <g className={cx("bt")}>
             <path
-              className={s.sk}
+              className={cx("sk")}
               d="M-4.8 -40.4 Q-6.5 -40.4 -6.6 -38.6 L-8 -16 L8 -16 L6.6 -38.6 Q6.5 -40.4 4.8 -40.4 Z"
               fill={`url(#${uid}m)`}
             />
             <rect
-              className={s.sk}
+              className={cx("sk")}
               x="-8.6"
               y="-16.4"
               width="17.2"
@@ -96,12 +95,12 @@ export function PourArt({
               fill={`url(#${uid}m)`}
             />
             <path
-              className={s.sk}
+              className={cx("sk")}
               d="M-7.6 -13 L7.6 -13 L2.6 -5 L2.2 .6 L-2.2 .6 L-2.6 -5 Z"
               fill={`url(#${uid}m)`}
             />
             <path
-              className={s["sk-hl"]}
+              className={cx("sk-hl")}
               d="M-4.4 -19 L-3.7 -37.4 M-3.9 -11.6 L-1.4 -7.4"
             />
           </g>
@@ -117,7 +116,7 @@ export function PourArt({
 export function PourSmall({ uid }: { uid: string }): React.JSX.Element {
   return (
     <svg
-      className={s.l02s}
+      className={cx("l02s")}
       viewBox="0 0 24 24"
       aria-hidden="true"
       fill="none"
@@ -131,14 +130,14 @@ export function PourSmall({ uid }: { uid: string }): React.JSX.Element {
         </clipPath>
       </defs>
       <path
-        className={s.sst}
+        className={cx("sst")}
         d="M1.6 2.2 C7 3.6 12.6 6.6 13.8 11 L14.3 15.4"
         pathLength="100"
         strokeWidth="1.5"
       />
       <g clipPath={`url(#${uid}sc)`}>
         <rect
-          className={s.slq}
+          className={cx("slq")}
           x="10"
           y="8"
           width="10"

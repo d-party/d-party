@@ -1,9 +1,15 @@
 import { motion, useReducedMotion } from "framer-motion";
+import { useEffect } from "react";
 
 import { Announcements } from "@/components/Announcements";
 import type { Announcement } from "@/domain/announcement";
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
+import { watchOptionsSectionRequests } from "@/infrastructure/optionsPage";
 import { BrandHeader } from "@/presentation/popup/BrandHeader";
+import {
+  type FixedRoomsApi,
+  FixedRoomsPanel,
+} from "@/presentation/popup/FixedRoomsPanel";
 import { InfoPanel } from "@/presentation/popup/InfoPanel";
 import { PersonalStatsPanel } from "@/presentation/popup/PersonalStatsPanel";
 import { ReactionsPanel } from "@/presentation/popup/ReactionsPanel";
@@ -17,6 +23,8 @@ import { useScrollSpy } from "./useScrollSpy";
 const DESCRIPTIONS: Record<TabValue, string> = {
   settings:
     "表示名とアイコン、サービスごとの有効化、同時視聴とプレイヤーの設定です。変更はその場で保存されます。",
+  fixed:
+    "いつも同じ URL で集まれる常設ルームを作り、管理します。作品は動画のページのサイドバーから読み込みます。",
   reaction: "プレイヤーが送れるリアクションを管理します。",
   stats: "このブラウザでの利用状況から算出する統計情報です。",
   info: "d-party の関連リンクです。",
@@ -31,6 +39,8 @@ const CONTAINER = "mx-auto w-full max-w-5xl px-6";
 export interface OptionsAppProps {
   /** 配信中のアナウンスの取得（Storybook で差し替える）。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
+  /** 常設ルームの API（Storybook で差し替える）。 */
+  fixedRoomsApi?: FixedRoomsApi;
 }
 
 /**
@@ -42,10 +52,21 @@ export interface OptionsAppProps {
  */
 export function OptionsApp({
   loadAnnouncements = fetchActiveAnnouncements,
+  fixedRoomsApi,
 }: OptionsAppProps): React.JSX.Element {
   const { settings, update } = useSettings();
   const reduce = useReducedMotion() ?? false;
   const { active, scrollTo } = useScrollSpy(SECTION_IDS, { smooth: !reduce });
+
+  // ポップアップの「設定タブで作成・管理」など、開いた側が見せたい項目まで移る。
+  useEffect(
+    () =>
+      watchOptionsSectionRequests((section) => {
+        const id = SECTION_IDS.find((value) => value === section);
+        if (id) scrollTo(id);
+      }),
+    [scrollTo],
+  );
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -113,6 +134,10 @@ export function OptionsApp({
                 update={update}
                 layout="page"
               />
+            </OptionsSection>
+
+            <OptionsSection id="fixed">
+              <FixedRoomsPanel api={fixedRoomsApi} layout="page" />
             </OptionsSection>
 
             <OptionsSection id="reaction">

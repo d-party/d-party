@@ -1,6 +1,11 @@
 import { createRoot } from "react-dom/client";
 
 import { requestAnnouncements } from "@/infrastructure/api/announcements";
+import {
+  requestCreateFixedRoom,
+  requestFixedRoomOptions,
+} from "@/infrastructure/api/fixedRooms";
+import { rememberFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
 import type {
   HealthCheckRequest,
   HealthCheckResponse,
@@ -12,9 +17,16 @@ import { PortalContainerContext } from "@d-party/ui";
 
 import { attachShadowStyles } from "./shadowStyles";
 import { Sidebar, type SidebarProps } from "./Sidebar";
+import type { FixedRoomSource } from "@/domain/fixedRooms";
 import { SidebarController, SidebarStore, sidebarWidth } from "./sidebarStore";
 
 export type SidebarHandlers = Omit<SidebarProps, "store">;
+
+/** 常設ルームの一覧と作成。content script からは backend を直接叩けないので background に任せる。 */
+const FIXED_ROOMS: FixedRoomSource = {
+  load: requestFixedRoomOptions,
+  create: requestCreateFixedRoom,
+};
 
 export interface MountedSidebar {
   store: SidebarStore;
@@ -79,13 +91,30 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
         store={store}
         {...handlers}
         loadAnnouncements={requestAnnouncements}
+        fixedRooms={FIXED_ROOMS}
       />
     </PortalContainerContext>,
   );
 
   const backendChecked = scheduleBackendChecks(store);
+  rememberFixedRooms(store);
 
   return { store, controller, backendChecked };
+}
+
+/**
+ * 入った常設ルーム（読み込んだ · 招待で入った）を覚え、次に「常設ルームに読み込む」を開いたときの
+ * 一覧に出す（最後に入ったものが先頭）。
+ */
+function rememberFixedRooms(store: SidebarStore): void {
+  let remembered: string | null = null;
+  store.subscribe(() => {
+    const code = store.getSnapshot().fixedRoom?.code ?? null;
+    if (code === remembered) return;
+    // 退室で null に戻す。同じ常設ルームへ入り直したときも、入った時刻を新しくする。
+    remembered = code;
+    if (code) void rememberFixedRoom(code);
+  });
 }
 
 /** メンテナンス中に復旧を確かめ直す間隔。 */

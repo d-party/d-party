@@ -2,6 +2,10 @@
  * ローディング（乾杯 · 注ぐ · シャンパンタワー）。デザインの Loader.dc.html と L01-04-build.mjs の CSS を
  * そのまま写したもの（動きの時刻 · 色 · 形を変えるときは、デザインの方と揃える）。
  *
+ * frontend と拡張機能のサイドバー（Shadow DOM）で共有するので、CSS Modules ではなく、class と
+ * キーフレームの名前に `dpl-` を付けた素の CSS にしている。使う側の CSS で `@import "@d-party/ui/loader.css";`
+ * する（`Loader.tsx` は CSS を読み込まない。Shadow DOM の中へは届かないため）。
+ *
  * 動かすのは transform · opacity と細い線の stroke-dashoffset だけ。1 周 3 秒（20px は 1.5 · 2 秒）で、
  * 終わりと始まりの絵が同じ。CSS が当たらない状態（アニメーションなし）の姿は、静止した絵として
  * 決めてある（乾杯 = カチンと合わせた所 · 注ぐ / タワー = 満ちた所）。動きを減らす設定では、その
@@ -9,86 +13,87 @@
  */
 
 /* ===== 入れ物と大きさ（大きい表示 160px · カードの中 64px · ボタンの中 20px） ===== */
-.root {
+.dpl-root {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   gap: 22px;
 }
-.root.md {
+.dpl-root.dpl-md {
   gap: 10px;
 }
-.root.sm {
+.dpl-root.dpl-sm {
   vertical-align: middle;
 }
-.art {
+.dpl-art {
   display: inline-flex;
   flex: none;
   line-height: 0;
 }
 /* ボタンの中でも、.btn svg の大きさ · hover の動きを受けない。 */
-.art svg {
+.dpl-art svg {
   display: block;
   width: 100%;
   height: 100%;
   transform: none;
   transition: none;
 }
-.lg .art {
-  width: 160px;
-  height: 160px;
+/* 大きい表示 · カードの中の絵の大きさは、入れ物（とその外側）の `--dpl-art-size` で変えられる（ポップアップでは 80px）。 */
+.dpl-lg .dpl-art {
+  width: var(--dpl-art-size, 160px);
+  height: var(--dpl-art-size, 160px);
 }
-.md .art {
-  width: 64px;
-  height: 64px;
+.dpl-md .dpl-art {
+  width: var(--dpl-art-size, 64px);
+  height: var(--dpl-art-size, 64px);
 }
-.sm .art {
+.dpl-sm .dpl-art {
   width: 20px;
   height: 20px;
 }
-.caption {
+.dpl-caption {
   margin: 0;
   font-size: 13px;
   line-height: 1.6;
   letter-spacing: 0.04em;
-  color: var(--mute);
+  color: var(--mute, #a1a1a1);
   text-align: center;
 }
-.md .caption {
+.dpl-md .dpl-caption {
   letter-spacing: 0;
-  color: var(--body);
+  color: var(--body, #c8c8cc);
 }
 
 /* ===== 3 つのローディング（L01 乾杯 · L02 注ぐ · L03 シャンパンタワー） ===== */
 /* 液の色。3 色はトップで 3 人に使っている色（ミサイル · パーティー · クラッカー）の系統。黄色 · 金は使わない。 */
-.lq-a {
+.dpl-lq-a {
   --lq-1: #c9ecff;
   --lq-2: #7fc8f8;
   --lq-3: #2f7fd8;
 }
-.lq-b {
+.dpl-lq-b {
   --lq-1: #e6dbff;
   --lq-2: #b388ff;
   --lq-3: #6f43d6;
 }
-.lq-c {
+.dpl-lq-c {
   --lq-1: #ffc9a3;
   --lq-2: #ff9f43;
   --lq-3: #f0445a;
 }
-.q1 {
+.dpl-q1 {
   stop-color: var(--lq-1);
 }
-.q2 {
+.dpl-q2 {
   stop-color: var(--lq-2);
 }
-.q3 {
+.dpl-q3 {
   stop-color: var(--lq-3);
 }
 /* 乾杯: 周期 3 秒。前半は 3 つが同時にカチン（0.42 秒）。後半は右のグラスが遅れて動き出し、左と中央は
    手前で待つ。3 つがそろった時（2.13 秒）に初めて光る。動くのはグラス 3 · 星 · 光 · 粒 6 · 泡 3 の 14 個。
    動きは transform と opacity だけ。グラスは足を軸に傾く（transform-origin は viewBox の座標）。 */
-.l01 .ol {
+.dpl-l01 .dpl-ol {
   fill: none;
   stroke: #fff;
   stroke-opacity: 0.9;
@@ -96,41 +101,41 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.l01 .hl {
+.dpl-l01 .dpl-hl {
   fill: none;
   stroke: #fff;
   stroke-opacity: 0.36;
   stroke-width: 1;
   stroke-linecap: round;
 }
-.l01 .fz {
+.dpl-l01 .dpl-fz {
   fill: none;
   stroke: #fff;
   stroke-opacity: 0.85;
   stroke-width: 0.8;
   stroke-linecap: round;
 }
-.md .l01 .ol {
+.dpl-md .dpl-l01 .dpl-ol {
   stroke-width: 2.3;
 }
-.md .l01 :is(.hl, .bb, .fz) {
+.dpl-md .dpl-l01 :is(.dpl-hl, .dpl-bb, .dpl-fz) {
   display: none;
 }
-.l01 .ga {
+.dpl-l01 .dpl-ga {
   transform-origin: 24px 85px;
   transform: translate(1.6px, 0) rotate(12deg);
-  animation: l01-a 3s infinite;
+  animation: dpl-l01-a 3s infinite;
 }
-.l01 .gc {
+.dpl-l01 .dpl-gc {
   transform-origin: 76px 85px;
   transform: translate(-1.6px, 0) rotate(-12deg);
-  animation: l01-c 3s infinite;
+  animation: dpl-l01-c 3s infinite;
 }
-.l01 .gb {
+.dpl-l01 .dpl-gb {
   transform: translateY(-2.2px);
-  animation: l01-b 3s infinite;
+  animation: dpl-l01-b 3s infinite;
 }
-@keyframes l01-a {
+@keyframes dpl-l01-a {
   0% {
     transform: translate(0, 0) rotate(0deg);
     animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.55);
@@ -182,7 +187,7 @@
     transform: translate(0, 0) rotate(0deg);
   }
 }
-@keyframes l01-c {
+@keyframes dpl-l01-c {
   0% {
     transform: translate(0, 0) rotate(0deg);
     animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.55);
@@ -225,7 +230,7 @@
     transform: translate(0, 0) rotate(0deg);
   }
 }
-@keyframes l01-b {
+@keyframes dpl-l01-b {
   0% {
     transform: translateY(0);
     animation-timing-function: ease-in-out;
@@ -276,16 +281,16 @@
   }
 }
 /* 光: そろった瞬間だけ。星は回りながら開いて閉じる。 */
-.l01 .star {
+.dpl-l01 .dpl-star {
   transform-box: fill-box;
   transform-origin: center;
-  animation: l01-star 3s linear infinite;
+  animation: dpl-l01-star 3s linear infinite;
 }
-.l01 .glow {
+.dpl-l01 .dpl-glow {
   opacity: 0.9;
-  animation: l01-glow 3s linear infinite;
+  animation: dpl-l01-glow 3s linear infinite;
 }
-@keyframes l01-star {
+@keyframes dpl-l01-star {
   0% {
     transform: scale(0) rotate(0deg);
     opacity: 0;
@@ -323,7 +328,7 @@
     opacity: 0;
   }
 }
-@keyframes l01-glow {
+@keyframes dpl-l01-glow {
   0%,
   13.5% {
     opacity: 0;
@@ -346,16 +351,16 @@
   }
 }
 /* 粒（光と泡）: 合わさった所から扇形に散る。外側の g は向きだけ（動かない）。 */
-.l01 .sp {
+.dpl-l01 .dpl-sp {
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  animation: l01-sp 3s linear infinite;
+  animation: dpl-l01-sp 3s linear infinite;
 }
-.l01 .sp.far {
-  animation-name: l01-sp-far;
+.dpl-l01 .dpl-sp.dpl-far {
+  animation-name: dpl-l01-sp-far;
 }
-@keyframes l01-sp {
+@keyframes dpl-l01-sp {
   0% {
     transform: translateY(0) scale(1);
     opacity: 0;
@@ -393,7 +398,7 @@
     opacity: 0;
   }
 }
-@keyframes l01-sp-far {
+@keyframes dpl-l01-sp-far {
   0% {
     transform: translateY(0) scale(1);
     opacity: 0;
@@ -432,21 +437,21 @@
   }
 }
 /* グラスの中の泡: 1.5 秒（周期の半分）で底から液面へ。 */
-.l01 .bb {
+.dpl-l01 .dpl-bb {
   fill: #fff;
   opacity: 0.85;
-  animation: l01-bb 1.5s linear infinite;
+  animation: dpl-l01-bb 1.5s linear infinite;
 }
-.l01 .ga .bb {
+.dpl-l01 .dpl-ga .dpl-bb {
   animation-delay: -0.3s;
 }
-.l01 .gb .bb {
+.dpl-l01 .dpl-gb .dpl-bb {
   animation-delay: -0.8s;
 }
-.l01 .gc .bb {
+.dpl-l01 .dpl-gc .dpl-bb {
   animation-delay: -1.2s;
 }
-@keyframes l01-bb {
+@keyframes dpl-l01-bb {
   0% {
     transform: translateY(0);
     opacity: 0;
@@ -466,22 +471,22 @@
   }
 }
 /* 20px: 2 つのフルートが傾いてカチン。周期 1.5 秒。 */
-.l01s .a {
+.dpl-l01s .dpl-a {
   transform-origin: 8.5px 22.2px;
   transform: rotate(4deg);
-  animation: l01s-a 1.5s infinite;
+  animation: dpl-l01s-a 1.5s infinite;
 }
-.l01s .c {
+.dpl-l01s .dpl-c {
   transform-origin: 15.5px 22.2px;
   transform: rotate(-4deg);
-  animation: l01s-c 1.5s infinite;
+  animation: dpl-l01s-c 1.5s infinite;
 }
-.l01s .st {
+.dpl-l01s .dpl-st {
   transform-box: fill-box;
   transform-origin: center;
-  animation: l01s-st 1.5s linear infinite;
+  animation: dpl-l01s-st 1.5s linear infinite;
 }
-@keyframes l01s-a {
+@keyframes dpl-l01s-a {
   0% {
     transform: rotate(-6deg);
     animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.55);
@@ -503,7 +508,7 @@
     transform: rotate(-6deg);
   }
 }
-@keyframes l01s-c {
+@keyframes dpl-l01s-c {
   0% {
     transform: rotate(6deg);
     animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.55);
@@ -525,7 +530,7 @@
     transform: rotate(6deg);
   }
 }
-@keyframes l01s-st {
+@keyframes dpl-l01s-st {
   0%,
   29% {
     transform: scale(0) rotate(0deg);
@@ -546,7 +551,7 @@
 /* 注ぐ: 周期 3 秒。0.09 秒でシェーカーから流れが出て 0.27 秒で底へ届き、1.92 秒で満ちる。流れが切れると
    シェーカーが起き、グラスに光の筋が走って星が 2 つ瞬く。2.4〜2.79 秒で液面がすっと下がって空に戻る
    （薄くしない: 色が濁らない）。動くのはシェーカー · 流れ · 液面 · 泡 5 · 光の筋 · 星 2 の 11 個。 */
-.l02 .ol {
+.dpl-l02 .dpl-ol {
   fill: none;
   stroke: #fff;
   stroke-opacity: 0.9;
@@ -554,48 +559,48 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.l02 .hl {
+.dpl-l02 .dpl-hl {
   fill: none;
   stroke: #fff;
   stroke-opacity: 0.32;
   stroke-width: 1.1;
   stroke-linecap: round;
 }
-.l02 .sk {
+.dpl-l02 .dpl-sk {
   stroke: #fff;
   stroke-opacity: 0.5;
   stroke-width: 0.7;
   stroke-linejoin: round;
 }
-.l02 .sk-hl {
+.dpl-l02 .dpl-sk-hl {
   fill: none;
   stroke: #fff;
   stroke-opacity: 0.75;
   stroke-width: 1.2;
   stroke-linecap: round;
 }
-.l02 .fz {
+.dpl-l02 .dpl-fz {
   opacity: 0.7;
 }
-.md .l02 .ol {
+.dpl-md .dpl-l02 .dpl-ol {
   stroke-width: 2.3;
 }
-.md .l02 :is(.hl, .sk-hl, .bb) {
+.dpl-md .dpl-l02 :is(.dpl-hl, .dpl-sk-hl, .dpl-bb) {
   display: none;
 }
-.l02 .strm {
+.dpl-l02 .dpl-strm {
   fill: none;
   stroke: var(--lq-2);
   stroke-width: 2.3;
   stroke-linecap: round;
   stroke-dasharray: 100 100;
   stroke-dashoffset: -100;
-  animation: l02-strm 3s linear infinite;
+  animation: dpl-l02-strm 3s linear infinite;
 }
-.md .l02 .strm {
+.dpl-md .dpl-l02 .dpl-strm {
   stroke-width: 3.2;
 }
-@keyframes l02-strm {
+@keyframes dpl-l02-strm {
   0%,
   3% {
     stroke-dashoffset: 100;
@@ -614,11 +619,11 @@
   }
 }
 /* 液面: はじめ速く、上ほどゆっくり（フルートは上ほど太い）。空けるときは液面ごと下げる。この動きが色の時計。 */
-.l02 .lqr {
+.dpl-l02 .dpl-lqr {
   transform: translateY(0);
-  animation: l02-rise 3s linear infinite;
+  animation: dpl-l02-rise 3s linear infinite;
 }
-@keyframes l02-rise {
+@keyframes dpl-l02-rise {
   0%,
   7% {
     transform: translateY(33px);
@@ -638,29 +643,29 @@
 }
 /* 泡: 0.75〜1.35 秒に 1 つずつ底から昇り（1 回 1 秒）、液面が下がり始める前に消える。
    遅れは周期を引いた負の値で書く（読み込み直後に基本の姿が一瞬出ないように）。0.75 秒 = -2.25 秒。 */
-.l02 .bb {
+.dpl-l02 .dpl-bb {
   fill: #fff;
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  animation: l02-bb 3s linear infinite;
+  animation: dpl-l02-bb 3s linear infinite;
 }
-.l02 .b1 {
+.dpl-l02 .dpl-b1 {
   animation-delay: -2.25s;
 }
-.l02 .b2 {
+.dpl-l02 .dpl-b2 {
   animation-delay: -2.1s;
 }
-.l02 .b3 {
+.dpl-l02 .dpl-b3 {
   animation-delay: -1.95s;
 }
-.l02 .b4 {
+.dpl-l02 .dpl-b4 {
   animation-delay: -1.8s;
 }
-.l02 .b5 {
+.dpl-l02 .dpl-b5 {
   animation-delay: -1.65s;
 }
-@keyframes l02-bb {
+@keyframes dpl-l02-bb {
   0% {
     transform: translateY(0) scale(0.6);
     opacity: 0;
@@ -683,11 +688,11 @@
   }
 }
 /* 満ちたら: 光の筋がグラスを横切り、星が 2 つ瞬く（白）。 */
-.l02 .gl {
+.dpl-l02 .dpl-gl {
   opacity: 0;
-  animation: l02-gl 3s linear infinite;
+  animation: dpl-l02-gl 3s linear infinite;
 }
-@keyframes l02-gl {
+@keyframes dpl-l02-gl {
   0%,
   64% {
     transform: translateX(0);
@@ -707,15 +712,15 @@
     opacity: 0;
   }
 }
-.l02 .tw {
+.dpl-l02 .dpl-tw {
   transform-box: fill-box;
   transform-origin: center;
-  animation: l02-tw 3s linear infinite;
+  animation: dpl-l02-tw 3s linear infinite;
 }
-.l02 .t2 {
+.dpl-l02 .dpl-t2 {
   animation-delay: -2.88s;
 }
-@keyframes l02-tw {
+@keyframes dpl-l02-tw {
   0%,
   66% {
     transform: scale(0) rotate(0deg);
@@ -734,11 +739,11 @@
   }
 }
 /* シェーカー: 注ぎ口を軸に傾く。流れが切れると起き、次の注ぎの前に戻る。 */
-.l02 .bt {
+.dpl-l02 .dpl-bt {
   transform: rotate(-70deg);
-  animation: l02-bt 3s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: dpl-l02-bt 3s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
-@keyframes l02-bt {
+@keyframes dpl-l02-bt {
   0% {
     transform: rotate(-58deg);
   }
@@ -757,15 +762,15 @@
   }
 }
 /* 20px: 斜めの流れとグラスだけ（白 1 色）。周期 2 秒。空けるときは液面を下げる。 */
-.l02s .sst {
+.dpl-l02s .dpl-sst {
   stroke-dasharray: 100 100;
   stroke-dashoffset: -100;
-  animation: l02s-st 2s linear infinite;
+  animation: dpl-l02s-st 2s linear infinite;
 }
-.l02s .slq {
-  animation: l02s-lq 2s linear infinite;
+.dpl-l02s .dpl-slq {
+  animation: dpl-l02s-lq 2s linear infinite;
 }
-@keyframes l02s-st {
+@keyframes dpl-l02s-st {
   0% {
     stroke-dashoffset: 100;
   }
@@ -781,7 +786,7 @@
     stroke-dashoffset: -100;
   }
 }
-@keyframes l02s-lq {
+@keyframes dpl-l02s-lq {
   0%,
   5% {
     transform: translateY(9px);
@@ -803,7 +808,7 @@
    3 段目（1.65 秒）と順に満ちる。注ぎが止まると流れも上から順に切れ、全体に星が瞬き、後ろがカクテルの色に灯る。
    2.34〜2.76 秒に上の段から順に液面が下がって空に戻る（薄くしない: 色が濁らない）。
    動くのは注ぎ · 流れ 5 · 液 6 · 星 4 · 灯りの 17 個。 */
-.l03 .ol {
+.dpl-l03 .dpl-ol {
   fill: none;
   stroke: #fff;
   stroke-opacity: 0.88;
@@ -811,49 +816,49 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.l03 .hl {
+.dpl-l03 .dpl-hl {
   stroke-opacity: 0.35;
   stroke-width: 0.9;
 }
-.l03 .fz {
+.dpl-l03 .dpl-fz {
   opacity: 0.7;
 }
-.md .l03 .ol {
+.dpl-md .dpl-l03 .dpl-ol {
   stroke-width: 1.9;
 }
-.md .l03 .hl {
+.dpl-md .dpl-l03 .dpl-hl {
   display: none;
 }
-.l03 .pour {
+.dpl-l03 .dpl-pour {
   fill: none;
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-dasharray: 100 100;
   stroke-dashoffset: -100;
-  animation: l03-pour 3s linear infinite;
+  animation: dpl-l03-pour 3s linear infinite;
 }
-.l03 .dr {
+.dpl-l03 .dpl-dr {
   fill: none;
   stroke: var(--lq-2);
   stroke-width: 1.1;
   stroke-linecap: round;
 }
-.md .l03 .pour {
+.dpl-md .dpl-l03 .dpl-pour {
   stroke-width: 2.6;
 }
-.md .l03 .dr {
+.dpl-md .dpl-l03 .dpl-dr {
   stroke-width: 1.9;
 }
-.l03 .d1,
-.l03 .d2 {
+.dpl-l03 .dpl-d1,
+.dpl-l03 .dpl-d2 {
   stroke-dasharray: 100 100;
   stroke-dashoffset: -100;
-  animation: l03-d1 3s linear infinite;
+  animation: dpl-l03-d1 3s linear infinite;
 }
-.l03 .d2 {
-  animation-name: l03-d2;
+.dpl-l03 .dpl-d2 {
+  animation-name: dpl-l03-d2;
 }
-@keyframes l03-pour {
+@keyframes dpl-l03-pour {
   0%,
   3% {
     stroke-dashoffset: 100;
@@ -870,7 +875,7 @@
     stroke-dashoffset: -100;
   }
 }
-@keyframes l03-d1 {
+@keyframes dpl-l03-d1 {
   0%,
   19% {
     stroke-dashoffset: 100;
@@ -888,7 +893,7 @@
     stroke-dashoffset: -100;
   }
 }
-@keyframes l03-d2 {
+@keyframes dpl-l03-d2 {
   0%,
   36% {
     stroke-dashoffset: 100;
@@ -907,19 +912,19 @@
   }
 }
 /* 液: 段ごとに満ちる時刻と空く時刻が違う。1 段目の動きが色の時計。 */
-.l03 .lq {
+.dpl-l03 .dpl-lq {
   transform: translateY(0);
 }
-.l03 .t1 {
-  animation: l03-t1 3s linear infinite;
+.dpl-l03 .dpl-t1 {
+  animation: dpl-l03-t1 3s linear infinite;
 }
-.l03 .t2 {
-  animation: l03-t2 3s linear infinite;
+.dpl-l03 .dpl-t2 {
+  animation: dpl-l03-t2 3s linear infinite;
 }
-.l03 .t3 {
-  animation: l03-t3 3s linear infinite;
+.dpl-l03 .dpl-t3 {
+  animation: dpl-l03-t3 3s linear infinite;
 }
-@keyframes l03-t1 {
+@keyframes dpl-l03-t1 {
   0%,
   6% {
     transform: translateY(8px);
@@ -937,7 +942,7 @@
     transform: translateY(8px);
   }
 }
-@keyframes l03-t2 {
+@keyframes dpl-l03-t2 {
   0%,
   23% {
     transform: translateY(8px);
@@ -955,7 +960,7 @@
     transform: translateY(8px);
   }
 }
-@keyframes l03-t3 {
+@keyframes dpl-l03-t3 {
   0%,
   40% {
     transform: translateY(8px);
@@ -974,22 +979,22 @@
   }
 }
 /* きらめき: 全段が満ちたら、星（白）が少しずつずれて瞬き、タワーの後ろが灯る。 */
-.l03 .tw {
+.dpl-l03 .dpl-tw {
   opacity: 1;
   transform-box: fill-box;
   transform-origin: center;
-  animation: l03-tw 3s linear infinite;
+  animation: dpl-l03-tw 3s linear infinite;
 }
-.l03 .w2 {
+.dpl-l03 .dpl-w2 {
   animation-delay: -2.91s;
 }
-.l03 .w3 {
+.dpl-l03 .dpl-w3 {
   animation-delay: -2.82s;
 }
-.l03 .w4 {
+.dpl-l03 .dpl-w4 {
   animation-delay: -2.73s;
 }
-@keyframes l03-tw {
+@keyframes dpl-l03-tw {
   0%,
   59% {
     transform: scale(0) rotate(0deg);
@@ -1007,11 +1012,11 @@
     opacity: 0;
   }
 }
-.l03 .glow {
+.dpl-l03 .dpl-glow {
   opacity: 1;
-  animation: l03-glow 3s ease-in-out infinite;
+  animation: dpl-l03-glow 3s ease-in-out infinite;
 }
-@keyframes l03-glow {
+@keyframes dpl-l03-glow {
   0%,
   57% {
     opacity: 0;
@@ -1026,13 +1031,13 @@
 }
 /* 20px: 1 段目 1 つと 2 段目 2 つ（白 1 色）。枠いっぱいに大きく · 器を深く · 線を太くし、空の器も薄く塗って
    形を残す。1 段目の足は省き、脚が下の 2 つの縁の間に立つ形にした。上が満ちてから下の 2 つが満ち、上から順に空く。周期 2 秒。 */
-.l03s .s1 {
-  animation: l03s-1 2s linear infinite;
+.dpl-l03s .dpl-s1 {
+  animation: dpl-l03s-1 2s linear infinite;
 }
-.l03s .s2 {
-  animation: l03s-2 2s linear infinite;
+.dpl-l03s .dpl-s2 {
+  animation: dpl-l03s-2 2s linear infinite;
 }
-@keyframes l03s-1 {
+@keyframes dpl-l03s-1 {
   0%,
   3% {
     transform: translateY(4.8px);
@@ -1050,7 +1055,7 @@
     transform: translateY(4.8px);
   }
 }
-@keyframes l03s-2 {
+@keyframes dpl-l03s-2 {
   0%,
   30% {
     transform: translateY(4.8px);
@@ -1070,7 +1075,7 @@
 }
 
 /* ===== 静止した姿（動きを減らす設定 · `still`）: 動きを止め、ゆっくり明るさだけ変える ===== */
-@keyframes breathe {
+@keyframes dpl-breathe {
   0%,
   100% {
     opacity: 1;
@@ -1080,38 +1085,51 @@
   }
 }
 /* 動く要素の class を並べる（.l01 .ga などと同じ詳細度で、後ろにあるので勝つ）。 */
-.still
+.dpl-still
   :is(
-    .gx,
-    .glow,
-    .star,
-    .sp,
-    .bb,
-    .a,
-    .c,
-    .st,
-    .strm,
-    .lqr,
-    .gl,
-    .bt,
-    .tw,
-    .sst,
-    .slq,
-    .pour,
-    .d1,
-    .d2,
-    .lq,
-    .s1,
-    .s2
+    .dpl-gx,
+    .dpl-glow,
+    .dpl-star,
+    .dpl-sp,
+    .dpl-bb,
+    .dpl-a,
+    .dpl-c,
+    .dpl-st,
+    .dpl-strm,
+    .dpl-lqr,
+    .dpl-gl,
+    .dpl-bt,
+    .dpl-tw,
+    .dpl-sst,
+    .dpl-slq,
+    .dpl-pour,
+    .dpl-d1,
+    .dpl-d2,
+    .dpl-lq,
+    .dpl-s1,
+    .dpl-s2
   ) {
   animation: none;
 }
-.still svg {
-  animation: breathe 3.2s ease-in-out infinite;
+.dpl-still svg {
+  animation: dpl-breathe 3.2s ease-in-out infinite;
 }
-/* globals.css が動きを減らす設定で全部の animation を !important で止めるので、明るさの変化だけ戻す。 */
+/* 動きを減らす設定では中の動きを全部止め（frontend は globals.css も全部の animation を !important で
+   止める）、明るさの変化だけ残す。 */
 @media (prefers-reduced-motion: reduce) {
-  .root svg {
-    animation: breathe 3.2s ease-in-out infinite !important;
+  .dpl-root svg *,
+  .dpl-root svg *::before,
+  .dpl-root svg *::after {
+    animation: none !important;
   }
+  .dpl-root svg {
+    animation: dpl-breathe 3.2s ease-in-out infinite !important;
+  }
+}
+
+/* ===== 画面の外: `Loader` が入れ物に `data-idle` を付けている間は、中の動きを止める ===== */
+.dpl-root[data-idle] *,
+.dpl-root[data-idle] *::before,
+.dpl-root[data-idle] *::after {
+  animation-play-state: paused !important;
 }

@@ -1,13 +1,14 @@
 import { Check, Pencil, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { IconPicker } from "@/components/IconPicker";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useTransientFlag } from "@/components/useTransientFlag";
+import { USER_ICONS } from "@/components/userIcons";
 import { type Settings, USER_NAME_MAX_LENGTH } from "@/domain/settings";
 import { Input, Label } from "@d-party/ui";
 
-import { IconPicker } from "./IconPicker";
 import type { UpdateSetting } from "./useSettings";
 
 const SAVED_FEEDBACK_MS = 1500;
@@ -132,7 +133,12 @@ function ProfileForm({
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs text-muted-foreground">アイコン</span>
-        <IconPicker value={userIcon} onChange={onChangeIcon} />
+        <IconPicker
+          icons={USER_ICONS}
+          value={userIcon}
+          onChange={onChangeIcon}
+          label="表示アイコンを選択"
+        />
       </div>
     </form>
   );

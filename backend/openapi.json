@@ -106,6 +106,601 @@
                 }
             }
         },
+        "/api/v1/fixed-rooms": {
+            "get": {
+                "operationId": "fixedRoomList",
+                "description": "Fixed rooms: the ones with the given codes, or the ones the owner key owns; create one.\n\nWith `code` (repeatable), the fixed rooms that exist among them, in the given\norder. Without it, the fixed rooms the key in `X-Owner-Key` owns, oldest first.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵。`code` を渡さないときに要る（その鍵の常設ルームを返す）。"
+                    },
+                    {
+                        "in": "query",
+                        "name": "code",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "常設ルームのコード。繰り返して 20 個まで渡せる。"
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FixedRoomListResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "post": {
+                "operationId": "fixedRoomCreate",
+                "description": "Fixed rooms: the ones with the given codes, or the ones the owner key owns; create one.\n\nWith `code` (repeatable), the fixed rooms that exist among them, in the given\norder. Without it, the fixed rooms the key in `X-Owner-Key` owns, oldest first.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FixedRoomCreateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FixedRoom"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/fixed-rooms/{code}": {
+            "get": {
+                "operationId": "fixedRoomByCode",
+                "description": "One fixed room: its state, bookmark, history and current session.\n\nAnyone with the code can read it (the lobby polls it while waiting). Only\nits owner can change or delete it.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FixedRoomDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "fixedRoomUpdate",
+                "description": "One fixed room: its state, bookmark, history and current session.\n\nAnyone with the code can read it (the lobby polls it while waiting). Only\nits owner can change or delete it.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedFixedRoomUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FixedRoom"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "fixedRoomDelete",
+                "description": "One fixed room: its state, bookmark, history and current session.\n\nAnyone with the code can read it (the lobby polls it while waiting). Only\nits owner can change or delete it.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/fixed-rooms/{code}/bookmark": {
+            "delete": {
+                "operationId": "fixedRoomBookmarkDelete",
+                "description": "Forget the bookmark: the fixed room goes back to having nothing loaded. The history stays.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/fixed-rooms/{code}/codes": {
+            "post": {
+                "operationId": "fixedRoomCodeCreate",
+                "description": "The codes (share URLs) of a fixed room. Issuing a new one retires the old one.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FixedRoom"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/fixed-rooms/{code}/history": {
+            "delete": {
+                "operationId": "fixedRoomHistoryDelete",
+                "description": "Forget the watch history. The bookmark stays.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/fixed-rooms/{code}/session": {
+            "post": {
+                "operationId": "fixedRoomSessionCreate",
+                "description": "Start a session from the bookmark (\"continue watching\").\n\n201 with the new session: it starts paused at the bookmark's position,\nand the first person to join it becomes its host. 200 with the current\nsession when one is already going on. 409 when nothing has been loaded yet.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Room"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Room"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/health": {
             "get": {
                 "operationId": "health",
@@ -129,7 +724,7 @@
         "/api/v1/rooms": {
             "get": {
                 "operationId": "roomByCode",
-                "description": "Look a room up by the code in its share URL (`/room?code=...`).\n\nCalled by the frontend's lobby page and by the extension on that page.",
+                "description": "Look a room up by the code in its share URL (`/room?code=...`).\n\nCalled by the frontend's lobby page and by the extension on that page.\nThe code of a fixed room (12 characters) gives the room of its current\nsession, if one is going on.",
                 "parameters": [
                     {
                         "in": "query",
@@ -137,7 +732,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "ルームのコード（共有 URL の `code`）。",
+                        "description": "ルームのコード（共有 URL の `code`）。常設ルームのコードなら、続いている集まりのルーム（`code` は常設ルームのコード）。",
                         "required": true
                     }
                 ],
@@ -830,6 +1425,239 @@
                     "data"
                 ]
             },
+            "FixedRoom": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "共有 URL（`/room?code=...`）に載せるコード（12 文字）。"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "常設ルームの名前。"
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "常設ルームのアイコン（react-icons の Font Awesome 6 のキー。`FaCouch` など）。知らないキーは既定の絵で表示する。"
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FixedRoomStateEnum"
+                            }
+                        ],
+                        "description": "`empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりから続きを始められる）。`live`: 集まりが続いている。\n\n* `empty` - empty\n* `idle` - idle\n* `live` - live"
+                    },
+                    "members": {
+                        "type": "integer",
+                        "description": "集まりにいる人数（`live` でなければ 0）。"
+                    },
+                    "load_by_owner_only": {
+                        "type": "boolean",
+                        "description": "作品を読み込めるのはオーナーだけか。"
+                    },
+                    "bookmark": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FixedRoomBookmark"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "しおり（最後に見ていた話と位置。`live` では今見ている話）。`empty` では null。"
+                    }
+                },
+                "required": [
+                    "bookmark",
+                    "code",
+                    "icon",
+                    "load_by_owner_only",
+                    "members",
+                    "name",
+                    "state"
+                ]
+            },
+            "FixedRoomBookmark": {
+                "type": "object",
+                "properties": {
+                    "service": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ServiceEnum"
+                            }
+                        ],
+                        "description": "動画配信サービス。\n\n* `anime-store` - anime-store\n* `dmm-tv` - dmm-tv"
+                    },
+                    "meta": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "description": "話。形はサービスごとに違う（dアニメストアは `part_id`、DMM TV は `season` と `content`）。"
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "話の題名（拡張機能が送ったもの）。"
+                    },
+                    "position": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "続きから始める位置（秒）。集まりが閉じたときの位置の少し手前。"
+                    },
+                    "bookmarked_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "しおりを書いた時刻。"
+                    }
+                },
+                "required": [
+                    "bookmarked_at",
+                    "meta",
+                    "position",
+                    "service",
+                    "title"
+                ]
+            },
+            "FixedRoomCreateRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "常設ルームの名前（1〜30 文字。改行などの制御文字は使えない）。",
+                        "maxLength": 30
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "アイコン（react-icons のキー。英数字だけ）。省略すると `FaCouch`。",
+                        "maxLength": 64
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
+            "FixedRoomDetail": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "共有 URL（`/room?code=...`）に載せるコード（12 文字）。"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "常設ルームの名前。"
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "常設ルームのアイコン（react-icons の Font Awesome 6 のキー。`FaCouch` など）。知らないキーは既定の絵で表示する。"
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FixedRoomStateEnum"
+                            }
+                        ],
+                        "description": "`empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりから続きを始められる）。`live`: 集まりが続いている。\n\n* `empty` - empty\n* `idle` - idle\n* `live` - live"
+                    },
+                    "members": {
+                        "type": "integer",
+                        "description": "集まりにいる人数（`live` でなければ 0）。"
+                    },
+                    "load_by_owner_only": {
+                        "type": "boolean",
+                        "description": "作品を読み込めるのはオーナーだけか。"
+                    },
+                    "bookmark": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/FixedRoomBookmark"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "しおり（最後に見ていた話と位置。`live` では今見ている話）。`empty` では null。"
+                    },
+                    "history": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FixedRoomHistoryEntry"
+                        },
+                        "description": "見た話の履歴（新しい順。100 件まで）。"
+                    },
+                    "room": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/Room"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "続いている集まり（`live` のとき。`code` は常設ルームのコード）。"
+                    }
+                },
+                "required": [
+                    "bookmark",
+                    "code",
+                    "history",
+                    "icon",
+                    "load_by_owner_only",
+                    "members",
+                    "name",
+                    "room",
+                    "state"
+                ]
+            },
+            "FixedRoomHistoryEntry": {
+                "type": "object",
+                "properties": {
+                    "service": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ServiceEnum"
+                            }
+                        ],
+                        "description": "動画配信サービス。\n\n* `anime-store` - anime-store\n* `dmm-tv` - dmm-tv"
+                    },
+                    "meta": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "description": "話。形はサービスごとに違う（dアニメストアは `part_id`、DMM TV は `season` と `content`）。"
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "話の題名。"
+                    },
+                    "watched_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "この話を見始めた時刻（同じ話を続けて始め直したら、新しい方）。"
+                    }
+                },
+                "required": [
+                    "meta",
+                    "service",
+                    "title",
+                    "watched_at"
+                ]
+            },
+            "FixedRoomListResult": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FixedRoom"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "FixedRoomStateEnum": {
+                "enum": [
+                    "empty",
+                    "idle",
+                    "live"
+                ],
+                "type": "string",
+                "description": "* `empty` - empty\n* `idle` - idle\n* `live` - live"
+            },
             "HourlyAverage": {
                 "type": "object",
                 "properties": {
@@ -863,6 +1691,25 @@
                 "required": [
                     "data"
                 ]
+            },
+            "PatchedFixedRoomUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "新しい名前。",
+                        "maxLength": 30
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "新しいアイコン（react-icons のキー。英数字だけ）。",
+                        "maxLength": 64
+                    },
+                    "load_by_owner_only": {
+                        "type": "boolean",
+                        "description": "作品を読み込めるのをオーナーだけにするか。"
+                    }
+                }
             },
             "PerDayCount": {
                 "type": "object",

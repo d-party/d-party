@@ -70,6 +70,13 @@ export interface CreateRoomMessage {
   option?: PlayerOption;
   /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
   at?: number;
+  /**
+   * 常設ルームに読み込むときだけ付ける（常設ルームのコード）。続いていた前の集まりにいた人へは
+   * `room_moved` が届く。読み込めなければ `failed_load` が返り、接続が閉じる。
+   */
+  fixed_code?: string;
+  /** オーナーだけが読み込める常設ルームへ読み込むときの、オーナーの鍵。 */
+  owner_key?: string;
   request_id: number;
 }
 
@@ -219,10 +226,19 @@ export interface PongEvent {
   rev: number;
 }
 
+/** ルームを今の集まりにしている常設ルーム。 */
+export interface FixedRoomRef {
+  /** 常設ルームのコード（共有 URL に載せる。12 文字）。 */
+  code: string;
+  name: string;
+  /** アイコン（react-icons のキー。`@d-party/ui/room-icons`）。知らないキーは既定の絵で出す。 */
+  icon: string;
+}
+
 export interface CreateEvent {
   action: "create";
   room_id: string;
-  /** 共有 URL（`/room?code=...`）に載せるコード。 */
+  /** 共有 URL（`/room?code=...`）に載せるコード。常設ルームの集まりでは常設ルームのコード。 */
   room_code: string;
   user: User;
   /** 本人にだけ届く、再接続用の値。対応していないサーバからは届かない。 */
@@ -230,6 +246,8 @@ export interface CreateEvent {
   /** 今の再生状態と、サーバー時刻（ms）。 */
   state?: PlaybackState;
   server_time?: number;
+  /** 常設ルームの集まりなら、その常設ルーム。 */
+  fixed_room?: FixedRoomRef;
 }
 
 export interface JoinEvent {
@@ -242,13 +260,36 @@ export interface JoinEvent {
   /** 今の再生状態（入った人はこれに合わせる。ホストには聞かない）と、サーバー時刻（ms）。 */
   state?: PlaybackState;
   server_time?: number;
+  fixed_room?: FixedRoomRef;
+}
+
+/**
+ * 常設ルームに別の作品が読み込まれた。今の集まりは閉じる（続けて `room_deleted` も届く）ので、
+ * 新しい集まり（`service` の再生ページの `part_id` の話 · `room_id`）へ移る。
+ */
+export interface RoomMovedEvent {
+  action: "room_moved";
+  /** `StreamingService` の slug。知らない値（backend が先に増えた）もありうるので、`isStreamingService` で確かめてから使う。 */
+  service: string;
+  part_id: string;
+  room_id: string;
+  title: string;
+  /** 読み込んだ人。 */
+  user: User;
 }
 
 export interface ServerMessageEvent {
   action: "server_message";
-  /** `failed_spectate` はタイマー画面（frontend）にだけ届く。 */
+  /**
+   * `failed_spectate` はタイマー画面（frontend）にだけ届く。`failed_load` は常設ルームに
+   * 読み込めなかった（常設ルームが無い · オーナーだけが読み込める）。
+   */
   message_type:
-    "failed_join" | "failed_spectate" | "host_change" | "room_deleted";
+    | "failed_join"
+    | "failed_spectate"
+    | "failed_load"
+    | "host_change"
+    | "room_deleted";
 }
 
 export interface UserAddEvent {
@@ -314,6 +355,7 @@ export type IncomingMessage =
   | PongEvent
   | CreateEvent
   | JoinEvent
+  | RoomMovedEvent
   | ServerMessageEvent
   | UserAddEvent
   | UserListEvent

@@ -1,4 +1,3 @@
-import s from "./Loader.module.css";
 import { cx, Star } from "./artParts";
 
 /**
@@ -27,25 +26,25 @@ function Flute({ gradient }: { gradient: string }): React.JSX.Element {
   return (
     <>
       <path
-        className={s.lq}
+        className={cx("lq")}
         d="M45 37 L55 37 C55 46.5 54 53 50 56.8 C46 53 45 46.5 45 37 Z"
         fill={`url(#${gradient})`}
       />
-      <path className={s.fz} d="M45.2 37 L54.8 37" />
-      <circle className={s.bb} cx="50.6" cy="54" r=".75" />
+      <path className={cx("fz")} d="M45.2 37 L54.8 37" />
+      <circle className={cx("bb")} cx="50.6" cy="54" r=".75" />
       <path
-        className={s.ol}
+        className={cx("ol")}
         d="M44 30 L56 30 C56 45 54.8 53.2 50 58 C45.2 53.2 44 45 44 30 Z M50 58 L50 83.4"
       />
-      <ellipse className={s.ol} cx="50" cy="85" rx="7" ry="1.6" />
-      <path className={s.hl} d="M46.3 33 C46.3 42.5 46.8 48.5 48.1 52.4" />
+      <ellipse className={cx("ol")} cx="50" cy="85" rx="7" ry="1.6" />
+      <path className={cx("hl")} d="M46.3 33 C46.3 42.5 46.8 48.5 48.1 52.4" />
     </>
   );
 }
 
 export function ToastArt({ uid }: { uid: string }): React.JSX.Element {
   return (
-    <svg className={s.l01} viewBox="0 0 100 100" aria-hidden="true">
+    <svg className={cx("l01")} viewBox="0 0 100 100" aria-hidden="true">
       <defs>
         {COCKTAILS.map(([v, top, mid, bot]) => (
           <linearGradient
@@ -68,7 +67,7 @@ export function ToastArt({ uid }: { uid: string }): React.JSX.Element {
         </radialGradient>
       </defs>
       <circle
-        className={s.glow}
+        className={cx("glow")}
         cx="50"
         cy="24"
         r="16"
@@ -92,7 +91,7 @@ export function ToastArt({ uid }: { uid: string }): React.JSX.Element {
         return (
           <g key={a} transform={`rotate(${a} 50 25)`}>
             <circle
-              className={i % 2 ? cx("sp", "far") : s.sp}
+              className={i % 2 ? cx("sp", "far") : cx("sp")}
               cx="50"
               cy="23"
               r={ring ? 1.9 : 1.45}
@@ -103,7 +102,7 @@ export function ToastArt({ uid }: { uid: string }): React.JSX.Element {
           </g>
         );
       })}
-      <Star cx={50} cy={17.5} r={6.5} className={s.star} />
+      <Star cx={50} cy={17.5} r={6.5} className={cx("star")} />
     </svg>
   );
 }
@@ -112,7 +111,7 @@ export function ToastArt({ uid }: { uid: string }): React.JSX.Element {
 export function ToastSmall(): React.JSX.Element {
   return (
     <svg
-      className={s.l01s}
+      className={cx("l01s")}
       viewBox="0 0 24 24"
       aria-hidden="true"
       fill="none"
@@ -121,7 +120,7 @@ export function ToastSmall(): React.JSX.Element {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <g className={s.a}>
+      <g className={cx("a")}>
         <path d="M6.1 6 L10.9 6 C10.9 10.4 10.3 12.6 8.5 14 C6.7 12.6 6.1 10.4 6.1 6 Z M8.5 14 L8.5 21.6 M6 22.2 L11 22.2" />
         <path
           fill="currentColor"
@@ -129,7 +128,7 @@ export function ToastSmall(): React.JSX.Element {
           d="M6.6 8.6 L10.4 8.6 C10.3 10.9 9.8 12.2 8.5 13.3 C7.2 12.2 6.7 10.9 6.6 8.6 Z"
         />
       </g>
-      <g className={s.c}>
+      <g className={cx("c")}>
         <path d="M13.1 6 L17.9 6 C17.9 10.4 17.3 12.6 15.5 14 C13.7 12.6 13.1 10.4 13.1 6 Z M15.5 14 L15.5 21.6 M13 22.2 L18 22.2" />
         <path
           fill="currentColor"
@@ -137,7 +136,7 @@ export function ToastSmall(): React.JSX.Element {
           d="M13.6 8.6 L17.4 8.6 C17.3 10.9 16.8 12.2 15.5 13.3 C14.2 12.2 13.7 10.9 13.6 8.6 Z"
         />
       </g>
-      <Star cx={12} cy={2.7} r={2.6} className={s.st} fill="currentColor" />
+      <Star cx={12} cy={2.7} r={2.6} className={cx("st")} fill="currentColor" />
     </svg>
   );
 }

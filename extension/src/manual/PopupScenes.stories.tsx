@@ -6,6 +6,7 @@ import { installChromeMock } from "@/components/storybookChromeMock";
 
 import {
   MANUAL_ANNOUNCEMENTS,
+  MANUAL_FIXED_ROOMS_API,
   SAKURA_STORAGE,
   announcementsOf,
 } from "./fixtures";
@@ -33,7 +34,11 @@ const meta: Meta<typeof PopupApp> = {
   component: PopupApp,
   parameters: { layout: "centered" },
   // 既定では backend からアナウンスを取りにいく。撮影結果が変わらないよう、ふだんは出さない。
-  args: { loadAnnouncements: announcementsOf() },
+  // 常設ルームも backend を呼ばずに見本を出す。
+  args: {
+    loadAnnouncements: announcementsOf(),
+    fixedRoomsApi: MANUAL_FIXED_ROOMS_API,
+  },
 };
 export default meta;
 type Story = StoryObj<typeof PopupApp>;

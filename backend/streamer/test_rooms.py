@@ -4,7 +4,7 @@ import pytest
 from channels.testing import WebsocketCommunicator
 from django.db import IntegrityError
 
-from . import repository
+from . import models, repository
 from .codes import is_room_code
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter, stored_room
@@ -81,7 +81,7 @@ def test_create_room_stores_the_service_meta_and_a_code():
 def test_a_code_that_is_taken_is_drawn_again(monkeypatch):
     taken = AnimeRoomFactory()
     codes = iter([taken.code, taken.code, "0" * 11])
-    monkeypatch.setattr(repository, "new_room_code", lambda: next(codes))
+    monkeypatch.setattr(models, "new_room_code", lambda: next(codes))
 
     room = create_room(ANIME_STORE, part_id="1", title="")
 
@@ -92,7 +92,7 @@ def test_a_code_that_is_taken_is_drawn_again(monkeypatch):
 @pytest.mark.django_db
 def test_create_room_gives_up_when_every_code_is_taken(monkeypatch):
     taken = AnimeRoomFactory()
-    monkeypatch.setattr(repository, "new_room_code", lambda: taken.code)
+    monkeypatch.setattr(models, "new_room_code", lambda: taken.code)
 
     with pytest.raises(IntegrityError):
         create_room(ANIME_STORE, part_id="1", title="")

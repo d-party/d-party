@@ -4,7 +4,13 @@ lazy from collections.abc import Callable
 
 from django.db import models
 
-from .codes import ROOM_CODE_LENGTH, new_room_code
+from .codes import (
+    FIXED_ROOM_CODE_LENGTH,
+    ROOM_CODE_LENGTH,
+    insert_with_unique_code,
+    new_fixed_room_code,
+    new_room_code,
+)
 from .mixins import LogicalDeletionMixin
 
 # 長さの上限。WebSocket の入力検証（``format.py``）も同じ値を使う。
@@ -15,6 +21,12 @@ DMM_PART_ID_MAX_LENGTH = 128
 TITLE_MAX_LENGTH = 255
 USER_NAME_MAX_LENGTH = 20
 USER_ICON_MAX_LENGTH = 64
+# 常設ルームの名前（利用者が付ける。OGP にも出る）。
+FIXED_ROOM_NAME_MAX_LENGTH = 30
+# 常設ルームのアイコン（react-icons (Font Awesome 6) のキー）。選べる一覧は ``packages/ui`` の ``roomIcons.tsx``
+# が持ち、ここは形だけを確かめる（``fixed_rooms.clean_icon``）。知らないキーは表示する側が既定の絵にする。
+FIXED_ROOM_ICON_MAX_LENGTH = 64
+DEFAULT_FIXED_ROOM_ICON = "FaCouch"
 DEFAULT_USER_NAME = "user"
 # react-icons (Font Awesome 6) のキー。
 DEFAULT_USER_ICON = "FaRegUser"
@@ -161,6 +173,95 @@ class RoomEntryStat(models.Model):
     count = models.PositiveIntegerField(default=0)
 
 
+class FixedRoom(models.Model):
+    """常設ルーム。ずっと同じ共有 URL（``code``）で集まれる、作品を差し替えられるルーム。
+
+    1 回ごとの集まりは、今までどおりの ``Room`` を作って ``session`` に結び付ける（入退室 · 同期 ·
+    統計 · 寿命は ``Room`` のまま）。全員が抜けて ``Room`` が閉じても、最後に見ていた話と位置
+    （しおり。``bookmark_*``）が残り、次に URL を開いた人はそこから始められる。
+
+    結び付きを ``Room`` の列にしないのは ``RoomEntryStat`` と同じ理由（本番の migrate は新しい Pod が
+    動き出した後に走るので、``Room`` に列を足すと migrate までの間ルームを引けなくなる）。
+    この表に触るのは常設ルームの処理だけで、ふつうのルームの処理からは失敗しても止めない
+    （``repository._guarded``）。
+
+    オーナーは拡張機能が作る匿名の鍵（``chrome.storage.sync`` に置く乱数）で見分け、ここには
+    その SHA-256 だけを持つ（``fixed_rooms.hash_owner_key``）。削除は論理削除にしない（履歴ごと消す）。
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # 共有 URL（``/room?code=``）に載せる。ルームのコード（11 文字）と長さで見分ける（``codes.py``）。
+    # 一意は ``Meta.constraints`` で持つ（``unique=True`` だと、使わない LIKE 用の索引も付く）。
+    code = models.CharField(
+        max_length=FIXED_ROOM_CODE_LENGTH, default=new_fixed_room_code
+    )
+    name = models.CharField(max_length=FIXED_ROOM_NAME_MAX_LENGTH)
+    icon = models.CharField(
+        max_length=FIXED_ROOM_ICON_MAX_LENGTH, default=DEFAULT_FIXED_ROOM_ICON
+    )
+    # オーナーの鍵の SHA-256（16 進）。鍵そのものは保存しない · ログに出さない。
+    # 索引は ``Meta.indexes``（``db_index=True`` だと、使わない LIKE 用の索引も付く）。
+    owner_key_hash = models.CharField(max_length=64, editable=False)
+    # 作品の読み込みをオーナーに限る。既定は URL を知っている全員。
+    load_by_owner_only = models.BooleanField(default=False)
+    # 今の集まり。閉じたルーム（論理削除）を指したままのこともあるので、``Room.is_alive`` も見る。
+    session = models.OneToOneField(
+        Room,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="fixed_room",
+    )
+    # しおり（最後に見ていた話と位置）。``bookmark_service`` が空なら、何も読み込まれていない。
+    bookmark_service = models.CharField(
+        max_length=16, choices=ServiceKey.choices, blank=True, default=""
+    )
+    bookmark_meta = models.JSONField(default=dict, blank=True)
+    bookmark_title = models.CharField(
+        max_length=TITLE_MAX_LENGTH, blank=True, default=""
+    )
+    bookmark_position = models.FloatField(default=0)
+    bookmarked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    # 最後に集まりを始めた時刻。
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["code"], name="fixed_room_code")]
+        # オーナーの常設ルームの一覧 · 作れる数の上限の確認（どちらも一致だけ）。
+        indexes = [models.Index(fields=["owner_key_hash"], name="fixed_room_owner")]
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def has_bookmark(self) -> bool:
+        return self.bookmark_service != ""
+
+
+class FixedRoomHistory(models.Model):
+    """常設ルームで見た話の履歴。話がルームの話になったとき（読み込み · 次の話へ進む）に 1 行。
+
+    直前の行と同じ話なら行を足さずに時刻を更新する（「続きから」で同じ話を始め直したときなど）。
+    常設ルームごとに新しい方から ``fixed_rooms.HISTORY_LIMIT`` 行だけを残す。個人ごとの履歴は作らない
+    （誰が見たかは持たない）。
+    """
+
+    # 単独の索引は付けない。下の ``(fixed_room, -watched_at)`` が先頭の列で同じ役をする。
+    fixed_room = models.ForeignKey(
+        FixedRoom, on_delete=models.CASCADE, related_name="history", db_index=False
+    )
+    service = models.CharField(max_length=16, choices=ServiceKey.choices)
+    meta = models.JSONField(default=dict)
+    title = models.CharField(max_length=TITLE_MAX_LENGTH, blank=True, default="")
+    watched_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name_plural = "fixed room history"
+        indexes = [models.Index(fields=["fixed_room", "-watched_at"])]
+
+
 # --- 動画配信サービス --------------------------------------------------------------
 # テーブルは全サービスで共通。サービスごとに違うのは、再生している話の表し方だけ。
 # 拡張機能とは今までどおり 1 本の文字列（``part_id``）でやり取りし、DB には ``meta``（JSON）で持つ。
@@ -248,3 +349,20 @@ _SERVICE_BY_KEY = {service.key: service for service in SERVICES}
 def service_of(room: Room) -> Service:
     """``room`` のサービス。"""
     return _SERVICE_BY_KEY[room.service]
+
+
+def service_by_key(key: str) -> Service:
+    """``Service.key``（DB の ``service`` 列の値）のサービス。"""
+    return _SERVICE_BY_KEY[key]
+
+
+def insert_room(service: Service, part_id: str, title: str) -> Room:
+    """ルームの行を作る。コードが既存のルームと重なったら引き直す。"""
+    return insert_with_unique_code(
+        lambda: Room.objects.create(
+            service=service.key,
+            code=new_room_code(),
+            meta=service.to_meta(part_id),
+            title=title,
+        )
+    )

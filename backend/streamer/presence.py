@@ -485,6 +485,11 @@ def read_playback(room_id: object) -> tuple[Playback | None, int]:
     return Playback.loads(raw), _millis(now)
 
 
+def start_playback(room_id: object, playback: Playback) -> None:
+    """まだ誰もいないルームの再生状態を ``playback`` から始める（常設ルームの「続きから」）。"""
+    _client().set(_playback(room_id), playback.dumps(), ex=ROOM_TTL_SECONDS)
+
+
 def update_playback(
     room_id: object,
     user_id: object,

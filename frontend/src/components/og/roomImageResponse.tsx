@@ -1,7 +1,11 @@
 import { ImageResponse } from "next/og";
 
 import { RoomOgImage } from "@/components/og/RoomOgImage";
-import { resolveRoomForMetadata } from "@/infrastructure/lobby";
+import {
+  fixedRoomCodeOf,
+  resolveFixedRoomForMetadata,
+  resolveRoomForMetadata,
+} from "@/infrastructure/lobby";
 import type { RoomLink } from "@/lib/links";
 import { OG_SIZE } from "@/lib/og/card";
 import { loadOgCardFonts } from "@/lib/og/fonts";
@@ -13,6 +17,16 @@ import { loadOgCardFonts } from "@/lib/og/fonts";
 export async function roomImageResponse(
   link: RoomLink,
 ): Promise<ImageResponse> {
+  const fixedCode = fixedRoomCodeOf(link);
+  if (fixedCode) {
+    const fixed = await resolveFixedRoomForMetadata(fixedCode);
+    // 名前は常設ルームのオーナーが決めるので、描ける字に切ってから描く。
+    const { fonts, title } = await loadOgCardFonts(fixed?.name.trim() ?? "");
+    return new ImageResponse(<RoomOgImage title="" fixedRoomName={title} />, {
+      ...OG_SIZE,
+      fonts,
+    });
+  }
   const room = await resolveRoomForMetadata(link);
   // The title is set by whoever opened the room, so it is cut down to what the
   // fonts can draw before rendering.

@@ -1,5 +1,6 @@
 import { RoomSession } from "@/application/RoomSession";
 import { PLAYER_EVENTS } from "@/application/SyncEngine";
+import type { FixedRoomOption } from "@/domain/fixedRooms";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { chromeStatsRecorder } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { DMM_WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
@@ -7,8 +8,10 @@ import type {
   SpaNavigateRequest,
   SpaNavigateResponse,
 } from "@/infrastructure/messages";
+import { loadTargetFor } from "@/infrastructure/api/fixedRooms";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
+import { moveToRoom } from "../../dom/joinUrl";
 import { getParam, partyModeFromUrl } from "../../dom/utils";
 import {
   contentSettings,
@@ -89,6 +92,7 @@ const {
   backendChecked,
 } = mountSidebar({
   onCreateRoom: () => void createRoomIfAllowed(),
+  onLoadFixedRoom: (option) => void createRoomIfAllowed(option),
   onLeave: () => {
     if (!session.inRoom) return;
     session.leave();
@@ -113,11 +117,12 @@ const {
 const notifier = new ReactNotifier(sidebarStore);
 
 /**
- * サイドバーの「ルームを作成」。ボタンはメンテナンス中 · 拡張機能が古い間は無効にしているが、
- * ヘルスチェック · バージョン確認の応答より先に押されることがあるので、結果を待ってからここでも
- * 確かめる（待つのは確認の途中に押されたときだけで、上限は 5 秒。待つ間はボタンを無効にする）。
+ * サイドバーの「ルームを作成」と「常設ルームに読み込む」（`fixedRoom`）。ボタンはメンテナンス中 ·
+ * 拡張機能が古い間は無効にしているが、ヘルスチェック · バージョン確認の応答より先に押されることが
+ * あるので、結果を待ってからここでも確かめる（待つのは確認の途中に押されたときだけで、上限は 5 秒。
+ * 待つ間はボタンを無効にする）。
  */
-async function createRoomIfAllowed(): Promise<void> {
+async function createRoomIfAllowed(fixedRoom?: FixedRoomOption): Promise<void> {
   sidebarStore.setCreatePending(true);
   try {
     await backendChecked();
@@ -130,12 +135,15 @@ async function createRoomIfAllowed(): Promise<void> {
   if (session.inRoom) return;
   // 待っている間にサイト内の移動で再生ページを離れていたら作らない（離れたら退室するのと同じ理由）。
   if (!isPlaybackPath()) return;
+  const target = fixedRoom && (await loadTargetFor(fixedRoom));
+  if (session.inRoom || !isPlaybackPath()) return;
   addControlButtons();
   bindPlayerEvents();
   session.createRoom(
     dmmPartId(),
     shareTitle(),
     sidebarStore.getSnapshot().draftRoomSettings,
+    target,
   );
 }
 
@@ -149,6 +157,7 @@ const session: RoomSession = new RoomSession({
   settings: contentSettingsProvider,
   stats: chromeStatsRecorder(),
   shareLinkFor: roomUrl,
+  moveTo: moveToRoom,
 });
 
 sidebarStore.setMode(mode);
@@ -286,6 +295,12 @@ function syncWithDom(): void {
  * 送ったり、ほかの人の操作で再生ページへ連れ戻されたりする。
  */
 function leaveOnExit(): void {
+  // 常設ルームの新しい集まりへ移るのを待っている途中なら、移らない（離れたページから連れ戻さない）。
+  if (session.cancelMove()) {
+    sidebarStore.resetToCreate();
+    sidebarStore.hide();
+    return;
+  }
   if (!session.inRoom) return;
   session.leave();
   sidebarStore.resetToCreate();

@@ -27,7 +27,6 @@ src/
                                 Card · Callout · Prose（読み物の本文）· Table · TextLink（文の中のリンク）· icons（使い回す線画のアイコン）·
                                 phrases（短い題を文節で区切る <wbr>。WebKit は word-break: auto-phrase を持たない）
     motion/                     Reveal（スクロールで現れる）· offscreen（画面外でループを止める）· Loop（その入れ物）· countUp（数え上げ）
-    loader/                     Loader（読み込み中のパーティーのグラス。乾杯 · 注ぐ · シャンパンタワーから表示のたびに 1 つ）· 絵（*Art.tsx · artParts）
     landing/                    トップ（Hero · HeroStats（実績）· SyncSign（看板「同期の連鎖」）· Features · HowTo（HowToPlayer）· FinalCta）
     docs/                       利用マニュアルの章立て（chapters.ts）· 目次（ChapterReel）· 章の外枠（DocArticle · DocsNav · DocsReader）·
                                 本文の部品（DocsContent）· 画像の一覧（images.ts）
@@ -109,7 +108,9 @@ Frontend / Build のイメージの smoke が、ヘッダが付いているこ�
 - 動きの約束は `globals.css` の「共通の動き」の頭: 最初の画面は `.enter` · `.enter-fade`（CSS だけ）、
   スクロールで現れるものは `<Reveal>`、無限の動きは画面外で止める（`components/motion/offscreen.ts`。
   ページあたり 6 個まで）、`prefers-reduced-motion` では全部止める。
-- 読み込み中は `<Loader>`（`components/loader/`）。どの絵にするか · 液の色は、描いた後にクライアントで引く
+- 読み込み中は `<Loader>`（`components/ui/Loader.tsx` から使う。本体は拡張機能と共有するので `@d-party/ui/loader`
+  （`packages/ui/src/loader/`）にあり、`components/ui/Loader.tsx` がその CSS を読む。`globals.css` からは読まない
+  （ローダーを使わないトップなどに、約 1100 行の CSS を載せない））。どの絵にするか · 液の色は、描いた後にクライアントで引く
   （サーバーの HTML とずれないように）。そのため、hydrate されない Suspense の fallback（ページを直接開いて、
   中身がスクリプトより先に届く場合）では絵は出ず、同じ大きさの空きになる。
 
@@ -157,6 +158,26 @@ DMM TV のロビーは 4 秒たっても `data-extension-version` が無けれ�
 だけなので `?probed=1` を付けてロビーへ戻る（もう確認ページへは送らない）、何も無ければ未インストール。
 サービスごとの最初に対応した版は `components/lobby/extension.tsx` の `MIN_EXTENSION_VERSION`。
 probe のパスは古い版の manifest に合わせてあるので変えない。
+
+**常設ルームのロビー**（`/room?code=<12 文字>`。`components/lobby/FixedRoomLobby.tsx`）: 常設ルームのコードは
+12 文字（ルームは 11 文字）で、URL の形は同じ。ページ（サーバー）が `GET /api/v1/fixed-rooms/{code}` を始め、
+client が `use()` で読む。
+
+- 集まりが続いていれば（`live`）、ふつうのロビー（`LobbyView`）に任せる。集まりのルームは常設ルームの状態と一緒に
+  届いている（「続きから見る」では、その応答）ので、`LobbyView` の `initialRoom` に渡して引き直させない。拡張機能の
+  側は `GET /api/v1/rooms?code=` が常設ルームのコードで続いている集まりのルームを返すので、確認 · 移動 · 古い版の
+  退避はそのまま動く。
+  `.chrome_extension_field` は `FixedRoomLobby` が描いたものを使い続ける（`LobbyView` の `fieldRef`。作り直すと、
+  拡張機能がもう書いた目印と判定が消える）。
+- 誰もいなければ（`idle`）、しおり（前回の話 · 位置）と「続きから見る」（`POST /api/v1/fixed-rooms/{code}/session`）。
+  始めたら `LobbyView` に任せる。何も読み込まれていなければ（`empty`）、読み込み方と「dアニメストアで選ぶ」「DMM TV で選ぶ」を出して待つ。
+  待つ間は、前の読み込みが返ってから 3 秒ごとに読み直し（重ねない。裏のタブでは読まない）、`live` になったら移る。視聴の履歴（新しい方から 10 件）も出す。
+- 拡張機能の目印が 4 回読んでも無ければ、待ったまま「拡張機能が見つかりません」を出す。
+- 名前の横に、オーナーが選んだアイコン（`@d-party/ui/room-icons` の `RoomIcon`。拡張機能と同じ一覧。知らないキーは
+  既定の絵）を出す。サイトのアイコンは lucide-react が原則で、react-icons はこれと、利用マニュアルのリアクション · 統計のエフェクトだけ。
+- OGP は常設ルームの名前を出し、作品は出さない（作品は替わるので、SNS に残ったカードと食い違わない）。名前は
+  誰でも決められる文字なので、`loadOgCardFonts` の `title` を使う。タイマー画面（`?timer=true`）は続いている
+  集まりのものだけ。
 
 拡張機能との結合は `d-party.net` か、dev ビルドの拡張機能（`http://localhost/room?code=…` ·
 `http://localhost/anime-store/lobby/*`）で確かめる。

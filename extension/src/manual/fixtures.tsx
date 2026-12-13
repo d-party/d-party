@@ -6,6 +6,9 @@ import type { Announcement } from "@/domain/announcement";
 import { statsToStorage } from "@/domain/personalStats";
 import type { User } from "@/domain/protocol";
 import { STORAGE_KEYS } from "@/domain/settings";
+import { SAMPLE_FIXED_ROOMS } from "@/components/fixedRoomSamples";
+import type { FixedRoomSource } from "@/domain/fixedRooms";
+import type { FixedRoomsApi } from "@/presentation/popup/FixedRoomsPanel";
 
 export const SHARE_URL = "https://d-party.net/room?code=Hk3TqZ8mWnA";
 export const WORK_TITLE = "星降る町の喫茶店";
@@ -256,3 +259,25 @@ export function NightCafeArt({
     </svg>
   );
 }
+
+/** 常設ルーム（読み込み先の一覧 · ポップアップの「常設ルーム」）。マニュアルと同じ架空の名前。 */
+export const MANUAL_FIXED_ROOMS = SAMPLE_FIXED_ROOMS;
+
+/** サイドバーの「常設ルームに読み込む」の見本の口（backend を呼ばない）。 */
+export const MANUAL_FIXED_ROOM_SOURCE: FixedRoomSource = {
+  load: () => Promise.resolve(MANUAL_FIXED_ROOMS),
+  create: () => Promise.resolve({ ok: false, reason: "failed" }),
+};
+
+/** ポップアップの「常設ルーム」の見本の口（backend を呼ばない）。 */
+export const MANUAL_FIXED_ROOMS_API: FixedRoomsApi = {
+  load: () => Promise.resolve(MANUAL_FIXED_ROOMS),
+  create: () => Promise.resolve({ ok: false, reason: "failed" }),
+  edit: () => Promise.resolve(true),
+  setOwnerOnly: () => Promise.resolve(true),
+  clearBookmark: () => Promise.resolve(true),
+  clearHistory: () => Promise.resolve(true),
+  rotate: () => Promise.resolve(true),
+  remove: () => Promise.resolve(true),
+  forget: () => Promise.resolve(true),
+};

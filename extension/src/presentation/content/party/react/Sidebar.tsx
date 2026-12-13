@@ -12,6 +12,7 @@ import { useSyncExternalStore } from "react";
 import { Announcements } from "@/components/Announcements";
 import { Logo } from "@/components/Logo";
 import type { Announcement } from "@/domain/announcement";
+import type { FixedRoomOption, FixedRoomSource } from "@/domain/fixedRooms";
 import type { RoomSettings as RoomSettingsValue } from "@/domain/roomSettings";
 import type { StreamingService } from "@/domain/settings";
 import {
@@ -27,8 +28,14 @@ import {
 
 import type { SidebarState, SidebarStore, SidebarTab } from "./sidebarStore";
 import { ConnectionBadge, UserCountBadge } from "./sidebar/badges";
+import { FixedRoomPicker } from "./sidebar/FixedRoomPicker";
 import { HistoryPanel } from "./sidebar/HistoryPanel";
-import { ControlPanel, CreatePanel, UsersPanel } from "./sidebar/panels";
+import {
+  ControlPanel,
+  CreatePanel,
+  UsersPanel,
+  createDisabledReason,
+} from "./sidebar/panels";
 import { SharePanel } from "./sidebar/SharePanel";
 
 export interface SidebarProps {
@@ -42,6 +49,10 @@ export interface SidebarProps {
   service?: StreamingService;
   /** 配信中のアナウンスの取得。省略するとアナウンスを出さない。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
+  /** 常設ルームの一覧の取得と作成。省略すると「常設ルームに読み込む」を出さない。 */
+  fixedRooms?: FixedRoomSource;
+  /** 「常設ルームに読み込む」で選んだ常設ルームへ、今の話を読み込む。 */
+  onLoadFixedRoom?: (option: FixedRoomOption) => void;
 }
 
 export function Sidebar({
@@ -53,6 +64,8 @@ export function Sidebar({
   onTabChange,
   service,
   loadAnnouncements,
+  fixedRooms,
+  onLoadFixedRoom,
 }: SidebarProps): React.JSX.Element | null {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
@@ -111,6 +124,8 @@ export function Sidebar({
                 onTabChange={onTabChange}
                 service={service}
                 loadAnnouncements={loadAnnouncements}
+                fixedRooms={fixedRooms}
+                onLoadFixedRoom={onLoadFixedRoom}
               />
             </motion.div>
           )}
@@ -130,10 +145,16 @@ function Panel({
   onTabChange,
   service = "anime-store",
   loadAnnouncements,
+  fixedRooms,
+  onLoadFixedRoom,
 }: SidebarProps & { state: SidebarState }): React.JSX.Element {
   const isOwner = state.users.some(
     (user) => user.user_id === state.selfUserId && user.is_host === true,
   );
+  const disabledReason = createDisabledReason({
+    updateRequired: state.updateRequired,
+    maintenance: state.connectionStatus === "maintenance",
+  });
   return (
     <div className="flex h-full w-80 flex-col bg-card text-card-foreground shadow-2xl ring-1 ring-border">
       <header className="flex items-center justify-between bg-neutral-950/50 px-3 py-2.5 text-white">
@@ -165,8 +186,26 @@ function Panel({
         <Announcements load={loadAnnouncements} itemClassName="px-2" />
       )}
 
-      {state.mode === "create" && !state.joined ? (
+      {state.mode === "create" &&
+      !state.joined &&
+      state.pickingFixedRoom &&
+      fixedRooms &&
+      onLoadFixedRoom ? (
+        <FixedRoomPicker
+          source={fixedRooms}
+          onLoad={onLoadFixedRoom}
+          onBack={() => store.setPickingFixedRoom(false)}
+          episodeTitle={state.shareTitle}
+          disabledReason={disabledReason}
+          pending={state.createPending}
+        />
+      ) : state.mode === "create" && !state.joined ? (
         <CreatePanel
+          onOpenFixedRooms={
+            fixedRooms && onLoadFixedRoom
+              ? () => store.setPickingFixedRoom(true)
+              : undefined
+          }
           onCreateRoom={onCreateRoom}
           maintenance={state.connectionStatus === "maintenance"}
           updateRequired={state.updateRequired}
@@ -216,6 +255,7 @@ function Panel({
                 onLeave={onLeave}
                 onDeleteRoom={onDeleteRoom}
                 isOwner={isOwner}
+                fixedRoom={state.fixedRoom !== null}
                 roomSettings={state.roomSettings}
                 onChangeRoomSettings={onUpdateRoomSettings}
               />

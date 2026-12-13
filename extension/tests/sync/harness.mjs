@@ -516,6 +516,10 @@ export class Client {
     this.shown = [];
     this.sentEffects = [];
     this.sentReactions = [];
+    /** 常設ルームの集まりが移ったときに、移ろうとした先（`moveTo`）。 */
+    this.moves = [];
+    this.fixedRoom = null;
+    this.resets = 0;
     // 端末ごとに、時計の進み始めが違う。
     this.clockOffset = clockOffset ?? world.between(-5e6, 5e6);
     this.net = net ?? {};
@@ -542,7 +546,12 @@ export class Client {
         addHistory() {},
         updateUserList() {},
         setRoomSettings() {},
-        resetToCreate() {},
+        setFixedRoom: (fixedRoom) => {
+          this.fixedRoom = fixedRoom;
+        },
+        resetToCreate: () => {
+          this.resets += 1;
+        },
       },
       reactions: { play: (id) => this.shown.push(`reaction:${id}`) },
       effects: { play: (effect) => this.shown.push(`effect:${effect}`) },
@@ -571,6 +580,7 @@ export class Client {
       mono: () => Date.now() + this.clockOffset,
       userActive: () => this.player.userActive(),
       newOpId: () => `${this.name}-${++opId}`,
+      moveTo: (move) => this.moves.push(move),
     });
     this.player.onEvent = (event) => this.session.playerEvent(event);
   }

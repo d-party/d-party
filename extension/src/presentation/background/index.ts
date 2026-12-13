@@ -1,15 +1,23 @@
 /**
  * Opens the user manual (/docs) once on first install (onInstalled also fires on reload
  * and update, hence the stored flag), and runs the sidebar's health check,
- * version check and announcement fetch, which content scripts cannot fetch under
- * Local Network Access.
+ * version check, announcement fetch and fixed-room calls, which content scripts
+ * cannot fetch under Local Network Access.
  */
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
+import {
+  createFixedRoom,
+  fetchFixedRoomOptions,
+} from "@/infrastructure/api/fixedRooms";
 import { health, versionCheck } from "@/infrastructure/api/generated/d-party";
 import { DOCS_URL } from "@/infrastructure/env";
 import type {
   AnnouncementsRequest,
   AnnouncementsResponse,
+  FixedRoomCreateRequest,
+  FixedRoomCreateResponse,
+  FixedRoomsRequest,
+  FixedRoomsResponse,
   HealthCheckRequest,
   HealthCheckResponse,
   InjectDmmPlayerRequest,
@@ -86,6 +94,36 @@ chrome.runtime.onMessage.addListener(
     // 失敗しても reject せず空の配列で解決する。
     void fetchActiveAnnouncements().then((announcements) =>
       sendResponse({ announcements }),
+    );
+    return true;
+  },
+);
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: FixedRoomsRequest,
+    _sender,
+    sendResponse: (response: FixedRoomsResponse) => void,
+  ) => {
+    if (message?.type !== "fixedRooms") return undefined;
+    void fetchFixedRoomOptions().then((options) => sendResponse({ options }));
+    return true;
+  },
+);
+
+chrome.runtime.onMessage.addListener(
+  (
+    message: FixedRoomCreateRequest,
+    _sender,
+    sendResponse: (response: FixedRoomCreateResponse) => void,
+  ) => {
+    if (message?.type !== "fixedRoomCreate") return undefined;
+    if (typeof message.name !== "string" || typeof message.icon !== "string") {
+      sendResponse({ result: { ok: false, reason: "invalid" } });
+      return undefined;
+    }
+    void createFixedRoom(message.name, message.icon).then((result) =>
+      sendResponse({ result }),
     );
     return true;
   },

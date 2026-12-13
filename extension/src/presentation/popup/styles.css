@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @import "../../styles/theme.css";
+/* 読み込み中の表示（`@d-party/ui/loader`。常設ルームの一覧を取っている間）。 */
+@import "@d-party/ui/loader.css";
 
 /* 別パッケージは自動検出されないので、@d-party/ui を明示的に走査する。 */
 @source "../../../../packages/ui/src";

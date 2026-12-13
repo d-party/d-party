@@ -6,6 +6,7 @@ import {
   LogOut,
   PartyPopper,
   Plus,
+  Sofa,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,6 +31,7 @@ import { RoomSettings } from "./RoomSettings";
 const DELETE_HOLD_MS = 3000;
 const DELETE_HOLD_SECONDS = DELETE_HOLD_MS / 1000;
 const DELETE_LABEL = `ルームを削除（${DELETE_HOLD_SECONDS}秒長押し）`;
+const END_SESSION_LABEL = `視聴を終わる（${DELETE_HOLD_SECONDS}秒長押し）`;
 
 function OwnerBadge(): React.JSX.Element {
   return (
@@ -84,8 +86,24 @@ function UpdateRequiredNotice(): React.JSX.Element {
   );
 }
 
+/**
+ * ルームを作れない（常設ルームに読み込めない）理由。作れるなら null。アップデートは利用者が自分で
+ * 直せるので、メンテナンスより先に知らせる。
+ */
+export function createDisabledReason({
+  updateRequired,
+  maintenance,
+}: {
+  updateRequired?: boolean;
+  maintenance?: boolean;
+}): string | null {
+  if (updateRequired) return "拡張機能のアップデートが必要です";
+  return maintenance ? "メンテナンス中です" : null;
+}
+
 export function CreatePanel({
   onCreateRoom,
+  onOpenFixedRooms,
   maintenance = false,
   updateRequired = false,
   pending = false,
@@ -93,6 +111,8 @@ export function CreatePanel({
   onChangeDraftSettings,
 }: {
   onCreateRoom: () => void;
+  /** 「常設ルームに読み込む」の画面を開く。省くとボタンを出さない。 */
+  onOpenFixedRooms?: () => void;
   /** ヘルスチェックが通っていない間は作成させない。 */
   maintenance?: boolean;
   /** 拡張機能が backend の求める版に届いていなければ作成させず、アップデートを促す。 */
@@ -102,12 +122,7 @@ export function CreatePanel({
   draftSettings: RoomSettingsValue;
   onChangeDraftSettings: (next: RoomSettingsValue) => void;
 }): React.JSX.Element {
-  // アップデートは利用者が自分で直せるので、メンテナンスより先に知らせる。
-  const disabledReason = updateRequired
-    ? "拡張機能のアップデートが必要です"
-    : maintenance
-      ? "メンテナンス中です"
-      : null;
+  const disabledReason = createDisabledReason({ updateRequired, maintenance });
   return (
     // `m-auto` で、短いときは縦中央、伸びたら上からスクロールする。
     <div className="flex flex-1 flex-col overflow-y-auto p-6">
@@ -171,6 +186,24 @@ export function CreatePanel({
             )}
           </Button>
         )}
+
+        {onOpenFixedRooms && (
+          <div className="flex flex-col gap-2">
+            <div
+              className="flex items-center gap-2.5 text-[11px] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
+              aria-hidden
+            >
+              または
+            </div>
+            <Button
+              variant="outline"
+              className="w-full border-amber-500/50 text-amber-700 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-300"
+              onClick={onOpenFixedRooms}
+            >
+              <Sofa aria-hidden /> 常設ルームに読み込む
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -226,12 +259,15 @@ export function ControlPanel({
   onLeave,
   onDeleteRoom,
   isOwner,
+  fixedRoom = false,
   roomSettings,
   onChangeRoomSettings,
 }: {
   onLeave: () => void;
   onDeleteRoom: () => void;
   isOwner: boolean;
+  /** 常設ルームの集まり。ルームを消しても常設ルームは残るので、「今回の視聴を終わる」と言う。 */
+  fixedRoom?: boolean;
   roomSettings: RoomSettingsValue;
   onChangeRoomSettings: (next: RoomSettingsValue) => void;
 }): React.JSX.Element {
@@ -258,14 +294,22 @@ export function ControlPanel({
         <div className="flex flex-col gap-3 border-t border-border pt-6">
           <div>
             <div className="flex items-center gap-1.5">
-              <p className="text-sm font-semibold">ルームを削除</p>
+              <p className="text-sm font-semibold">
+                {fixedRoom ? "今回の視聴を終わる" : "ルームを削除"}
+              </p>
               <OwnerBadge />
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              オーナーのみが実行できます。全員が退室になります。
+              {fixedRoom
+                ? "オーナーのみが実行できます。全員が退室になります。常設ルームは残り、同じ URL から続きを見られます。"
+                : "オーナーのみが実行できます。全員が退室になります。"}
             </p>
           </div>
-          <HoldToDeleteButton onConfirm={onDeleteRoom} />
+          <HoldToDeleteButton
+            onConfirm={onDeleteRoom}
+            label={fixedRoom ? END_SESSION_LABEL : DELETE_LABEL}
+            holdingLabel={fixedRoom ? "押し続けて終了" : "押し続けて削除"}
+          />
         </div>
       )}
 
@@ -294,8 +338,13 @@ export function ControlPanel({
 /** 長押しで {@link onConfirm} を呼ぶ。押している間、背景が左から満ちる。 */
 function HoldToDeleteButton({
   onConfirm,
+  label = DELETE_LABEL,
+  holdingLabel = "押し続けて削除",
 }: {
   onConfirm: () => void;
+  label?: string;
+  /** 押している間の文言（残り秒数の前）。 */
+  holdingLabel?: string;
 }): React.JSX.Element {
   const [progress, setProgress] = useState(0);
   const rafRef = useRef<number | null>(null);
@@ -356,7 +405,7 @@ function HoldToDeleteButton({
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
-      aria-label={DELETE_LABEL}
+      aria-label={label}
       className="relative h-10 w-full cursor-pointer select-none overflow-hidden rounded-md border border-destructive/60 bg-destructive/10 px-3 text-sm font-semibold text-destructive transition-all duration-150 ease-out hover:bg-destructive/15 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 active:shadow-none"
     >
       <span
@@ -366,7 +415,7 @@ function HoldToDeleteButton({
       />
       <span className="relative z-10 flex items-center justify-center gap-1.5">
         <Trash2 className="size-4" aria-hidden />
-        {holding ? `押し続けて削除… ${remaining}` : DELETE_LABEL}
+        {holding ? `${holdingLabel}… ${remaining}` : label}
       </span>
     </button>
   );

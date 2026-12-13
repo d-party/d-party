@@ -9,11 +9,11 @@ from django_otp_webauthn.admin import (
     WebAuthnCredentialAdmin as BaseWebAuthnCredentialAdmin,
 )
 from django_otp_webauthn.models import WebAuthnCredential
-from unfold.admin import ModelAdmin
+from unfold.admin import ModelAdmin, TabularInline
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
-from . import presence
-from .models import Room, RoomEntryStat
+from . import closing, fixed_rooms, presence
+from .models import FixedRoom, FixedRoomHistory, Room, RoomEntryStat
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +135,65 @@ class RoomAdmin(LogicalDeletionModelAdmin):
         if stored is None and not live:
             return None
         return (stored or 0) + live
+
+
+class FixedRoomHistoryInline(TabularInline):
+    model = FixedRoomHistory
+    extra = 0
+    can_delete = True
+    fields = ("watched_at", "service", "title", "meta")
+    readonly_fields = fields
+    ordering = ("-watched_at",)
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FixedRoom)
+class FixedRoomAdmin(ModelAdmin):
+    """常設ルーム。削除は論理削除ではなく、履歴ごと消える（利用者が消すときと同じ）。
+
+    オーナーの鍵は SHA-256 しか持たないので、ここからオーナーを辿ることはできない。
+    """
+
+    list_display = (
+        "name",
+        "icon",
+        "code",
+        "in_room",
+        "bookmark_service",
+        "bookmark_title",
+        "load_by_owner_only",
+        "created_at",
+        "last_used_at",
+    )
+    list_filter = ("bookmark_service", "load_by_owner_only")
+    list_select_related = ("session",)
+    search_fields = ("name", "code")
+    ordering = ("-created_at",)
+    # コードは共有 URL として配られている（作り直すのはオーナーの「URL の作り直し」だけ）。
+    readonly_fields = (
+        "code",
+        "owner_key_hash",
+        "session",
+        "created_at",
+        "updated_at",
+    )
+    inlines = (FixedRoomHistoryInline,)
+
+    # 消すときは、オーナーが消すときと同じく続いている集まりも閉じ、いた人へ知らせる。
+    def delete_model(self, request, obj):
+        closing.delete_fixed_room(obj)
+
+    def delete_queryset(self, request, queryset):
+        for fixed in queryset.select_related("session"):
+            closing.delete_fixed_room(fixed)
+
+    @admin.display(description=_("in room"))
+    def in_room(self, obj):
+        """今の集まりの在室人数。集まりが無い（閉じた）なら空欄。"""
+        current = fixed_rooms.status(obj)
+        return current.members if current.session else None
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

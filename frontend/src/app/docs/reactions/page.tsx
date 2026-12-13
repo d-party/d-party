@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { SmilePlus } from "lucide-react";
 // 標準の 5 つは、拡張機能のリアクションのボタン（extension/src/components/reactionIcons.tsx）と同じ
 // Font Awesome の絵にする（読む人が画面のボタンと見比べるため）。サイトのアイコンは lucide-react か
-// インラインの SVG が原則で、react-icons はここだけの例外（版の指定は拡張機能と揃える）。
+// インラインの SVG が原則で、react-icons はここと常設ルームのアイコン（`@d-party/ui/room-icons`）だけの例外
+// （版の指定は拡張機能と揃える）。
 import {
   FaFaceSadCry,
   FaFaceSmileBeam,
@@ -138,8 +139,8 @@ export default function ReactionsPage(): React.JSX.Element {
             }
           >
             <p>
-              ツールバーの d-party
-              のアイコンを押し、笑顔のアイコンのタブを選びます。
+              ツールバーの d-party のアイコンを押し、上に並ぶタブから{" "}
+              <Ui>リアクション</Ui> を選びます。
             </p>
           </Step>
           <Step

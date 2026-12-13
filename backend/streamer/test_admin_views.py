@@ -4,9 +4,10 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from . import presence, repository
+from . import closing, fixed_rooms, presence, repository
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter
-from .models import Room, RoomEntryStat
+from .fixed_rooms import Episode
+from .models import ANIME_STORE, FixedRoom, FixedRoomHistory, Room, RoomEntryStat
 
 pytestmark = pytest.mark.django_db
 
@@ -36,6 +37,102 @@ def test_changelist_renders(admin_client, url_name):
     response = admin_client.get(reverse(url_name))
 
     assert response.status_code == 200
+
+
+def _owner() -> str:
+    owner = fixed_rooms.hash_owner_key("k" * 43)
+    assert owner is not None
+    return owner
+
+
+def _watching(name: str) -> tuple[FixedRoom, Room]:
+    """集まりが続いている（1 人が見ている）常設ルーム。"""
+    fixed = fixed_rooms.create(_owner(), name, "FaMoon")
+    _, room, _ = fixed_rooms.load(
+        fixed.code, "", Episode(ANIME_STORE, {"part_id": "1"}, "第1話")
+    )
+    enter(room, is_host=True)
+    return fixed, room
+
+
+@pytest.fixture
+def notified(monkeypatch):
+    """``room_deleted`` を配ったルームとサービス。"""
+    sent: list = []
+    monkeypatch.setattr(
+        closing,
+        "notify_room_deleted",
+        lambda room_id, *, service: sent.append((room_id, service)),
+    )
+    return sent
+
+
+def test_fixed_room_changelist_shows_who_is_in_the_session(admin_client):
+    _, room = _watching("金曜アニメ会")
+    enter(room)
+    fixed_rooms.create(_owner(), "家族用")
+
+    response = admin_client.get(reverse("admin:streamer_fixedroom_changelist"))
+
+    assert response.status_code == 200
+    rows = {row.name: row for row in response.context["cl"].result_list}
+    admin_view = response.context["cl"].model_admin
+    assert admin_view.in_room(rows["金曜アニメ会"]) == 2
+    assert admin_view.in_room(rows["家族用"]) is None
+    assert "FaMoon" in response.content.decode()
+
+
+def test_fixed_room_code_is_read_only(admin_client):
+    """コードは共有 URL として配られている。変えるのはオーナーの「URL の作り直し」だけ。"""
+    fixed = fixed_rooms.create(_owner(), "家族用")
+
+    response = admin_client.get(
+        reverse("admin:streamer_fixedroom_change", args=[fixed.pk])
+    )
+
+    assert response.status_code == 200
+    fields = response.context["adminform"].form.fields
+    assert "code" not in fields
+    assert "name" in fields
+    assert fixed.code in response.content.decode()
+
+
+def test_deleting_a_fixed_room_closes_its_session(admin_client, notified):
+    """オーナーが消すときと同じく、続いている集まりを閉じて、いた人へ知らせる。"""
+    fixed, room = _watching("金曜アニメ会")
+
+    response = admin_client.post(
+        reverse("admin:streamer_fixedroom_delete", args=[fixed.pk]), {"post": "yes"}
+    )
+
+    assert response.status_code == 302
+    assert not FixedRoom.objects.exists()
+    assert not FixedRoomHistory.objects.exists()
+    assert not Room.objects.alive().filter(pk=room.pk).exists()
+    assert not presence.room_exists(room.room_id)
+    assert notified == [(room.room_id, "anime_store")]
+
+
+def test_deleting_fixed_rooms_in_bulk_closes_only_their_sessions(
+    admin_client, notified
+):
+    deleted, deleted_room = _watching("金曜アニメ会")
+    idle = fixed_rooms.create(_owner(), "家族用")
+    kept, kept_room = _watching("深夜の映画部")
+
+    response = admin_client.post(
+        reverse("admin:streamer_fixedroom_changelist"),
+        {
+            "action": "delete_selected",
+            "_selected_action": [str(deleted.pk), str(idle.pk)],
+            "post": "yes",
+        },
+    )
+
+    assert response.status_code == 302
+    assert list(FixedRoom.objects.all()) == [kept]
+    assert list(Room.objects.alive()) == [kept_room]
+    assert notified == [(deleted_room.room_id, "anime_store")]
 
 
 def test_sidebar_links_to_the_rooms(admin_client):

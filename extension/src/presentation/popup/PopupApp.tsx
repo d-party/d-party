@@ -1,6 +1,6 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { type LucideIcon, Settings as SettingsIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Announcements } from "@/components/Announcements";
 import type { Announcement } from "@/domain/announcement";
@@ -17,6 +17,7 @@ import {
 } from "@d-party/ui";
 
 import { BrandHeader } from "./BrandHeader";
+import { type FixedRoomsApi, FixedRoomsPanel } from "./FixedRoomsPanel";
 import { InfoPanel } from "./InfoPanel";
 import { PersonalStatsPanel } from "./PersonalStatsPanel";
 import { ReactionsPanel } from "./ReactionsPanel";
@@ -52,15 +53,21 @@ const POPUP_MAX_HEIGHT = "max-h-[600px]";
 export interface PopupAppProps {
   /** 配信中のアナウンスの取得（Storybook で差し替える）。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
+  /** 常設ルームの API（Storybook で差し替える）。 */
+  fixedRoomsApi?: FixedRoomsApi;
 }
 
 export function PopupApp({
   loadAnnouncements = fetchActiveAnnouncements,
+  fixedRoomsApi,
 }: PopupAppProps): React.JSX.Element {
   const { settings, update } = useSettings();
   const [tab, setTab] = useState<string>(TABS[0].value);
   const reduce = useReducedMotion();
   const panelsRef = useRef<HTMLDivElement>(null);
+  // 選んだタブの背景の layoutId をこのポップアップの中に閉じる（Storybook のように同じページに
+  // 2 つ描かれても、背景が別のポップアップのタブへ飛ばない）。
+  const tabsLayoutGroup = useId();
 
   const changeTab = (value: string): void => {
     // 実績で下へスクロールしたまま切り替えると、重ねるパネルがその分ずれるので戻す。
@@ -82,10 +89,10 @@ export function PopupApp({
       <Announcements load={loadAnnouncements} itemClassName="px-4" />
 
       <Tabs value={tab} onValueChange={changeTab} className="min-h-0 gap-0">
-        <TooltipProvider delayDuration={300}>
-          <TabsList className="mx-4 mt-3 w-auto shrink-0">
+        <TabsList className="mx-4 mt-3 h-auto w-auto shrink-0">
+          <LayoutGroup id={tabsLayoutGroup}>
             {TABS.map(({ value, label, icon }) => (
-              <IconTab
+              <LabeledTab
                 key={value}
                 value={value}
                 label={label}
@@ -93,8 +100,8 @@ export function PopupApp({
                 active={tab === value}
               />
             ))}
-          </TabsList>
-        </TooltipProvider>
+          </LayoutGroup>
+        </TabsList>
 
         {/* The 実績 panel is in the flow, so it scrolls with this box; the
             overlays fill the box and scroll on their own. */}
@@ -105,6 +112,13 @@ export function PopupApp({
           <TabsContent value="settings" forceMount className={OVERLAY_PANEL}>
             <main className="p-4">
               <SettingsPanel settings={settings} update={update} />
+            </main>
+          </TabsContent>
+
+          {/* 開いたときに取りに行く（forceMount しない。ポップアップを開くたびに API を叩かない）。 */}
+          <TabsContent value="fixed" className={OVERLAY_PANEL}>
+            <main className="p-4">
+              <FixedRoomsPanel api={fixedRoomsApi} />
             </main>
           </TabsContent>
 
@@ -131,7 +145,8 @@ export function PopupApp({
         </div>
       </Tabs>
 
-      <footer className="mt-auto shrink-0 px-4 pb-3 pt-3 text-center text-[11px] text-muted-foreground">
+      {/* タブを縦並び（アイコンと名前）にして高くなった 8px を、ここの余白で返す（ポップアップの高さを保つ）。 */}
+      <footer className="mt-auto shrink-0 px-4 py-2 text-center text-[11px] text-muted-foreground">
         v{chrome.runtime.getManifest().version} · powered by U-Not
       </footer>
     </motion.div>
@@ -173,10 +188,17 @@ function OpenSettingsTabLink(): React.JSX.Element {
 }
 
 /**
- * Shows the label only while active so four tabs fit the 360px popup. Inactive
- * tabs show it as a tooltip.
+ * アイコンの下に名前を出すタブ。名前はいつも出す（アイコンだけでは、マウスを乗せるまで何のタブか
+ * 分からない）。5 つで幅を等分するので、選び直しても位置が動かない。選んでいるタブは浮き上がった
+ * 背景で示し、背景は選んだタブへ滑らせる。
+ *
+ * 名前は 10px（5 つで 1 つ 64px。いちばん長い「リアクション」が 60px）。Chrome の最小フォント
+ * サイズで大きくなっても、長い名前のタブが広がるだけで全部読める。最大（24px）でも 5 つが並びの
+ * 内側（320px）に余裕を持って収まるよう、名前は 84px までにして（84 × 2 + 48 × 3 = 312）、
+ * はみ出す分は省略する。切るのは横だけにする（縦も切ると、
+ * 行の高さを詰めた文字の上下が欠ける）。
  */
-function IconTab({
+function LabeledTab({
   value,
   label,
   icon: Icon,
@@ -188,41 +210,31 @@ function IconTab({
   active: boolean;
 }): React.JSX.Element {
   const reduce = useReducedMotion();
-  // Always render the Tooltip so the subtree is not remounted (that would cut the
-  // label transition). `open` is always a boolean to keep it controlled.
-  const [open, setOpen] = useState(false);
+  // 選んだタブの背景はタブの重なりの一番下（isolate の中の -z-10）に置き、アイコン・名前・フォーカスの
+  // 枠をその上に描く。枠は内側に outline で描く（外に出すと隣の名前に重なり、内側の box-shadow は
+  // 背景に隠れる。矢印キーで移ると選択も移るので、フォーカスのあるタブはいつも背景付き）。
   return (
-    <Tooltip open={active ? false : open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>
-        {/* Wrapping in TooltipTrigger makes Radix Tooltip stamp its own
-            data-state on the button, clobbering Tabs' data-state="active" — so
-            the data-[state=active] styles in TabsTrigger no longer fire. Drive
-            the active styling from our own `active` prop instead. */}
-        <TabsTrigger
-          value={value}
-          aria-label={label}
-          className={active ? "bg-card text-foreground shadow-sm" : undefined}
-        >
-          <Icon className="size-4 shrink-0" aria-hidden />
-          <AnimatePresence initial={false}>
-            {active && (
-              <motion.span
-                key="label"
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: "auto", opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={
-                  reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
-                }
-                className="inline-block overflow-hidden whitespace-nowrap"
-              >
-                {label}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </TabsTrigger>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <TabsTrigger
+      value={value}
+      className="relative isolate flex-col gap-0.5 px-0 py-1 text-[10px] leading-none hover:text-foreground focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:ring-0 focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+    >
+      {active && (
+        <motion.span
+          layoutId="popup-tab-active"
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-card shadow-sm"
+          // 角丸は style で渡す（framer-motion が、幅の違うタブへ滑る間の伸び縮みを補正する。
+          // class の角丸は補正されずにゆがむ）。8px は rounded-md と同じ。
+          style={{ borderRadius: 8 }}
+          transition={
+            reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
+          }
+        />
+      )}
+      <Icon className="size-4 shrink-0" aria-hidden />
+      <span className="max-w-[84px] overflow-x-clip text-ellipsis whitespace-nowrap">
+        {label}
+      </span>
+    </TabsTrigger>
   );
 }

@@ -11,6 +11,7 @@ dアニメストア・DMM TV のページに注入して同時視聴を実現す
 src/
   domain/          フレームワーク非依存の型とロジック
     protocol.ts      WS メッセージ型（backend streamer/format.py と 1 対 1）
+    fixedRooms.ts    常設ルーム（読み込み先の一覧の並び · 覚えておく常設ルーム · 名前の規則 · 移る先）
     playback.ts      再生状態（タイムライン）の読み方と、同期の閾値（backend streamer/playback.py と対）
     roomSettings.ts  ルーム設定
   application/     ユースケースとポート
@@ -60,7 +61,7 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   `"disabled"` を書き、frontend が「設定で無効になっています」を出してプレイヤーへは移らない。
 - レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `components/` ← `presentation/` ←
   `manual/` で、内側は外側を import しない。`components/` は注入先（popup · options · content script）が
-  共有する部品と Storybook の補助（`storybookChromeMock` · `announcementSamples`）で、注入先に依存しない。
+  共有する部品と Storybook の補助（`storybookChromeMock` · `announcementSamples` · `fixedRoomSamples`）で、注入先に依存しない。
   `eslint.config.mjs` の `layerBoundaries` が `no-restricted-imports` で落とす。React で描くもの
   （トーストの `ReactNotifier` など）は、`ports.ts` の境界を実装していても `presentation/` に置く。
 - プレイヤーのページの入口（`content/party/main.ts` · `content/dmm/player/main.ts`）は、ポートの実装を
@@ -175,6 +176,56 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     ```bash
     SYNC_LIVE_RESTART="docker restart django" node --import ./tests/register.mjs tests/sync/live.mjs
     ```
+- **常設ルーム**（backend の `streamer/fixed_rooms.py`）: ずっと同じ URL（`/room?code=<12 文字>`）で集まれ、
+  作品を差し替えられるルーム。1 回ごとの集まりは今までどおりのルームで、拡張機能から見ると「常設ルームに結び付いた
+  ルーム」に入っているだけ（同期 · 再接続 · 設定は変わらない）。
+  - サイドバーの作成画面の「常設ルームに読み込む」（`sidebar/FixedRoomPicker.tsx`。開いているかは
+    `SidebarState.pickingFixedRoom`）で、読み込み先を選んで今の話を読み込む（`RoomSession.createRoom` の
+    `fixedRoom`。`create` に `fixed_code` と、鍵があれば `owner_key` を付ける）。一覧はオーナーのもの
+    （鍵を付けた `GET /fixed-rooms`）と、入ったことのあるもの（`chrome.storage.sync` の `fixed_rooms_visited`。コードと
+    最後に入った時刻だけを 10 件。名前と今の状態は `GET /fixed-rooms?code=` で引く）を、最後に使った順に並べる（`orderFixedRooms`）。content script
+    からは background 経由（`fixedRooms` · `fixedRoomCreate`）。見ている人がいる常設ルームへ読み込むときは、
+    全員が移動することを確かめてから読み込む。読み込めなければ（`failed_load`）作成画面へ戻す。
+  - 入った常設ルームは覚える（`mountSidebar` が `SidebarState.fixedRoom` の変化を見る）。ロビーで常設ルームを
+    開いたときも `content-version` が覚える（ロビーの「作品を選ぶ」から来た人の一覧の先頭に、その常設ルームが来る）。
+  - 前の集まりにいた人へは `room_moved` が届く。知らせを出し、3 秒後に新しい集まりの再生ページへ移る
+    （`RoomSessionDeps.moveTo` → `dom/joinUrl.ts`。サービスが変わることもあるので、ページを読み込み直す）。
+    続けて届く `room_deleted` は、もう入室していないので読まない（「ルームが削除されました」を出さない）。
+    待っている 3 秒の間に別のルームを作った · 入った · 退室した · DMM TV で再生ページを離れたら、移らない
+    （`RoomSession.cancelMove`）。
+  - 読み込むときに `create` へ付けるもの（コードと鍵）は `infrastructure/api/fixedRooms.ts` の `loadTargetFor` が作る。
+    鍵は、自分がオーナーの常設ルームへ読み込むときだけ付ける。2 つの入口（`party/main.ts` · `dmm/player/main.ts`）は
+    これと `dom/joinUrl.ts` の `moveToRoom` をつなぐだけにする。
+  - backend との通信の形（snake_case の項目 · 状態コード）は `infrastructure/api/fixedRooms.ts` で閉じ、画面には
+    `domain/fixedRooms.ts` の型と成否だけを渡す。画面が backend へのつなぎ方を知らないよう、一覧と作成の口は
+    `domain/fixedRooms.ts` の `FixedRoomSource`（設定タブはそれを広げた `FixedRoomsApi`）で受ける。
+  - 1 行分の中身（アイコン · 名前 · 状態）は `components/FixedRoomSummary.tsx`、作るフォームの状態と部品は
+    `components/FixedRoomCreateFields.tsx`、状態の文言（`describeFixedRoom`）· 失敗の文言は `domain/fixedRooms.ts` に
+    1 つだけ持ち、設定タブ · ポップアップ · サイドバーで使い回す（緑の点は、見ている人がいるときだけ）。
+  - 常設ルームの集まりでは、共有パネルに常設ルームのアイコンと名前を出し（`setFixedRoom`）、操作タブの「ルームを削除」は
+    「今回の視聴を終わる」と言う（常設ルームは残り、しおりから続きを見られる）。
+  - オーナーは匿名の鍵（`chrome.storage.sync` の `fixed_room_owner_key`。32 バイトの乱数の base64url）で見分ける。
+    初めて常設ルームを作るときに作る（`ensureOwnerKey`）。同期していれば別の端末でも同じオーナーになる。鍵を
+    失うと管理はできなくなる（常設ルームは URL で使い続けられる）。キーの名前を変えない。
+  - アイコンは react-icons のキー（`FixedRoomOption.icon` · `FixedRoomRef.icon`）で、絵の一覧と描き方は
+    `@d-party/ui/room-icons`（frontend のロビーと共有）。選ぶ画面はユーザーのアイコンと同じ `components/IconPicker.tsx`
+    （`icons` に一覧を渡す。常設ルームは `accent="amber"`）。一覧 · 共有パネルでは `components/RoomIconTile.tsx` の
+    琥珀色の四角に入れて出す。作るとき（設定タブ · サイドバー）は名前の左のボタンで一覧を開いて選び、変えるのは
+    設定タブの「名前とアイコンを変える」（名前と一緒に「保存」で 1 回だけ送る。書き込みは IP ごとに回数の上限がある）。
+  - 画面での呼び名は「常設ルーム」。コード · 保存のキー · メッセージの名前は fixed room のまま（`fixedRooms.ts` ·
+    `fixed_room_owner_key` · `fixedRoomCreate`）。
+  - 設定タブの「常設ルーム」（`popup/FixedRoomsPanel.tsx` の `layout="page"`）で、作る · 名前とアイコン · 読み込める人 ·
+    しおりを外す · 履歴を消す · URL の作り直し · 削除、入ったことのある常設ルームを一覧から外す。
+    ポップアップ（`layout="popup"`）は一覧（今の状態と URL のコピー）だけで、作る · 変えるは上の「設定タブで作成・管理」から
+    設定タブのその項目を開いて行う。ポップアップではタブを開いたときに取りに行く（`forceMount` しない）。
+  - 設定タブの項目を開くのは `infrastructure/optionsPage.ts`。`chrome.runtime.openOptionsPage()` は開いていればそのタブへ
+    移るだけで `#` の項目を渡せないので、項目を `chrome.storage.session`（`optionsSection`）に置き、設定タブ
+    （`OptionsApp`）が開いたとき · 開いている間に読んで、その項目までスクロールする（読んだら消す）。
+  - 入力欄のキー操作はページへ渡さない（`FixedRoomPicker` の `keepKeysInside`。スペースで再生 · 停止が切り替わる）。
+  - 常設ルームの一覧を取っている間（サイドバーの読み込み先 · ポップアップと設定タブの「常設ルーム」）は、公開サイトのロビーと
+    同じ読み込み中の表示（`@d-party/ui/loader` の `Loader`。文言は出さず、読み上げだけ。ポップアップは半分の 80px で、線の太い `md` の姿）を出す。CSS は `sidebar.css` と
+    ポップアップ · 設定タブの `styles.css` が `@import "@d-party/ui/loader.css"` する（サイドバーは Shadow DOM の中なので、
+    JS から CSS を読み込ませない。Storybook はポップアップの `styles.css` で読む）。
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。
   現在値はサーバの `room_setting` で受け取る。一方通行では非オーナーは `video_operation` を送らず、
   リアクション禁止では送信せず自分にだけ表示する（`RoomSession` の `sendReaction` · `sendEffect`。
@@ -266,12 +317,12 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   `mountSidebar` に `service: "dmm-tv"` を渡し、共有の文言もそこから決める（`SharePanel` の `SHARE_SERVICES`）。
 - 設定 UI はポップアップ（`popup.html`）と設定タブ（`options.html`、manifest の `options_ui`）の 2 つ。
   設定タブはポップアップのヘッダー右上の歯車のボタン（`chrome.runtime.openOptionsPage()`。開いていれば
-  そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 4 つの
+  そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 5 つの
   項目を上から順に並べた 1 枚のページで、左のメニュー（狭い画面では上に固定）を押すとその項目まで
   スクロールし、表示している位置に合わせて選択が移る（`options/useScrollSpy.ts`。押した項目は、
   最下部で上端まで届かなくても次に利用者がスクロールするまで選択したままにする）。表示中の項目は
   URL の `#` に持つ。キーボードのフォーカスはスクロールでは動かさない。どちらも `popup/` のパネルと `tabs.ts` の `TABS` を使い、`layout`（`popup` /
-  `page`）で変えるのはセクションを畳むかどうかだけ。幅に応じた並べ方は設定タブの `@container` に
+  `page`）で変えるのはセクションを畳むかどうかだけ（常設ルームだけは別で、ポップアップは一覧だけにしている。上の「常設ルーム」）。幅に応じた並べ方は設定タブの `@container` に
   対するコンテナクエリ（`@lg:` など）で書く。ポップアップにはコンテナが無いので当たらない。
 - 初回インストール時に開くページとポップアップ「情報」タブの「使い方」は、公開サイトの利用マニュアル
   （`DOCS_URL` = `/docs`）。開いたかどうかの記録は `chrome.storage.local` の `usagePageOpened`

@@ -1,6 +1,8 @@
-import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import type { Meta, StoryObj } from "@storybook/react";
 
 import { Loader, type LoaderVariant } from "./Loader";
+// 使う側の CSS が読み込むもの（両アプリの Storybook で同じに見えるよう、story では自分で読む）。
+import "./loader.css";
 
 /**
  * 読み込み中の表示。表示のたびに「乾杯 · 注ぐ · シャンパンタワー」から 1 つを選ぶ（再読み込みで変わる）。
@@ -45,7 +47,7 @@ export const Gallery: Story = {
       {VARIANTS.map((v) => (
         <div
           key={v}
-          className="flex flex-col items-center gap-6 rounded-[16px] border border-line p-5"
+          className="flex flex-col items-center gap-6 rounded-[16px] border border-border p-5"
         >
           <Loader variant={v} caption="ルームに接続しています…" />
           <div className="flex h-[150px] w-full flex-col items-center justify-center rounded-[14px] border border-white/10 bg-card">
@@ -53,7 +55,7 @@ export const Gallery: Story = {
           </div>
           <button
             type="button"
-            className="btn btn-pri"
+            className="inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-semibold text-white"
             aria-busy="true"
             disabled
           >
@@ -72,7 +74,12 @@ export const Gallery: Story = {
 /** ボタンを押した直後（20px · 白 1 色）。ボタンに aria-busy を付ける。読み込みに入ったことは、Loader がボタンの外の見えない status に書いて読ませる。 */
 export const InButton: Story = {
   render: (args) => (
-    <button type="button" className="btn btn-pri" aria-busy="true" disabled>
+    <button
+      type="button"
+      className="inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-semibold text-white"
+      aria-busy="true"
+      disabled
+    >
       <Loader {...args} size="sm" />
       参加する
     </button>
