@@ -30,6 +30,11 @@ export const DOC_IMAGES = {
     width: 2048,
     height: 1152,
   },
+  "options-fixed-rooms": {
+    src: "/img/docs/options-fixed-rooms.webp",
+    width: 2048,
+    height: 1560,
+  },
   "options-settings": {
     src: "/img/docs/options-settings.webp",
     width: 2048,

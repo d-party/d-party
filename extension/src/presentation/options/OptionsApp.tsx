@@ -1,8 +1,10 @@
 import { motion, useReducedMotion } from "framer-motion";
+import { useEffect } from "react";
 
 import { Announcements } from "@/components/Announcements";
 import type { Announcement } from "@/domain/announcement";
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
+import { watchOptionsSectionRequests } from "@/infrastructure/optionsPage";
 import { BrandHeader } from "@/presentation/popup/BrandHeader";
 import {
   type FixedRoomsApi,
@@ -55,6 +57,16 @@ export function OptionsApp({
   const { settings, update } = useSettings();
   const reduce = useReducedMotion() ?? false;
   const { active, scrollTo } = useScrollSpy(SECTION_IDS, { smooth: !reduce });
+
+  // ポップアップの「設定タブで作成・管理」など、開いた側が見せたい項目まで移る。
+  useEffect(
+    () =>
+      watchOptionsSectionRequests((section) => {
+        const id = SECTION_IDS.find((value) => value === section);
+        if (id) scrollTo(id);
+      }),
+    [scrollTo],
+  );
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -125,7 +137,7 @@ export function OptionsApp({
             </OptionsSection>
 
             <OptionsSection id="fixed">
-              <FixedRoomsPanel api={fixedRoomsApi} />
+              <FixedRoomsPanel api={fixedRoomsApi} layout="page" />
             </OptionsSection>
 
             <OptionsSection id="reaction">

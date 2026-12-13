@@ -1,7 +1,8 @@
 /**
- * In-memory `chrome.storage.sync` / `chrome.storage.local` / `chrome.runtime` for
- * Storybook, which runs outside the extension. Call it from a decorator so each
- * story gets its own stores seeded with `initial` (sync) and `initialLocal`.
+ * In-memory `chrome.storage.sync` / `chrome.storage.local` / `chrome.storage.session`
+ * / `chrome.runtime` for Storybook, which runs outside the extension. Call it from a
+ * decorator so each story gets its own stores seeded with `initial` (sync) and
+ * `initialLocal` (`session` starts empty).
  */
 export function installChromeMock(
   initial: Record<string, unknown> = {},
@@ -11,6 +12,7 @@ export function installChromeMock(
     storage: {
       sync: storageArea(initial),
       local: storageArea(initialLocal),
+      session: storageArea({}),
     },
     runtime: {
       getManifest: () => ({ version: "1.0.0" }),
@@ -41,6 +43,19 @@ function storageArea(initial: Record<string, unknown>) {
       );
       Object.assign(store, items);
       listeners.forEach((listener) => listener(changes));
+      return Promise.resolve();
+    },
+    remove: (keys: string | string[]) => {
+      const changes = Object.fromEntries(
+        [keys]
+          .flat()
+          .filter((key) => key in store)
+          .map((key) => [key, { oldValue: store[key] }]),
+      );
+      for (const key of Object.keys(changes)) delete store[key];
+      if (Object.keys(changes).length > 0) {
+        listeners.forEach((listener) => listener(changes));
+      }
       return Promise.resolve();
     },
     onChanged: {

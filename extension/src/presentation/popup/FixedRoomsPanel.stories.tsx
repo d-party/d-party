@@ -36,11 +36,19 @@ export default meta;
 
 type Story = StoryObj<typeof FixedRoomsPanel>;
 
-/** オーナーの常設ルームと、入ったことのある常設ルーム。 */
+/** ポップアップ: オーナーの常設ルームと、入ったことのある常設ルームの一覧（見るだけ）。 */
 export const Default: Story = { args: { api: api(SAMPLE_FIXED_ROOMS) } };
 
-/** まだ何も無い。 */
+/** ポップアップ: まだ何も無い。 */
 export const Empty: Story = { args: { api: api([]) } };
 
 /** 取れなかった。 */
 export const Failed: Story = { args: { api: api(null) } };
+
+/** 設定タブ: 作る · 管理する。 */
+export const Page: Story = {
+  args: { api: api(SAMPLE_FIXED_ROOMS), layout: "page" },
+};
+
+/** 設定タブ: まだ何も無い。 */
+export const PageEmpty: Story = { args: { api: api([]), layout: "page" } };

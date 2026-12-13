@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Settings,
   Sofa,
   Trash2,
   X,
@@ -27,6 +28,7 @@ import {
   cleanFixedRoomName,
 } from "@/domain/fixedRooms";
 import { roomUrl } from "@/infrastructure/env";
+import { openOptionsSection } from "@/infrastructure/optionsPage";
 import {
   clearFixedRoomHistory,
   createFixedRoom,
@@ -38,6 +40,8 @@ import {
 import { forgetFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
 import { Switch, cn } from "@d-party/ui";
 import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
+
+import type { PanelLayout, TabValue } from "./tabs";
 
 /** 常設ルームの API（Storybook で差し替える）。 */
 export interface FixedRoomsApi {
@@ -71,13 +75,18 @@ const DEFAULT_API: FixedRoomsApi = {
 };
 
 /**
- * ポップアップと設定タブの「常設ルーム」。オーナーの常設ルームを作る · 管理し、入ったことのある
- * 常設ルームの URL を出す。作品を読み込むのは動画のページのサイドバー。
+ * ポップアップと設定タブの「常設ルーム」。作品を読み込むのは動画のページのサイドバー。
+ *
+ * - 設定タブ（`page`）: オーナーの常設ルームを作る · 管理し、入ったことのある常設ルームを一覧から外す。
+ * - ポップアップ（`popup`）: 一覧（今の状態と URL のコピー）だけ。作る · 変えるは、設定タブのこの
+ *   項目を開いて行う（狭いポップアップに操作を詰め込まない）。
  */
 export function FixedRoomsPanel({
   api = DEFAULT_API,
+  layout = "popup",
 }: {
   api?: FixedRoomsApi;
+  layout?: PanelLayout;
 }): React.JSX.Element {
   // Promise は描画のたびに作らない（開いたとき · 操作の後に取り直すときだけ）。
   const [request, setRequest] = useState(() => ({ id: 0, rooms: api.load() }));
@@ -86,16 +95,20 @@ export function FixedRoomsPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex gap-2.5 rounded-lg border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
-        <Sofa
-          className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
-          aria-hidden
-        />
-        <p>
-          いつも同じ URL
-          で集まれるルームです。動画のページのサイドバーにある「常設ルームに読み込む」で、見る話を結び付けます。全員が抜けても、最後に見ていた話と位置を覚えています。
-        </p>
-      </div>
+      {/* 一覧が長くてもスクロールせずに押せるよう、上に置く。 */}
+      {layout === "popup" && <OpenInSettingsTab />}
+      {layout === "page" && (
+        <div className="flex gap-2.5 rounded-lg border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
+          <Sofa
+            className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+            aria-hidden
+          />
+          <p>
+            いつも同じ URL
+            で集まれるルームです。動画のページのサイドバーにある「常設ルームに読み込む」で、見る話を結び付けます。全員が抜けても、最後に見ていた話と位置を覚えています。
+          </p>
+        </div>
+      )}
       <Suspense
         fallback={
           <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
@@ -108,6 +121,7 @@ export function FixedRoomsPanel({
           key={request.id}
           rooms={request.rooms}
           api={api}
+          layout={layout}
           onChanged={reload}
         />
       </Suspense>
@@ -118,10 +132,12 @@ export function FixedRoomsPanel({
 function Rooms({
   rooms: promise,
   api,
+  layout,
   onChanged,
 }: {
   rooms: Promise<FixedRoomOption[] | null>;
   api: FixedRoomsApi;
+  layout: PanelLayout;
   onChanged: () => void;
 }): React.JSX.Element {
   const rooms = use(promise);
@@ -139,7 +155,101 @@ function Rooms({
   }
   const owned = rooms.filter((room) => room.owned);
   const visited = rooms.filter((room) => !room.owned);
+  return layout === "page" ? (
+    <ManagedRooms
+      owned={owned}
+      visited={visited}
+      api={api}
+      onChanged={onChanged}
+    />
+  ) : (
+    <RoomList owned={owned} visited={visited} />
+  );
+}
 
+/** ポップアップ: 見るだけの一覧。 */
+function RoomList({
+  owned,
+  visited,
+}: {
+  owned: FixedRoomOption[];
+  visited: FixedRoomOption[];
+}): React.JSX.Element {
+  if (owned.length === 0 && visited.length === 0) {
+    return (
+      <p className="py-6 text-center text-xs text-muted-foreground">
+        常設ルームはまだありません。
+      </p>
+    );
+  }
+  return (
+    <>
+      {owned.length > 0 && (
+        <RoomGroup title="オーナーの常設ルーム" rooms={owned} />
+      )}
+      {visited.length > 0 && (
+        <RoomGroup title="入ったことのある常設ルーム" rooms={visited} />
+      )}
+    </>
+  );
+}
+
+function RoomGroup({
+  title,
+  rooms,
+}: {
+  title: string;
+  rooms: FixedRoomOption[];
+}): React.JSX.Element {
+  const headingId = useId();
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby={headingId}>
+      <h3 id={headingId} className="text-sm font-semibold">
+        {title}
+      </h3>
+      {rooms.map((room) => (
+        <div
+          key={room.code}
+          className="flex items-center gap-2 rounded-lg border border-border px-3 py-2"
+        >
+          <RoomSummary room={room} />
+          <CopyUrlButton code={room.code} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** ポップアップから、設定タブの「常設ルーム」を開く（開いていればそのタブへ移る）。 */
+function OpenInSettingsTab(): React.JSX.Element {
+  const section: TabValue = "fixed";
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="w-full"
+      onClick={() =>
+        // タブへフォーカスが移ればポップアップは閉じるが、念のため自分でも閉じる。
+        void openOptionsSection(section).finally(() => window.close())
+      }
+    >
+      <Settings aria-hidden /> 設定タブで作成・管理
+    </Button>
+  );
+}
+
+/** 設定タブ: オーナーの常設ルームを作る · 管理し、入ったことのある常設ルームを一覧から外す。 */
+function ManagedRooms({
+  owned,
+  visited,
+  api,
+  onChanged,
+}: {
+  owned: FixedRoomOption[];
+  visited: FixedRoomOption[];
+  api: FixedRoomsApi;
+  onChanged: () => void;
+}): React.JSX.Element {
   return (
     <>
       <section className="flex flex-col gap-2" aria-labelledby="fixed-owned">

@@ -199,13 +199,17 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - アイコンは react-icons のキー（`FixedRoomOption.icon` · `FixedRoomRef.icon`）で、絵の一覧と描き方は
     `@d-party/ui/room-icons`（frontend のロビーと共有）。選ぶ画面はユーザーのアイコンと同じ `components/IconPicker.tsx`
     （`icons` に一覧を渡す。常設ルームは `accent="amber"`）。一覧 · 共有パネルでは `components/RoomIconTile.tsx` の
-    琥珀色の四角に入れて出す。作るとき（ポップアップ · サイドバー）は名前の左のボタンで一覧を開いて選び、変えるのは
-    ポップアップの「名前とアイコンを変える」（名前と一緒に「保存」で 1 回だけ送る。書き込みは IP ごとに回数の上限がある）。
+    琥珀色の四角に入れて出す。作るとき（設定タブ · サイドバー）は名前の左のボタンで一覧を開いて選び、変えるのは
+    設定タブの「名前とアイコンを変える」（名前と一緒に「保存」で 1 回だけ送る。書き込みは IP ごとに回数の上限がある）。
   - 画面での呼び名は「常設ルーム」。コード · 保存のキー · メッセージの名前は fixed room のまま（`fixedRooms.ts` ·
     `fixed_room_owner_key` · `fixedRoomCreate`）。
-  - ポップアップと設定タブの「常設ルーム」（`popup/FixedRoomsPanel.tsx`）で、作る · 名前とアイコン · 読み込める人 ·
-    しおりを外す · 履歴を消す · URL の作り直し · 削除、入ったことのある常設ルームを一覧から外す。ポップアップでは
-    タブを開いたときに取りに行く（`forceMount` しない）。
+  - 設定タブの「常設ルーム」（`popup/FixedRoomsPanel.tsx` の `layout="page"`）で、作る · 名前とアイコン · 読み込める人 ·
+    しおりを外す · 履歴を消す · URL の作り直し · 削除、入ったことのある常設ルームを一覧から外す。
+    ポップアップ（`layout="popup"`）は一覧（今の状態と URL のコピー）だけで、作る · 変えるは上の「設定タブで作成・管理」から
+    設定タブのその項目を開いて行う。ポップアップではタブを開いたときに取りに行く（`forceMount` しない）。
+  - 設定タブの項目を開くのは `infrastructure/optionsPage.ts`。`chrome.runtime.openOptionsPage()` は開いていればそのタブへ
+    移るだけで `#` の項目を渡せないので、項目を `chrome.storage.session`（`optionsSection`）に置き、設定タブ
+    （`OptionsApp`）が開いたとき · 開いている間に読んで、その項目までスクロールする（読んだら消す）。
   - 入力欄のキー操作はページへ渡さない（`FixedRoomPicker` の `keepKeysInside`。スペースで再生 · 停止が切り替わる）。
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。
   現在値はサーバの `room_setting` で受け取る。一方通行では非オーナーは `video_operation` を送らず、
