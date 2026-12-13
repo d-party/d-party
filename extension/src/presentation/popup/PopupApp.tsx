@@ -1,6 +1,6 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { type LucideIcon, Settings as SettingsIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Announcements } from "@/components/Announcements";
 import type { Announcement } from "@/domain/announcement";
@@ -65,6 +65,9 @@ export function PopupApp({
   const [tab, setTab] = useState<string>(TABS[0].value);
   const reduce = useReducedMotion();
   const panelsRef = useRef<HTMLDivElement>(null);
+  // 選んだタブの背景の layoutId をこのポップアップの中に閉じる（Storybook のように同じページに
+  // 2 つ描かれても、背景が別のポップアップのタブへ飛ばない）。
+  const tabsLayoutGroup = useId();
 
   const changeTab = (value: string): void => {
     // 実績で下へスクロールしたまま切り替えると、重ねるパネルがその分ずれるので戻す。
@@ -86,16 +89,18 @@ export function PopupApp({
       <Announcements load={loadAnnouncements} itemClassName="px-4" />
 
       <Tabs value={tab} onValueChange={changeTab} className="min-h-0 gap-0">
-        <TabsList className="h-auto shrink-0 rounded-none border-b bg-transparent p-0">
-          {TABS.map(({ value, label, icon }) => (
-            <LabeledTab
-              key={value}
-              value={value}
-              label={label}
-              icon={icon}
-              active={tab === value}
-            />
-          ))}
+        <TabsList className="mx-4 mt-3 h-auto w-auto shrink-0">
+          <LayoutGroup id={tabsLayoutGroup}>
+            {TABS.map(({ value, label, icon }) => (
+              <LabeledTab
+                key={value}
+                value={value}
+                label={label}
+                icon={icon}
+                active={tab === value}
+              />
+            ))}
+          </LayoutGroup>
         </TabsList>
 
         {/* The 実績 panel is in the flow, so it scrolls with this box; the
@@ -140,7 +145,8 @@ export function PopupApp({
         </div>
       </Tabs>
 
-      <footer className="mt-auto shrink-0 px-4 pb-3 pt-3 text-center text-[11px] text-muted-foreground">
+      {/* タブを縦並び（アイコンと名前）にして高くなった 8px を、ここの余白で返す（ポップアップの高さを保つ）。 */}
+      <footer className="mt-auto shrink-0 px-4 py-2 text-center text-[11px] text-muted-foreground">
         v{chrome.runtime.getManifest().version} · powered by U-Not
       </footer>
     </motion.div>
@@ -183,8 +189,13 @@ function OpenSettingsTabLink(): React.JSX.Element {
 
 /**
  * アイコンの下に名前を出すタブ。名前はいつも出す（アイコンだけでは、マウスを乗せるまで何のタブか
- * 分からない）。5 つで幅を等分するので、選び直しても位置が動かない。選んでいるタブはアイコンを
- * 赤くし、下の線で示す。線は選んだタブへ滑らせる。
+ * 分からない）。5 つで幅を等分するので、選び直しても位置が動かない。選んでいるタブは浮き上がった
+ * 背景で示し、背景は選んだタブへ滑らせる。
+ *
+ * 名前は 10px（5 つで 1 つ 64px。いちばん長い「リアクション」が 60px）。Chrome の最小フォント
+ * サイズで大きくなっても、長い名前のタブが広がるだけで全部読める。最大（24px）でも 5 つが並びに
+ * 収まるよう、名前は 88px までにして、はみ出す分は省略する。切るのは横だけにする（縦も切ると、
+ * 行の高さを詰めた文字の上下が欠ける）。
  */
 function LabeledTab({
   value,
@@ -201,24 +212,22 @@ function LabeledTab({
   return (
     <TabsTrigger
       value={value}
-      className="group relative flex-col gap-1 rounded-none px-0 py-[7px] text-[11px] leading-none hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+      className="relative flex-col gap-0.5 px-0 py-1 text-[10px] leading-none hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none"
     >
-      <Icon
-        className="size-[18px] shrink-0 group-data-[state=active]:text-primary"
-        aria-hidden
-      />
-      <span>{label}</span>
       {active && (
-        // タブの並びの下の線（border-b）に重ねる。
         <motion.span
-          layoutId="popup-tab-indicator"
+          layoutId="popup-tab-active"
           aria-hidden
-          className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-primary"
+          className="absolute inset-0 rounded-md bg-card shadow-sm"
           transition={
             reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
           }
         />
       )}
+      <Icon className="relative size-4 shrink-0" aria-hidden />
+      <span className="relative max-w-[88px] overflow-x-clip text-ellipsis whitespace-nowrap">
+        {label}
+      </span>
     </TabsTrigger>
   );
 }
