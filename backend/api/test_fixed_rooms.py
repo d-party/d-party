@@ -312,7 +312,7 @@ def test_rotating_gives_a_new_url_and_retires_the_old_one():
 def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
     notified = []
     monkeypatch.setattr(
-        fixed_room_views,
+        repository,
         "notify_room_deleted",
         lambda room_id, *, service: notified.append(str(room_id)),
     )

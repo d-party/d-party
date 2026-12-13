@@ -191,15 +191,17 @@ class FixedRoom(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # 共有 URL（``/room?code=``）に載せる。ルームのコード（11 文字）と長さで見分ける（``codes.py``）。
+    # 一意は ``Meta.constraints`` で持つ（``unique=True`` だと、使わない LIKE 用の索引も付く）。
     code = models.CharField(
-        max_length=FIXED_ROOM_CODE_LENGTH, unique=True, default=new_fixed_room_code
+        max_length=FIXED_ROOM_CODE_LENGTH, default=new_fixed_room_code
     )
     name = models.CharField(max_length=FIXED_ROOM_NAME_MAX_LENGTH)
     icon = models.CharField(
         max_length=FIXED_ROOM_ICON_MAX_LENGTH, default=DEFAULT_FIXED_ROOM_ICON
     )
     # オーナーの鍵の SHA-256（16 進）。鍵そのものは保存しない · ログに出さない。
-    owner_key_hash = models.CharField(max_length=64, db_index=True, editable=False)
+    # 索引は ``Meta.indexes``（``db_index=True`` だと、使わない LIKE 用の索引も付く）。
+    owner_key_hash = models.CharField(max_length=64, editable=False)
     # 作品の読み込みをオーナーに限る。既定は URL を知っている全員。
     load_by_owner_only = models.BooleanField(default=False)
     # 今の集まり。閉じたルーム（論理削除）を指したままのこともあるので、``Room.is_alive`` も見る。
@@ -225,6 +227,11 @@ class FixedRoom(models.Model):
     # 最後に集まりを始めた時刻。
     last_used_at = models.DateTimeField(null=True, blank=True)
 
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["code"], name="fixed_room_code")]
+        # オーナーの常設ルームの一覧 · 作れる数の上限の確認（どちらも一致だけ）。
+        indexes = [models.Index(fields=["owner_key_hash"], name="fixed_room_owner")]
+
     def __str__(self) -> str:
         return self.name
 
@@ -241,8 +248,9 @@ class FixedRoomHistory(models.Model):
     （誰が見たかは持たない）。
     """
 
+    # 単独の索引は付けない。下の ``(fixed_room, -watched_at)`` が先頭の列で同じ役をする。
     fixed_room = models.ForeignKey(
-        FixedRoom, on_delete=models.CASCADE, related_name="history"
+        FixedRoom, on_delete=models.CASCADE, related_name="history", db_index=False
     )
     service = models.CharField(max_length=16, choices=ServiceKey.choices)
     meta = models.JSONField(default=dict)

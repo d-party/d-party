@@ -83,7 +83,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
   `host_delete` / `owner_left` / `empty` / `presence_lost` / `replaced`（常設ルームに別の作品が読み込まれた）。
   管理コマンドが閉じたものは `stale` / `expired` / `presence_lost` / `unused`（常設ルームの「続きから」で作ったのに誰も
-  入らなかった）、REST API が閉じたものは `fixed_room_deleted`）·
+  入らなかった）、常設ルームの削除（REST API · 管理画面）で閉じたものは `fixed_room_deleted`）·
   常設ルームの `fixed_room_created` · `fixed_room_deleted` · `fixed_room_resumed` · `fixed_room_load_failed`（`fixed_room_id`。
   常設ルームのコードは出さない）· `fixed_room_fold_failed` · `fixed_room_follow_failed` · `fixed_room_lookup_failed`（ERROR）·
   `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
@@ -211,6 +211,7 @@ Helm が Service 名 `<release>-django` を渡す）。
     `pg_advisory_xact_lock` で、同時に作っても超えない）。作る · 変える · URL の作り直し · 履歴の消去 · 削除は
     オーナーだけ。読む · 続きからは、コードを知っていれば誰でもできる。
   - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
+    オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `repository.delete_fixed_room` を通す。
   - REST の書き込みは IP ごとに回数を抑える（`fixed_room_views.py` の `FixedRoomWriteThrottle` · `FixedRoomSessionThrottle`。
     IP は `client_ip`）。名前は 1〜30 文字で、制御文字 · 書式文字は使えない（`clean_name`。拡張機能の
     `cleanFixedRoomName` と同じ規則）。名前は OGP に出る。
@@ -219,7 +220,8 @@ Helm が Service 名 `<release>-django` を渡す）。
     絵にする）。既定の `DEFAULT_FIXED_ROOM_ICON`（`FaCouch`）は一覧の既定と揃える（`test_protocol_contract.py`）。
     `create` / `join` の応答の `fixed_room` にも載せる（共有パネルに出す）。
   - 画面での呼び名は「常設ルーム」。コード · API · 表の名前は fixed room のまま（`FixedRoom` · `/fixed-rooms`）。
-    管理画面のサイドバーの「同時視聴」に一覧がある。
+    管理画面のサイドバーの「同時視聴」に一覧がある。コードは管理画面でも読むだけ（共有 URL として配られている。
+    変えるのはオーナーの「URL の作り直し」だけ）。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。

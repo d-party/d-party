@@ -112,6 +112,21 @@ def test_fixed_room_codes_are_twelve_characters_and_unique():
     assert fixed_rooms.find(first.code[:11]) is None
 
 
+@pytest.mark.django_db
+def test_a_fixed_room_code_that_is_taken_is_drawn_again(monkeypatch):
+    """コードの一意は DB の制約が守り、当たったら引き直す（作るときも、URL を作り直すときも）。"""
+    taken, other = _fixed(), _fixed()
+    codes = iter([taken.code, "0" * 12, taken.code, "1" * 12])
+    monkeypatch.setattr(fixed_rooms, "new_fixed_room_code", lambda: next(codes))
+
+    created = _fixed()
+    rotated = fixed_rooms.rotate(other)
+
+    assert created.code == "0" * 12
+    assert rotated.code == "1" * 12
+    assert FixedRoom.objects.filter(code=taken.code).count() == 1
+
+
 # --- WebSocket から読み込む ---------------------------------------------------------------
 
 ws = pytest.mark.django_db(transaction=True)

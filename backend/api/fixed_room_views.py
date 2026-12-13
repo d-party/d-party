@@ -7,8 +7,6 @@
 - 書き込みは IP ごとに回数を抑える（``client_ip`` で数える。Cloudflare の ``CF-Connecting-IP``）。
 """
 
-import logging
-
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import SAFE_METHODS
@@ -25,9 +23,8 @@ from streamer.fixed_rooms import (
     TooManyFixedRoomsError,
 )
 from streamer.models import DEFAULT_FIXED_ROOM_ICON, FixedRoom, service_by_key
-from streamer.notify import notify_room_deleted
 from streamer.presence import count_members
-from streamer.repository import close_room_now
+from streamer.repository import delete_fixed_room
 
 from .serializers import (
     FIXED_ROOM_LOOKUP_HELP,
@@ -40,8 +37,6 @@ from .serializers import (
     RoomSerializer,
 )
 from .views import room_data
-
-logger = logging.getLogger(__name__)
 
 OWNER_KEY_HEADER = "X-Owner-Key"
 
@@ -327,18 +322,7 @@ class FixedRoomDetailAPI(APIView):
         fixed = _owned(request, code)
         if isinstance(fixed, Response):
             return fixed
-        live = fixed_rooms.delete(fixed)
-        if live is not None and close_room_now(live.room_id):
-            logger.info(
-                "room closed",
-                extra={
-                    "event": "room_closed",
-                    "service": live.service,
-                    "room_id": str(live.room_id),
-                    "reason": "fixed_room_deleted",
-                },
-            )
-            notify_room_deleted(live.room_id, service=live.service)
+        delete_fixed_room(fixed)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
