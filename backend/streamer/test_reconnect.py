@@ -379,9 +379,9 @@ async def test_whoever_enters_a_room_left_without_a_host_becomes_the_host(caplog
     joined = await _join(first, room_id, name="first")
     rest = await _drain(first)
 
+    # ホストになったことは join の応答の is_host で伝わる（host_change は重ねて送らない）。
     assert joined["user"]["is_host"] is True
-    # join の応答の is_host を見ない拡張機能にも、host_change で伝える。
-    assert {"action": "server_message", "message_type": "host_change"} in rest
+    assert "host_change" not in str(rest)
     assert len(_events(caplog, "host_changed")) == 1
     second = await _connect()
     assert (await _join(second, room_id, name="second"))["user"]["is_host"] is False
@@ -586,7 +586,7 @@ class TestLifespan:
 
 
 async def test_someone_chosen_as_the_host_by_another_connection_is_told(monkeypatch):
-    """同時に入った接続（や委譲）に選ばれていた人にも、自分がホストだと伝える。"""
+    """同時に入った接続（や委譲）に選ばれていた人にも、join の応答で自分がホストだと伝える。"""
     host, created, guest, _ = await _room_with_guest()
     room_id = created["room_id"]
     await guest.disconnect()
@@ -601,9 +601,6 @@ async def test_someone_chosen_as_the_host_by_another_connection_is_told(monkeypa
     joined = await _join(first, room_id, name="first")
 
     assert joined["user"]["is_host"] is True
-    assert {"action": "server_message", "message_type": "host_change"} in (
-        await _drain(first)
-    )
     await first.disconnect()
 
 

@@ -486,7 +486,6 @@ class SyncResponse(ResponseBaseFormat):
     """``sync_request`` への答え。サーバーが持つ再生状態から、聞いた本人へ直接返す。"""
 
     action: str = "sync_response"
-    option: Option
     state: PlaybackState
 
 

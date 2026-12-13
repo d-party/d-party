@@ -749,10 +749,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await self._broadcast_user_list(room)
         if new_host:
             logger.info("host changed", extra=self._log_fields(event="host_changed"))
-        if user.is_host:
-            # join の応答の is_host を見ない拡張機能にも伝わるよう、host_change でも知らせる。
-            await self._reply(ServerMessage(message_type="host_change"))
-        elif new_host:
+        if new_host and not user.is_host:
+            # 入った本人がホストなら、join の応答の is_host で分かる。
             await _group_send(room, ServerMessage(message_type="host_change"), HostSend)
         self._setting = await repository.load_setting(room)
         await self._reply(self._setting)
@@ -887,15 +885,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
         状態の無いルームでは何も返さない。
         """
-        state, now_ms = await repository.read_playback(room)
+        state, _ = await repository.read_playback(room)
         if state is None:
             return
-        await self._reply(
-            SyncResponse(
-                option=Option.from_playback(state, now_ms),
-                state=PlaybackState.of(state),
-            )
-        )
+        await self._reply(SyncResponse(state=PlaybackState.of(state)))
 
     @_member_action(PingRequest)
     async def ping(self, room, user, request: PingRequest):

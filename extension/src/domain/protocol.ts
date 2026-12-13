@@ -306,7 +306,6 @@ export interface LeaveEvent {
 /** `sync_request` への答え。サーバーが持つ再生状態から、聞いた本人へ直接返る（状態の無いルームでは返らない）。 */
 export interface SyncResponseEvent {
   action: "sync_response";
-  option: SyncOption;
   state: PlaybackState;
 }
 

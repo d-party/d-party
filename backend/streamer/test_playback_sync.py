@@ -595,10 +595,12 @@ async def test_sync_request_is_answered_from_the_stored_state():
     response = await guest.receive_json_from()
     assert response["action"] == "sync_response"
     assert response["state"]["rev"] == 1
-    assert response["option"]["paused"] == "False"
-    assert response["option"]["rate"] == "1"
-    assert response["option"]["part_id"] == "1"
-    assert response["option"]["time"] >= 12.5
+    assert response["state"]["paused"] is False
+    assert response["state"]["rate"] == 1
+    assert response["state"]["part_id"] == "1"
+    # 再生状態の答えは state だけ（option を読んでいたのは、ホストが答えていた頃の版）。
+    assert response["state"]["time"] >= 12.5
+    assert "option" not in response
     assert await host.receive_nothing()
     await _close(host, guest)
 

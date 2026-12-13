@@ -455,7 +455,6 @@ export class FakeServer {
     if (this.state === null) return;
     this.reply(member, {
       action: "sync_response",
-      option: wireOption(this.state, this.now()),
       state: wireState(this.state),
     });
   }
