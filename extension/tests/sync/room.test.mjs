@@ -778,6 +778,29 @@ test("常設ルームに読み込めなければ、作成画面へ戻して接�
   assert.ok(!host.notices.includes("サーバーへの接続に失敗しました"));
 });
 
+test("ルームを作る回数の上限で断られたら、作成画面へ戻して接続の失敗とは言わない", async (t) => {
+  const world = new World(t);
+  const host = world.client("host", { player: { time: 30 } });
+  // サーバーが断ったときの応答（`failed_create` の後に 1008 で閉じる）をまねる。
+  host.socket.dropIncoming = (message) => message.action !== "server_message";
+
+  host.session.createRoom("1", "作品");
+  await world.advance(200);
+  host.socket.connection.deliver({
+    action: "server_message",
+    message_type: "failed_create",
+  });
+  host.socket.connection.closeFromServer(1008);
+  await world.advance(1000);
+
+  assert.equal(host.session.inRoom, false);
+  assert.equal(host.resets, 1);
+  assert.ok(
+    host.notices.some((n) => n.startsWith("ルームを作った回数が多すぎます")),
+  );
+  assert.ok(!host.notices.includes("サーバーへの接続に失敗しました"));
+});
+
 test("ふつうのルームでは、共有パネルに常設ルームを出さない", async (t) => {
   const { host } = await room(t, { guests: 0 });
   // 偽のサーバーは常設ルームを知らない（ふつうのルーム）。

@@ -13,7 +13,7 @@ import redis
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from django.core.management import call_command
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from . import closing, fixed_rooms, presence, repository
@@ -899,3 +899,81 @@ def test_dmm_sessions_keep_their_service():
 
     assert room.service == "dmm_tv"
     assert room.part_id == "s/c"
+
+
+@pytest.mark.django_db(transaction=True)
+class TestUrlReissueWithALiveSession:
+    """URL の再発行で続いていた集まりを閉じる手順（``closing.rotate_fixed_room``）。
+
+    先に常設ルームの側（コード · 結び付き · しおり）を書き終え、それからルームをふつうに閉じる。
+    """
+
+    def test_the_session_is_unbound_before_it_is_closed(self, monkeypatch):
+        """閉じ始める時点で、集まりはもう結び付いておらず（新しいコードを引けない）、しおりは書いてある。"""
+        fixed = _fixed()
+        room = _session(fixed)
+        seen: dict[str, object] = {}
+        close_and_notify = closing.close_and_notify
+
+        def observe(room_id, **fields):
+            stored = FixedRoom.objects.get(pk=fixed.pk)
+            seen.update(
+                ref=fixed_rooms.ref_of_session(room_id),
+                code=stored.code,
+                bookmark=(stored.bookmark_meta, stored.bookmark_title),
+            )
+            return close_and_notify(room_id, **fields)
+
+        monkeypatch.setattr(closing, "close_and_notify", observe)
+
+        rotated = closing.rotate_fixed_room(fixed)
+
+        assert rotated.code != fixed.code
+        assert seen == {
+            "ref": None,
+            "code": rotated.code,
+            "bookmark": ({"part_id": "1"}, "第1話"),
+        }
+        assert not Room.objects.alive().filter(pk=room.pk).exists()
+
+    def test_it_does_not_hold_the_fixed_room_while_waiting_for_the_room(self):
+        """ルームの行を握った処理（ルームを閉じる · 話を移す。ルーム → 常設ルームの順にロックする）がいても、
+        常設ルームの側は先に書き終える（常設ルームを握ったままルームを待たないので、逆の順で待ち合わない）。"""
+        fixed = _fixed()
+        room = _session(fixed)
+        locked, release = threading.Event(), threading.Event()
+
+        def hold_the_room():
+            # ルームを閉じる処理と同じく、先にルームの行を握る。
+            with transaction.atomic():
+                list(Room.objects.select_for_update().filter(pk=room.pk).values("pk"))
+                locked.set()
+                release.wait(10)
+
+        results: dict[str, object] = {}
+        threads = [in_thread(hold_the_room, results, "holder")]
+        try:
+            assert locked.wait(10)
+            threads.append(
+                in_thread(
+                    lambda: (
+                        closing.rotate_fixed_room(
+                            FixedRoom.objects.get(pk=fixed.pk)
+                        ).code
+                    ),
+                    results,
+                    "code",
+                )
+            )
+            wait_until_blocked(threads[1])
+            # 再発行はルームを閉じる所で待っている。常設ルームの側はもう書き終えている（コミット済み）。
+            stored = FixedRoom.objects.values("code", "session_id").get(pk=fixed.pk)
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(10)
+
+        assert not any(thread.is_alive() for thread in threads)
+        assert stored == {"code": results["code"], "session_id": None}
+        assert stored["code"] != fixed.code
+        assert not Room.objects.alive().filter(pk=room.pk).exists()

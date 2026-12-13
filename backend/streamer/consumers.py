@@ -84,8 +84,8 @@ MAX_LOGGED_ACTION_LENGTH = 64
 # 1 つの worker が受け付ける WebSocket の接続の数。接続 1 本ごとにメモリを使うので、上限が無いと
 # 接続を張り続けるだけで Pod が OOM で落ち、全員のルームが切れる（Helm の values.yaml の django の
 # resources を参照。worker 3 つで 1Gi なら約 2,000 接続まで）。uvicorn の ``limit_concurrency`` は
-# WebSocket の upgrade を数えないので、ここで数える。超えた接続は受け付けずに閉じる（拡張機能は
-# 間を空けてつなぎ直す）。
+# WebSocket の upgrade を数えないので、ここで数える。超えた接続は受け付けずに閉じる（再接続の途中の
+# 拡張機能は間を空けてつなぎ直す。最初の接続なら「接続に失敗」を出し、利用者がやり直す）。
 MAX_CONNECTIONS_PER_WORKER = 500
 # この worker で受け付けた接続（consumer）。数で持たず弱参照の集合にする。相手が切れた直後の送信で
 # ``ClientDisconnected`` が上がるなどして ``disconnect`` を通らずに consumer が終わっても、consumer が
@@ -206,6 +206,9 @@ def _schedule_room_delete(room: Room, delay: float = ROOM_GRACE_SECONDS) -> None
                         "room closed",
                         extra={"event": "room_closed", "reason": "empty", **fields},
                     )
+                    # 在室者はいないが、観覧（タイマー画面）がいれば終わりを知らせる（知らせないと、
+                    # 観覧は閉じたルームに結び付いたまま数え続け、接続も閉じない）。
+                    await _notify_room_deleted(room)
         finally:
             # 後から予約し直されたタスクを消さない。
             if _pending_room_deletes.get(group) is task:
@@ -217,6 +220,17 @@ def _schedule_room_delete(room: Room, delay: float = ROOM_GRACE_SECONDS) -> None
 
 def _group_of(room: Room) -> str:
     return str(room.room_id)
+
+
+async def _notify_room_deleted(room: Room) -> None:
+    """閉じたルームのグループへ ``room_deleted`` を配る（失敗しても記録するだけ）。"""
+    try:
+        await _group_send(room, ServerMessage(message_type="room_deleted"), RoomSend)
+    except Exception:
+        logger.exception(
+            "failed to notify a closed room",
+            extra=_room_fields(room, event="room_notify_failed"),
+        )
 
 
 async def _group_send(
@@ -239,12 +253,16 @@ def _room_fields(room: Room, **fields) -> dict:
 
 
 async def _close_room(room: Room, *, reason: str, sender: str = "") -> None:
-    """全員へ ``room_deleted`` を送ってからルームを閉じる。``reason`` はログ用。"""
+    """ルームを閉じてから、全員へ ``room_deleted`` を送る。``reason`` はログ用。
+
+    閉じてから知らせる。知らせを受けた接続はルームから外れる（``_detach``）ので、閉じるのに失敗した
+    （DB の一時的な失敗など）ルームの接続を外すと、切断しても誰も退室させず、在室者が残る。
+    """
     _cancel_pending_room_delete(_group_of(room))
+    await repository.close_room(room)
     await _group_send(
         room, ServerMessage(message_type="room_deleted"), RoomSend, sender=sender
     )
-    await repository.close_room(room)
     logger.info(
         "room closed",
         extra=_room_fields(room, event="room_closed", reason=reason),
@@ -715,6 +733,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def create(self, **payload):
         if self._entered:
             return
+        # 入室の処理の途中で閉じない（入れずに終わる道はどれも接続を閉じる）。
+        self._stop_idle_watch()
         request = CreateRequest.model_validate(payload)
         if not await repository.take_room_creation(
             self._client_key, ROOM_CREATION_LIMIT, ROOM_CREATION_WINDOW_SECONDS
@@ -724,7 +744,9 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 "create refused: too many rooms from one client",
                 extra={"event": "create_limited", "service": self.service.key},
             )
-            # 拡張機能は 1008 で閉じられたら入り直さない（作り直しても同じく断られる）。
+            # 理由を知らせてから閉じる（知らない版の拡張機能は読み飛ばし、「接続に失敗」を出す）。
+            # 1008 で閉じられたら入り直さない（作り直しても同じく断られる）。
+            await self._reply(ServerMessage(message_type="failed_create"))
             await self._abort(CLOSE_POLICY_VIOLATION)
             return
         # 作った人のプレイヤーの状態は、送られた時点のもの。ルームを作る処理（DB への書き込みなど）の
@@ -852,6 +874,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def join(self, **payload):
         if self._entered:
             return
+        self._stop_idle_watch()
         request = JoinRequest.model_validate(payload)
         room = await self._find_room(request.room_id)
         if room is None:
@@ -909,8 +932,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         except RoomLostError:
             if not await self._room_lost(room):
                 # 閉じたのは別の処理（入室を書く前に閉じ始めていた猶予つきの削除など）で、知らせは
-                # 届かない。join に答えないまま残さない。
+                # 届かない。join に答えないまま残さない。もうグループにいるので、閉じた後に届く配信
+                # （猶予つきの削除が配る ``room_deleted`` など）は送らない（``_closing``）。
                 await self._reply(ServerMessage(message_type="failed_join"))
+                self._closing = True
                 await self.close()
             return
         logger.info("user joined", extra=self._log_fields(user, event="user_joined"))
@@ -979,6 +1004,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         """
         if self._entered:
             return
+        self._stop_idle_watch()
         request = SpectateRequest.model_validate(payload)
         room = await self._find_room(request.room_id)
         if room is None:

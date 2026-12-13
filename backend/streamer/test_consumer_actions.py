@@ -19,6 +19,7 @@ import uuid
 import pytest
 from channels.db import database_sync_to_async
 from channels.layers import get_channel_layer
+from django.db import DatabaseError
 from django.utils import timezone
 lazy from channels.testing import WebsocketCommunicator
 
@@ -55,6 +56,7 @@ from .testing import (
     create,
     disconnect,
     drain,
+    events,
     is_alive,
     join,
     received_before_a_rejection,
@@ -557,6 +559,24 @@ class TestRoomGracePeriod:
         assert not await is_alive(room_id)
         assert room_id not in consumers._pending_room_deletes
 
+    async def test_a_failed_notice_after_closing_is_only_logged(
+        self, monkeypatch, caplog
+    ):
+        """閉じた後の ``room_deleted`` を配れなくても（チャンネルレイヤの失敗）、ルームは閉じたまま記録だけ残す。"""
+        room = await database_sync_to_async(AnimeRoomFactory)()
+        room_id = str(room.room_id)
+
+        async def failing_group_send(*args, **kwargs):
+            raise ConnectionError("channel layer is down")
+
+        monkeypatch.setattr(consumers, "_group_send", failing_group_send)
+        consumers._schedule_room_delete(await stored_room(room_id), delay=0)
+        await consumers._pending_room_deletes[room_id]
+
+        assert not await is_alive(room_id)
+        (record,) = events(caplog, "room_notify_failed")
+        assert record.levelname == "ERROR"
+
     async def test_cancelled_delete_keeps_the_room(self):
         """取り消した予約はルームを閉じず、予約の一覧からも消える。"""
         room = await database_sync_to_async(AnimeRoomFactory)()
@@ -922,6 +942,29 @@ class TestDeleteRoom:
         assert len(await _stored_rooms()) == 1
         await party.close()
 
+    async def test_a_room_that_fails_to_close_keeps_its_members(self, monkeypatch):
+        """閉じるのに失敗したら（DB の一時的な失敗など）、``room_deleted`` は配らず、誰もルームから外さない。
+
+        配ってから閉じると、外れた接続は切断しても退室にならず、閉じ損ねたルームに在室者が残る。
+        """
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        async def failing_close_room(room):
+            raise DatabaseError("connection lost")
+
+        monkeypatch.setattr(repository, "close_room", failing_close_room)
+        await send_action(party.host, "delete_room")
+
+        # ホストの接続は想定外の例外で閉じる（1011。離席になる）。
+        assert (await party.host.receive_output())["type"] == "websocket.close"
+        # ゲストには何も届かず、在室者のまま（ルームの action に答える）。
+        assert await received_before_a_rejection(guest) == []
+        await round_trip(guest)
+        assert await is_alive(party.room_id)
+        assert presence.count_members(party.room_id) == 2
+        await party.close()
+
     async def test_a_second_room_deleted_is_passed_on_and_changes_nothing(self):
         """外れた後に同じルームの ``room_deleted`` がもう 1 通届いても（ホストの削除と cron の期限切れが重なった）、
         そのまま渡すだけで、接続は落ちない。"""
@@ -1235,6 +1278,26 @@ class TestSpectate:
             "message_type": "room_deleted",
         }
         await disconnect(*party.members, spectator)
+
+    async def test_a_spectator_is_told_when_the_empty_room_closes(self, monkeypatch):
+        """全員が抜けて猶予つきの削除で閉じたルームでも、観覧へ ``room_deleted`` を配る（タイマー画面が「終了」を
+        出す）。観覧はルームから外れ、しばらくして接続も閉じる。"""
+        host = await connect()
+        room_id = (await create(host))["room_id"]
+        spectator = await connect()
+        await spectate(spectator, room_id)
+        # ルームから外れたときに、この待ち時間でタイマーが始まる。
+        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
+        await disconnect(host)
+
+        # 猶予（60 秒）を待たずに、予約した削除を今すぐ走らせる。
+        consumers._schedule_room_delete(await stored_room(room_id), delay=0)
+        await consumers._pending_room_deletes[room_id]
+
+        assert not await is_alive(room_id)
+        assert await spectator.receive_json_from() == ROOM_DELETED
+        assert (await spectator.receive_output())["type"] == "websocket.close"
+        await disconnect(spectator)
 
     async def test_spectator_disconnect_leaves_the_room_untouched(self):
         """観覧の切断では、退室の通知も人数の変化も無く、削除も予約しない。"""

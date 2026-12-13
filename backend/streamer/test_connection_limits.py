@@ -17,8 +17,9 @@ import logging
 import pytest
 from channels.db import database_sync_to_async
 
-from . import consumers, presence
+from . import consumers, presence, repository
 from .consumers import CLOSE_NORMAL, CLOSE_POLICY_VIOLATION
+from .factories import CREATE_OPTION
 from .models import Room
 from .testing import (
     CONSUMER_LOGGER,
@@ -31,10 +32,12 @@ from .testing import (
     join,
     log_fields,
     received_before_a_reaction,
+    recv_all,
     recv_until,
     room_with_guests,
     round_trip,
     send_action,
+    spectate,
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -112,14 +115,17 @@ class TestConnectionsPerWorker:
 
 
 class TestIdleConnections:
-    """ルームにいない接続は、しばらくしたら閉じる。ルームにいる接続は閉じない。"""
+    """ルームにいない接続は、しばらくしたら閉じる。ルームにいる接続 · 入室の途中の接続は閉じない。
 
-    @pytest.fixture(autouse=True)
-    def short_timeout(self, monkeypatch):
-        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
+    待ち時間（``IDLE_TIMEOUT_SECONDS``）は、接続 · ルームの用意が済んでから短くする（用意の途中で切れない）。
+    タイマーは接続したとき · ルームから外れたときに、その時の待ち時間で始まる。
+    """
 
-    async def test_a_connection_that_never_enters_a_room_is_closed(self, caplog):
+    async def test_a_connection_that_never_enters_a_room_is_closed(
+        self, caplog, monkeypatch
+    ):
         """create · join · spectate を送らない接続は閉じる（入室しないまま接続の枠を埋めさせない）。"""
+        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
         communicator = await connect()
 
         assert await _closed_with(communicator) == CLOSE_NORMAL
@@ -127,8 +133,11 @@ class TestIdleConnections:
         assert log_fields(record) == {"service": "anime_store"}
         await disconnect(communicator)
 
-    async def test_a_connection_already_closing_is_left_alone(self, caplog):
+    async def test_a_connection_already_closing_is_left_alone(
+        self, caplog, monkeypatch
+    ):
         """自分で閉じ始めた接続（壊れたフレームで 1008）には、時間がたっても閉じ直さない · 記録しない。"""
+        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
         communicator = await connect()
         await communicator.send_to(text_data="not json")
         assert await _closed_with(communicator) == CLOSE_POLICY_VIOLATION
@@ -139,19 +148,72 @@ class TestIdleConnections:
         assert events(caplog, "idle_connection_closed") == []
         await disconnect(communicator)
 
-    async def test_a_connection_in_a_room_stays_open(self):
-        """入室した接続（観覧も）は、時間がたっても閉じない。"""
-        party = await room_with_guests()
-        await asyncio.sleep(consumers.IDLE_TIMEOUT_SECONDS * 4)
+    @pytest.mark.parametrize(
+        "enter",
+        [
+            pytest.param(create, id="host"),
+            pytest.param("join", id="guest"),
+            pytest.param("spectate", id="spectator"),
+        ],
+    )
+    async def test_entering_stops_the_timer(self, enter, monkeypatch):
+        """create · join · spectate を受けたら止める。時間がたっても、入室した接続は閉じない。
 
-        await round_trip(party.host)
-        await round_trip(party.guests[0])
-        await party.close()
+        入室の処理（DB · Redis）の途中で切れないよう、止めるのは処理を始めたとき。待ち時間は入室より前から
+        短くしておき、入室で止めなければ閉じることを確かめる。
+        """
+        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.3)
+        sender = await connect()
+        room_id = (await create(sender))["room_id"]
+        if enter is create:
+            entered = sender
+        else:
+            entered = await connect()
+            if enter == "join":
+                await join(entered, room_id)
+                await recv_all(sender, "user_add", "user_list")
+            else:
+                await spectate(entered, room_id)
 
-    async def test_a_connection_left_in_a_closed_room_is_closed(self):
+        await asyncio.sleep(consumers.IDLE_TIMEOUT_SECONDS * 3)
+
+        # 閉じていなければ、ルームの再生の操作がまだ届く（観覧にも届く）。
+        if entered is sender:
+            await round_trip(entered)
+        else:
+            await send_action(
+                sender,
+                "video_operation",
+                operation="seek",
+                option={**CREATE_OPTION, "time": 40.0},
+            )
+            assert (await recv_until(entered, "video_operation"))["operation"] == "seek"
+        await disconnect(*{sender, entered})
+
+    async def test_a_slow_entry_is_not_cut_off(self, monkeypatch):
+        """入室の処理（DB · Redis）が待ち時間より長くかかっても、途中で閉じない。"""
+        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
+        create_room = repository.create_room
+
+        async def slow_create_room(*args, **kwargs):
+            await asyncio.sleep(consumers.IDLE_TIMEOUT_SECONDS * 4)
+            return await create_room(*args, **kwargs)
+
+        monkeypatch.setattr(repository, "create_room", slow_create_room)
+        host = await connect()
+
+        created = await create(host)
+
+        assert created["user"]["is_host"]
+        await round_trip(host)
+        await disconnect(host)
+
+    async def test_a_connection_left_in_a_closed_room_is_closed(self, monkeypatch):
         """ルームが閉じた後も開いたままの接続は、しばらくして閉じる。"""
         party = await room_with_guests()
         guest = party.guests[0]
+        # ルームから外れたときに、この待ち時間でタイマーが始まる。
+        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
         await send_action(party.host, "delete_room")
         assert (await recv_until(guest, "server_message"))[
             "message_type"
@@ -249,6 +311,11 @@ class TestRoomCreationLimit:
 
         await send_action(refused, "create", user_name="third", part_id="3")
 
+        # 理由（``failed_create``）を知らせてから閉じる。
+        assert await refused.receive_json_from() == {
+            "action": "server_message",
+            "message_type": "failed_create",
+        }
         assert await _closed_with(refused) == CLOSE_POLICY_VIOLATION
         assert await _room_count() == 2
         (record,) = events(caplog, "create_limited")
