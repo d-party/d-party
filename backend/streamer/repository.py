@@ -316,6 +316,12 @@ def remove_user(room: Room, user: Member, conn: str) -> int | None:
 
 
 @_redis_only
+def room_exists(room: Room) -> bool:
+    """ルームの在室情報がまだある（閉じていない · Redis から消えていない）か。"""
+    return presence.room_exists(room.room_id)
+
+
+@_redis_only
 def count_users(room: Room) -> int:
     return presence.count_members(room.room_id)
 

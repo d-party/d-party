@@ -40,6 +40,7 @@ from .format import (
     EFFECT_TYPE_MAX_LENGTH,
     OPERATION_MAX_LENGTH,
     REACTION_TYPE_MAX_LENGTH,
+    Reaction,
     RoomSend,
     ServerMessage,
 )
@@ -869,7 +870,7 @@ def _reaction_stats() -> list[tuple[str, int]]:
 
 
 class TestDeleteRoom:
-    """``delete_room`` はホストだけができ、全員へ ``room_deleted`` を送ってからルームを閉じる。"""
+    """``delete_room`` はホストだけができ、ルームを閉じてから全員へ ``room_deleted`` を送る。"""
 
     async def test_the_host_closes_the_room_for_everyone(self):
         """観覧の接続にも知らせる。閉じたルームの在室情報は消え、数えていたリアクションは統計へ移す。"""
@@ -965,9 +966,9 @@ class TestDeleteRoom:
         assert presence.count_members(party.room_id) == 2
         await party.close()
 
-    async def test_a_second_room_deleted_is_passed_on_and_changes_nothing(self):
-        """外れた後に同じルームの ``room_deleted`` がもう 1 通届いても（ホストの削除と cron の期限切れが重なった）、
-        そのまま渡すだけで、接続は落ちない。"""
+    async def test_nothing_is_passed_on_after_leaving_the_room(self):
+        """外れた後に届いた配信（同じルームの 2 通目の ``room_deleted`` など。ホストの削除と cron の期限切れが
+        重なった）は渡さない。接続は落ちない。"""
         party = await room_with_guests()
         layer = get_channel_layer()
         # 外れた後はグループから引けないので、在室者の接続の channel 名を先に控えておく。
@@ -978,20 +979,31 @@ class TestDeleteRoom:
             assert deleted["message_type"] == "room_deleted"
 
         for channel in channels:
-            await layer.send(
-                channel,
-                RoomSend(
-                    response=ServerMessage(message_type="room_deleted"),
-                    sender_channel_name="",
-                ).model_dump(mode="json"),
-            )
+            for response in (
+                ServerMessage(message_type="room_deleted"),
+                Reaction(reaction_type="smile", user=party.created["user"]),
+            ):
+                await layer.send(
+                    channel,
+                    RoomSend(response=response, sender_channel_name="").model_dump(
+                        mode="json"
+                    ),
+                )
+        # チャンネルレイヤから受け取り終えるまで待つ（受け取ったものは、次の WebSocket のフレームより先に処理する）。
+        # 待ち行列はチャンネルレイヤの持ち物で、空になったことを知らせる Event が無いので、見に行って待つ。
+        while _any_queued(layer, channels):  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
 
-        # 接続へのメッセージ（WebSocket）とチャンネルレイヤからの配信は、どちらが先に処理されるか決まらない。
-        # 2 通目が届くのを待ってから、接続がまだ答えることを確かめる。
         for member in party.members:
-            assert await member.receive_json_from() == ROOM_DELETED
             assert await received_before_a_rejection(member) == []
         await party.close()
+
+
+def _any_queued(layer, channels: list[str]) -> bool:
+    """``channels`` のどれかに、まだ受け取られていない配信があるか（``InMemoryChannelLayer``）。"""
+    return any(
+        not layer.channels.get(channel, asyncio.Queue()).empty() for channel in channels
+    )
 
 
 async def _send_broadcast_actions(

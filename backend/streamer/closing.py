@@ -52,14 +52,16 @@ def rotate_fixed_room(fixed: FixedRoom) -> FixedRoom:
     2. 集まりを、ほかの経路と同じく閉じて知らせる（``close_and_notify``。自分のトランザクションで閉じてから
        Redis を消す）。もう結び付いていないので、しおりは 1 で書いたもののまま。
 
+    2 段目が失敗しても（DB · Redis の一時的な失敗）、URL はもう変わっているので失敗にはしない（記録して、新しい
+    コードを返す）。外れた集まりは新しいコードを知らせないまま、空になるか寿命（24 時間）で閉じる。
+
     返すのは読み直した常設ルーム（しおり · 状態が新しい）。
     """
     with transaction.atomic():
-        locked = (
-            FixedRoom.objects.select_for_update(of=("self",))
-            .select_related("session")
-            .get(pk=fixed.pk)
-        )
+        # 集まりは、ロックを取った後の別の問い合わせで読む（``live_session``）。ロックの問い合わせに結合すると、
+        # 読み込み · 「続きから」がロックを持っている間に待ったとき、PostgreSQL はロックした行だけを読み直し、
+        # 結合した集まりは待つ前のもの（無い · 前の集まり）のまま返す。そうなると新しく結び付いた集まりを見落とす。
+        locked = FixedRoom.objects.select_for_update().get(pk=fixed.pk)
         live = fixed_rooms.live_session(locked)
         if live is not None:
             # ``locked`` とは別に行を読み直して書く（同じトランザクションなのでロックは持っている）。
@@ -67,9 +69,19 @@ def rotate_fixed_room(fixed: FixedRoom) -> FixedRoom:
         # コードだけを書く（``update_fields``）ので、上で書いたしおり · 結び付きは上書きしない。
         fixed_rooms.rotate(locked)
     if live is not None:
-        close_and_notify(
-            live.room_id, service=live.service, reason="fixed_room_rotated"
-        )
+        try:
+            close_and_notify(
+                live.room_id, service=live.service, reason="fixed_room_rotated"
+            )
+        except Exception:
+            logger.exception(
+                "failed to close the session of a fixed room after a new URL",
+                extra={
+                    "event": "room_close_failed",
+                    "service": live.service,
+                    "room_id": str(live.room_id),
+                },
+            )
     return FixedRoom.objects.select_related("session").get(pk=fixed.pk)
 
 

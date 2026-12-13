@@ -268,6 +268,10 @@ async def test_a_new_url_ends_the_session_so_its_room_id_tells_nothing(caplog):
     assert not await is_alive(created["room_id"])
     assert rotated.session is None
     assert rotated.bookmark_meta == {"part_id": "1"}
+    # 読み込みのときの位置（95 秒）ではなく、閉じた時点の位置から少し戻した所（再生中なので、少し進んでいる）。
+    assert rotated.bookmark_position == pytest.approx(
+        95.0 - fixed_rooms.RESUME_REWIND_SECONDS, abs=2
+    )
     (record,) = events(caplog, "room_closed", logger="streamer.closing")
     assert log_fields(record)["reason"] == "fixed_room_rotated"
     stranger = await connect()
@@ -909,9 +913,23 @@ class TestUrlReissueWithALiveSession:
     """
 
     def test_the_session_is_unbound_before_it_is_closed(self, monkeypatch):
-        """閉じ始める時点で、集まりはもう結び付いておらず（新しいコードを引けない）、しおりは書いてある。"""
+        """閉じ始める時点で、集まりはもう結び付いておらず（新しいコードを引けない）、しおりには集まりの今の話と
+        位置（から少し戻した所）が書いてある。"""
         fixed = _fixed()
         room = _session(fixed)
+        # 読み込んだ後、集まりは次の話の 100 秒で止まっている（読み込みのときのしおりとは違う）。
+        presence.start_playback(
+            room.room_id,
+            Playback(
+                rev=2,
+                part_id="2",
+                time=100.0,
+                paused=True,
+                rate=1.0,
+                at=presence.server_time(),
+                title="第2話",
+            ),
+        )
         seen: dict[str, object] = {}
         close_and_notify = closing.close_and_notify
 
@@ -920,7 +938,11 @@ class TestUrlReissueWithALiveSession:
             seen.update(
                 ref=fixed_rooms.ref_of_session(room_id),
                 code=stored.code,
-                bookmark=(stored.bookmark_meta, stored.bookmark_title),
+                bookmark=(
+                    stored.bookmark_meta,
+                    stored.bookmark_title,
+                    stored.bookmark_position,
+                ),
             )
             return close_and_notify(room_id, **fields)
 
@@ -932,9 +954,77 @@ class TestUrlReissueWithALiveSession:
         assert seen == {
             "ref": None,
             "code": rotated.code,
-            "bookmark": ({"part_id": "1"}, "第1話"),
+            "bookmark": (
+                {"part_id": "2"},
+                "第2話",
+                100.0 - fixed_rooms.RESUME_REWIND_SECONDS,
+            ),
         }
         assert not Room.objects.alive().filter(pk=room.pk).exists()
+
+    def test_a_session_bound_while_waiting_for_the_lock_is_closed_too(self):
+        """読み込み · 「続きから」が常設ルームの行を持っている間に再発行が待ったら、その処理が結び付けた新しい
+        集まりを閉じる（見落とすと、新しい集まりの入室の応答から新しいコードが漏れる）。"""
+        fixed = _fixed()
+        _session(fixed)
+        locked, release = threading.Event(), threading.Event()
+
+        def bind_a_new_session():
+            # 読み込み（``fixed_rooms.load``）と同じく、行のロックを持ったまま新しい集まりを作って結び付ける。
+            with transaction.atomic():
+                row = FixedRoom.objects.select_for_update().get(pk=fixed.pk)
+                locked.set()
+                release.wait(10)
+                room = AnimeRoomFactory(part_id="3")
+                presence.open_room(room.room_id, "3")
+                row.session = room
+                row.save(update_fields=["session"])
+                return room.room_id
+
+        results: dict[str, object] = {}
+        threads = [in_thread(bind_a_new_session, results, "bound")]
+        try:
+            assert locked.wait(10)
+            threads.append(
+                in_thread(
+                    lambda: (
+                        closing.rotate_fixed_room(
+                            FixedRoom.objects.get(pk=fixed.pk)
+                        ).code
+                    ),
+                    results,
+                    "code",
+                )
+            )
+            wait_until_blocked(threads[1])
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(10)
+
+        assert not any(thread.is_alive() for thread in threads)
+        stored = FixedRoom.objects.get(pk=fixed.pk)
+        assert (stored.code, stored.session_id) == (results["code"], None)
+        assert not Room.objects.alive().filter(pk=results["bound"]).exists()
+
+    def test_a_failure_to_close_still_returns_the_new_url(self, monkeypatch, caplog):
+        """集まりを閉じるのに失敗しても（DB · Redis の一時的な失敗）、URL はもう変わっているので新しいコードを返し、
+        失敗は記録する。外れた集まりからは新しいコードを引けない。"""
+        fixed = _fixed()
+        room = _session(fixed)
+
+        def failing_close(room_id, **fields):
+            raise DatabaseError("connection lost")
+
+        monkeypatch.setattr(closing, "close_and_notify", failing_close)
+
+        rotated = closing.rotate_fixed_room(fixed)
+
+        assert rotated.code != fixed.code
+        assert rotated.session_id is None
+        assert fixed_rooms.ref_of_session(room.room_id) is None
+        (record,) = events(caplog, "room_close_failed", logger="streamer.closing")
+        assert record.levelname == "ERROR"
 
     def test_it_does_not_hold_the_fixed_room_while_waiting_for_the_room(self):
         """ルームの行を握った処理（ルームを閉じる · 話を移す。ルーム → 常設ルームの順にロックする）がいても、

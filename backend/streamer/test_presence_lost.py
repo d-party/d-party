@@ -14,14 +14,15 @@ import pytest
 from channels.db import database_sync_to_async
 from channels.layers import get_channel_layer
 
-from . import consumers, presence
-from .factories import anyone_in_any_room
+from . import consumers, presence, repository
+from .factories import anyone_in_any_room, stored_room
 from .format import HostSend, ServerMessage
 from .models import ANIME_STORE
 from .testing import (
     EACH_SERVICE,
     connect,
     create,
+    disconnect,
     events,
     is_alive,
     received_before_a_rejection,
@@ -185,3 +186,46 @@ class TestNoticedOnEntering:
         assert _closed(caplog) == [_lost(room_id)]
         assert room_id not in consumers._pending_room_deletes
         await visitor.disconnect()
+
+
+class TestMissedNotice:
+    """閉じたことの知らせ（``room_deleted``）を取りこぼした接続（入室と閉じるのが行き違った · 配るのに失敗した）は、
+    閉じていることに気付いたら、自分にだけ知らせを返してルームから外れる。閉じ直しはしない。
+    """
+
+    async def test_a_member_is_told_on_its_next_action(self, caplog):
+        """操作でルームが無いと気付いた在室者へ ``room_deleted`` を返し、ルームから外す（以後の操作は届かない）。"""
+        party = await room_with_guests()
+        host, guest = party.host, party.guests[0]
+        # 知らせを配らずに閉じる（知らせを受けなかったのと同じ）。
+        await database_sync_to_async(repository.close_room_now)(party.room_id)
+
+        await send_action(guest, "video_operation", operation="play", option=PLAYING)
+
+        assert await guest.receive_json_from() == ROOM_DELETED
+        # 外れているので、もう一度操作しても何も起きない（知らせを繰り返さない）。
+        await send_action(guest, "video_operation", operation="play", option=PLAYING)
+        assert await received_before_a_rejection(guest) == []
+        # 気付いた接続にだけ返す（ほかの接続は、それぞれ気付いたときに受け取る）。閉じ直さない。
+        assert await received_before_a_rejection(host) == []
+        assert _closed(caplog) == []
+        await party.close()
+
+    async def test_a_spectator_entering_as_the_room_closes_is_told(self, monkeypatch):
+        """探したときは続いていたのに、結び付いたときには閉じていた観覧へ、``room_deleted`` を返して外す
+        （観覧の応答は返さない。タイマー画面は「終了」を出す）。"""
+        party = await room_with_guests()
+        found = await stored_room(party.room_id)
+        await database_sync_to_async(repository.close_room_now)(party.room_id)
+
+        async def found_before_it_closed(service, room_id):
+            return found
+
+        monkeypatch.setattr(repository, "get_alive_room", found_before_it_closed)
+        spectator = await connect()
+
+        await send_action(spectator, "spectate", room_id=party.room_id)
+
+        assert await spectator.receive_json_from() == ROOM_DELETED
+        assert await received_before_a_rejection(spectator) == []
+        await disconnect(spectator, *party.members)

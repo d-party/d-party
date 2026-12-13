@@ -90,7 +90,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   `fixed_room_rotated`）·
   常設ルームの `fixed_room_created` · `fixed_room_deleted` · `fixed_room_resumed` · `fixed_room_load_failed`（`fixed_room_id`。
   常設ルームのコードは出さない）· `fixed_room_fold_failed` · `fixed_room_follow_failed` · `fixed_room_lookup_failed`（ERROR）·
-  `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
+  `room_close_failed`（ERROR。URL の再発行で集まりを閉じられなかったときも）· `room_notify_failed`（ERROR。閉じた後の
+  `room_deleted` を配れなかった）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
   流量の上限で捨てた接続と action の組ごとに 1 回だけ）· `unknown_envelope`（WARNING · `envelope`。
   受け口の無い型のグループ配信を捨てた接続と型の組ごとに 1 回だけ。デプロイの途中は新旧の Pod が同じ
   グループにいて、片方の版にしか無い型が届く。Channels の既定では接続が後始末なしに落ちるので、
@@ -168,8 +169,14 @@ Helm が Service 名 `<release>-django` を渡す）。
     その後の action はルームへ届かない（閉じたルームの Redis の数を作り直さない · 閉じ直す DB のトランザクションを
     繰り返さない）。拡張機能は `room_deleted` で自分から閉じ、次のルームには新しい接続で入る。
     そのため `room_deleted` は、ルームを閉じ終えてから配る（`_close_room` · `_room_lost` · `closing.close_and_notify`）。
-    閉じるのに失敗したまま配ると、外れた接続は切断しても退室にならず、在室者が残る。全員が抜けて猶予つきの削除で
-    閉じたルームにも配る（残っている観覧へ。配らないと観覧は外れず、閉じたルームを見たまま接続も閉じない）。
+    閉じるのに失敗したまま配ると、外れた接続は切断しても退室にならず、在室者が残る。閉じた後の配信の失敗は記録するだけで
+    呼び出し側を失敗にしない（`_notify_room_deleted`。`room_notify_failed`）。全員が抜けて猶予つきの削除で閉じたルームにも
+    配る（残っている観覧へ。配らないと観覧は外れず、閉じたルームを見たまま接続も閉じない）。
+  - 外れた接続へは、外れる前に積まれていた配信（同じルームの 2 通目の `room_deleted` など）も渡さない（`room_send` などが
+    `_room` の無い接続では何もしない）。
+  - 知らせを取りこぼした接続（入室と閉じるのが行き違った · 配るのに失敗した）は、閉じていることに気付いたら（操作 ·
+    ホスト宛ての配信での `RoomLostError`、観覧は結び付いた直後に在室情報を確かめ直す）、自分にだけ `room_deleted` を
+    返して外れる（`_room_gone`。閉じたのが自分なら、ふつうどおり全員へ配る）。
   - 1 つのルームの人数は `MAX_ROOM_MEMBERS`（200。離席中の人も数える）まで。入室のたびに全員へ一覧を配るので、
     上限が無いと人数の 3 乗で増える配信で worker を止められる。満員の `join` には `failed_join` を返して閉じる
     （プロトコルは変えない。拡張機能は「ルームに参加できませんでした」を出す）。戻る `join`（`resume_token`）は数えずに通す。
@@ -276,7 +283,10 @@ Helm が Service 名 `<release>-django` を渡す）。
     「続きから」で再開できる。2 段で行う。まず常設ルームの行をロックした 1 つのトランザクションで、コードを変え、集まりとの
     結び付きを外してしおりを書く（`session_closed`。その間に前の URL で「続きから」· 読み込みをさせず、外した後の集まりからは
     新しいコードを引けない）。次に集まりをふつうに閉じて知らせる（`close_and_notify`）。ルームの行は 1 段目でロックしない
-    （ルームを閉じる処理は ルーム → 常設ルーム の順にロックするので、逆の順で待ち合わない）。
+    （ルームを閉じる処理は ルーム → 常設ルーム の順にロックするので、逆の順で待ち合わない）。ロックの問い合わせには
+    集まりを結合しない（`select_related`）。読み込み · 「続きから」がロックを持っている間に待つと、PostgreSQL はロックした
+    行だけを読み直し、結合した集まりは待つ前のまま返すので、新しく結び付いた集まりを見落とす。2 段目が失敗しても
+    URL はもう変わっているので、`room_close_failed` を記録して新しいコードを返す（外れた集まりは空になるか寿命で閉じる）。
   - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
     オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `closing.delete_fixed_room` を通す。
   - 今の状態（`live` · `idle` · `empty`）は列に持たず、集まり · 在室情報 · しおりから `fixed_rooms.status` が決める。view は

@@ -252,7 +252,7 @@ def _room_fields(room: Room, **fields) -> dict:
     return {"service": room.service, "room_id": str(room.room_id), **fields}
 
 
-async def _close_room(room: Room, *, reason: str, sender: str = "") -> None:
+async def _close_room(room: Room, *, reason: str) -> None:
     """ルームを閉じてから、全員へ ``room_deleted`` を送る。``reason`` はログ用。
 
     閉じてから知らせる。知らせを受けた接続はルームから外れる（``_detach``）ので、閉じるのに失敗した
@@ -260,13 +260,12 @@ async def _close_room(room: Room, *, reason: str, sender: str = "") -> None:
     """
     _cancel_pending_room_delete(_group_of(room))
     await repository.close_room(room)
-    await _group_send(
-        room, ServerMessage(message_type="room_deleted"), RoomSend, sender=sender
-    )
     logger.info(
         "room closed",
         extra=_room_fields(room, event="room_closed", reason=reason),
     )
+    # 閉じた後なので、配れなくても（チャンネルレイヤの失敗）呼び出し側を失敗にしない。
+    await _notify_room_deleted(room)
 
 
 async def _close_abandoned_room(room: Room, previous: Room | None) -> None:
@@ -304,7 +303,7 @@ async def _after_departure(
     退室した接続（``sender``）からも、戻らなかった離席者の掃除からも呼ぶ。
     """
     if user.is_host and owner_leave_delete:
-        await _close_room(room, reason="owner_left", sender=sender)
+        await _close_room(room, reason="owner_left")
         return
     users = await repository.list_users(room)
     if not users:
@@ -524,7 +523,7 @@ def _member_action(request_model: type[BaseModel] | None = None):
             try:
                 await handler(self, room, user, *args)
             except RoomLostError:
-                await self._room_lost(room)
+                await self._room_gone(room)
 
         return wrapper
 
@@ -1020,6 +1019,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             await self.close()
             return
         await self._enter(room, None)
+        if not await repository.room_exists(room):
+            # 探してから結び付くまでの間に閉じた（その知らせはグループに入る前に配られていた）。
+            await self._room_gone(room)
+            return
         logger.info(
             "spectator joined", extra=self._log_fields(event="spectator_joined")
         )
@@ -1161,10 +1164,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     @_member_action()
     async def delete_room(self, room, user):
-        """ホストだけが実行できる。全員へ ``room_deleted`` を送ってから削除する。"""
+        """ホストだけが実行できる。ルームを閉じてから、全員（ホストも）へ ``room_deleted`` を送る。"""
         await repository.refresh(user)
         if user.is_host:
-            await _close_room(room, reason="host_delete", sender=self.channel_name)
+            await _close_room(room, reason="host_delete")
 
     @_member_action(RoomSetting)
     async def update_setting(self, room, user, request: RoomSetting):
@@ -1188,22 +1191,26 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
     # 閉じた後に届いた配信は送らない（close の後の send は ASGI サーバが例外にする）。
 
+    # ルームから外れた接続（``_detach`` · 退室の後始末の後）へは配らない。外れる前に積まれていた配信
+    # （同じルームの 2 通目の ``room_deleted`` など）が後から届く。
+
     async def room_send(self, data: dict):
-        if self._closing:
+        room = self._room
+        if self._closing or room is None:
             return
         response = data["response"]
         await self._deliver(response)
         if _is_room_deleted(response):
-            await self._detach()
+            await self._detach(room)
 
     async def setting_send(self, data: dict):
-        if self._closing:
+        if self._closing or self._room is None:
             return
         self._setting = RoomSetting.model_validate(data["response"])
         await self._deliver(data["response"])
 
     async def group_send(self, data: dict):
-        if self._closing:
+        if self._closing or self._room is None:
             return
         if self.channel_name != data["sender_channel_name"]:
             await self._deliver(data["response"])
@@ -1211,13 +1218,17 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def host_send(self, data: dict):
         if self._closing:
             return
-        user = self._user
-        if user is None or self.channel_name == data["sender_channel_name"]:
+        room, user = self._room, self._user
+        if (
+            room is None
+            or user is None
+            or self.channel_name == data["sender_channel_name"]
+        ):
             return
         try:
             await repository.refresh(user)
         except RoomLostError:
-            await self._room_lost(self._room)
+            await self._room_gone(room)
             return
         if user.is_host:
             await self.send_json(data["response"])
@@ -1247,17 +1258,15 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             response = spectator_response
         await self.send_json(response)
 
-    async def _detach(self) -> None:
-        """ルームが閉じた（``room_deleted`` を送った）。この接続をルームから外す。
+    async def _detach(self, room: Room) -> None:
+        """ルーム ``room`` が閉じた（``room_deleted`` を送った）。この接続をルームから外す。
 
         外さないと、閉じたルームへの action が届き続ける。リアクションの数は Redis に 72 時間残るキーを
         作り直し、``delete_room`` は閉じたルームを閉じ直す DB のトランザクションになる。外した接続は
         別のルームへは入れず（``_entered``）、しばらくして閉じる（``_watch_idle``）。
         """
-        room = self._room
         self._room = self._user = None
-        if room is not None:
-            await self.channel_layer.group_discard(_group_of(room), self.channel_name)
+        await self.channel_layer.group_discard(_group_of(room), self.channel_name)
         self._watch_idle()
 
     def _watch_idle(self) -> None:
@@ -1366,6 +1375,16 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             room, ServerMessage(message_type="room_deleted"), RoomSend
         )
         return True
+
+    async def _room_gone(self, room: Room) -> None:
+        """入っているルームが閉じていた（在室情報が無い）。閉じて、まだなら知らせ、この接続をルームから外す。
+
+        閉じたのが別の処理なら、その ``room_deleted`` を取りこぼしている（入室と閉じるのが行き違った ·
+        配るのに失敗した）。この接続へ直接知らせて外す（外さないと、閉じたルームに結び付いたまま残る）。
+        """
+        if not await self._room_lost(room):
+            await self._reply(ServerMessage(message_type="room_deleted"))
+            await self._detach(room)
 
     async def _leave(
         self, close_code: int | None = None, *, may_return: bool = False

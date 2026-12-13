@@ -157,10 +157,10 @@ class TestIdleConnections:
         ],
     )
     async def test_entering_stops_the_timer(self, enter, monkeypatch):
-        """create · join · spectate を受けたら止める。時間がたっても、入室した接続は閉じない。
+        """入室した接続（作成 · 参加 · 観覧）は、時間がたっても閉じない。
 
-        入室の処理（DB · Redis）の途中で切れないよう、止めるのは処理を始めたとき。待ち時間は入室より前から
-        短くしておき、入室で止めなければ閉じることを確かめる。
+        待ち時間は入室より前から短くしておく（入室でタイマーを止めなければ閉じる）。入室の処理の途中で
+        切れないことは ``test_a_slow_entry_is_not_cut_off``。
         """
         monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.3)
         sender = await connect()
@@ -190,23 +190,37 @@ class TestIdleConnections:
             assert (await recv_until(entered, "video_operation"))["operation"] == "seek"
         await disconnect(*{sender, entered})
 
-    async def test_a_slow_entry_is_not_cut_off(self, monkeypatch):
-        """入室の処理（DB · Redis）が待ち時間より長くかかっても、途中で閉じない。"""
-        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
-        create_room = repository.create_room
-
-        async def slow_create_room(*args, **kwargs):
-            await asyncio.sleep(consumers.IDLE_TIMEOUT_SECONDS * 4)
-            return await create_room(*args, **kwargs)
-
-        monkeypatch.setattr(repository, "create_room", slow_create_room)
+    @pytest.mark.parametrize(
+        ("enter", "slow_step"),
+        [
+            pytest.param("create", "create_room", id="create"),
+            pytest.param("join", "get_alive_room", id="join"),
+            pytest.param("spectate", "get_alive_room", id="spectate"),
+        ],
+    )
+    async def test_a_slow_entry_is_not_cut_off(self, enter, slow_step, monkeypatch):
+        """入室の処理（DB · Redis）が待ち時間より長くかかっても、途中で閉じない（受けたときにタイマーを止める）。"""
         host = await connect()
+        room_id = (await create(host))["room_id"]
+        monkeypatch.setattr(consumers, "IDLE_TIMEOUT_SECONDS", 0.05)
+        step = getattr(repository, slow_step)
 
-        created = await create(host)
+        async def slow_step_then(*args, **kwargs):
+            await asyncio.sleep(consumers.IDLE_TIMEOUT_SECONDS * 4)
+            return await step(*args, **kwargs)
 
-        assert created["user"]["is_host"]
-        await round_trip(host)
-        await disconnect(host)
+        monkeypatch.setattr(repository, slow_step, slow_step_then)
+        entering = await connect()
+
+        if enter == "create":
+            assert (await create(entering))["user"]["is_host"]
+            await round_trip(entering)
+        elif enter == "join":
+            assert (await join(entering, room_id))["room_id"] == room_id
+            await round_trip(entering)
+        else:
+            assert (await spectate(entering, room_id))["room_id"] == room_id
+        await disconnect(host, entering)
 
     async def test_a_connection_left_in_a_closed_room_is_closed(self, monkeypatch):
         """ルームが閉じた後も開いたままの接続は、しばらくして閉じる。"""
