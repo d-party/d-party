@@ -4,12 +4,13 @@
 チャンネルレイヤ越しに配る（``notify.py``）。
 """
 
+import functools
 import logging
 
 from django.db import transaction
 
 from . import fixed_rooms, presence
-from .models import FixedRoom
+from .models import FixedRoom, Room
 from .notify import notify_room_deleted
 from .repository import close_room_now
 
@@ -69,20 +70,27 @@ def rotate_fixed_room(fixed: FixedRoom) -> FixedRoom:
         # コードだけを書く（``update_fields``）ので、上で書いたしおり · 結び付きは上書きしない。
         fixed_rooms.rotate(locked)
     if live is not None:
-        try:
-            close_and_notify(
-                live.room_id, service=live.service, reason="fixed_room_rotated"
-            )
-        except Exception:
-            logger.exception(
-                "failed to close the session of a fixed room after a new URL",
-                extra={
-                    "event": "room_close_failed",
-                    "service": live.service,
-                    "room_id": str(live.room_id),
-                },
-            )
+        _close_session(live, reason="fixed_room_rotated")
     return FixedRoom.objects.select_related("session").get(pk=fixed.pk)
+
+
+def _close_session(room: Room, *, reason: str) -> None:
+    """常設ルームから外した集まりを閉じて知らせる。失敗しても（DB · Redis の一時的な失敗）記録するだけ。
+
+    常設ルームの側はもう書き終えている（再発行 · 削除はコミット済み）ので、呼び出し側を失敗にしない。
+    外れた集まりは、空になるか寿命（24 時間）で閉じる。
+    """
+    try:
+        close_and_notify(room.room_id, service=room.service, reason=reason)
+    except Exception:
+        logger.exception(
+            "failed to close the session of a fixed room",
+            extra={
+                "event": "room_close_failed",
+                "service": room.service,
+                "room_id": str(room.room_id),
+            },
+        )
 
 
 def delete_fixed_room(fixed: FixedRoom) -> None:
@@ -98,7 +106,9 @@ def delete_fixed_room(fixed: FixedRoom) -> None:
         if locked is None:
             return
         live = fixed_rooms.delete(locked)
-    if live is not None:
-        close_and_notify(
-            live.room_id, service=live.service, reason="fixed_room_deleted"
-        )
+        if live is not None:
+            # 閉じるのは、常設ルームを消したことがコミットされた後（管理画面の削除は、呼び出し側がトランザクションで
+            # 包んでいる）。常設ルームの行を持ったままルームの行を待たない（ルームを閉じる処理と逆の順になる）。
+            transaction.on_commit(
+                functools.partial(_close_session, live, reason="fixed_room_deleted")
+            )

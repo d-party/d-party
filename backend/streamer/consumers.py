@@ -779,8 +779,24 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             await _close_abandoned_room(room, previous)
             raise
         await self._enter(room, user)
-        if request.fixed_code and await self._closed_before_entering(room, previous):
-            return
+        try:
+            await self._finish_create(room, user, request, arrived, previous)
+        except RoomLostError:
+            # 作った集まりが、入り終える前に閉じられた（常設ルームの URL の再発行が重なった）。
+            await self._lost_while_creating(room, previous)
+
+    async def _finish_create(
+        self,
+        room: Room,
+        user: Member,
+        request: CreateRequest,
+        arrived: int | None,
+        previous: Room | None,
+    ) -> None:
+        """入った後の ``create`` の残り（応答 · 再生状態 · 前の集まりの移動）。集まりが閉じていたら ``RoomLostError``。"""
+        if request.fixed_code and not await repository.room_exists(room):
+            # 常設ルームの集まりは、読み込んでから入り終えるまでの間に、ほかの処理が閉じうる。
+            raise RoomLostError(room)
         logger.info(
             "room created",
             extra=self._log_fields(
@@ -805,17 +821,14 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         if previous is not None:
             await self._move_session(previous, room, user)
 
-    async def _closed_before_entering(self, room: Room, previous: Room | None) -> bool:
-        """読み込んだ常設ルームの集まりが、入り終える前に閉じられていた（URL の再発行など）なら、知らせて ``True``。
+    async def _lost_while_creating(self, room: Room, previous: Room | None) -> None:
+        """作った集まりが入り終える前に閉じられていた。知らせて外れる。
 
         前の集まりは移す先が無くなったので、移さずに閉じる（いた人には ``room_deleted``）。
         """
-        if await repository.room_exists(room):
-            return False
         if previous is not None:
             await _close_room(previous, reason="replaced")
         await self._room_gone(room)
-        return True
 
     async def _load_fixed_room(
         self, request: CreateRequest, part_id: str
@@ -945,13 +958,14 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             # 自分で選んだ場合も、同時に入った接続や委譲に選ばれていた場合も、ここで分かる。
             await repository.refresh(user)
         except RoomLostError:
-            if not await self._room_lost(room):
-                # 閉じたのは別の処理（入室を書く前に閉じ始めていた猶予つきの削除など）で、知らせは
-                # 届かない。join に答えないまま残さない。もうグループにいるので、閉じた後に届く配信
-                # （猶予つきの削除が配る ``room_deleted`` など）は送らない（``_closing``）。
-                await self._reply(ServerMessage(message_type="failed_join"))
-                self._closing = True
-                await self.close()
+            # 入ろうとしたルームが閉じていた（入室を書く前に閉じ始めていた猶予つきの削除など）。閉じたのが
+            # 自分でも別の処理でも、まだ join に答えていないので ``failed_join`` で答えて閉じる（全員への
+            # 知らせは配れないことがあり、届くのを当てにすると答えないまま残る）。もうグループにいるので、
+            # 閉じた後に届く配信（``room_deleted`` など）は送らない（``_closing``）。
+            await self._room_lost(room)
+            await self._reply(ServerMessage(message_type="failed_join"))
+            self._closing = True
+            await self.close()
             return
         logger.info("user joined", extra=self._log_fields(user, event="user_joined"))
         wire_user = _wire_user(user)
@@ -1402,16 +1416,17 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
 
         閉じたのが別の処理なら、その ``room_deleted`` を取りこぼしている（入室と閉じるのが行き違った ·
         配るのに失敗した）。この接続にも知らせて外す（外さないと、閉じたルームに結び付いたまま残る）。
-        気付くのは 1 回だけ（知らせが届くまでの間の操作では、閉じ直さない）。
+
+        閉じ直す（DB のトランザクション）のは最初に気付いたときだけ。自分への知らせは気付くたびに積む（積んだ
+        知らせが届かないことがある。pub/sub のチャンネルレイヤは、受け手がつなぎ直している間の配信を落とす）。
+        外れた後に届く 2 通目以降は ``room_send`` が捨てる。
         """
-        if self._room_gone_noticed:
-            return
-        await self._room_lost(room)
-        self._room_gone_noticed = True
-        # 閉じたのが自分なら全員へ配っている（自分にも届く）が、配れなかったときのために、自分の列にも積む
-        # （2 通目は外れた後に届くので ``room_send`` が捨てる）。この接続へ直接は送らない。先に積まれていた配信
-        # （常設ルームの ``room_moved`` など）より前に届けると、外れた後に届くそれらが捨てられて消える。
-        # 届けるのも外すのも ``room_send``。
+        if not self._room_gone_noticed:
+            await self._room_lost(room)
+            self._room_gone_noticed = True
+        # 閉じたのが自分なら全員へ配っている（自分にも届く）が、配れなかったときのために、自分の列にも積む。
+        # この接続へ直接は送らない。先に積まれていた配信（常設ルームの ``room_moved`` など）より前に届けると、
+        # 外れた後に届くそれらが捨てられて消える。届けるのも外すのも ``room_send``。
         try:
             await self.channel_layer.send(
                 self.channel_name,
@@ -1422,9 +1437,12 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             )
         except Exception:
             logger.exception(
-                "failed to notify a connection of its closed room",
+                "failed to queue the notice of a closed room",
                 extra=self._log_fields(room=room, event="room_notify_failed"),
             )
+            # 積めないなら、先に積まれていた配信も届かない。直接知らせて外す。
+            await self._reply(ServerMessage(message_type="room_deleted"))
+            await self._detach(room)
 
     async def _leave(
         self, close_code: int | None = None, *, may_return: bool = False

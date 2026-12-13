@@ -411,7 +411,9 @@ def test_paths_are_resources_and_methods_are_the_operations(method, path, expect
     assert response.status_code == expected
 
 
-def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
+def test_deleting_closes_the_session_and_forgets_everything(
+    monkeypatch, django_capture_on_commit_callbacks
+):
     notified = []
     monkeypatch.setattr(
         closing,
@@ -423,7 +425,9 @@ def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
     room = _load(code)
 
     assert _client(_key()).delete(f"{BASE}/{code}").status_code == 403
-    response = _client(key).delete(f"{BASE}/{code}")
+    # 集まりを閉じるのは、常設ルームを消したことがコミットされた後。
+    with django_capture_on_commit_callbacks(execute=True):
+        response = _client(key).delete(f"{BASE}/{code}")
 
     assert response.status_code == 204
     assert not FixedRoom.objects.filter(code=code).exists()

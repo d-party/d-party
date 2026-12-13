@@ -345,6 +345,40 @@ async def test_a_session_closed_before_its_loader_enters_ends_both_sessions(
 
 
 @ws
+async def test_a_session_closed_while_its_loader_finishes_entering_ends_both_sessions(
+    monkeypatch,
+):
+    """入った直後の確かめの後で閉じられても（再生状態を始める所で気付く）、読み込んだ人へは ``room_deleted`` を返し、
+    前の集まりは移さずに閉じる（想定外の例外で切らない）。"""
+    fixed = await database_sync_to_async(_fixed)()
+    first_host = await connect()
+    first = await _load(first_host, fixed.code)
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    async def still_there(room):
+        # 入った直後の確かめは通った（その後で閉じられた）ことにする。
+        return True
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    monkeypatch.setattr(repository, "room_exists", still_there)
+    loader = await connect()
+
+    second = await _load(loader, fixed.code)
+
+    assert second == {"action": "server_message", "message_type": "room_deleted"}
+    deleted = await recv_until(first_host, "server_message")
+    assert deleted["message_type"] == "room_deleted"
+    assert not await is_alive(first["room_id"])
+    await loader.disconnect()
+    await first_host.disconnect()
+
+
+@ws
 async def test_an_ordinary_room_says_nothing_about_fixed_rooms():
     host = await connect()
     await host.send_json_to(
@@ -1163,17 +1197,41 @@ def test_deleting_closes_a_session_bound_while_waiting_for_the_lock():
     assert not Room.objects.alive().filter(pk=results["bound"]).exists()
 
 
-@pytest.mark.django_db
-def test_deleting_a_fixed_room_twice_does_nothing_the_second_time(monkeypatch):
-    """もう消えた常設ルームの削除（管理画面とオーナーの削除が重なった）は、何もしない。"""
+@pytest.mark.django_db(transaction=True)
+def test_deleting_a_fixed_room_already_gone_does_nothing(monkeypatch, caplog):
+    """もう消えた常設ルームの削除（管理画面とオーナーの削除が重なった）は、手元の古い行が覚えている集まりを閉じに
+    行かない · 削除を記録し直さない（行をロックして読み直し、無ければ何もしない）。"""
+    caplog.set_level(logging.INFO, logger="streamer.fixed_rooms")
     fixed = _fixed()
-    closing.delete_fixed_room(FixedRoom.objects.get(pk=fixed.pk))
+    room = _session(fixed)
+    # 古い行（続いている集まりを覚えている）を持ったまま、ほかの処理が行を消した。
+    stale = FixedRoom.objects.select_related("session").get(pk=fixed.pk)
+    FixedRoom.objects.filter(pk=fixed.pk).delete()
     closed = []
     monkeypatch.setattr(
         closing, "close_and_notify", lambda *args, **kwargs: closed.append(args)
     )
 
-    closing.delete_fixed_room(fixed)
+    closing.delete_fixed_room(stale)
 
     assert closed == []
+    assert Room.objects.alive().filter(pk=room.pk).exists()
+    assert events(caplog, "fixed_room_deleted", logger="streamer.fixed_rooms") == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_failure_to_close_the_deleted_session_is_only_logged(monkeypatch, caplog):
+    """常設ルームを消した後、集まりを閉じるのに失敗しても（DB · Redis の一時的な失敗）、削除は失敗にしない（記録だけ）。"""
+    fixed = _fixed()
+    _session(fixed)
+
+    def failing_close(room_id, **fields):
+        raise DatabaseError("connection lost")
+
+    monkeypatch.setattr(closing, "close_and_notify", failing_close)
+
+    closing.delete_fixed_room(FixedRoom.objects.get(pk=fixed.pk))
+
     assert not FixedRoom.objects.filter(pk=fixed.pk).exists()
+    (record,) = events(caplog, "room_close_failed", logger="streamer.closing")
+    assert record.levelname == "ERROR"

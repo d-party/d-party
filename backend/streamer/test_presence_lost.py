@@ -361,10 +361,11 @@ class TestMissedNotice:
         assert len(closed) == 1
         await party.close()
 
-    async def test_a_notice_that_cannot_be_queued_is_only_logged(
+    async def test_a_notice_that_cannot_be_queued_is_sent_directly(
         self, monkeypatch, caplog
     ):
-        """チャンネルレイヤが落ちていて、全員への知らせも自分への知らせも積めなくても、記録するだけで接続は落とさない。"""
+        """チャンネルレイヤが落ちていて、全員への知らせも自分の列への知らせも積めないときは、記録して、この接続へ
+        直接知らせて外す（積めないなら先に積まれていた配信も届かないので、追い越しを気にしなくてよい）。"""
         party = await room_with_guests()
         guest = party.guests[0]
         presence._client().delete(*presence._keys(party.room_id))
@@ -384,7 +385,73 @@ class TestMissedNotice:
 
         await send_action(guest, "video_operation", operation="play", option=PLAYING)
 
+        assert await guest.receive_json_from() == ROOM_DELETED
+        # 外れているので、続けて操作しても何も起きない。
+        await send_action(guest, "video_operation", operation="play", option=PLAYING)
         assert await received_before_a_rejection(guest) == []
         assert not await is_alive(party.room_id)
         assert len(events(caplog, "room_notify_failed")) == 2
         await party.close()
+
+    async def test_a_lost_notice_is_queued_again_on_the_next_notice(self, monkeypatch):
+        """積んだ知らせが届かなかったら（pub/sub のチャンネルレイヤは、受け手がつなぎ直している間の配信を落とす）、
+        次に気付いたとき（ゲストの ping など）にもう一度積む。閉じ直しはしない。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+        await database_sync_to_async(repository.close_room_now)(party.room_id)
+        layer = get_channel_layer()
+        send = layer.send
+        dropped: list[dict] = []
+
+        async def drop_the_first_notice(channel, message):
+            if message.get("type") == "room_send" and not dropped:
+                dropped.append(message)
+                return None
+            return await send(channel, message)
+
+        monkeypatch.setattr(layer, "send", drop_the_first_notice)
+        closed: list[object] = []
+        close_room = repository.close_room
+
+        async def counting_close_room(room):
+            closed.append(room.room_id)
+            return await close_room(room)
+
+        monkeypatch.setattr(repository, "close_room", counting_close_room)
+
+        await send_action(guest, "video_operation", operation="play", option=PLAYING)
+        assert await received_before_a_rejection(guest) == []
+        await send_action(guest, "ping", client_time=1.0)
+
+        assert await guest.receive_json_from() == ROOM_DELETED
+        assert len(dropped) == 1
+        assert len(closed) == 1
+        await party.close()
+
+    async def test_a_join_that_finds_the_room_lost_is_answered_with_failed_join(
+        self, monkeypatch
+    ):
+        """入室を書いた後でルームが無いと気付いた join は、閉じたのが自分でも ``failed_join`` で答えて閉じる（全員への
+        知らせが届くのを当てにしない。閉じた後に届く知らせは送らない）。ほかの在室者へは ``room_deleted``。"""
+        party = await room_with_guests()
+        ensure_host = repository.ensure_host
+
+        async def ensure_host_then_lose_presence(room):
+            chosen = await ensure_host(room)
+            # 入室を書いた後で、在室情報が消えた（Redis の再起動など）。ルームの行はまだ続いている。
+            presence._client().delete(*presence._keys(room.room_id))
+            return chosen
+
+        monkeypatch.setattr(repository, "ensure_host", ensure_host_then_lose_presence)
+        newcomer = await connect()
+
+        await send_action(newcomer, "join", room_id=party.room_id, user_name="late")
+
+        assert await newcomer.receive_json_from() == {
+            "action": "server_message",
+            "message_type": "failed_join",
+        }
+        assert (await newcomer.receive_output())["type"] == "websocket.close"
+        assert await recv_until(party.host, "server_message") == ROOM_DELETED
+        assert not await is_alive(party.room_id)
+        await disconnect(newcomer, *party.members)

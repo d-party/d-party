@@ -97,13 +97,24 @@ def test_fixed_room_code_is_read_only(admin_client):
     assert fixed.code in response.content.decode()
 
 
-def test_deleting_a_fixed_room_closes_its_session(admin_client, notified):
-    """オーナーが消すときと同じく、続いている集まりを閉じて、いた人へ知らせる。"""
+def test_deleting_a_fixed_room_closes_its_session(
+    admin_client, notified, django_capture_on_commit_callbacks
+):
+    """オーナーが消すときと同じく、続いている集まりを閉じて、いた人へ知らせる。
+
+    管理画面の削除はトランザクションで包まれているので、閉じるのは常設ルームを消したことがコミットされた後。
+    """
     fixed, room = _watching("金曜アニメ会")
 
-    response = admin_client.post(
-        reverse("admin:streamer_fixedroom_delete", args=[fixed.pk]), {"post": "yes"}
-    )
+    with django_capture_on_commit_callbacks() as callbacks:
+        response = admin_client.post(
+            reverse("admin:streamer_fixedroom_delete", args=[fixed.pk]),
+            {"post": "yes"},
+        )
+    # コミットの前は、まだ閉じていない（常設ルームの行を持ったままルームの行を待たない）。
+    assert Room.objects.alive().filter(pk=room.pk).exists()
+    for callback in callbacks:
+        callback()
 
     assert response.status_code == 302
     assert not FixedRoom.objects.exists()
@@ -114,20 +125,21 @@ def test_deleting_a_fixed_room_closes_its_session(admin_client, notified):
 
 
 def test_deleting_fixed_rooms_in_bulk_closes_only_their_sessions(
-    admin_client, notified
+    admin_client, notified, django_capture_on_commit_callbacks
 ):
     deleted, deleted_room = _watching("金曜アニメ会")
     idle = fixed_rooms.create(_owner(), "家族用")
     kept, kept_room = _watching("深夜の映画部")
 
-    response = admin_client.post(
-        reverse("admin:streamer_fixedroom_changelist"),
-        {
-            "action": "delete_selected",
-            "_selected_action": [str(deleted.pk), str(idle.pk)],
-            "post": "yes",
-        },
-    )
+    with django_capture_on_commit_callbacks(execute=True):
+        response = admin_client.post(
+            reverse("admin:streamer_fixedroom_changelist"),
+            {
+                "action": "delete_selected",
+                "_selected_action": [str(deleted.pk), str(idle.pk)],
+                "post": "yes",
+            },
+        )
 
     assert response.status_code == 302
     assert list(FixedRoom.objects.all()) == [kept]
