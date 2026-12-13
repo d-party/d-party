@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { type LucideIcon, Settings as SettingsIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -86,19 +86,17 @@ export function PopupApp({
       <Announcements load={loadAnnouncements} itemClassName="px-4" />
 
       <Tabs value={tab} onValueChange={changeTab} className="min-h-0 gap-0">
-        <TooltipProvider delayDuration={300}>
-          <TabsList className="mx-4 mt-3 w-auto shrink-0">
-            {TABS.map(({ value, label, icon }) => (
-              <IconTab
-                key={value}
-                value={value}
-                label={label}
-                icon={icon}
-                active={tab === value}
-              />
-            ))}
-          </TabsList>
-        </TooltipProvider>
+        <TabsList className="h-auto shrink-0 rounded-none border-b bg-transparent p-0">
+          {TABS.map(({ value, label, icon }) => (
+            <LabeledTab
+              key={value}
+              value={value}
+              label={label}
+              icon={icon}
+              active={tab === value}
+            />
+          ))}
+        </TabsList>
 
         {/* The 実績 panel is in the flow, so it scrolls with this box; the
             overlays fill the box and scroll on their own. */}
@@ -184,10 +182,11 @@ function OpenSettingsTabLink(): React.JSX.Element {
 }
 
 /**
- * Shows the label only while active so four tabs fit the 360px popup. Inactive
- * tabs show it as a tooltip.
+ * アイコンの下に名前を出すタブ。名前はいつも出す（アイコンだけでは、マウスを乗せるまで何のタブか
+ * 分からない）。5 つで幅を等分するので、選び直しても位置が動かない。選んでいるタブはアイコンを
+ * 赤くし、下の線で示す。線は選んだタブへ滑らせる。
  */
-function IconTab({
+function LabeledTab({
   value,
   label,
   icon: Icon,
@@ -199,41 +198,27 @@ function IconTab({
   active: boolean;
 }): React.JSX.Element {
   const reduce = useReducedMotion();
-  // Always render the Tooltip so the subtree is not remounted (that would cut the
-  // label transition). `open` is always a boolean to keep it controlled.
-  const [open, setOpen] = useState(false);
   return (
-    <Tooltip open={active ? false : open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>
-        {/* Wrapping in TooltipTrigger makes Radix Tooltip stamp its own
-            data-state on the button, clobbering Tabs' data-state="active" — so
-            the data-[state=active] styles in TabsTrigger no longer fire. Drive
-            the active styling from our own `active` prop instead. */}
-        <TabsTrigger
-          value={value}
-          aria-label={label}
-          className={active ? "bg-card text-foreground shadow-sm" : undefined}
-        >
-          <Icon className="size-4 shrink-0" aria-hidden />
-          <AnimatePresence initial={false}>
-            {active && (
-              <motion.span
-                key="label"
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: "auto", opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={
-                  reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
-                }
-                className="inline-block overflow-hidden whitespace-nowrap"
-              >
-                {label}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </TabsTrigger>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <TabsTrigger
+      value={value}
+      className="group relative flex-col gap-1 rounded-none px-0 py-[7px] text-[11px] leading-none hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+    >
+      <Icon
+        className="size-[18px] shrink-0 group-data-[state=active]:text-primary"
+        aria-hidden
+      />
+      <span>{label}</span>
+      {active && (
+        // タブの並びの下の線（border-b）に重ねる。
+        <motion.span
+          layoutId="popup-tab-indicator"
+          aria-hidden
+          className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-primary"
+          transition={
+            reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
+          }
+        />
+      )}
+    </TabsTrigger>
   );
 }
