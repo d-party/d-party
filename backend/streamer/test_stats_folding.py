@@ -2,6 +2,7 @@
 
 import datetime
 import logging
+import threading
 
 import pytest
 from django.db import DatabaseError
@@ -19,6 +20,7 @@ from .factories import (
 )
 from .models import ANIME_STORE, DMM_TV, DailyReactionStat, Room
 from .reactions import add_reaction_counts
+from .testing import in_thread, wait_until_blocked
 
 pytestmark = pytest.mark.django_db
 
@@ -78,6 +80,56 @@ def test_a_room_closed_twice_is_counted_once():
 
     assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
     assert pending_reactions(room) == 0
+
+
+@pytest.mark.django_db(transaction=True)
+class TestClosingAtOnce:
+    """終了が本当に並んだとき（別々のワーカーが同じルームを同時に閉じる）。ルームの行のロックが守る。"""
+
+    def test_a_room_closed_by_two_workers_at_once_is_counted_once(self, monkeypatch):
+        """2 つのワーカーが同じルームを同時に閉じても、統計へ足すのは 1 回だけ。
+
+        先に閉じ始めた方がルームの行をロックしているので、後の方はそれが終わるのを待ち、閉じ終えた
+        ルームを見て何もしない。先の方を統計へ足す途中で止め、後の方がロックを待ち始めてから進める
+        （ロックが無ければ、後の方は待たずに同じ分を足して閉じ終え、先の方も足す）。
+        """
+        room = AnimeRoomFactory()
+        react(room, "S")
+        inside, release = threading.Event(), threading.Event()
+        original = repository.add_reaction_counts
+
+        def add_after_a_pause(service, counts):
+            # 先に閉じ始めた方だけを止める。
+            if not inside.is_set():
+                inside.set()
+                release.wait(10)
+            original(service, counts)
+
+        monkeypatch.setattr(repository, "add_reaction_counts", add_after_a_pause)
+        results: dict[str, object] = {}
+        threads = []
+        try:
+            threads.append(
+                in_thread(
+                    lambda: repository.close_room_now(room.room_id), results, "first"
+                )
+            )
+            assert inside.wait(10)
+            threads.append(
+                in_thread(
+                    lambda: repository.close_room_now(room.room_id), results, "second"
+                )
+            )
+            wait_until_blocked(threads[1])
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(10)
+        assert not any(thread.is_alive() for thread in threads)
+
+        assert results == {"first": True, "second": False}
+        assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
+        assert pending_reactions(room) == 0
 
 
 def test_a_failed_close_keeps_the_counts_for_the_next_try(monkeypatch):

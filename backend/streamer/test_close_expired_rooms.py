@@ -21,6 +21,7 @@ from .models import (
     DMM_TV,
     Room,
 )
+from .testing import events
 
 
 def _make_room(age: datetime.timedelta, *, users: int = 1) -> Room:
@@ -56,21 +57,13 @@ def capture_info(caplog):
         caplog.set_level(logging.INFO, logger=name)
 
 
-def _events(caplog, event: str) -> list[logging.LogRecord]:
-    return [
-        r
-        for r in caplog.records
-        if r.name in LOGGERS and getattr(r, "event", None) == event
-    ]
-
-
 def _closed_count(caplog) -> int:
-    (summary,) = _events(caplog, "expired_rooms_closed")
+    (summary,) = events(caplog, "expired_rooms_closed", LOGGERS)
     return summary.rooms
 
 
-def _is_alive(room: Room | Room) -> bool:
-    return type(room).objects.alive().filter(pk=room.pk).exists()
+def _is_alive(room: Room) -> bool:
+    return Room.objects.alive().filter(pk=room.pk).exists()
 
 
 @pytest.mark.django_db
@@ -155,7 +148,7 @@ def test_room_closed_by_a_concurrent_run_is_not_counted_or_notified(
 
     assert notified == []
     assert _closed_count(caplog) == 0
-    assert _events(caplog, "room_closed") == []
+    assert events(caplog, "room_closed", LOGGERS) == []
 
 
 @pytest.mark.django_db
@@ -174,10 +167,7 @@ def test_channel_layer_failure_does_not_fail_the_run(monkeypatch, caplog):
     assert not _is_alive(expired)
     assert _closed_count(caplog) == 1
     # 知らせるのは ``streamer/notify.py``（REST API の常設ルームの削除も使う）。
-    (failed,) = [
-        r for r in caplog.records if getattr(r, "event", None) == "room_notify_failed"
-    ]
-    assert failed.name == "streamer.notify"
+    (failed,) = events(caplog, "room_notify_failed", "streamer.notify")
     assert failed.levelno == logging.ERROR
     assert (failed.service, failed.room_id) == ("anime_store", str(expired.pk))
     assert f"failed to notify room {expired.pk}" in failed.getMessage()
@@ -197,14 +187,16 @@ def test_closes_expired_dmm_rooms_too(caplog):
     assert _is_alive(young) is True
     assert presence.count_members(young.room_id) == 2
     assert _is_alive(anime) is False
-    (summary,) = _events(caplog, "expired_rooms_closed")
+    (summary,) = events(caplog, "expired_rooms_closed", LOGGERS)
     assert (summary.rooms, summary.hours) == (2, 24)
     assert (
         summary.getMessage()
         == "closed 2 room(s) older than 24 hour(s), 0 room(s) without presence "
         "and 0 unused fixed room session(s)"
     )
-    closed = {(r.service, r.room_id, r.reason) for r in _events(caplog, "room_closed")}
+    closed = {
+        (r.service, r.room_id, r.reason) for r in events(caplog, "room_closed", LOGGERS)
+    }
     assert closed == {
         ("dmm_tv", str(expired.pk), "expired"),
         ("anime_store", str(anime.pk), "expired"),
@@ -252,9 +244,9 @@ def test_closes_rooms_whose_presence_is_gone(caplog):
 
     assert _is_alive(lost) is False
     assert _is_alive(kept) is True
-    (summary,) = _events(caplog, "expired_rooms_closed")
+    (summary,) = events(caplog, "expired_rooms_closed", LOGGERS)
     assert (summary.rooms, summary.presence_lost) == (0, 1)
-    closed = [(r.room_id, r.reason) for r in _events(caplog, "room_closed")]
+    closed = [(r.room_id, r.reason) for r in events(caplog, "room_closed", LOGGERS)]
     assert closed == [(str(lost.pk), "presence_lost")]
     message = async_to_sync(channel_layer.receive)("test-lost")
     assert message["response"]["message_type"] == "room_deleted"

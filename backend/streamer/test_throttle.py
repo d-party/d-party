@@ -5,10 +5,15 @@ import logging
 import pytest
 
 from . import throttle
-from .test_consumer_actions import OPTION, _drain, _room_with_guests
+from .factories import CREATE_OPTION
+from .testing import (
+    events,
+    received_before_a_notification,
+    received_before_a_reaction,
+    room_with_guests,
+    settled,
+)
 from .throttle import ActionThrottle, Rate, TokenBucket
-
-pytestmark = pytest.mark.django_db(transaction=True)
 
 # 拡張機能のホストは 5 秒ごとに video_operation を送る（RoomSession の HEARTBEAT_MS）。
 ACTION_HEARTBEAT_PER_SECOND = 1 / 5
@@ -66,77 +71,86 @@ def tight_reactions(monkeypatch):
     monkeypatch.setitem(throttle.ACTION_RATES, "reaction", Rate(burst=3, per_second=0))
 
 
-async def test_reactions_over_the_limit_are_not_broadcast(tight_reactions, caplog):
-    caplog.set_level(logging.WARNING, logger="streamer.consumers")
-    host, _, [(guest, _)] = await _room_with_guests("guest")
+@pytest.mark.django_db(transaction=True)
+class TestThrottledActions:
+    """consumer は上限を超えた action を、検証も配信もせずに黙って捨てる（接続は切らない）。"""
 
-    for _ in range(10):
-        await host.send_json_to(
-            {"action": "reaction", "reaction_type": "smile", "request_id": 1}
-        )
+    async def test_reactions_over_the_limit_are_not_broadcast(
+        self, tight_reactions, caplog
+    ):
+        """上限を超えたリアクションは配らず、捨てたことを 1 回だけ記録する。"""
+        caplog.set_level(logging.WARNING, logger="streamer.consumers")
+        party = await room_with_guests()
+        host, guest = party.host, party.guests[0]
 
-    received = [m for m in await _drain(guest) if m["action"] == "reaction"]
-    assert len(received) == 3
-    throttled = [
-        r for r in caplog.records if getattr(r, "event", None) == "action_throttled"
-    ]
-    # 捨てるたびではなく、接続と action の組ごとに 1 回だけ。
-    assert len(throttled) == 1
-    assert throttled[0].action == "reaction"
-    await host.disconnect()
-    await guest.disconnect()
-
-
-async def test_effects_are_limited_far_below_reactions():
-    """画面全体をおおうので、連打しても配るのは既定の burst（2 回）まで。"""
-    host, _, [(guest, _)] = await _room_with_guests("guest")
-
-    for _ in range(10):
-        await host.send_json_to(
-            {"action": "effect", "effect_type": "fireworks", "request_id": 1}
-        )
-
-    received = [m for m in await _drain(guest) if m["action"] == "effect"]
-    assert len(received) == throttle.ACTION_RATES["effect"].burst == 2
-    await host.disconnect()
-    await guest.disconnect()
-
-
-async def test_limits_are_per_connection(tight_reactions):
-    host, _, [(guest, _)] = await _room_with_guests("guest")
-
-    for communicator in (host, guest):
-        for _ in range(5):
-            await communicator.send_json_to(
+        for _ in range(10):
+            await host.send_json_to(
                 {"action": "reaction", "reaction_type": "smile", "request_id": 1}
             )
 
-    assert len([m for m in await _drain(guest) if m["action"] == "reaction"]) == 3
-    assert len([m for m in await _drain(host) if m["action"] == "reaction"]) == 3
-    await host.disconnect()
-    await guest.disconnect()
+        # 番兵（流量の上限に掛からない操作の通知）が届けば、10 回分の処理は終わっている。
+        received = await received_before_a_notification(host, guest)
+        assert [m["action"] for m in received] == ["reaction"] * 3
+        throttled = events(caplog, "action_throttled")
+        # 捨てるたびではなく、接続と action の組ごとに 1 回だけ。
+        assert len(throttled) == 1
+        assert throttled[0].action == "reaction"
+        await party.close()
 
+    async def test_effects_are_limited_far_below_reactions(self):
+        """画面全体をおおうので、連打しても配るのは既定の burst（2 回）まで。"""
+        party = await room_with_guests()
+        host, guest = party.host, party.guests[0]
 
-async def test_throttled_messages_are_dropped_before_validation(monkeypatch):
-    """上限を超えた分は中身を見ずに捨てる（壊れた入力でも切断しない）。"""
-    monkeypatch.setitem(
-        throttle.ACTION_RATES, "video_operation", Rate(burst=1, per_second=0)
-    )
-    host, _, [(guest, _)] = await _room_with_guests("guest")
+        for _ in range(10):
+            await host.send_json_to(
+                {"action": "effect", "effect_type": "fireworks", "request_id": 1}
+            )
 
-    await host.send_json_to(
-        {
-            "action": "video_operation",
-            "operation": "playing",
-            "option": OPTION,
-            "request_id": 1,
-        }
-    )
-    # 検証すれば 1008 で閉じる入力。
-    await host.send_json_to({"action": "video_operation", "request_id": 2})
+        # リアクションはエフェクトの上限に掛からないので、番兵にする。
+        received = await received_before_a_reaction(host, guest)
+        assert [m["action"] for m in received] == ["effect"] * 2
+        assert throttle.ACTION_RATES["effect"].burst == 2
+        await party.close()
 
-    received = [m for m in await _drain(guest) if m["action"] == "video_operation"]
-    assert len(received) == 1
-    assert await host.receive_nothing()
-    await host.disconnect()
-    await guest.disconnect()
+    async def test_limits_are_per_connection(self, tight_reactions):
+        """上限は接続ごと。ほかの人が使い切っても、自分の分は減らない。"""
+        party = await room_with_guests()
+        host, guest = party.host, party.guests[0]
+
+        for communicator in (host, guest):
+            for _ in range(5):
+                await communicator.send_json_to(
+                    {"action": "reaction", "reaction_type": "smile", "request_id": 1}
+                )
+
+        # 送り主ごとに番兵を送る（リアクションは上限を使い切ったので、操作の通知にする）。
+        for sender, receiver in ((host, guest), (guest, host)):
+            received = await received_before_a_notification(sender, receiver)
+            assert [m["action"] for m in received] == ["reaction"] * 3
+        await party.close()
+
+    async def test_throttled_messages_are_dropped_before_validation(self, monkeypatch):
+        """上限を超えた分は中身を見ずに捨てる（壊れた入力でも切断しない）。"""
+        monkeypatch.setitem(
+            throttle.ACTION_RATES, "video_operation", Rate(burst=1, per_second=0)
+        )
+        party = await room_with_guests()
+        host, guest = party.host, party.guests[0]
+
+        await host.send_json_to(
+            {
+                "action": "video_operation",
+                "operation": "playing",
+                "option": {**CREATE_OPTION, "paused": False},
+                "request_id": 1,
+            }
+        )
+        # 検証すれば 1008 で閉じる入力。
+        await host.send_json_to({"action": "video_operation", "request_id": 2})
+
+        received = await received_before_a_reaction(host, guest)
+        assert [m["action"] for m in received] == ["video_operation"]
+        # 2 通目を検証していれば 1008 で閉じ、番兵のリアクションが届かずに落ちる。ホストへも何も返らない。
+        await settled(host)
+        await party.close()

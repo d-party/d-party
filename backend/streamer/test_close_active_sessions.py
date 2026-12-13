@@ -19,16 +19,9 @@ from .models import (
     DMM_TV,
     Room,
 )
+from .testing import events
 
 LOGGER = "streamer.management.commands.close_active_sessions"
-
-
-def _events(caplog, event: str) -> list[logging.LogRecord]:
-    return [
-        r
-        for r in caplog.records
-        if r.name == LOGGER and getattr(r, "event", None) == event
-    ]
 
 
 def _set_updated_at(instance, when):
@@ -132,10 +125,12 @@ def test_counts_rows_of_every_service(caplog):
 
     call_command("close_active_sessions")
 
-    (summary,) = _events(caplog, "stale_sessions_closed")
+    (summary,) = events(caplog, "stale_sessions_closed", LOGGER)
     assert summary.rooms == 2
     assert summary.getMessage() == "closed 2 stale room(s)"
-    closed = {(r.service, r.room_id, r.reason) for r in _events(caplog, "room_closed")}
+    closed = {
+        (r.service, r.room_id, r.reason) for r in events(caplog, "room_closed", LOGGER)
+    }
     assert closed == {
         ("anime_store", str(rooms[0].pk), "stale"),
         ("dmm_tv", str(rooms[1].pk), "stale"),
@@ -149,9 +144,9 @@ def test_a_run_with_nothing_stale_still_logs_its_summary(caplog):
 
     call_command("close_active_sessions")
 
-    (summary,) = _events(caplog, "stale_sessions_closed")
+    (summary,) = events(caplog, "stale_sessions_closed", LOGGER)
     assert summary.rooms == 0
-    assert _events(caplog, "room_closed") == []
+    assert events(caplog, "room_closed", LOGGER) == []
 
 
 @pytest.mark.django_db
@@ -165,6 +160,6 @@ def test_room_closed_by_someone_else_meanwhile_is_not_counted(monkeypatch, caplo
 
     call_command("close_active_sessions")
 
-    (summary,) = _events(caplog, "stale_sessions_closed")
+    (summary,) = events(caplog, "stale_sessions_closed", LOGGER)
     assert summary.rooms == 0
-    assert _events(caplog, "room_closed") == []
+    assert events(caplog, "room_closed", LOGGER) == []

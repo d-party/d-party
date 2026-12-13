@@ -14,17 +14,17 @@ from django.urls import reverse
 
 from .factories import AnimeRoomFactory
 from .models import Room
+from .testing import events
 
-MODELS = [Room, Room]
 LOGICAL_ACTIONS = {"logically_delete", "revive"}
 
 
-def _staff_with(model, *actions):
+def _staff_with(*actions):
     user = User.objects.create_user(username="staff", is_staff=True)
-    codenames = [f"{action}_{model._meta.model_name}" for action in actions]
+    codenames = [f"{action}_{Room._meta.model_name}" for action in actions]
     user.user_permissions.set(
         Permission.objects.filter(
-            content_type__app_label=model._meta.app_label,
+            content_type__app_label=Room._meta.app_label,
             codename__in=codenames,
         )
     )
@@ -32,57 +32,45 @@ def _staff_with(model, *actions):
     return User.objects.get(pk=user.pk)
 
 
-def _actions_for(model, user):
+def _actions_for(user):
     request = RequestFactory().get("/")
     request.user = user
-    return set(admin.site._registry[model].get_actions(request))
+    return set(admin.site._registry[Room].get_actions(request))
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("model", MODELS)
-def test_view_only_staff_gets_no_logical_deletion_actions(model):
-    user = _staff_with(model, "view")
+def test_view_only_staff_gets_no_logical_deletion_actions():
+    user = _staff_with("view")
     request = RequestFactory().get("/")
     request.user = user
 
     # 一覧は開ける（＝アクションのフォームが出る画面に届く）が、アクションは出ない。
-    assert admin.site._registry[model].has_view_permission(request)
-    assert _actions_for(model, user).isdisjoint(LOGICAL_ACTIONS)
+    assert admin.site._registry[Room].has_view_permission(request)
+    assert _actions_for(user).isdisjoint(LOGICAL_ACTIONS)
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("model", MODELS)
-def test_view_and_change_staff_gets_both_actions(model):
-    user = _staff_with(model, "view", "change")
+def test_view_and_change_staff_gets_both_actions():
+    user = _staff_with("view", "change")
 
-    assert _actions_for(model, user) >= LOGICAL_ACTIONS
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("model", MODELS)
-def test_view_and_delete_staff_gets_both_actions(model):
-    user = _staff_with(model, "view", "delete")
-
-    assert _actions_for(model, user) >= LOGICAL_ACTIONS
+    assert _actions_for(user) >= LOGICAL_ACTIONS
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("model", MODELS)
-def test_superuser_gets_both_actions(model):
+def test_view_and_delete_staff_gets_both_actions():
+    user = _staff_with("view", "delete")
+
+    assert _actions_for(user) >= LOGICAL_ACTIONS
+
+
+@pytest.mark.django_db
+def test_superuser_gets_both_actions():
     user = User.objects.create_superuser(username="root")
 
-    assert _actions_for(model, user) >= LOGICAL_ACTIONS
+    assert _actions_for(user) >= LOGICAL_ACTIONS
 
 
 # --- 監査ログ（独自アクションは管理画面の履歴に残らないので、ログに残す） -----------------
-
-
-def _audit_events(caplog, event: str) -> list[logging.LogRecord]:
-    return [
-        r
-        for r in caplog.records
-        if r.name == "streamer.admin" and getattr(r, "event", None) == event
-    ]
 
 
 @pytest.mark.django_db
@@ -105,7 +93,7 @@ def test_logical_deletion_actions_are_logged_with_who_and_what(
     )
 
     assert response.status_code == 302
-    (record,) = _audit_events(caplog, event)
+    (record,) = events(caplog, event, "streamer.admin")
     assert record.levelno == logging.INFO
     assert record.model == "streamer.Room"
     assert record.count == 2
@@ -126,6 +114,6 @@ def test_the_logged_pks_are_capped(monkeypatch, caplog):
 
     streamer_admin.logically_delete(None, request, Room.objects.all())
 
-    (record,) = _audit_events(caplog, "admin_logically_deleted")
+    (record,) = events(caplog, "admin_logically_deleted", "streamer.admin")
     assert (record.count, len(record.pks)) == (3, 2)
     assert Room.objects.alive().count() == 0

@@ -1,69 +1,83 @@
-"""A connection that is already in a room ignores further create/join/spectate."""
+"""入室済みの接続へ重ねて届いた ``create`` · ``join`` · ``spectate``（入り直し）を無視すること。
+
+拡張機能が入室を重ねて送っても、ルームを作らず · 別のルームへ移らず · 参加者を増やさない。
+入室の前に届いた action の扱いは ``test_consumer_actions.py``、切断から戻る ``join``（``resume_token``）は
+``test_reconnect.py`` が受け持つ。
+"""
 
 import pytest
 from channels.db import database_sync_to_async
-from channels.testing import WebsocketCommunicator
 
 from . import presence
-from .consumers import AnimePartyConsumer
-from .factories import CREATE_OPTION, AnimeRoomFactory
+from .factories import CREATE_OPTION
 from .models import Room
+from .testing import (
+    connect,
+    create,
+    disconnect,
+    join,
+    recv_all,
+    send_action,
+    spectate,
+)
 
-
-async def _connect() -> WebsocketCommunicator:
-    communicator = WebsocketCommunicator(
-        AnimePartyConsumer.as_asgi(), "/anime-store/party/"
-    )
-    connected, _ = await communicator.connect()
-    assert connected
-    return communicator
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @database_sync_to_async
 def _counts() -> tuple[int, int]:
+    """作られたルームの数と、全ルームの在室者の数。"""
     room_ids = list(Room.objects.values_list("room_id", flat=True))
     return len(room_ids), sum(presence.count_members_of(room_ids))
 
 
-@pytest.mark.django_db(transaction=True)
-async def test_second_create_is_ignored():
-    communicator = await _connect()
-    create = {
-        "action": "create",
-        "option": CREATE_OPTION,
-        "user_name": "a",
-        "part_id": "1",
-        "request_id": 1,
-    }
-    await communicator.send_json_to(create)
-    for _ in range(3):  # create, user_list, room_setting
-        await communicator.receive_json_from()
-    before = await _counts()
-
-    await communicator.send_json_to(create)
-    assert await communicator.receive_nothing()
-    assert await _counts() == before
-    await communicator.disconnect()
+def _entering(action: str, room_id: str) -> dict:
+    """``action`` で入るときに送るフィールド（``create`` なら新しいルーム、ほかは ``room_id`` へ）。"""
+    if action == "create":
+        return {"option": CREATE_OPTION, "user_name": "again", "part_id": "2"}
+    if action == "join":
+        return {"room_id": room_id, "user_name": "again"}
+    return {"room_id": room_id}
 
 
-@pytest.mark.django_db(transaction=True)
-async def test_join_after_spectate_is_ignored():
-    room = await database_sync_to_async(AnimeRoomFactory)()
-    communicator = await _connect()
-    await communicator.send_json_to(
-        {"action": "spectate", "room_id": str(room.room_id), "request_id": 1}
+class TestReentry:
+    """入室済み（作成 · 参加 · 観覧）の接続は、次の入室を無視して元のルームに留まる。"""
+
+    @pytest.mark.parametrize("second", ["create", "join", "spectate"])
+    @pytest.mark.parametrize(
+        "first",
+        [
+            pytest.param("create", id="host"),
+            pytest.param("join", id="guest"),
+            pytest.param("spectate", id="spectator"),
+        ],
     )
-    assert (await communicator.receive_json_from())["action"] == "spectate"
-    before = await _counts()
+    async def test_a_connection_in_a_room_ignores_entering_again(self, first, second):
+        """2 回目の入室には何も答えず、ルームも参加者も増やさず、元のルームの配信を受け続ける。"""
+        host = await connect()
+        room_id = (await create(host))["room_id"]
+        guest = await connect()
+        await join(guest, room_id)
+        # 次に届くものを確かめるので、ゲストの入室でホストへ配られた分は受け取っておく。
+        await recv_all(host, "user_add", "user_list")
+        if first == "spectate":
+            entered = await connect()
+            await spectate(entered, room_id)
+        else:
+            entered = host if first == "create" else guest
+        # 元のルームで配る人（自分の配信は自分に届かないので、入った人とは別の在室者）。
+        sender = guest if entered is host else host
+        other_host = await connect()
+        other_room_id = (await create(other_host))["room_id"]
+        before = await _counts()
 
-    await communicator.send_json_to(
-        {
-            "action": "join",
-            "room_id": str(room.room_id),
-            "user_name": "a",
-            "request_id": 2,
-        }
-    )
-    assert await communicator.receive_nothing()
-    assert await _counts() == before
-    await communicator.disconnect()
+        await send_action(
+            entered, second, request_id=5, **_entering(second, other_room_id)
+        )
+        await send_action(sender, "reaction", reaction_type="smile")
+
+        # 入室の応答（create · join · spectate）は返らず、次に届くのは元のルームの配信。
+        # 接続はメッセージを 1 つずつ処理するので、応答するなら配信より先に届く。
+        assert (await entered.receive_json_from())["action"] == "reaction"
+        assert await _counts() == before
+        await disconnect(host, guest, entered, other_host)

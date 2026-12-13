@@ -6,20 +6,33 @@ REST API は ``api/test_fixed_rooms.py``。
 import datetime
 import logging
 import secrets
+import threading
 
 import pytest
+from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
-from channels.testing import WebsocketCommunicator
 from django.core.management import call_command
 from django.db import DatabaseError
 from django.utils import timezone
 
-from . import consumers, fixed_rooms, presence, repository
-from .consumers import AnimePartyConsumer, DmmPartyConsumer
+from . import fixed_rooms, presence, repository
+from .consumers import DmmPartyConsumer
 from .factories import AnimeRoomFactory, enter
 from .fixed_rooms import Episode
 from .models import ANIME_STORE, DMM_TV, FixedRoom, FixedRoomHistory, Room
 from .playback import Playback
+from .testing import (
+    CONSUMER_LOGGER,
+    connect,
+    drain,
+    events,
+    in_thread,
+    is_alive,
+    join,
+    log_fields,
+    recv_until,
+    wait_until_blocked,
+)
 
 PLAYING = {"time": 95.0, "src": None, "paused": False, "rate": 1, "part_id": "1"}
 
@@ -62,6 +75,17 @@ def test_owner_key_is_hashed_only_in_its_shape():
         (None, None),
         (5, None),
     ],
+    ids=[
+        "trimmed",
+        "at_the_limit",
+        "one_over",
+        "empty",
+        "blank",
+        "newline",
+        "bidi_override",
+        "none",
+        "not_text",
+    ],
 )
 def test_names_are_trimmed_and_checked(value, name):
     assert fixed_rooms.clean_name(value) == name
@@ -80,6 +104,18 @@ def test_names_are_trimmed_and_checked(value, name):
         ("FaCat\n", None),
         (None, None),
         (1, None),
+    ],
+    ids=[
+        "default",
+        "regular_variant",
+        "at_the_limit",
+        "one_over",
+        "empty",
+        "space",
+        "proto",
+        "newline",
+        "none",
+        "not_text",
     ],
 )
 def test_icons_are_checked_only_in_their_shape(value, icon):
@@ -132,33 +168,6 @@ def test_a_fixed_room_code_that_is_taken_is_drawn_again(monkeypatch):
 ws = pytest.mark.django_db(transaction=True)
 
 
-@pytest.fixture(autouse=True)
-def forget_pending_room_deletes():
-    yield
-    consumers._pending_room_deletes.clear()
-
-
-async def _connect(consumer=AnimePartyConsumer, path="/anime-store/party/"):
-    communicator = WebsocketCommunicator(consumer.as_asgi(), path)
-    connected, _ = await communicator.connect()
-    assert connected
-    return communicator
-
-
-async def _drain(communicator) -> list[dict]:
-    messages = []
-    while not await communicator.receive_nothing():
-        messages.append(await communicator.receive_json_from())
-    return messages
-
-
-async def _recv_until(communicator, action: str) -> dict:
-    while True:
-        message = await communicator.receive_json_from()
-        if message["action"] == action:
-            return message
-
-
 async def _load(communicator, code: str, **fields) -> dict:
     """常設ルームに読み込む（``create`` に ``fixed_code``）。最初に届いた応答を返す。"""
     await communicator.send_json_to(
@@ -176,17 +185,8 @@ async def _load(communicator, code: str, **fields) -> dict:
     first = await communicator.receive_json_from()
     # 断られたら、サーバーは続けて接続を閉じる（読む物は残っていない）。
     if first["action"] == "create":
-        await _drain(communicator)
+        await drain(communicator)
     return first
-
-
-async def _join(communicator, room_id: str) -> dict:
-    await communicator.send_json_to(
-        {"action": "join", "room_id": room_id, "user_name": "guest", "request_id": 1}
-    )
-    joined = await _recv_until(communicator, "join")
-    await _drain(communicator)
-    return joined
 
 
 @database_sync_to_async
@@ -203,15 +203,11 @@ def _history(fixed: FixedRoom) -> list[tuple[str, dict, str]]:
     )
 
 
-@database_sync_to_async
-def _alive(room_id: object) -> bool:
-    return Room.objects.alive().filter(room_id=room_id).exists()
-
-
 @ws
-async def test_loading_into_a_fixed_room_starts_a_session_with_its_url():
+async def test_loading_into_a_fixed_room_starts_a_session_with_its_url(caplog):
+    caplog.set_level(logging.INFO, logger=CONSUMER_LOGGER)
     fixed = await database_sync_to_async(_fixed)()
-    host = await _connect()
+    host = await connect()
 
     created = await _load(host, fixed.code)
 
@@ -234,9 +230,12 @@ async def test_loading_into_a_fixed_room_starts_a_session_with_its_url():
     assert await _history(fixed) == [
         ("anime_store", {"part_id": "1"}, "星屑のレガッタ 第1話")
     ]
+    # 本番のログで常設ルームの集まりを見分ける印。
+    (record,) = events(caplog, "room_created")
+    assert log_fields(record)["fixed_room"] is True
 
-    guest = await _connect()
-    joined = await _join(guest, created["room_id"])
+    guest = await connect()
+    joined = await join(guest, created["room_id"])
     # 入った人の共有 URL も常設ルームの URL になる。
     assert joined["room_code"] == fixed.code
     assert joined["fixed_room"] == created["fixed_room"]
@@ -246,11 +245,11 @@ async def test_loading_into_a_fixed_room_starts_a_session_with_its_url():
 
 @ws
 async def test_an_ordinary_room_says_nothing_about_fixed_rooms():
-    host = await _connect()
+    host = await connect()
     await host.send_json_to(
         {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
     )
-    created = await _recv_until(host, "create")
+    created = await recv_until(host, "create")
 
     assert "fixed_room" not in created
     assert len(created["room_code"]) == 11
@@ -260,29 +259,29 @@ async def test_an_ordinary_room_says_nothing_about_fixed_rooms():
 @ws
 async def test_loading_again_moves_everyone_to_the_new_session():
     fixed = await database_sync_to_async(_fixed)()
-    first_host = await _connect()
+    first_host = await connect()
     first = await _load(first_host, fixed.code)
-    guest = await _connect()
-    await _join(guest, first["room_id"])
+    guest = await connect()
+    await join(guest, first["room_id"])
 
     # 別の人が DMM TV の作品を読み込む（サービスをまたいでもよい）。
-    loader = await _connect(DmmPartyConsumer, "/dmm-tv/party/")
+    loader = await connect(DmmPartyConsumer)
     second = await _load(
         loader, fixed.code, part_id="s1/c4", title="月面喫茶 第4話", user_name="mio"
     )
 
     assert second["action"] == "create"
     for communicator in (first_host, guest):
-        moved = await _recv_until(communicator, "room_moved")
+        moved = await recv_until(communicator, "room_moved")
         assert moved["service"] == "dmm-tv"
         assert moved["part_id"] == "s1/c4"
         assert moved["room_id"] == second["room_id"]
         assert moved["title"] == "月面喫茶 第4話"
         assert moved["user"]["user_name"] == "mio"
         # 移動を知らない版の拡張機能のため、続けて削除も届く。
-        deleted = await _recv_until(communicator, "server_message")
+        deleted = await recv_until(communicator, "server_message")
         assert deleted["message_type"] == "room_deleted"
-    assert await _alive(first["room_id"]) is False
+    assert await is_alive(first["room_id"]) is False
     stored = await _reload(fixed)
     assert str(stored.session_id) == second["room_id"]
     # 前の集まりが閉じても、しおりは新しい作品のまま。
@@ -300,15 +299,13 @@ async def test_loading_again_moves_everyone_to_the_new_session():
 
 @ws
 async def test_an_unknown_fixed_room_refuses_the_load(caplog):
-    host = await _connect()
+    host = await connect()
 
     refused = await _load(host, "0" * 12)
 
     assert refused == {"action": "server_message", "message_type": "failed_load"}
     assert await database_sync_to_async(Room.objects.count)() == 0
-    (record,) = [
-        r for r in caplog.records if r.__dict__.get("event") == "fixed_room_load_failed"
-    ]
+    (record,) = events(caplog, "fixed_room_load_failed")
     # コードはログに出さない。
     assert "0" * 12 not in record.getMessage()
     await host.disconnect()
@@ -322,12 +319,12 @@ async def test_only_the_owner_loads_into_an_owner_only_fixed_room():
     )
     await database_sync_to_async(fixed_rooms.update)(fixed, load_by_owner_only=True)
 
-    stranger = await _connect()
+    stranger = await connect()
     refused = await _load(stranger, fixed.code, owner_key=_key())
     assert refused["message_type"] == "failed_load"
     await stranger.disconnect()
 
-    owner = await _connect()
+    owner = await connect()
     created = await _load(owner, fixed.code, owner_key=key)
     assert created["action"] == "create"
     await owner.disconnect()
@@ -336,7 +333,7 @@ async def test_only_the_owner_loads_into_an_owner_only_fixed_room():
 @ws
 async def test_closing_a_session_bookmarks_where_it_was():
     fixed = await database_sync_to_async(_fixed)()
-    host = await _connect()
+    host = await connect()
     created = await _load(host, fixed.code)
     room_id = created["room_id"]
     # 再生が 60 秒進んだ所で止めた。
@@ -356,7 +353,7 @@ async def test_closing_a_session_bookmarks_where_it_was():
     )
 
     await host.send_json_to({"action": "delete_room", "request_id": 2})
-    await _recv_until(host, "server_message")
+    await recv_until(host, "server_message")
 
     stored = await _reload(fixed)
     assert stored.session_id is None
@@ -432,6 +429,81 @@ def test_history_keeps_only_the_newest_rows(monkeypatch):
     ]
 
 
+def _move_to(room: Room, part_id: str) -> None:
+    """ルームの再生状態を ``part_id`` の話にする（話を移す操作が当たった、の代わり）。"""
+    presence.start_playback(
+        room.room_id,
+        Playback(
+            rev=int(part_id),
+            part_id=part_id,
+            time=0,
+            paused=False,
+            rate=1,
+            at=0,
+            title=f"第{part_id}話",
+        ),
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+class TestEpisodeFollowedAtOnce:
+    """話を移した後の書き込み（``repository.follow_part``）が本当に並んだとき。ルームの行のロックが守る。"""
+
+    def test_episodes_moved_from_two_connections_at_once_leave_the_latest(
+        self, monkeypatch
+    ):
+        """話を移した後の書き込みが 2 つの接続で同時に走っても、ルームの話もしおりも最新の話になる。
+
+        ``repository.follow_part`` はルームの行をロックしてから今の再生状態を読む。先の方を状態を読んだ所で
+        止め、その間に状態を次の話へ進めてから後の方を走らせる。後の方はロックを待ち、先の方が書き終えて
+        から最新の話を読んで書く（ロックが無ければ、後の方が先に書き終え、止めていた先の方が前の話で
+        上書きする）。
+        """
+        fixed = _fixed()
+        room = _session(fixed)
+        _move_to(room, "2")
+        inside, release = threading.Event(), threading.Event()
+        original = presence.read_playback
+
+        def read_then_pause(room_id):
+            read = original(room_id)
+            # 先に走った方だけを止める。
+            if not inside.is_set():
+                inside.set()
+                release.wait(10)
+            return read
+
+        monkeypatch.setattr(presence, "read_playback", read_then_pause)
+
+        def follow():
+            # 接続ごとに自分の行を持つ（consumer と同じ）。
+            row = Room.objects.get(pk=room.pk)
+            return async_to_sync(repository.follow_part)(row)
+
+        results: dict[str, object] = {}
+        threads = []
+        try:
+            threads.append(in_thread(follow, results, "first"))
+            assert inside.wait(10)
+            _move_to(room, "3")
+            threads.append(in_thread(follow, results, "second"))
+            wait_until_blocked(threads[1])
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(10)
+        assert not any(thread.is_alive() for thread in threads)
+
+        assert results == {"first": None, "second": None}
+        room.refresh_from_db()
+        fixed.refresh_from_db()
+        assert room.meta == {"part_id": "3"}
+        assert (fixed.bookmark_meta, fixed.bookmark_title) == (
+            {"part_id": "3"},
+            "第3話",
+        )
+
+
 @pytest.mark.django_db
 def test_a_room_that_is_not_a_session_is_left_alone():
     fixed = _fixed()
@@ -473,9 +545,7 @@ def test_a_failing_bookmark_write_does_not_stop_the_room_from_closing(
 
     assert repository.close_room_now(room.room_id) is True
     assert not Room.objects.alive().filter(room_id=room.room_id).exists()
-    (failed,) = [
-        r for r in caplog.records if r.__dict__.get("event") == "fixed_room_fold_failed"
-    ]
+    (failed,) = events(caplog, "fixed_room_fold_failed", "streamer.repository")
     assert failed.levelno == logging.ERROR
 
 
@@ -492,11 +562,7 @@ async def test_a_failing_fixed_room_lookup_does_not_stop_people_from_joining(
     monkeypatch.setattr(fixed_rooms, "ref_of_session", broken)
 
     assert await repository.fixed_room_of(room) is None
-    (failed,) = [
-        r
-        for r in caplog.records
-        if r.__dict__.get("event") == "fixed_room_lookup_failed"
-    ]
+    (failed,) = events(caplog, "fixed_room_lookup_failed", "streamer.repository")
     assert failed.room_id == str(room.room_id)
 
 
@@ -518,8 +584,11 @@ def test_the_cron_runs_before_the_fixed_room_table_exists(monkeypatch, caplog):
     assert not Room.objects.alive().filter(pk=expired.pk).exists()
     assert [
         r.levelno
-        for r in caplog.records
-        if r.__dict__.get("event") == "fixed_room_lookup_failed"
+        for r in events(
+            caplog,
+            "fixed_room_lookup_failed",
+            "streamer.management.commands.close_expired_rooms",
+        )
     ] == [logging.ERROR]
 
 
@@ -573,8 +642,8 @@ async def test_the_first_to_join_a_resumed_session_becomes_its_host():
     await database_sync_to_async(repository.close_room_now)(room.room_id)
     resumed, _ = await database_sync_to_async(fixed_rooms.resume)(fixed.code)
 
-    guest = await _connect()
-    joined = await _join(guest, str(resumed.room_id))
+    guest = await connect()
+    joined = await join(guest, str(resumed.room_id))
 
     assert joined["user"]["is_host"] is True
     assert joined["state"]["paused"] is True
@@ -617,7 +686,7 @@ def test_a_resumed_session_nobody_entered_is_closed_by_the_cron(caplog):
     fixed.refresh_from_db()
     assert fixed.session_id is None
     assert fixed.has_bookmark
-    closed = [r for r in caplog.records if r.__dict__.get("event") == "room_closed"]
+    closed = events(caplog, "room_closed", "streamer.closing")
     assert [(r.room_id, r.reason) for r in closed] == [(str(unused.pk), "unused")]
 
 

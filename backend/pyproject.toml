@@ -90,6 +90,8 @@ max-complexity = 10
 ]
 "**/test_*.py" = ["S101", "PLR2004", "PLC0415"]
 "conftest.py" = ["S101", "PLC0415"]
+# テストの支援コード（接続できたことを assert で確かめる）。
+"**/testing.py" = ["S101"]
 "manage.py" = ["PLC0415"]
 
 [tool.coverage.run]
@@ -107,6 +109,7 @@ omit = [
     "*/test_*.py",
     "conftest.py",
     "*/factories.py",
+    "*/testing.py",
     # gunicorn が読む設定値だけのファイル。起動は Backend / Build が確かめる。
     "gunicorn.conf.py",
 ]

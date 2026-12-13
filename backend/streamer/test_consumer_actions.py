@@ -1,15 +1,25 @@
-"""``AnimePartyConsumer`` のうち ``tests.py`` が触れていないアクションのテスト。
+"""consumer（``BasePartyConsumer``）の action と、入退室に伴うルームの扱いのテスト。
 
-sync_request / operation_notification / user_list / leave と、
-入室前のアクション・ホスト委譲・無人ルームの猶予つき削除を扱う。
+create · join · leave · ホストの委譲 · 空ルームの猶予つき削除 · video_operation の中継の形 ·
+sync_request · operation_notification · user_list · リアクションとエフェクト · delete_room ·
+ルーム設定（ホストだけが変えられ、それぞれ受け持ちの action に効く）· spectate を、dアニメストアの
+接続で確かめる。
+
+ほかのファイルとの分担: 再生状態（タイムライン）の規則と同期の流れは ``test_playback_sync.py``、
+切断と再接続（離席 · ``resume_token``）は ``test_reconnect.py``、サービスで違う所は
+``test_dmm_consumer.py``、入力の上限は ``test_input_limits.py``、壊れたフレームは
+``test_malformed_frames.py``、流量の上限は ``test_throttle.py``、節目のログは
+``test_lifecycle_logs.py``、在室情報が消えたルームは ``test_presence_lost.py``、入室数の集計は
+``test_entries.py``。
 """
 
 import asyncio
+import uuid
 
 import pytest
 from channels.db import database_sync_to_async
-from channels.testing import WebsocketCommunicator
 from django.utils import timezone
+lazy from channels.testing import WebsocketCommunicator
 
 from . import consumers, presence, repository
 from .consumers import AnimePartyConsumer
@@ -19,377 +29,507 @@ from .factories import (
     anyone_in_any_room,
     enter,
     is_in_any_room,
+    pending_effects,
     pending_reactions,
     react,
     stored_room,
 )
-from .format import OPERATION_MAX_LENGTH
+from .format import (
+    EFFECT_TYPE_MAX_LENGTH,
+    OPERATION_MAX_LENGTH,
+    REACTION_TYPE_MAX_LENGTH,
+)
 from .models import (
     ANIME_STORE,
-    PART_ID_MAX_LENGTH,
+    DEFAULT_USER_ICON,
     EffectType,
     ReactionType,
     Room,
 )
+from .testing import (
+    Party,
+    connect,
+    create,
+    disconnect,
+    drain,
+    is_alive,
+    join,
+    recv_all,
+    recv_until,
+    room_with_guests,
+    round_trip,
+    send_action,
+    settled,
+    spectate,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-OPTION = {"time": 12.5, "src": "blob:x", "paused": False, "rate": 1, "part_id": "1"}
+# ルーム設定の 3 つ（``Room`` の列 · ``room_setting`` の項目）。
+SETTING_FIELDS = ("one_way", "owner_leave_delete", "disable_reaction")
+ALL_OFF = dict.fromkeys(SETTING_FIELDS, False)
+ALL_ON = dict.fromkeys(SETTING_FIELDS, True)
+
+# 在室者だけが送れる action と、在室者が送れば受け付けられる中身（どれもルームか本人に何かを起こす）。
+MEMBER_ACTIONS = {
+    "video_operation": {
+        "operation": "seek",
+        "option": {**CREATE_OPTION, "time": 100.0},
+    },
+    "sync_request": {},
+    "ping": {"client_time": 1},
+    "operation_notification": {"operation": "seeked"},
+    "reaction": {"reaction_type": "smile"},
+    "effect": {"effect_type": "fireworks"},
+    "user_list": {},
+    "delete_room": {},
+    "update_setting": ALL_ON,
+}
+
+# ルームへ配る action（ルーム設定の効き目を確かめる）。
+BROADCAST_ACTIONS = ("video_operation", "operation_notification", "reaction", "effect")
 
 
-@pytest.fixture(autouse=True)
-def forget_pending_room_deletes():
-    """猶予つき削除の予約はプロセス全体で持つので、テストをまたいで残さない。"""
-    yield
-    consumers._pending_room_deletes.clear()
-
-
-async def _connect() -> WebsocketCommunicator:
-    communicator = WebsocketCommunicator(
-        AnimePartyConsumer.as_asgi(), "/anime-store/party/"
-    )
-    connected, _ = await communicator.connect()
-    assert connected
-    return communicator
-
-
-async def _drain(communicator) -> list[dict]:
-    messages = []
-    while not await communicator.receive_nothing():
-        messages.append(await communicator.receive_json_from())
-    return messages
-
-
-async def _recv_until(communicator, action: str) -> dict:
-    while True:
-        message = await communicator.receive_json_from()
-        if message["action"] == action:
-            return message
-
-
-async def _create(communicator, user_name: str = "host") -> dict:
-    await communicator.send_json_to(
-        {
-            "action": "create",
-            "option": CREATE_OPTION,
-            "user_name": user_name,
-            "part_id": "1",
-            "request_id": 1,
-        }
-    )
-    created = await _recv_until(communicator, "create")
-    await _drain(communicator)
-    return created
-
-
-async def _join(communicator, room_id: str, user_name: str) -> dict:
-    await communicator.send_json_to(
-        {
-            "action": "join",
-            "room_id": room_id,
-            "user_name": user_name,
-            "request_id": 1,
-        }
-    )
-    joined = await _recv_until(communicator, "join")
-    await _drain(communicator)
-    return joined
-
-
-async def _room_with_guests(*guest_names: str):
-    """ホストと ``guest_names`` のゲストが入ったルームを作る。受信待ちは空にして返す。"""
-    host = await _connect()
-    created = await _create(host)
-    guests = []
-    for name in guest_names:
-        guest = await _connect()
-        joined = await _join(guest, created["room_id"], name)
-        guests.append((guest, joined["user"]))
-    for communicator in [host, *(guest for guest, _ in guests)]:
-        await _drain(communicator)
-    return host, created, guests
+def _setting_message(**setting: bool) -> dict:
+    """``room_setting`` のメッセージ。省いた項目は ``False``。"""
+    return {"action": "room_setting", **ALL_OFF, **setting}
 
 
 @database_sync_to_async
-def _is_alive(model, pk) -> bool:
-    return model.objects.alive().filter(pk=pk).exists()
+def _stored_setting(room_id: object) -> dict:
+    """ルームの行にある設定。"""
+    return Room.objects.filter(room_id=room_id).values(*SETTING_FIELDS).get()
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
-        {"action": "video_operation", "operation": "playing", "option": OPTION},
-        {"action": "sync_request"},
-        {"action": "operation_notification", "operation": "seeked"},
-        {"action": "reaction", "reaction_type": "smile"},
-        {"action": "user_list"},
-        {"action": "ping", "client_time": 1},
-        {"action": "delete_room"},
-        {"action": "update_setting", "one_way": True},
-    ],
-    ids=lambda message: message["action"],
-)
-async def test_actions_before_entering_a_room_are_ignored(message):
-    communicator = await _connect()
-
-    await communicator.send_json_to({**message, "request_id": 1})
-
-    assert await communicator.receive_nothing()
-    assert not await database_sync_to_async(Room.objects.exists)()
-    assert presence._client().keys("dparty:*") == []
-    await communicator.disconnect()
+@database_sync_to_async
+def _stored_rooms() -> list[dict]:
+    """ルームの行の全部（論理削除したものも）。"""
+    return list(Room.objects.order_by("pk").values())
 
 
-async def test_join_with_malformed_room_id_fails():
-    communicator = await _connect()
-
-    await communicator.send_json_to(
-        {
-            "action": "join",
-            "room_id": "not-a-uuid",
-            "user_name": "a",
-            "request_id": 1,
-        }
-    )
-
-    message = await communicator.receive_json_from()
-    assert message == {"action": "server_message", "message_type": "failed_join"}
-    assert (await communicator.receive_output())["type"] == "websocket.close"
-    assert not anyone_in_any_room()
+def _presence_snapshot() -> dict:
+    """在室情報（Redis）の全部のキーと値。"""
+    client = presence._client()
+    readers = {
+        "hash": client.hgetall,
+        "zset": lambda key: client.zrange(key, 0, -1, withscores=True),
+        "string": client.get,
+    }
+    return {
+        key: readers[client.type(key)](key) for key in sorted(client.keys("dparty:*"))
+    }
 
 
-async def test_join_to_closed_room_fails():
+def _counts(room_id: object) -> dict:
+    """ルームで数えている、まだ統計に入っていないリアクションとエフェクト。"""
+    return {
+        "reaction": presence.reaction_counts(room_id),
+        "effect": presence.effect_counts(room_id),
+    }
+
+
+def _hosts(room_id: object) -> list[str]:
+    """在室情報でホストになっている人の名前。"""
+    return [
+        member["user_name"]
+        for member in presence.list_members(room_id)
+        if member["is_host"]
+    ]
+
+
+async def _update_setting(party: Party, **setting: bool) -> None:
+    """ホストが設定を変え、在室者の全員へ ``room_setting`` が届くのを待つ。"""
+    await send_action(party.host, "update_setting", **setting)
+    for member in party.members:
+        await recv_until(member, "room_setting")
+
+
+async def _rejected_as_unknown(communicator: WebsocketCommunicator) -> None:
+    """未知の action を送り、次に届くのがその 405 であることを確かめる。
+
+    在室者でない接続にも答えるので、それより前に送ったものの処理が終わったことが分かる。
+    """
+    await send_action(communicator, "no_such_action", request_id=98)
+    rejected = await communicator.receive_json_from()
+    assert (rejected["action"], rejected["response_status"]) == ("no_such_action", 405)
+
+
+def _hand_over_quietly(party: Party) -> None:
+    """ホストを在室情報から外して最も早く入ったゲストへ委譲し、どの接続にも知らせない。
+
+    別の接続（別のワーカー）の委譲に選ばれ、``host_change`` がまだ届いていない接続を作る。
+    選ばれたゲストの接続の手元の ``is_host`` は ``False`` のまま。
+    """
+    presence.remove_member(party.room_id, party.created["user"]["user_id"])
+    promoted = presence.promote_next_host(party.room_id)
+    assert str(promoted) == party.joined[0]["user"]["user_id"]
+
+
+async def _unknown_room_id() -> str | None:
+    """どこにも無いルーム。"""
+    return str(uuid.uuid4())
+
+
+async def _malformed_room_id() -> str | None:
+    """UUID として読めない値。"""
+    return "not-a-uuid"
+
+
+async def _no_room_id() -> str | None:
+    """``room_id`` を送らない。"""
+    return None
+
+
+async def _closed_room_id() -> str | None:
+    """閉じた（論理削除した）ルーム。"""
     room = await database_sync_to_async(AnimeRoomFactory)()
     await database_sync_to_async(room.delete)()
-    communicator = await _connect()
+    return str(room.room_id)
 
-    await communicator.send_json_to(
-        {
-            "action": "join",
-            "room_id": str(room.room_id),
-            "user_name": "a",
-            "request_id": 1,
+
+# 入室 · 観覧できないルームの ``room_id``（``None`` なら送らない）を作る関数。
+ROOMS_NOT_TO_ENTER = [
+    pytest.param(_unknown_room_id, id="unknown"),
+    pytest.param(_malformed_room_id, id="malformed"),
+    pytest.param(_no_room_id, id="missing"),
+    pytest.param(_closed_room_id, id="closed"),
+]
+
+
+class TestCreate:
+    """``create`` はルームを作り、作った人をホストとして入れる。"""
+
+    @pytest.mark.parametrize(
+        ("fields", "icon"),
+        [({"user_icon": "FaCat"}, "FaCat"), ({}, DEFAULT_USER_ICON)],
+        ids=["given", "omitted"],
+    )
+    async def test_create_opens_a_room_with_the_creator_as_its_host(self, fields, icon):
+        """応答の ``user`` は送った名前とアイコンのホスト。ルームの行には話と題名を持つ。
+
+        ``user_icon`` を省けば既定のアイコンにする（``user_icon`` を送らない前の版の拡張機能のため）。
+        """
+        host = await connect()
+
+        created = await create(
+            host,
+            user_name="作った人",
+            part_id="123456",
+            title="鬼滅の刃 - 第1話 - 残酷",
+            **fields,
+        )
+
+        assert created["user"] == {
+            "user_id": created["user"]["user_id"],
+            "user_name": "作った人",
+            "user_icon": icon,
+            "is_host": True,
         }
-    )
-
-    message = await communicator.receive_json_from()
-    assert message["message_type"] == "failed_join"
-
-
-async def test_leave_closes_the_connection_and_removes_the_user():
-    host, created, [(guest, guest_user)] = await _room_with_guests("guest")
-
-    await guest.send_json_to({"action": "leave", "request_id": 2})
-    assert (await guest.receive_output()) == {"type": "websocket.close", "code": 1000}
-    # 退室は close より先に済んでいる（close の後の配信で落ちても在室のまま残らない）。
-    assert not is_in_any_room(guest_user["user_id"])
-    await guest.disconnect()
-
-    left = await _recv_until(host, "leave")
-    assert left["user"]["user_id"] == guest_user["user_id"]
-    user_list = await _recv_until(host, "user_list")
-    assert [user["user_name"] for user in user_list["user_list"]] == ["host"]
-    assert not is_in_any_room(guest_user["user_id"])
-    assert await _is_alive(Room, created["room_id"])
-    await host.disconnect()
+        assert presence.list_members(created["room_id"]) == [created["user"]]
+        room = await stored_room(created["room_id"])
+        assert (room.service, room.part_id, room.title) == (
+            ANIME_STORE.key,
+            "123456",
+            "鬼滅の刃 - 第1話 - 残酷",
+        )
+        assert await is_alive(created["room_id"])
+        await disconnect(host)
 
 
-async def test_sync_request_in_a_room_without_a_timeline_gets_no_answer():
-    """状態の無いルームでは答えず、ホストにも回さない。"""
-    room = await database_sync_to_async(AnimeRoomFactory)()
-    host = await _connect()
-    await _join(host, str(room.room_id), "host")
-    asker = await _connect()
-    await _join(asker, str(room.room_id), "a")
-    await _drain(host)
+class TestJoin:
+    """``join`` は続いているルームにだけ入れ、入ったことをルームの全員へ知らせる。"""
 
-    await asker.send_json_to({"action": "sync_request", "request_id": 2})
-    # 同じ接続のメッセージは順に処理されるので、応答が返れば上の処理は終わっている。
-    await asker.send_json_to({"action": "user_list", "request_id": 3})
+    async def test_join_adds_the_guest_and_tells_everyone_in_the_room(self):
+        """入った人はホストではなく、``user_icon`` を省けば既定のアイコン。在室者へは ``user_add`` と一覧。"""
+        host = await connect()
+        created = await create(host)
+        guest = await connect()
 
-    assert (await asker.receive_json_from())["action"] == "user_list"
-    assert await asker.receive_nothing()
-    assert await host.receive_nothing()
-    for communicator in (host, asker):
-        await communicator.disconnect()
+        joined = await join(guest, created["room_id"], user_name="guest")
 
-
-async def test_sync_response_from_an_old_host_is_an_unknown_action():
-    """前の版のホストが ``sync_request`` に答える ``sync_response`` は、誰にも配らない。"""
-    host, _, [(asker, asker_user)] = await _room_with_guests("a")
-
-    await host.send_json_to(
-        {
-            "action": "sync_response",
-            "to_user": asker_user,
-            "option": OPTION,
-            "request_id": 2,
+        assert joined["room_id"] == created["room_id"]
+        assert joined["user"] == {
+            "user_id": joined["user"]["user_id"],
+            "user_name": "guest",
+            "user_icon": DEFAULT_USER_ICON,
+            "is_host": False,
         }
+        told = {
+            message["action"]: message
+            for message in await recv_all(host, "user_add", "user_list")
+        }
+        assert told["user_add"]["user"] == joined["user"]
+        assert told["user_list"]["user_list"] == [created["user"], joined["user"]]
+        await disconnect(host, guest)
+
+    @pytest.mark.parametrize("room_id_of", ROOMS_NOT_TO_ENTER)
+    async def test_join_to_a_room_that_cannot_be_entered_fails(self, room_id_of):
+        """``failed_join`` を返して接続を閉じ、誰も入室させない。"""
+        room_id = await room_id_of()
+        communicator = await connect()
+
+        await send_action(
+            communicator,
+            "join",
+            user_name="guest",
+            **({} if room_id is None else {"room_id": room_id}),
+        )
+
+        assert await communicator.receive_json_from() == {
+            "action": "server_message",
+            "message_type": "failed_join",
+        }
+        assert (await communicator.receive_output())["type"] == "websocket.close"
+        assert not anyone_in_any_room()
+        await disconnect(communicator)
+
+
+class TestActionsFromOutsideTheRoom:
+    """在室者でない接続（入室前 · 観覧）からの在室者の action は、何も起こさない。
+
+    本人へ答えず、ルームへ配らず、何も保存しない。接続は切らない。
+    """
+
+    def test_every_member_action_is_tried(self):
+        """在室者の action を足したら ``MEMBER_ACTIONS`` にも足す（ここでの確かめから漏れないように）。"""
+        entering = {"create", "join", "spectate", "leave"}
+
+        assert set(MEMBER_ACTIONS) == AnimePartyConsumer.available_actions - entering
+
+    @pytest.mark.parametrize(
+        ("action", "fields"), list(MEMBER_ACTIONS.items()), ids=list(MEMBER_ACTIONS)
     )
+    async def test_actions_before_entering_a_room_are_ignored(self, action, fields):
+        """入室前の接続の action では、ルームも在室情報もできない。"""
+        communicator = await connect()
 
-    rejected = await host.receive_json_from()
-    assert (rejected["action"], rejected["response_status"]) == ("sync_response", 405)
-    assert await asker.receive_nothing()
-    for communicator in (host, asker):
-        await communicator.disconnect()
+        await send_action(communicator, action, **fields)
 
+        await _rejected_as_unknown(communicator)
+        assert await communicator.receive_nothing()
+        assert not await database_sync_to_async(Room.objects.exists)()
+        assert presence._client().keys("dparty:*") == []
+        await disconnect(communicator)
 
-async def test_operation_notification_from_a_guest_is_dropped_in_one_way():
-    host, _, [(guest, _), (other, _)] = await _room_with_guests("a", "b")
-    await host.send_json_to(
-        {"action": "update_setting", "one_way": True, "request_id": 2}
+    @pytest.mark.parametrize(
+        ("action", "fields"), list(MEMBER_ACTIONS.items()), ids=list(MEMBER_ACTIONS)
     )
-    for communicator in (host, guest, other):
-        await _recv_until(communicator, "room_setting")
+    async def test_actions_from_a_spectator_are_ignored(self, action, fields):
+        """観覧の接続（タイマー画面）は読むだけ。ルームの在室情報も行も変えない。"""
+        host = await connect()
+        created = await create(host)
+        spectator = await connect()
+        await spectate(spectator, created["room_id"])
+        before = (_presence_snapshot(), await _stored_rooms())
 
-    await guest.send_json_to(
-        {"action": "operation_notification", "operation": "paused", "request_id": 3}
+        await send_action(spectator, action, **fields)
+
+        await _rejected_as_unknown(spectator)
+        assert await spectator.receive_nothing()
+        assert await host.receive_nothing()
+        assert (_presence_snapshot(), await _stored_rooms()) == before
+        await disconnect(host, spectator)
+
+
+class TestLeave:
+    """``leave`` は、すぐに在室者から外し、残った人へ知らせる。
+
+    検証エラーでの切断は ``test_reconnect.py`` の ``TestDisconnect`` と ``test_error_logs.py`` の
+    ``TestInvalidMessage``。
+    """
+
+    async def test_leave_closes_the_connection_and_removes_the_user(self):
+        """退室は close より先に済む（close の後の配信で落ちても、在室のまま残らない）。"""
+        party = await room_with_guests()
+        guest, guest_user = party.guests[0], party.joined[0]["user"]
+
+        await send_action(guest, "leave")
+
+        assert await guest.receive_output() == {"type": "websocket.close", "code": 1000}
+        assert not is_in_any_room(guest_user["user_id"])
+        await disconnect(guest)
+        assert (await recv_until(party.host, "leave"))["user"] == guest_user
+        user_list = await recv_until(party.host, "user_list")
+        assert user_list["user_list"] == [party.created["user"]]
+        assert await is_alive(party.room_id)
+        await disconnect(party.host)
+
+
+class TestHostDeparture:
+    """ホストが抜けたら、最も早く入ったゲストへ委譲する。``owner_leave_delete`` ならルームを消す。"""
+
+    @pytest.mark.parametrize(
+        "setting",
+        [{}, {"one_way": True}, {"disable_reaction": True}],
+        ids=["no_setting", "one_way", "disable_reaction"],
     )
-    await guest.send_json_to(
-        {"action": "reaction", "reaction_type": "smile", "request_id": 4}
-    )
+    async def test_the_host_leaving_hands_the_role_to_the_earliest_guest(self, setting):
+        """``host_change`` は昇格した本人にだけ届く。``owner_leave_delete`` 以外の設定ではルームを残す。"""
+        party = await room_with_guests("first", "second")
+        if setting:
+            await _update_setting(party, **setting)
+        first, second = party.guests
 
-    for communicator in (host, other):
-        assert (await communicator.receive_json_from())["action"] == "reaction"
-    # ホストの通知は一方通行でも届く。
-    await host.send_json_to(
-        {"action": "operation_notification", "operation": "paused", "request_id": 5}
-    )
-    assert (await other.receive_json_from())["action"] == "operation_notification"
-    for communicator in (host, guest, other):
-        await communicator.disconnect()
+        await disconnect(party.host)
 
+        told_first = [await first.receive_json_from() for _ in range(3)]
+        assert [message["action"] for message in told_first] == [
+            "server_message",
+            "leave",
+            "user_list",
+        ]
+        assert told_first[0]["message_type"] == "host_change"
+        assert {
+            user["user_name"]: user["is_host"] for user in told_first[2]["user_list"]
+        } == {"first": True, "second": False}
+        assert [message["action"] for message in await drain(second)] == [
+            "leave",
+            "user_list",
+        ]
+        assert await is_alive(party.room_id)
+        await disconnect(first, second)
 
-async def test_operation_notification_is_broadcast_to_the_others():
-    host, created, [(guest, guest_user)] = await _room_with_guests("guest")
+    async def test_the_owner_leaving_deletes_the_room_with_owner_leave_delete(self):
+        """残った全員へ ``room_deleted`` だけを送り、ルームを閉じて在室情報を消す（委譲しない）。"""
+        party = await room_with_guests("first", "second")
+        await _update_setting(party, owner_leave_delete=True)
 
-    await guest.send_json_to(
-        {"action": "operation_notification", "operation": "x" * 100, "request_id": 2}
-    )
+        await disconnect(party.host)
 
-    notification = await host.receive_json_from()
-    assert notification == {
-        "action": "operation_notification",
-        "room_id": created["room_id"],
-        "operation": "x" * OPERATION_MAX_LENGTH,
-        "user": guest_user,
-    }
-    assert await guest.receive_nothing()
-    for communicator in (host, guest):
-        await communicator.disconnect()
+        for guest in party.guests:
+            assert await drain(guest) == [
+                {"action": "server_message", "message_type": "room_deleted"}
+            ]
+        assert not await is_alive(party.room_id)
+        assert not presence.room_exists(party.room_id)
+        await disconnect(*party.guests)
 
+    async def test_a_guest_leaving_keeps_the_room_even_with_owner_leave_delete(self):
+        """消すのはオーナー（ホスト）が抜けたときだけ。"""
+        party = await room_with_guests()
+        await _update_setting(party, owner_leave_delete=True)
 
-async def test_user_list_is_returned_to_the_requester_only():
-    host, _, [(guest, _)] = await _room_with_guests("guest")
+        await disconnect(party.guests[0])
 
-    await guest.send_json_to({"action": "user_list", "request_id": 2})
+        assert [message["action"] for message in await drain(party.host)] == [
+            "leave",
+            "user_list",
+        ]
+        assert await is_alive(party.room_id)
+        assert _hosts(party.room_id) == ["host"]
+        await disconnect(party.host)
 
-    user_list = await guest.receive_json_from()
-    assert user_list["action"] == "user_list"
-    assert sorted(
-        (user["user_name"], user["is_host"]) for user in user_list["user_list"]
-    ) == [("guest", False), ("host", True)]
-    assert await host.receive_nothing()
-    for communicator in (host, guest):
-        await communicator.disconnect()
+    async def test_host_leave_without_a_successor_still_announces_the_leave(
+        self, monkeypatch
+    ):
+        """人数を数えた直後に残りの全員が抜けた場合。昇格はせず、退室の通知は続ける。"""
 
+        async def nobody(room):
+            return False
 
-async def test_host_leave_promotes_the_oldest_guest():
-    host, _, [(first, first_user), (second, _)] = await _room_with_guests("a", "b")
+        monkeypatch.setattr(repository, "promote_next_host", nobody)
+        party = await room_with_guests()
 
-    await host.disconnect()
+        await disconnect(party.host)
 
-    # host_change はホスト宛て。昇格した本人にだけ届く。
-    changed = await _recv_until(first, "server_message")
-    assert changed["message_type"] == "host_change"
-    user_list = await _recv_until(first, "user_list")
-    assert {user["user_id"]: user["is_host"] for user in user_list["user_list"]}[
-        first_user["user_id"]
-    ]
-    assert [m for m in await _drain(second) if m["action"] == "server_message"] == []
-    for communicator in (first, second):
-        await communicator.disconnect()
-
-
-async def test_host_leave_without_a_successor_still_announces_the_leave(monkeypatch):
-    """人数を数えた直後に残りの全員が抜けた場合。昇格はせず、退室の通知は続ける。"""
-
-    async def nobody(room):
-        return False
-
-    monkeypatch.setattr(repository, "promote_next_host", nobody)
-    host, _, [(guest, _)] = await _room_with_guests("guest")
-
-    await host.disconnect()
-
-    actions = [message["action"] for message in await _drain(guest)]
-    assert actions == ["leave", "user_list"]
-    await guest.disconnect()
+        assert [message["action"] for message in await drain(party.guests[0])] == [
+            "leave",
+            "user_list",
+        ]
+        await disconnect(*party.guests)
 
 
-async def test_promote_next_host_picks_the_earliest_member_still_in_the_room():
-    room = await database_sync_to_async(AnimeRoomFactory)()
-    gone = enter(room, user_name="gone")
-    presence.remove_member(room.room_id, gone.user_id)
-    earliest = enter(room, user_name="earliest")
-    enter(room, user_name="later")
+class TestHostRoleIsReadAgain:
+    """ホストだけの判断は、接続の手元の ``is_host`` ではなく、在室情報から読み直したホストで決める。
 
-    assert await repository.promote_next_host(room)
+    委譲は別の接続（別のワーカー）が決め、その知らせ（``host_change``）は後から届く。届く前の
+    接続でも、選ばれた人はホストとして扱う（``repository.refresh``）。
+    """
 
-    hosts = [
-        user["user_id"]
-        for user in presence.list_members(room.room_id)
-        if user["is_host"]
-    ]
-    assert hosts == [str(earliest.user_id)]
+    async def test_delete_room_from_a_newly_chosen_host_closes_the_room(self):
+        """選ばれた人の ``delete_room`` は、``host_change`` が届く前でもルームを閉じる。"""
+        party = await room_with_guests()
+        _hand_over_quietly(party)
 
+        await send_action(party.guests[0], "delete_room")
 
-async def test_promote_next_host_reports_an_empty_room():
-    room = await database_sync_to_async(AnimeRoomFactory)()
+        deleted = await recv_until(party.guests[0], "server_message")
+        assert deleted["message_type"] == "room_deleted"
+        await round_trip(party.guests[0])
+        assert not await is_alive(party.room_id)
+        await party.close()
 
-    assert not await repository.promote_next_host(room)
+    async def test_update_setting_from_a_newly_chosen_host_is_applied(self):
+        """選ばれた人の ``update_setting`` は、``host_change`` が届く前でも保存して配る。"""
+        party = await room_with_guests()
+        _hand_over_quietly(party)
 
+        await send_action(party.guests[0], "update_setting", disable_reaction=True)
 
-async def test_spectator_disconnect_leaves_the_room_untouched():
-    host, created, _ = await _room_with_guests()
-    spectator = await _connect()
-    await spectator.send_json_to(
-        {"action": "spectate", "room_id": created["room_id"], "request_id": 1}
-    )
-    await _recv_until(spectator, "spectate")
+        assert await recv_until(party.guests[0], "room_setting") == _setting_message(
+            disable_reaction=True
+        )
+        assert await _stored_setting(party.room_id) == {
+            **ALL_OFF,
+            "disable_reaction": True,
+        }
+        await party.close()
 
-    await spectator.disconnect()
+    async def test_operation_notification_of_a_newly_chosen_host_passes_one_way(self):
+        """一方通行でも、選ばれた人の ``operation_notification`` は配る。"""
+        party = await room_with_guests("first", "second")
+        await _update_setting(party, one_way=True)
+        _hand_over_quietly(party)
 
-    # 観覧は参加者として入室しないので、退室の通知も人数の変化も無い。
-    assert await host.receive_nothing()
-    assert await _is_alive(Room, created["room_id"])
-    assert created["room_id"] not in consumers._pending_room_deletes
-    await host.disconnect()
+        await send_action(party.guests[0], "operation_notification", operation="paused")
+
+        notification = await recv_until(party.guests[1], "operation_notification")
+        assert notification["user"]["user_id"] == party.joined[0]["user"]["user_id"]
+        await party.close()
+
+    async def test_a_newly_chosen_host_leaving_hands_the_role_on(self):
+        """選ばれてから何も送らずに抜けても、次の人へ委譲する（ホスト不在のルームを残さない）。"""
+        party = await room_with_guests("first", "second")
+        _hand_over_quietly(party)
+        first, second = party.guests
+
+        await disconnect(first)
+
+        changed = await recv_until(second, "server_message")
+        assert changed["message_type"] == "host_change"
+        assert _hosts(party.room_id) == ["second"]
+        await disconnect(party.host, second)
 
 
 class TestRoomGracePeriod:
-    """最後の 1 人が抜けたルームは、猶予のあとで空のままなら消す。"""
+    """最後の 1 人が抜けたルームは、猶予（``ROOM_GRACE_SECONDS``）のあとで空のままなら閉じる。
+
+    猶予の間に誰かが入れば残す。予約はワーカーごとに持つので、閉じる直前にも空かを確かめる。
+    """
 
     async def test_empty_room_is_closed_and_its_reactions_folded(self):
+        """閉じるときに、数えていたリアクションを統計へ移す。"""
         room = await database_sync_to_async(AnimeRoomFactory)()
         react(room, "S")
 
         assert await repository.close_room_if_empty(str(room.room_id))
 
-        assert not await _is_alive(Room, room.pk)
+        assert not await is_alive(room.room_id)
         assert pending_reactions(room) == 0
         stat = await database_sync_to_async(ANIME_STORE.reaction_stats.get)()
         assert (stat.reaction_type, stat.count) == ("S", 1)
 
     async def test_room_someone_came_back_to_is_kept(self):
+        """予約を取り消せなかった（別のワーカーへ入り直した）ときも、在室者がいれば閉じない。"""
         room = await database_sync_to_async(AnimeRoomFactory)()
         enter(room)
 
         assert not await repository.close_room_if_empty(str(room.room_id))
 
-        assert await _is_alive(Room, room.pk)
+        assert await is_alive(room.room_id)
 
     async def test_room_already_closed_is_left_alone(self):
+        """ホストの削除などで閉じた後に予約が走っても、閉じ直さない。"""
         room = await database_sync_to_async(AnimeRoomFactory)()
         await database_sync_to_async(room.delete)()
         closed_at = room.deleted_at
@@ -400,16 +540,18 @@ class TestRoomGracePeriod:
         assert stored.deleted_at == closed_at
 
     async def test_scheduled_delete_runs_after_the_delay(self):
+        """予約は待ち時間の後に空のルームを閉じ、予約の一覧から自分を消す。"""
         room = await database_sync_to_async(AnimeRoomFactory)()
         room_id = str(room.room_id)
 
         consumers._schedule_room_delete(await stored_room(room_id), delay=0)
         await consumers._pending_room_deletes[room_id]
 
-        assert not await _is_alive(Room, room.pk)
+        assert not await is_alive(room_id)
         assert room_id not in consumers._pending_room_deletes
 
     async def test_cancelled_delete_keeps_the_room(self):
+        """取り消した予約はルームを閉じず、予約の一覧からも消える。"""
         room = await database_sync_to_async(AnimeRoomFactory)()
         room_id = str(room.room_id)
         consumers._schedule_room_delete(await stored_room(room_id), delay=0)
@@ -418,43 +560,48 @@ class TestRoomGracePeriod:
         consumers._cancel_pending_room_delete(room_id)
         await asyncio.wait([task])
 
+        assert task.cancelled()
         assert room_id not in consumers._pending_room_deletes
-        assert await _is_alive(Room, room.pk)
+        assert await is_alive(room_id)
 
     async def test_rescheduling_replaces_the_previous_task(self):
+        """同じルームの予約は 1 つだけ（前の予約は取り消す）。"""
         room = await database_sync_to_async(AnimeRoomFactory)()
         room_id = str(room.room_id)
         consumers._schedule_room_delete(await stored_room(room_id))
         first = consumers._pending_room_deletes[room_id]
 
         consumers._schedule_room_delete(await stored_room(room_id))
-        await asyncio.wait([first])
+        await asyncio.wait([first], timeout=1)
 
-        assert first.cancelled() or first.done()
+        assert first.cancelled()
         assert consumers._pending_room_deletes[room_id] is not first
         consumers._cancel_pending_room_delete(room_id)
 
-    async def test_last_leave_schedules_and_rejoin_cancels(self):
-        host = await _connect()
-        created = await _create(host)
-        room_id = created["room_id"]
+    async def test_the_last_one_out_leaves_the_room_open_for_the_grace(self):
+        """猶予の間は入り直せ（瞬断やリロードで共有リンクが ``failed_join`` にならない）、入れば予約を取り消す。"""
+        host = await connect()
+        room_id = (await create(host))["room_id"]
+        await disconnect(host)
+        pending = consumers._pending_room_deletes[room_id]
 
-        await host.disconnect()
-        assert room_id in consumers._pending_room_deletes
+        guest = await connect()
+        await join(guest, room_id)
 
-        guest = await _connect()
-        await _join(guest, room_id, "guest")
-        assert room_id not in consumers._pending_room_deletes
-        assert await _is_alive(Room, room_id)
-
-        await guest.disconnect()
+        await asyncio.wait([pending], timeout=1)
+        assert pending.cancelled()
+        assert await is_alive(room_id)
+        await disconnect(guest)
         consumers._cancel_pending_room_delete(room_id)
 
 
 class TestVideoOperation:
+    """``video_operation`` の中継の形（規則そのものは ``test_playback_sync.py``、話の id の長さは ``test_input_limits.py``）。"""
+
     async def test_player_state_arrives_in_the_shape_the_extension_reads(self):
-        """拡張機能は ``paused`` / ``rate`` を bool / number で送り、文字列で受け取る。"""
-        host, created, [(guest, _)] = await _room_with_guests("guest")
+        """拡張機能は ``paused`` / ``rate`` を bool / number で送り、文字列で受け取る。送り主へは返さない。"""
+        party = await room_with_guests()
+        host, guest = party.host, party.guests[0]
         option = {
             "time": 754.25,
             "src": "blob:https://example/x",
@@ -463,25 +610,23 @@ class TestVideoOperation:
             "part_id": "1",
         }
         for operation in ("ratechange", "seek"):
-            await host.send_json_to(
-                {
-                    "action": "video_operation",
-                    "operation": operation,
-                    "title": "第2話",
-                    "option": option,
-                    "request_id": 2,
-                }
+            await send_action(
+                host,
+                "video_operation",
+                operation=operation,
+                title="第2話",
+                option=option,
             )
-        await _recv_until(guest, "video_operation")
+        await recv_until(guest, "video_operation")
 
         relayed = await guest.receive_json_from()
-        # 再生状態（タイムライン）は test_playback_sync.py で確かめる。
+        # 再生状態（タイムライン）の中身は test_playback_sync.py で確かめる。
         state = relayed.pop("state")
         assert relayed == {
             "action": "video_operation",
-            "room_id": created["room_id"],
+            "room_id": party.room_id,
             "operation": "seek",
-            "user": created["user"],
+            "user": party.created["user"],
             "title": "第2話",
             "option": {
                 "time": 754.25,
@@ -491,240 +636,517 @@ class TestVideoOperation:
                 "part_id": "1",
             },
         }
+        # create · ratechange · seek の 3 回で状態が変わった。
         assert state["rev"] == 3
+        await settled(host)
+        await party.close()
+
+
+class TestSyncRequest:
+    """``sync_request`` はサーバーが持つ状態から本人へ答える（答えの中身は ``test_playback_sync.py``）。"""
+
+    async def test_sync_request_in_a_room_without_a_timeline_gets_no_answer(self):
+        """状態の無いルームでは答えず、ホストにも回さない。"""
+        room = await database_sync_to_async(AnimeRoomFactory)()
+        host, asker = await connect(), await connect()
+        # 最初に入った人がホストになる。
+        await join(host, room.room_id, user_name="host")
+        await join(asker, room.room_id, user_name="asker")
+        await recv_all(host, "user_add", "user_list")
+
+        await send_action(asker, "sync_request")
+
+        await settled(asker)
         assert await host.receive_nothing()
-        for communicator in (host, guest):
-            await communicator.disconnect()
+        await disconnect(host, asker)
 
-    @staticmethod
-    async def _send_part_id(
-        communicator, part_id: str, operation: str = "loaded"
-    ) -> None:
-        """``loaded`` なら、ルームの話（``"1"``）から ``part_id`` へ移ったことにする。"""
-        await communicator.send_json_to(
-            {
-                "action": "video_operation",
-                "operation": operation,
-                "option": {**OPTION, "part_id": part_id},
-                "from_part_id": "1",
-                "request_id": 2,
-            }
+    async def test_sync_response_from_an_old_host_is_an_unknown_action(self):
+        """前の版のホストが ``sync_request`` に答える ``sync_response`` は受け付けず（405）、誰にも配らない。"""
+        party = await room_with_guests()
+
+        await send_action(
+            party.host,
+            "sync_response",
+            to_user=party.joined[0]["user"],
+            option=CREATE_OPTION,
         )
-        # 同じ接続のメッセージは順に処理されるので、応答が返れば上の処理は終わっている。
-        await communicator.send_json_to({"action": "user_list", "request_id": 3})
-        await _recv_until(communicator, "user_list")
 
-    @staticmethod
-    @database_sync_to_async
-    def _stored_part_id(room_id: str) -> str:
-        return Room.objects.get(room_id=room_id).part_id
-
-    async def test_loading_another_episode_moves_the_room(self):
-        """あとから入る人（ロビーの転送先）は、ルームが今いる話へ飛ぶ。"""
-        host, created, [(guest, _)] = await _room_with_guests("guest")
-
-        await self._send_part_id(host, "22222222")
-
-        assert await self._stored_part_id(created["room_id"]) == "22222222"
-        assert (await guest.receive_json_from())["option"]["part_id"] == "22222222"
-        for communicator in (host, guest):
-            await communicator.disconnect()
-
-    async def test_guest_on_another_episode_does_not_move_the_room(self):
-        host, created, [(guest, _)] = await _room_with_guests("guest")
-
-        await self._send_part_id(guest, "33333333", "playing")
-
-        assert await self._stored_part_id(created["room_id"]) == "1"
-        for communicator in (host, guest):
-            await communicator.disconnect()
-
-    async def test_oversized_part_id_is_not_stored(self):
-        host, created, _ = await _room_with_guests()
-
-        await self._send_part_id(host, "9" * (PART_ID_MAX_LENGTH + 1))
-
-        assert await self._stored_part_id(created["room_id"]) == "1"
-        await host.disconnect()
+        rejected = await party.host.receive_json_from()
+        assert (rejected["action"], rejected["response_status"]) == (
+            "sync_response",
+            405,
+        )
+        assert await party.guests[0].receive_nothing()
+        await party.close()
 
 
-@pytest.mark.parametrize("reaction", list(ReactionType))
-async def test_default_reaction_is_stored_under_its_value(reaction):
-    """拡張機能は名前（``fav`` など）で送り、統計は値（``F`` など）で持つ。"""
-    host, created, [(guest, guest_user)] = await _room_with_guests("guest")
+class TestOperationNotification:
+    """``operation_notification`` は送り主以外へ配る（一方通行での扱いは ``TestRoomSetting``）。"""
 
-    await guest.send_json_to(
-        {"action": "reaction", "reaction_type": reaction.name, "request_id": 2}
+    async def test_operation_notification_is_broadcast_to_the_others(self):
+        """配るだけの値なので、長すぎる ``operation`` は切り詰める。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        await send_action(
+            guest, "operation_notification", operation="x" * (OPERATION_MAX_LENGTH + 1)
+        )
+
+        assert await party.host.receive_json_from() == {
+            "action": "operation_notification",
+            "room_id": party.room_id,
+            "operation": "x" * OPERATION_MAX_LENGTH,
+            "user": party.joined[0]["user"],
+        }
+        await settled(guest)
+        await party.close()
+
+
+class TestUserList:
+    """``user_list`` は聞いた本人にだけ、在室者を入室順に答える。"""
+
+    async def test_user_list_is_returned_to_the_requester_only(self):
+        """聞いた本人にだけ答え、ほかの在室者へは配らない。"""
+        party = await room_with_guests()
+
+        await send_action(party.guests[0], "user_list")
+
+        user_list = await party.guests[0].receive_json_from()
+        assert user_list == {
+            "action": "user_list",
+            "user_list": [party.created["user"], party.joined[0]["user"]],
+        }
+        assert await party.host.receive_nothing()
+        await party.close()
+
+
+KNOWN_KINDS = [
+    *(
+        pytest.param(
+            "reaction",
+            "reaction_type",
+            reaction.name,
+            reaction.value,
+            id=f"reaction-{reaction.name}",
+        )
+        for reaction in ReactionType
+    ),
+    *(
+        pytest.param(
+            "effect", "effect_type", effect.value, effect.value, id=f"effect-{effect}"
+        )
+        for effect in EffectType
+    ),
+]
+UNKNOWN_KINDS = [
+    # 拡張機能のエクストラリアクション（Noto の絵文字のコードポイント）。
+    pytest.param("reaction", "reaction_type", "1f600", id="reaction-extra"),
+    pytest.param(
+        "reaction",
+        "reaction_type",
+        "x" * REACTION_TYPE_MAX_LENGTH,
+        id="reaction-at_the_length_limit",
+    ),
+    # 拡張機能が先に足した種類。
+    pytest.param("effect", "effect_type", "meteor", id="effect-not_listed_yet"),
+    pytest.param(
+        "effect",
+        "effect_type",
+        "x" * EFFECT_TYPE_MAX_LENGTH,
+        id="effect-at_the_length_limit",
+    ),
+]
+INVALID_KINDS = [
+    pytest.param(action, field, value, id=f"{action}-{case}")
+    for action, field, limit in (
+        ("reaction", "reaction_type", REACTION_TYPE_MAX_LENGTH),
+        ("effect", "effect_type", EFFECT_TYPE_MAX_LENGTH),
     )
+    for case, value in (
+        ("too_long", "x" * (limit + 1)),
+        ("null", None),
+        ("number", 1),
+        ("list", ["fireworks"]),
+    )
+]
 
-    assert await host.receive_json_from() == {
-        "action": "reaction",
-        "reaction_type": reaction.name,
-        "user": guest_user,
-    }
-    # 送信者の画面には拡張機能が自分で表示するので、送り返さない。
-    assert await guest.receive_nothing()
-    assert presence.reaction_counts(created["room_id"]) == {
-        (timezone.localdate(), reaction.value): 1
-    }
-    for communicator in (host, guest):
-        await communicator.disconnect()
+
+class TestReactionsAndEffects:
+    """リアクション · エフェクトは送り主以外へ配り、知っている種類だけを数える。
+
+    送り主の画面には拡張機能が自分で出すので、送り返さない。文字列でない · 長すぎる種類は
+    配らない。リアクション禁止のルームでの扱いは ``TestRoomSetting``。
+    """
+
+    @pytest.mark.parametrize(("action", "field", "sent", "stored"), KNOWN_KINDS)
+    async def test_a_known_kind_is_broadcast_and_counted(
+        self, action, field, sent, stored
+    ):
+        """リアクションは名前（``fav`` など）で届き、値（``F`` など）で数える。エフェクトは値のまま。
+
+        リアクションとエフェクトは別々に数える（統計の表が違う）。
+        """
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        await send_action(guest, action, **{field: sent})
+
+        assert await party.host.receive_json_from() == {
+            "action": action,
+            field: sent,
+            "user": party.joined[0]["user"],
+        }
+        await settled(guest)
+        expected = {"reaction": {}, "effect": {}}
+        expected[action] = {(timezone.localdate(), stored): 1}
+        assert _counts(party.room_id) == expected
+        await party.close()
+
+    @pytest.mark.parametrize(("action", "field", "sent"), UNKNOWN_KINDS)
+    async def test_an_unknown_kind_is_broadcast_without_being_counted(
+        self, action, field, sent
+    ):
+        """知らない種類は配るが、統計には入れない（拡張機能が先に種類を足しても、統計に知らない値が入らない）。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        await send_action(guest, action, **{field: sent})
+
+        assert await party.host.receive_json_from() == {
+            "action": action,
+            field: sent,
+            "user": party.joined[0]["user"],
+        }
+        await round_trip(guest)
+        assert _counts(party.room_id) == {"reaction": {}, "effect": {}}
+        await party.close()
+
+    @pytest.mark.parametrize(("action", "field", "sent"), INVALID_KINDS)
+    async def test_an_invalid_kind_is_dropped(self, action, field, sent):
+        """配らず、数えもしない。接続は切らない（ルームの全接続へ渡る値なので、壊れたものは捨てるだけ）。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        await send_action(guest, action, **{field: sent})
+
+        await round_trip(guest)
+        assert await party.host.receive_nothing()
+        assert _counts(party.room_id) == {"reaction": {}, "effect": {}}
+        await party.close()
+
+
+@database_sync_to_async
+def _reaction_stats() -> list[tuple[str, int]]:
+    """dアニメストアのリアクションの統計（種別と件数）。"""
+    return list(ANIME_STORE.reaction_stats.values_list("reaction_type", "count"))
+
+
+class TestDeleteRoom:
+    """``delete_room`` はホストだけができ、全員へ ``room_deleted`` を送ってからルームを閉じる。"""
+
+    async def test_the_host_closes_the_room_for_everyone(self):
+        """観覧の接続にも知らせる。閉じたルームの在室情報は消え、数えていたリアクションは統計へ移す。"""
+        party = await room_with_guests()
+        spectator = await connect()
+        await spectate(spectator, party.room_id)
+        for member in party.members:
+            await send_action(member, "reaction", reaction_type="smile")
+            await round_trip(member)
+
+        await send_action(party.host, "delete_room")
+
+        # 自分宛ての配信は、送った action の処理（ルームを閉じる）が終わってから届く。ホストが
+        # 受け取った時点で閉じ終えているので、ホスト（members の先頭）から受け取る。
+        for communicator in (*party.members, spectator):
+            deleted = await recv_until(communicator, "server_message")
+            assert deleted["message_type"] == "room_deleted"
+        assert not await is_alive(party.room_id)
+        assert not presence.room_exists(party.room_id)
+        assert pending_reactions(party.room_id) == 0
+        assert await _reaction_stats() == [("S", 2)]
+        await disconnect(*party.members, spectator)
+
+    async def test_a_guest_cannot_delete_the_room(self):
+        """ゲストの ``delete_room`` は何も起こさない（ルームも在室者もそのまま、誰にも何も届かない）。"""
+        party = await room_with_guests()
+
+        await send_action(party.guests[0], "delete_room")
+
+        await settled(party.guests[0])
+        assert await party.host.receive_nothing()
+        assert await is_alive(party.room_id)
+        assert presence.count_members(party.room_id) == 2
+        await party.close()
+
+
+async def _send_broadcast_actions(
+    member: WebsocketCommunicator, seek_to: float
+) -> None:
+    """``BROADCAST_ACTIONS`` を 1 回ずつ送り、続けて送る ``sync_request`` の答えを待つ。
+
+    答えが返れば、先に送ったものの処理は終わっている。答えが返ることで、どの設定でも
+    ``sync_request`` を止めないことも確かめる。``seek_to`` は送り主ごとに変える（同じ位置への
+    シークは状態を変えないので配られない）。
+    """
+    await send_action(
+        member,
+        "video_operation",
+        operation="seek",
+        option={**CREATE_OPTION, "time": seek_to},
+    )
+    await send_action(member, "operation_notification", operation="seeked")
+    await send_action(member, "reaction", reaction_type="smile")
+    await send_action(member, "effect", effect_type="fireworks")
+    await send_action(member, "sync_request")
+    await recv_until(member, "sync_response")
 
 
 class TestRoomSetting:
-    @staticmethod
-    async def _update(host, **setting) -> dict:
-        await host.send_json_to(
-            {"action": "update_setting", **setting, "request_id": 2}
+    """ルーム設定は作成時にすべて ``False``。ホストだけが変えられ、変えたら全員へ配る。
+
+    それぞれの設定は、受け持ちの action だけを止める（``owner_leave_delete`` の効き目は
+    ``TestHostDeparture``）。
+    """
+
+    async def test_create_starts_with_every_setting_off(self):
+        """作った人へ既定の設定を送り、ルームの行にも既定の値で持つ。"""
+        host = await connect()
+
+        await send_action(
+            host, "create", option=CREATE_OPTION, user_name="host", part_id="1"
         )
-        return await _recv_until(host, "room_setting")
 
-    async def test_update_is_pushed_to_everyone_in_the_room(self):
-        host, _, [(guest, _)] = await _room_with_guests("guest")
-
-        pushed_to_host = await self._update(host, one_way=True)
-
-        expected = {
-            "action": "room_setting",
-            "one_way": True,
-            "owner_leave_delete": False,
-            "disable_reaction": False,
+        told = {
+            message["action"]: message
+            for message in await recv_all(host, "create", "user_list", "room_setting")
         }
-        assert pushed_to_host == expected
-        assert await guest.receive_json_from() == expected
-        for communicator in (host, guest):
-            await communicator.disconnect()
+        assert told["room_setting"] == _setting_message()
+        assert await _stored_setting(told["create"]["room_id"]) == ALL_OFF
+        await disconnect(host)
+
+    async def test_the_hosts_update_is_stored_and_pushed_to_everyone(self):
+        """ホストの ``update_setting`` は保存し、本人を含む在室者の全員へ ``room_setting`` を配る。"""
+        party = await room_with_guests()
+
+        await send_action(party.host, "update_setting", **ALL_ON)
+
+        for member in party.members:
+            assert await member.receive_json_from() == _setting_message(**ALL_ON)
+        assert await _stored_setting(party.room_id) == ALL_ON
+        await party.close()
+
+    async def test_an_update_turns_off_the_settings_it_leaves_out(self):
+        """``update_setting`` は 3 つの全部を表す（部分の更新ではない）。省いた項目は ``False`` にする。"""
+        party = await room_with_guests()
+        await _update_setting(party, **ALL_ON)
+
+        await send_action(party.host, "update_setting", one_way=True)
+
+        assert await recv_until(party.guests[0], "room_setting") == _setting_message(
+            one_way=True
+        )
+        assert await _stored_setting(party.room_id) == {**ALL_OFF, "one_way": True}
+        await party.close()
+
+    async def test_a_guest_cannot_change_the_setting(self):
+        """ゲストの ``update_setting`` は保存も配信もしない。"""
+        party = await room_with_guests()
+
+        await send_action(party.guests[0], "update_setting", **ALL_ON)
+
+        await settled(party.guests[0])
+        assert await party.host.receive_nothing()
+        assert await _stored_setting(party.room_id) == ALL_OFF
+        await party.close()
 
     async def test_newcomer_is_told_the_current_setting(self):
-        host, created, _ = await _room_with_guests()
-        await self._update(host, owner_leave_delete=True, disable_reaction=True)
-        guest = await _connect()
+        """後から入った人へは、入室の応答に続けて今の設定を送る。"""
+        party = await room_with_guests()
+        await _update_setting(party, owner_leave_delete=True, disable_reaction=True)
+        newcomer = await connect()
 
-        await guest.send_json_to(
-            {
-                "action": "join",
-                "room_id": created["room_id"],
-                "user_name": "guest",
-                "request_id": 1,
-            }
+        await join(newcomer, party.room_id, keep_rest=True)
+
+        assert await recv_until(newcomer, "room_setting") == _setting_message(
+            owner_leave_delete=True, disable_reaction=True
+        )
+        await disconnect(newcomer, *party.members)
+
+    @pytest.mark.parametrize(
+        ("setting", "held_back_from_guests", "held_back_from_the_host"),
+        [
+            pytest.param({}, set(), set(), id="no_setting"),
+            pytest.param(
+                {"one_way": True},
+                {"video_operation", "operation_notification"},
+                set(),
+                id="one_way",
+            ),
+            pytest.param(
+                {"owner_leave_delete": True}, set(), set(), id="owner_leave_delete"
+            ),
+            pytest.param(
+                {"disable_reaction": True},
+                {"reaction", "effect"},
+                {"reaction", "effect"},
+                id="disable_reaction",
+            ),
+        ],
+    )
+    async def test_each_setting_holds_back_only_its_own_actions(
+        self, setting, held_back_from_guests, held_back_from_the_host
+    ):
+        """配る action のうち、設定の受け持ちだけを止める。止めたリアクション · エフェクトは数えない。
+
+        どの接続も手元に持つ設定で判断するので、ゲストは設定を知る 3 通り（入室中に配られた ·
+        後から入った · 離席から戻った）のそれぞれで確かめる。どれかで読み漏らすと止まらない。
+        """
+        party = await room_with_guests("pushed", "resumed")
+        pushed, away = party.guests
+        # 回線が切れた（離席。在室者のまま戻りを待つ）。
+        await away.disconnect(code=1012)
+        if setting:
+            await send_action(party.host, "update_setting", **setting)
+            for member in (party.host, pushed):
+                await recv_until(member, "room_setting")
+        late = await connect()
+        await join(late, party.room_id, user_name="late")
+        back = await connect()
+        resumed = await join(
+            back, party.room_id, resume_token=party.joined[1]["resume_token"]
+        )
+        assert resumed["user"] == party.joined[1]["user"]
+        # 観覧の接続は、在室者の全員の配信を受け取る。
+        spectator = await connect()
+        await spectate(spectator, party.room_id)
+
+        for member, seek_to in ((pushed, 100), (late, 200), (back, 300)):
+            await _send_broadcast_actions(member, seek_to)
+        await _send_broadcast_actions(party.host, 400)
+
+        delivered = sorted(
+            (message["user"]["user_name"], message["action"])
+            for message in await drain(spectator)
+        )
+        expected = sorted(
+            [
+                (name, action)
+                for name in ("pushed", "late", "resumed")
+                for action in BROADCAST_ACTIONS
+                if action not in held_back_from_guests
+            ]
+            + [
+                ("host", action)
+                for action in BROADCAST_ACTIONS
+                if action not in held_back_from_the_host
+            ]
+        )
+        assert delivered == expected
+        assert pending_reactions(party.room_id) == sum(
+            action == "reaction" for _, action in expected
+        )
+        assert pending_effects(party.room_id) == sum(
+            action == "effect" for _, action in expected
+        )
+        await disconnect(party.host, pushed, late, back, spectator)
+
+
+class TestSpectate:
+    """観覧（``spectate``）はルームの配信を受け取るだけで、在室者にならない。
+
+    人数 · 一覧 · ホストの委譲 · 空ルームの削除に関わらない。応答に載せる再生状態は
+    ``test_playback_sync.py``。
+    """
+
+    async def test_a_spectator_receives_broadcasts_without_being_listed(self):
+        """観覧を始めても在室者へは知らせず、一覧にも出ない。"""
+        party = await room_with_guests()
+        spectator = await connect()
+
+        assert (await spectate(spectator, party.room_id))["room_id"] == party.room_id
+        # 応答が返った時点で、観覧の処理は終わっている。
+        assert await party.host.receive_nothing()
+        assert presence.list_members(party.room_id) == [
+            party.created["user"],
+            party.joined[0]["user"],
+        ]
+        await send_action(
+            party.host,
+            "video_operation",
+            operation="loaded",
+            title="第2話",
+            option={**CREATE_OPTION, "part_id": "2"},
+            from_part_id="1",
+        )
+        relayed = await recv_until(spectator, "video_operation")
+        assert (relayed["title"], relayed["option"]["part_id"]) == ("第2話", "2")
+        await disconnect(*party.members, spectator)
+
+    @pytest.mark.parametrize("room_id_of", ROOMS_NOT_TO_ENTER)
+    async def test_spectating_a_room_that_cannot_be_entered_fails(self, room_id_of):
+        """``failed_spectate`` を返して接続を閉じる。"""
+        room_id = await room_id_of()
+        spectator = await connect()
+
+        await send_action(
+            spectator, "spectate", **({} if room_id is None else {"room_id": room_id})
         )
 
-        assert await _recv_until(guest, "room_setting") == {
-            "action": "room_setting",
-            "one_way": False,
-            "owner_leave_delete": True,
-            "disable_reaction": True,
+        assert await spectator.receive_json_from() == {
+            "action": "server_message",
+            "message_type": "failed_spectate",
         }
-        for communicator in (host, guest):
-            await communicator.disconnect()
+        assert (await spectator.receive_output())["type"] == "websocket.close"
+        await disconnect(spectator)
 
-    async def test_one_way_still_lets_guests_react_and_ask_for_sync(self):
-        """one_way が止めるのは再生操作だけ。"""
-        host, _, [(guest, _)] = await _room_with_guests("guest")
-        await self._update(host, one_way=True)
-        await _drain(guest)
+    async def test_a_spectator_survives_messages_meant_for_the_host(self):
+        """ホスト宛ての配信（委譲の ``host_change``）が届いても、観覧の接続は落ちない。
 
-        await guest.send_json_to(
-            {"action": "reaction", "reaction_type": "smile", "request_id": 2}
+        観覧の接続は参加者を持たない。``host_send`` が参加者を前提にすると、ここで接続ごと落ちる。
+        """
+        party = await room_with_guests()
+        spectator = await connect()
+        await spectate(spectator, party.room_id)
+        guest = party.guests[0]
+
+        await disconnect(party.host)
+        await recv_until(spectator, "user_list")
+        await send_action(
+            guest,
+            "video_operation",
+            operation="seek",
+            option={**CREATE_OPTION, "time": 100.0},
         )
-        await guest.send_json_to({"action": "sync_request", "request_id": 3})
 
-        assert (await host.receive_json_from())["action"] == "reaction"
-        assert (await guest.receive_json_from())["action"] == "sync_response"
-        assert len(presence._client().keys("dparty:room:*:reactions")) == 1
-        for communicator in (host, guest):
-            await communicator.disconnect()
+        assert (await recv_until(spectator, "video_operation"))["operation"] == "seek"
+        await disconnect(guest, spectator)
 
+    async def test_spectator_disconnect_leaves_the_room_untouched(self):
+        """観覧の切断では、退室の通知も人数の変化も無く、削除も予約しない。"""
+        party = await room_with_guests()
+        spectator = await connect()
+        await spectate(spectator, party.room_id)
 
-async def test_spectator_neither_keeps_the_room_open_nor_becomes_host():
-    host, created, _ = await _room_with_guests()
-    room_id = created["room_id"]
-    spectator = await _connect()
-    await spectator.send_json_to(
-        {"action": "spectate", "room_id": room_id, "request_id": 1}
-    )
-    await _recv_until(spectator, "spectate")
+        await disconnect(spectator)
 
-    await host.disconnect()
+        assert await party.host.receive_nothing()
+        assert presence.count_members(party.room_id) == 2
+        assert await is_alive(party.room_id)
+        assert party.room_id not in consumers._pending_room_deletes
+        await party.close()
 
-    messages = await _drain(spectator)
-    assert [message["action"] for message in messages] == ["leave", "user_list"]
-    assert messages[1]["user_list"] == []
-    # 観覧だけが残ったルームは無人として扱い、猶予のあとで閉じる。
-    assert room_id in consumers._pending_room_deletes
-    assert await repository.close_room_if_empty(room_id)
-    await spectator.disconnect()
+    async def test_spectator_neither_keeps_the_room_open_nor_becomes_host(self):
+        """観覧だけが残ったルームは無人として扱い、猶予のあとで閉じる。"""
+        host = await connect()
+        room_id = (await create(host))["room_id"]
+        spectator = await connect()
+        await spectate(spectator, room_id)
 
+        await disconnect(host)
 
-@pytest.mark.parametrize("effect", list(EffectType))
-async def test_effect_is_broadcast_and_counted(effect):
-    """エフェクトは配り、種類ごとに数える（リアクションの統計には足さない）。"""
-    host, created, [(guest, guest_user)] = await _room_with_guests("guest")
-
-    await guest.send_json_to(
-        {"action": "effect", "effect_type": effect.value, "request_id": 2}
-    )
-
-    assert await host.receive_json_from() == {
-        "action": "effect",
-        "effect_type": effect.value,
-        "user": guest_user,
-    }
-    # 送信者の画面には拡張機能が自分で表示するので、送り返さない。
-    assert await guest.receive_nothing()
-    assert presence.effect_counts(created["room_id"]) == {
-        (timezone.localdate(), effect.value): 1
-    }
-    assert presence.reaction_counts(created["room_id"]) == {}
-    for communicator in (host, guest):
-        await communicator.disconnect()
-
-
-async def test_unknown_effect_is_broadcast_without_being_counted():
-    """知らない種類（拡張機能が先に足したもの）は配るが、統計には入れない。"""
-    host, created, [(guest, guest_user)] = await _room_with_guests("guest")
-
-    await guest.send_json_to(
-        {"action": "effect", "effect_type": "meteor", "request_id": 2}
-    )
-
-    assert await host.receive_json_from() == {
-        "action": "effect",
-        "effect_type": "meteor",
-        "user": guest_user,
-    }
-    assert presence.effect_counts(created["room_id"]) == {}
-    for communicator in (host, guest):
-        await communicator.disconnect()
-
-
-@pytest.mark.parametrize("effect_type", ["x" * 1000, None, 1, ["fireworks"]])
-async def test_invalid_effect_type_is_dropped(effect_type):
-    host, _, [(guest, _)] = await _room_with_guests("guest")
-
-    await guest.send_json_to(
-        {"action": "effect", "effect_type": effect_type, "request_id": 2}
-    )
-
-    assert await host.receive_nothing()
-    for communicator in (host, guest):
-        await communicator.disconnect()
-
-
-async def test_effect_is_dropped_while_reactions_are_disabled():
-    host, created, [(guest, _)] = await _room_with_guests("guest")
-    await host.send_json_to(
-        {"action": "update_setting", "disable_reaction": True, "request_id": 2}
-    )
-    for communicator in (host, guest):
-        await _recv_until(communicator, "room_setting")
-
-    await guest.send_json_to(
-        {"action": "effect", "effect_type": "fireworks", "request_id": 3}
-    )
-
-    assert await host.receive_nothing()
-    # 配らないものは数えない。
-    assert presence.effect_counts(created["room_id"]) == {}
-    for communicator in (host, guest):
-        await communicator.disconnect()
+        told = await drain(spectator)
+        assert [message["action"] for message in told] == ["leave", "user_list"]
+        assert told[1]["user_list"] == []
+        assert room_id in consumers._pending_room_deletes
+        assert await repository.close_room_if_empty(room_id)
+        await disconnect(spectator)
