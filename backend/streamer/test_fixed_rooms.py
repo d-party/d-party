@@ -12,6 +12,7 @@ import pytest
 import redis
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
+from channels.layers import get_channel_layer
 from django.core.management import call_command
 from django.db import DatabaseError, transaction
 from django.utils import timezone
@@ -305,6 +306,37 @@ async def test_a_first_session_closed_before_its_loader_enters_tells_the_loader(
         return ref, room, previous
 
     monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    loader = await connect()
+
+    assert await _load(loader, fixed.code) == {
+        "action": "server_message",
+        "message_type": "room_deleted",
+    }
+    await loader.disconnect()
+
+
+@ws
+async def test_a_loader_is_told_directly_before_it_is_answered(monkeypatch):
+    """入室の応答（create）をまだ返していない拡張機能は ``ping`` を送らないので、次に気付く機会が無い。チャンネル
+    レイヤに知らせを積めなくても、直接 ``room_deleted`` を返す（作成中のまま止めない）。"""
+    fixed = await database_sync_to_async(_fixed)()
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    layer = get_channel_layer()
+    send = layer.send
+
+    async def send_except_notices(channel, message):
+        if message.get("type") == "room_send":
+            raise ConnectionError("channel layer is down")
+        return await send(channel, message)
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    monkeypatch.setattr(layer, "send", send_except_notices)
     loader = await connect()
 
     assert await _load(loader, fixed.code) == {

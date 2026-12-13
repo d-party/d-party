@@ -457,3 +457,32 @@ class TestMissedNotice:
         assert await recv_until(party.host, "server_message") == ROOM_DELETED
         assert not await is_alive(party.room_id)
         await disconnect(newcomer, *party.members)
+
+    async def test_a_spectator_is_told_directly_even_if_the_notice_cannot_be_queued(
+        self, monkeypatch
+    ):
+        """観覧は何も送らないので、次に気付く機会が無い。積まずに直接知らせて外す（観覧へは ``room_moved`` を渡さない
+        ので、追い越して失うものが無い）。チャンネルレイヤに積めないときも届く。"""
+        party = await room_with_guests()
+        found = await stored_room(party.room_id)
+        await database_sync_to_async(repository.close_room_now)(party.room_id)
+
+        async def found_before_it_closed(service, room_id):
+            return found
+
+        layer = get_channel_layer()
+        send = layer.send
+
+        async def send_except_notices(channel, message):
+            if message.get("type") == "room_send":
+                raise ConnectionError("channel layer is down")
+            return await send(channel, message)
+
+        monkeypatch.setattr(repository, "get_alive_room", found_before_it_closed)
+        monkeypatch.setattr(layer, "send", send_except_notices)
+        spectator = await connect()
+
+        await send_action(spectator, "spectate", room_id=party.room_id)
+
+        assert await spectator.receive_json_from() == ROOM_DELETED
+        await disconnect(spectator, *party.members)

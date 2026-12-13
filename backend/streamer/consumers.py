@@ -832,7 +832,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         """
         if previous is not None:
             await _close_room(previous, reason="replaced")
-        await self._room_gone(room)
+        await self._room_gone(room, answered=False)
 
     async def _load_fixed_room(
         self, request: CreateRequest, part_id: str
@@ -1415,7 +1415,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await _notify_room_deleted(room)
         return True
 
-    async def _room_gone(self, room: Room) -> None:
+    async def _room_gone(self, room: Room, *, answered: bool = True) -> None:
         """入っているルームが閉じていた（在室情報が無い）。閉じて、まだなら知らせ、この接続をルームから外す。
 
         閉じたのが別の処理なら、その ``room_deleted`` を取りこぼしている（入室と閉じるのが行き違った ·
@@ -1424,10 +1424,18 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         閉じ直す（DB のトランザクション）のは最初に気付いたときだけ。自分への知らせは気付くたびに積む（積めない ·
         積んだ知らせが届かないことがある。pub/sub のチャンネルレイヤは、受け手がつなぎ直している間の配信を落とす）。
         届かなくても、次に気付いたとき（ゲストの ``ping`` など）に積み直す。外れた後に届く 2 通目以降は ``room_send`` が捨てる。
+
+        次に気付く機会が無い接続（観覧は何も送らない。入室の応答（``answered``）をまだ返していない拡張機能は ``ping`` を
+        送らない）には、積まずに直接知らせて外す。観覧へは ``room_moved`` を渡さず、応答の前の接続へ積まれているものも無いので、
+        追い越して失うものが無い。
         """
         if not self._room_gone_noticed:
             await self._room_lost(room)
             self._room_gone_noticed = True
+        if self._user is None or not answered:
+            await self._reply(ServerMessage(message_type="room_deleted"))
+            await self._detach(room)
+            return
         # 閉じたのが自分なら全員へ配っている（自分にも届く）が、配れなかったときのために、自分の列にも積む。
         # この接続へ直接は送らない。先に積まれていた配信（常設ルームの ``room_moved`` など）より前に届けると、
         # 外れた後に届くそれらが捨てられて消える。届けるのも外すのも ``room_send``。
