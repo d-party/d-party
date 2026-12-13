@@ -8,7 +8,6 @@ import {
   RefreshCw,
   RotateCcw,
   Settings,
-  Sofa,
   Trash2,
   X,
 } from "lucide-react";
@@ -108,18 +107,6 @@ export function FixedRoomsPanel({
     <div className="flex flex-col gap-4">
       {/* 一覧が長くてもスクロールせずに押せるよう、上に置く。 */}
       {layout === "popup" && <OpenInSettingsTab />}
-      {layout === "page" && (
-        <div className="flex gap-2.5 rounded-lg border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
-          <Sofa
-            className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
-            aria-hidden
-          />
-          <p>
-            いつも同じ URL
-            で集まれるルームです。動画のページのサイドバーにある「常設ルームに読み込む」で、見る話を結び付けます。全員が抜けても、最後に見ていた話と位置を覚えています。
-          </p>
-        </div>
-      )}
       <Suspense
         fallback={
           // サイドバー · 公開サイトのロビーと同じ読み込み中の表示（文言は出さず、読み上げだけ）。ポップアップは
@@ -416,7 +403,11 @@ function OwnedRoom({
             <CopyUrlButton code={room.code} />
             <IconButton
               label="名前とアイコンを変える"
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                // 確かめている操作は取り消す（編集中は、ほかの操作をさせない）。
+                setConfirm(null);
+                setEditing(true);
+              }}
             >
               <PencilLine aria-hidden />
             </IconButton>
@@ -461,7 +452,7 @@ function OwnedRoom({
               className="flex-1"
               onClick={() => setConfirm(null)}
             >
-              やめる
+              キャンセル
             </Button>
             <Button
               size="sm"
@@ -476,31 +467,35 @@ function OwnedRoom({
                 )
               }
             >
-              {confirm === "remove" ? "削除する" : "作り直す"}
+              {confirm === "remove" ? "削除する" : "再発行"}
             </Button>
           </div>
         </div>
       ) : (
+        // 名前とアイコンを編集している間は押させない（保存の前に一覧が取り直されると、編集が閉じる）。
         <div className="flex flex-wrap gap-1.5">
           <SmallAction
-            disabled={busy || room.bookmark === null}
+            disabled={busy || editing || room.bookmark === null}
             onClick={() => void run(() => api.clearBookmark(room.code))}
             title="何も読み込まれていない状態へ戻す（履歴は残る）"
           >
             <RotateCcw aria-hidden /> しおりを外す
           </SmallAction>
           <SmallAction
-            disabled={busy}
+            disabled={busy || editing}
             onClick={() => void run(() => api.clearHistory(room.code))}
             title="見た話の履歴を消す（しおりは残る）"
           >
             <Eraser aria-hidden /> 履歴を消す
           </SmallAction>
-          <SmallAction disabled={busy} onClick={() => setConfirm("rotate")}>
-            <RefreshCw aria-hidden /> URL を作り直す
+          <SmallAction
+            disabled={busy || editing}
+            onClick={() => setConfirm("rotate")}
+          >
+            <RefreshCw aria-hidden /> URL を再発行
           </SmallAction>
           <SmallAction
-            disabled={busy}
+            disabled={busy || editing}
             onClick={() => setConfirm("remove")}
             className="text-destructive hover:text-destructive"
           >
@@ -633,7 +628,7 @@ function EditForm({
       />
       <div className="flex justify-end gap-1.5">
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          やめる
+          キャンセル
         </Button>
         <Button type="submit" size="sm" disabled={busy}>
           保存
@@ -685,7 +680,7 @@ function CreateForm({
           ) : (
             <Plus aria-hidden />
           )}
-          作る
+          作成
         </Button>
       </FixedRoomNameRow>
       <FixedRoomIconChoices form={form} iconsId={iconsId} />

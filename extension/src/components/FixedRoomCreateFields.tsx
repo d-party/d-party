@@ -10,11 +10,18 @@ import {
   cleanFixedRoomName,
 } from "@/domain/fixedRooms";
 import { cn } from "@d-party/ui";
-import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
+import { ROOM_ICONS } from "@d-party/ui/room-icons";
 
 /** 常設ルームの名前の入力欄の見た目（作る · 名前を変える）。 */
 export const FIXED_ROOM_INPUT_CLASS =
   "h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const ROOM_ICON_KEYS = Object.keys(ROOM_ICONS);
+
+/** 作るときに初めに付けておくアイコン。一覧からランダムに選ぶ（同じアイコンの常設ルームばかりにならない）。 */
+function randomRoomIcon(): string {
+  return ROOM_ICON_KEYS[Math.floor(Math.random() * ROOM_ICON_KEYS.length)];
+}
 
 /**
  * 常設ルームを作るフォームの状態と送信。並べ方は使う側（設定タブ · サイドバー）が決め、名前の確かめ方 ·
@@ -25,14 +32,14 @@ export function useFixedRoomCreateForm(
   onCreated: (room: FixedRoomOption) => void,
 ) {
   const [name, setName] = useState("");
-  const [icon, setIcon] = useState(DEFAULT_ROOM_ICON);
+  const [icon, setIcon] = useState(randomRoomIcon);
   const [pickingIcon, setPickingIcon] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reset = (): void => {
     setName("");
-    setIcon(DEFAULT_ROOM_ICON);
+    setIcon(randomRoomIcon());
     setPickingIcon(false);
     setError(null);
   };
