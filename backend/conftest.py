@@ -74,3 +74,17 @@ def forget_pending_room_deletes():
     from streamer import consumers
 
     consumers._pending_room_deletes.clear()
+
+
+@pytest.fixture(autouse=True)
+def forget_open_connections():
+    """worker ごとの接続（``consumers._connections``）を、テストをまたいで残さない。
+
+    閉じずに終わったテストの接続が残ると、後のテストが上限で断られる。上限で断ったことの記録の
+    時刻も戻す。
+    """
+    yield
+    from streamer import consumers
+
+    consumers._connections.clear()
+    consumers._connection_refused_logged_at = None

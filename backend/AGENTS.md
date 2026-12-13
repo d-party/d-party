@@ -78,21 +78,26 @@ Helm が Service 名 `<release>-django` を渡す）。
   メッセージに f-string で埋め込まない。`print` は使わない（ruff の `T20`）。
 - ユーザーの入力（ユーザー名 · フレームの中身）や IP はログに書かない。
 - WebSocket は入退室などの節目だけを INFO で記録し、`extra` の `event` で引けるようにする
-  （`consumers.py`）。`room_created`（常設ルームの集まりなら `fixed_room` が真）· `user_joined` · `join_failed` · `spectator_joined` ·
+  （`consumers.py`）。`room_created`（常設ルームの集まりなら `fixed_room` が真）· `user_joined` · `join_failed`（満員なら
+  `reason` が `full`）· `spectator_joined` ·
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`。離席のまま猶予が切れたときは
   `reason` が `away_expired`）· `user_away`（`close_code`）· `user_resumed` · `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
   `host_delete` / `owner_left` / `empty` / `presence_lost` / `replaced`（常設ルームに別の作品が読み込まれた）/
   `create_failed`（作った人が在室者になれなかった）。
   管理コマンドが閉じたものは `stale` / `expired` / `presence_lost` / `unused`（常設ルームの「続きから」で作ったのに誰も
-  入らなかった）、常設ルームの削除（REST API · 管理画面）で閉じたものは `fixed_room_deleted`）·
+  入らなかった）、常設ルームの削除（REST API · 管理画面）で閉じたものは `fixed_room_deleted`、URL の再発行で閉じたものは
+  `fixed_room_rotated`）·
   常設ルームの `fixed_room_created` · `fixed_room_deleted` · `fixed_room_resumed` · `fixed_room_load_failed`（`fixed_room_id`。
   常設ルームのコードは出さない）· `fixed_room_fold_failed` · `fixed_room_follow_failed` · `fixed_room_lookup_failed`（ERROR）·
   `room_close_failed`（ERROR）· `away_sweep_failed`（ERROR）· `action_throttled`（WARNING · `action`。
   流量の上限で捨てた接続と action の組ごとに 1 回だけ）· `unknown_envelope`（WARNING · `envelope`。
   受け口の無い型のグループ配信を捨てた接続と型の組ごとに 1 回だけ。デプロイの途中は新旧の Pod が同じ
   グループにいて、片方の版にしか無い型が届く。Channels の既定では接続が後始末なしに落ちるので、
-  `BasePartyConsumer.dispatch` で捨てる）。載せるのは
+  `BasePartyConsumer.dispatch` で捨てる）· `connection_refused`（WARNING · `limit`。worker の接続の上限で断った。
+  1 分に 1 回まで）· `idle_connection_closed`（ルームにいないまま時間がたった接続を閉じた）· `create_limited`
+  （WARNING。接続元のルームを作る回数の上限で断った。接続元は出さない）· 管理コマンドの `closed_rooms_purged`
+  （`rooms` · `days`。古い閉じたルームの行を消した）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
   件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
   1 ルーム N 人で増幅するので記録しない。
@@ -137,7 +142,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 1 メッセージの上限は uvicorn の `ws_max_size`（既定 16 MiB）を `d_party/workers.py` で
     64 KiB にしている。`gunicorn.conf.py` の `worker_class` を `uvicorn_worker.UvicornWorker` に戻さない。
 - **流量の上限**: クライアントが送る action（ルームへ配る `video_operation` · `operation_notification` ·
-  `reaction` · `effect` · `user_list` · `update_setting` と、本人へ答えるだけの `sync_request` · `ping`）は、
+  `reaction` · `effect` · `user_list` · `update_setting` と、本人へ答えるだけの `sync_request` · `ping`、
+  ルームの行をロックする DB のトランザクションになる `delete_room`）は、
   接続ごとのトークンバケット（`streamer/throttle.py` の `ACTION_RATES`）で回数を抑える。1 人の送信が在室者の
   数だけ配られる · 答えるたびに Redis を読むため。
   超えた分は検証もせずに黙って捨て、接続は切らない
@@ -150,6 +156,23 @@ Helm が Service 名 `<release>-django` を渡す）。
   文字列として配る。統計に数えるのは `models.EffectType`（一覧の写し。`test_protocol_contract.py` が
   拡張機能 · 公開サイトの統計の `Effects.tsx` と突き合わせる）にある種類だけで、知らない種類は配るが数えない
   （拡張機能が先に種類を足しても、統計に知らない値が入らない）。
+- **接続 · ルームの数の上限**（`consumers.py` の頭の定数）: 接続を張り続ける · ルームを埋める · 作り続けるだけで、
+  全員のルームを止めさせない。nginx の訪問者ごとの上限（`infra/AGENTS.md`）の内側で、backend も数える。
+  - worker ごとの接続は `MAX_CONNECTIONS_PER_WORKER`（500）まで。超えた接続はハンドシェイクで断る（`connect` で
+    `accept` しない）。uvicorn の `limit_concurrency` は WebSocket の upgrade を数えないので使えない。値は Helm の
+    django の `resources`（worker 3 つ · 1Gi で約 2,000 接続）に収まるようにする。worker の数 · メモリを変えたら見直す。
+  - ルームにいない接続（create / join / spectate を送らない · ルームが閉じた後も開いたまま）は `IDLE_TIMEOUT_SECONDS`
+    （30 秒）で閉じる（1000）。拡張機能とタイマー画面は、つないだらすぐに送る。
+  - 1 つの接続で入れるルームは 1 つだけ（`_entered`）。`room_deleted` を受けた接続はルームから外れ（`_detach`）、
+    その後の action はルームへ届かない（閉じたルームの Redis の数を作り直さない · 閉じ直す DB のトランザクションを
+    繰り返さない）。拡張機能は `room_deleted` で自分から閉じ、次のルームには新しい接続で入る。
+  - 1 つのルームの人数は `MAX_ROOM_MEMBERS`（200。離席中の人も数える）まで。入室のたびに全員へ一覧を配るので、
+    上限が無いと人数の 3 乗で増える配信で worker を止められる。満員の `join` には `failed_join` を返して閉じる
+    （プロトコルは変えない。拡張機能は「ルームに参加できませんでした」を出す）。戻る `join`（`resume_token`）は数えずに通す。
+  - 接続元（`CF-Connecting-IP`。IPv6 は /56。`d_party/client_ip.py` の `client_key_from_headers`）ごとに、ルームを作れるのは
+    `ROOM_CREATION_WINDOW_SECONDS`（1 時間）に `ROOM_CREATION_LIMIT`（30）回まで（常設ルームへの読み込みも 1 回）。
+    数は Redis（`presence.take_creation`）。超えたら 1008 で閉じる（拡張機能は入り直さない）。ヘッダーが無い接続
+    （クラスタ内 · dev）は数えない。閉じたルームの行は統計のために残るので、上限が無いと DB が際限なく増える。
 - **統計の数え方**: 利用者数（日別 · 期間内 · 時間帯別の平均 · 曜日別の平均）は、
   参加ユーザーの行数ではなく入室数の集計（`HourlyEntryStat`。`entries.py`）から数える。
   入室（create と join）のたびに `repository` が 1 を足し、失敗しても入室は止めない（本番の migrate は
@@ -179,6 +202,11 @@ Helm が Service 名 `<release>-django` を渡す）。
     `:reactions` · `:effects`（ルームが終わるまで数えている分）/ `:playback`（再生状態。下の「再生の同期」）。入室順は時計ではなく
     ルームごとの連番で決める（ホスト委譲は最も早く入った在室者へ）。どのキーにも 72 時間の期限を付ける
     （ルームの寿命 24 時間より長く）。
+  - 閉じたルームのキーは作り直さない。リアクション · エフェクトの数は `meta` の `alive` があるときだけ足す
+    （`presence._count`。WATCH / MULTI）。閉じたルームのキーは誰も消さないので、作り直させると 72 時間残り、
+    閉じたルームへ送り続けるだけで Redis を埋められる（`maxmemory` が無いので OOM で落ち、全員のルームが終わる）。
+  - ルームの外のキーは、離席者の `dparty:away`（下の「離席と再接続」）と、接続元ごとのルームを作った回数の
+    `dparty:create:<接続元>`（上の「接続 · ルームの数の上限」。期限は窓の長さ）。
   - **Redis から消えたらルームは終わり。** Redis は永続化していないので、再起動で在室情報は消える。
     目印（`meta` の `alive`）が無いルームは、気付いた接続（`RoomLostError`）· 入室しようとした接続 ·
     `close_expired_rooms` のどれかが通常どおり閉じ（論理削除）、`room_deleted` を
@@ -193,6 +221,9 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 作品の指定は `meta` に持つ（dアニメストアは `{"part_id": ..}`、DMM TV は `{"season": .., "content": ..}`）。
     WebSocket に載る `part_id`（文字列）との変換は `Service.to_meta` / `to_part_id` だけが行う。サービスを
     足すときは `ServiceKey` と `Service` を足し、列は増やさない。
+  - 続いているルームだけの部分索引（`room_alive_created`。`created_at` · `deleted_at IS NULL`）を持つ。閉じたルームの行は
+    統計のために 1 年以上残る（下の「ルームの寿命」）ので、続いているルームを数える · 探す問い合わせが閉じた行を全部
+    読まないようにする。migration 0017 は `AddIndexConcurrently`（作る間もルームの行の書き込みを止めない）。
   - 主キーは UUID（`room_id`）のまま。WebSocket · 在室情報 · ログはこれで引く。`code` は共有 URL
     （`/room?code=`）を短くするための値で、`secrets` で作る base62 の 11 文字（約 65 bit）。UNIQUE 制約で
     重複を弾き、当たったら引き直す（`repository._insert_room`）。短くしない（推測で当たるようになる）。
@@ -234,6 +265,11 @@ Helm が Service 名 `<release>-django` を渡す）。
     出さない（ログは `fixed_room_id`）。1 つの鍵で `MAX_FIXED_ROOMS_PER_OWNER`（5）まで（鍵ごとの
     `pg_advisory_xact_lock` で、同時に作っても超えない）。作る · 変える · URL の再発行 · 履歴の消去 · 削除は
     オーナーだけ。読む · 続きからは、コードを知っていれば誰でもできる。
+  - **URL の再発行**（`closing.rotate_fixed_room`）は、続いていた集まりも閉じて `room_deleted` を配る（`reason` は
+    `fixed_room_rotated`）。集まりを続けると、その `room_id` を控えていた人（締め出したい、前の URL を知っている人）が
+    `room_id` で入り直し、入室の応答で新しいコードを受け取れてしまう。しおりには閉じた時点の話と位置が残り、新しい URL の
+    「続きから」で再開できる。閉じるのとコードを変えるのを、常設ルームの行をロックした 1 つのトランザクションにする
+    （その間に前の URL で「続きから」· 読み込みをさせない）。
   - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
     オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `closing.delete_fixed_room` を通す。
   - 今の状態（`live` · `idle` · `empty`）は列に持たず、集まり · 在室情報 · しおりから `fixed_rooms.status` が決める。view は
@@ -344,6 +380,10 @@ Helm が Service 名 `<release>-django` を渡す）。
 - **観覧専用（`spectate`）**: 在室者にならずにグループへ読み取り参加する（人数・一覧・
   ホスト委譲・自動削除に影響しない）。フロントのタイマー画面が使う。`host_send` は
   接続の参加者が `None`（観覧）の場合を必ずガードする。フロントのオリジンから張るので `asgi.py` で `MY_DOMAIN` を許可している。
+  - 観覧へ渡すのは再生の操作（`video_operation`。操作した人の `user` は除く）と `server_message`（`room_deleted`）だけ
+    （`consumers._spectator_view`）。観覧は一覧に出ないので、入退室 · 一覧 · リアクション · エフェクト · 操作の通知 ·
+    設定を渡すと、在室者から見えないまま誰がいて何をしているかをうかがえる。タイマー画面が読むものを増やすときは、
+    ここで渡すものも見直す。
 - **ルーム設定（`Room` の 3 列）**: create 時にすべて `False` で作る。変更はオーナー限定の
   `update_setting` で、`room_setting` をサーバから push する（クライアントからの read は無い）。
   - `one_way`：非オーナーの `video_operation`（`op_result` は `rejected` / `one_way`）と `operation_notification` を捨てる
@@ -423,6 +463,10 @@ Helm が Service 名 `<release>-django` を渡す）。
   在室情報が消えたルーム（作成から 5 分以内は除く）も同じ run で閉じる（`reason` は `presence_lost`）。起動時ではなく
   cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
   `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。
+  同じ run で、作成から `ROOM_RETENTION_DAYS`（400 日）を超えた閉じたルームの行を物理削除する（延べ人数の
+  `RoomEntryStat` も消え、常設ルームの `session` は外れる）。公開の統計は作成日で 1 年（`api/views.py` の
+  `MAX_STATS_DAYS`）さかのぼってルームを数えるので、それより長く残す（`test_close_expired_rooms.py` が比べる）。
+  1 回の run で消すのは `PURGE_BATCH_SIZE` × `PURGE_MAX_BATCHES` 行まで（残りは次の run）。消したら `closed_rooms_purged`。
 - **管理画面のパスキー**: django-otp-webauthn。パスワードのログインも残している。
   - URL は `/admin/passkey/`。nginx が Django へ流すのは `/admin/` 配下だけなので外へ出さない。
     `urls.py` では `admin.site.urls` より前に置く。

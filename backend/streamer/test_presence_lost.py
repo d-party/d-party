@@ -22,10 +22,9 @@ from .testing import (
     EACH_SERVICE,
     connect,
     create,
-    drain,
     events,
     is_alive,
-    received_before_a_reaction,
+    received_before_a_rejection,
     recv_until,
     room_with_guests,
     send_action,
@@ -56,19 +55,6 @@ def _lost(room_id: str, service: str = "anime_store") -> tuple[str, str, str, st
     return (service, room_id, "presence_lost", "WARNING")
 
 
-async def _received_until_round_trip(communicator) -> list[dict]:
-    """``user_list`` を聞いて答えが返るまでに受け取ったもの（答えは除く）と、その後しばらくの間に届いたもの。
-
-    在室情報が消えたルームでも ``user_list`` には答える（空の一覧）。答えが返れば、それより前に届いていた
-    配信の処理は終わっている。
-    """
-    await send_action(communicator, "user_list", request_id=99)
-    received = []
-    while (message := await communicator.receive_json_from())["action"] != "user_list":
-        received.append(message)
-    return received + await drain(communicator)
-
-
 class TestNoticedByAConnection:
     """入室している接続が在室情報の消えたことに気付いたら、ルームを閉じて全員へ知らせる。
 
@@ -95,10 +81,11 @@ class TestNoticedByAConnection:
         assert count == 1
         assert _closed(caplog) == [_lost(party.room_id)]
 
-        # 残った接続が続けて操作しても、閉じるのも知らせるのも 1 回だけ。
+        # 知らせを受けた接続はルームから外れる。続けて操作してもルームへは届かず、閉じるのも知らせるのも
+        # 1 回だけ。
         await send_action(host, "video_operation", operation="play", option=PLAYING)
-        assert await received_before_a_reaction(host, guest) == []
-        assert await received_before_a_reaction(guest, host) == []
+        assert await received_before_a_rejection(host) == []
+        assert await received_before_a_rejection(guest) == []
         assert _closed(caplog) == [_lost(party.room_id)]
         # 作り直さない。
         assert not presence.room_exists(party.room_id)
@@ -120,7 +107,7 @@ class TestNoticedByAConnection:
         for communicator in party.members:
             assert await communicator.receive_json_from() == ROOM_DELETED
         for communicator in party.members:
-            assert await _received_until_round_trip(communicator) == []
+            assert await received_before_a_rejection(communicator) == []
         assert not await is_alive(party.room_id)
         assert _closed(caplog) == [_lost(party.room_id)]
         await party.close()

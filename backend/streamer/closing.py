@@ -6,10 +6,12 @@
 
 import logging
 
+from django.db import transaction
+
 from . import fixed_rooms
+from .models import FixedRoom
 from .notify import notify_room_deleted
 from .repository import close_room_now
-lazy from .models import FixedRoom
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,12 @@ def close_and_notify(room_id, *, service: str, reason: str) -> bool:
     """
     if not close_room_now(room_id):
         return False
+    _closed(room_id, service=service, reason=reason)
+    return True
+
+
+def _closed(room_id, *, service: str, reason: str) -> None:
+    """閉じたルームの ``room_closed``（``reason``）を記録し、まだつながっている人へ ``room_deleted`` を配る。"""
     logger.info(
         "room closed",
         extra={
@@ -32,7 +40,33 @@ def close_and_notify(room_id, *, service: str, reason: str) -> bool:
         },
     )
     notify_room_deleted(room_id, service=service)
-    return True
+
+
+def rotate_fixed_room(fixed: FixedRoom) -> FixedRoom:
+    """常設ルームの URL（コード）を再発行し、続いていた集まりを閉じて、そこにいた全員へ ``room_deleted`` を配る。
+
+    集まりを続けると、集まりの ``room_id`` を控えていた人（締め出したい、前の URL を知っている人）が
+    ``room_id`` で入り直し、入室の応答で新しいコードを受け取れてしまう。閉じるとき、しおりにその時点の
+    話と位置が残るので、新しい URL の「続きから」で同じ所から再開できる。
+
+    閉じるのとコードを変えるのを、常設ルームの行をロックした 1 つのトランザクションにする。閉じてから
+    新しいコードになるまでの間に、前の URL で「続きから」· 読み込みをさせない（どちらも行のロックを待つ）。
+    閉じたルームへ入ろうとした接続は、在室情報が先に消えているので入れない。新しいコードは、閉じた後の
+    集まり（もう結び付いていない）からは引けない。返すのは読み直した常設ルーム（しおり · 状態が新しい）。
+    """
+    with transaction.atomic():
+        # ロックするのは常設ルームの行だけ（集まりのルームの行は ``close_room_now`` がロックする）。
+        locked = (
+            FixedRoom.objects.select_for_update(of=("self",))
+            .select_related("session")
+            .get(pk=fixed.pk)
+        )
+        live = fixed_rooms.live_session(locked)
+        closed = live if live is not None and close_room_now(live.room_id) else None
+        fixed_rooms.rotate(locked)
+    if closed is not None:
+        _closed(closed.room_id, service=closed.service, reason="fixed_room_rotated")
+    return FixedRoom.objects.select_related("session").get(pk=fixed.pk)
 
 
 def delete_fixed_room(fixed: FixedRoom) -> None:

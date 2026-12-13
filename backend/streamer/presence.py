@@ -22,6 +22,9 @@ PostgreSQL に残るのはルームの行・ルーム設定・統計の集計だ
 
 Redis が再起動するとすべて消える（永続化しない）。目印（``alive``）が無いルームは終わった
 ものとして扱う（``RoomLostError``）。閉じ損ねたキーが残り続けないよう、どのキーにも期限を付ける。
+閉じたルームのキーを作り直さない（リアクション · エフェクトの数は ``alive`` のときだけ足す）。
+
+ルームの外に、接続元ごとのルームを作った回数（``dparty:create:<接続元>``。``take_creation``）も持つ。
 
 同期のクライアントを使う。consumer からは ``repository.py``（スレッド）越しに、管理コマンドと
 view からは直接呼ぶ。
@@ -435,11 +438,24 @@ def count_members_of(room_ids: list) -> list[int]:
         return pipe.execute()
 
 
-def _count(key: str, day: datetime.date, kind: str) -> None:
-    with _client().pipeline() as pipe:
+def _count(room_id: object, key: str, day: datetime.date, kind: str) -> None:
+    """ルームがここに在る（``alive``）ときだけ、``key`` の ``<day>:<kind>`` を 1 つ足す。
+
+    閉じたルームの数を作り直さない。閉じたルームのキーは誰も消さないので 72 時間残り、閉じたルームへ
+    送り続けるだけで Redis を埋められる（Redis は ``maxmemory`` を持たず、埋まれば OOM で落ちて全員の
+    ルームが終わる）。
+    """
+    meta = _meta(room_id)
+
+    def attempt(pipe: redis.client.Pipeline) -> None:
+        if not pipe.hexists(meta, "alive"):
+            return
+        pipe.multi()
         pipe.hincrby(key, f"{day.isoformat()}:{kind}", 1)
         pipe.expire(key, ROOM_TTL_SECONDS)
-        pipe.execute()
+
+    # 足す間にルームが閉じられたら（``close_room`` が ``meta`` を消す）、やり直して足さない。
+    _watching(meta, attempt)
 
 
 def _counts(key: str) -> dict[tuple[datetime.date, str], int]:
@@ -453,7 +469,7 @@ def _counts(key: str) -> dict[tuple[datetime.date, str], int]:
 
 def count_reaction(room_id: object, day: datetime.date, reaction_type: str) -> None:
     """``day`` に押された ``reaction_type``（保存値。例 ``"S"``）を 1 件数える。"""
-    _count(_reactions(room_id), day, reaction_type)
+    _count(room_id, _reactions(room_id), day, reaction_type)
 
 
 def reaction_counts(room_id: object) -> dict[tuple[datetime.date, str], int]:
@@ -463,12 +479,30 @@ def reaction_counts(room_id: object) -> dict[tuple[datetime.date, str], int]:
 
 def count_effect(room_id: object, day: datetime.date, effect_type: str) -> None:
     """``day`` に送られた ``effect_type``（例 ``"fireworks"``）を 1 件数える。"""
-    _count(_effects(room_id), day, effect_type)
+    _count(room_id, _effects(room_id), day, effect_type)
 
 
 def effect_counts(room_id: object) -> dict[tuple[datetime.date, str], int]:
     """ルームで送られたエフェクトの数。``(日付, 種類)`` → 件数。"""
     return _counts(_effects(room_id))
+
+
+def _creations(client_key: str) -> str:
+    return f"dparty:create:{client_key}"
+
+
+def take_creation(client_key: str, limit: int, window_seconds: int) -> bool:
+    """接続元 ``client_key`` がルームを作るのを 1 回数え、``window_seconds`` の間に ``limit`` 回までなら ``True``。
+
+    最初に数えたときから ``window_seconds`` で数え直す（固定の窓）。断った分も数える。
+    """
+    key = _creations(client_key)
+    with _client().pipeline() as pipe:
+        # 期限は窓の始まりに 1 度だけ付ける（INCR は期限を変えない）。
+        pipe.set(key, 0, ex=window_seconds, nx=True)
+        pipe.incr(key)
+        _, count = pipe.execute()
+    return int(count) <= limit
 
 
 def _millis(redis_time: tuple[int, int]) -> int:

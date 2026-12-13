@@ -16,7 +16,7 @@ from django.core.management import call_command
 from django.db import DatabaseError
 from django.utils import timezone
 
-from . import fixed_rooms, presence, repository
+from . import closing, fixed_rooms, presence, repository
 from .consumers import DmmPartyConsumer
 from .factories import AnimeRoomFactory, enter
 from .fixed_rooms import Episode
@@ -247,6 +247,44 @@ async def test_loading_into_a_fixed_room_starts_a_session_with_its_url(caplog):
     assert joined["fixed_room"] == created["fixed_room"]
     await host.disconnect()
     await guest.disconnect()
+
+
+@ws
+async def test_a_new_url_ends_the_session_so_its_room_id_tells_nothing(caplog):
+    """URL を再発行すると集まりを閉じる。集まりの ``room_id`` を控えていた人は入り直せず、新しいコードを受け取れない。
+
+    いた人へは ``room_deleted`` が届く（``room_closed`` の ``reason`` は ``fixed_room_rotated``）。しおりには閉じた時点の
+    話が残る。
+    """
+    caplog.set_level(logging.INFO, logger="streamer.closing")
+    fixed = await database_sync_to_async(_fixed)()
+    host = await connect()
+    created = await _load(host, fixed.code)
+
+    rotated = await database_sync_to_async(closing.rotate_fixed_room)(fixed)
+
+    assert rotated.code != fixed.code
+    assert (await recv_until(host, "server_message"))["message_type"] == "room_deleted"
+    assert not await is_alive(created["room_id"])
+    assert rotated.session is None
+    assert rotated.bookmark_meta == {"part_id": "1"}
+    (record,) = events(caplog, "room_closed", logger="streamer.closing")
+    assert log_fields(record)["reason"] == "fixed_room_rotated"
+    stranger = await connect()
+    await stranger.send_json_to(
+        {
+            "action": "join",
+            "room_id": created["room_id"],
+            "user_name": "stranger",
+            "request_id": 1,
+        }
+    )
+    assert await stranger.receive_json_from() == {
+        "action": "server_message",
+        "message_type": "failed_join",
+    }
+    await host.disconnect()
+    await stranger.disconnect()
 
 
 @ws

@@ -18,6 +18,7 @@ import uuid
 
 import pytest
 from channels.db import database_sync_to_async
+from channels.layers import get_channel_layer
 from django.utils import timezone
 lazy from channels.testing import WebsocketCommunicator
 
@@ -38,6 +39,8 @@ from .format import (
     EFFECT_TYPE_MAX_LENGTH,
     OPERATION_MAX_LENGTH,
     REACTION_TYPE_MAX_LENGTH,
+    RoomSend,
+    ServerMessage,
 )
 from .models import (
     ANIME_STORE,
@@ -54,6 +57,7 @@ from .testing import (
     drain,
     is_alive,
     join,
+    received_before_a_rejection,
     recv_all,
     recv_until,
     room_with_guests,
@@ -64,6 +68,8 @@ from .testing import (
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)
+
+ROOM_DELETED = {"action": "server_message", "message_type": "room_deleted"}
 
 # ルーム設定の 3 つ（``Room`` の列 · ``room_setting`` の項目）。
 SETTING_FIELDS = ("one_way", "owner_leave_delete", "disable_reaction")
@@ -453,9 +459,10 @@ class TestHostRoleIsReadAgain:
 
         await send_action(party.guests[0], "delete_room")
 
+        # 自分宛ての ``room_deleted`` は ``delete_room`` を処理し終えてから届く（同じ接続のメッセージは順に
+        # 処理される）ので、届いた時点でルームは閉じている。
         deleted = await recv_until(party.guests[0], "server_message")
         assert deleted["message_type"] == "room_deleted"
-        await round_trip(party.guests[0])
         assert not await is_alive(party.room_id)
         await party.close()
 
@@ -878,6 +885,71 @@ class TestDeleteRoom:
         assert presence.count_members(party.room_id) == 2
         await party.close()
 
+    async def test_connections_leave_the_closed_room(self, monkeypatch):
+        """``room_deleted`` を受けた接続はルームから外れ、その後の action はルームへ届かない。
+
+        閉じたルームへのリアクション · エフェクトで Redis の数（72 時間残るキー）を作り直さず、``delete_room`` の
+        連打で閉じたルームを閉じ直す DB のトランザクションも繰り返さない。同じ接続で別のルームも作れない
+        （ルームを作っては閉じて、行を増やし続けさせない）。
+        """
+        party = await room_with_guests()
+        guest = party.guests[0]
+        closed: list[object] = []
+        close_room = repository.close_room
+
+        async def counting_close_room(room):
+            closed.append(room.room_id)
+            return await close_room(room)
+
+        monkeypatch.setattr(repository, "close_room", counting_close_room)
+        await send_action(party.host, "delete_room")
+        for member in party.members:
+            deleted = await recv_until(member, "server_message")
+            assert deleted["message_type"] == "room_deleted"
+
+        for _ in range(3):
+            await send_action(party.host, "delete_room")
+        await send_action(guest, "reaction", reaction_type="smile")
+        await send_action(guest, "effect", effect_type="fireworks")
+        await send_action(
+            guest, "create", option=CREATE_OPTION, user_name="again", part_id="2"
+        )
+
+        for member in party.members:
+            assert await received_before_a_rejection(member) == []
+        assert len(closed) == 1
+        assert presence._client().keys(f"dparty:room:{party.room_id}:*") == []
+        assert len(await _stored_rooms()) == 1
+        await party.close()
+
+    async def test_a_second_room_deleted_is_passed_on_and_changes_nothing(self):
+        """外れた後に同じルームの ``room_deleted`` がもう 1 通届いても（ホストの削除と cron の期限切れが重なった）、
+        そのまま渡すだけで、接続は落ちない。"""
+        party = await room_with_guests()
+        layer = get_channel_layer()
+        # 外れた後はグループから引けないので、在室者の接続の channel 名を先に控えておく。
+        channels = list(layer.groups[party.room_id])
+        await send_action(party.host, "delete_room")
+        for member in party.members:
+            deleted = await recv_until(member, "server_message")
+            assert deleted["message_type"] == "room_deleted"
+
+        for channel in channels:
+            await layer.send(
+                channel,
+                RoomSend(
+                    response=ServerMessage(message_type="room_deleted"),
+                    sender_channel_name="",
+                ).model_dump(mode="json"),
+            )
+
+        # 接続へのメッセージ（WebSocket）とチャンネルレイヤからの配信は、どちらが先に処理されるか決まらない。
+        # 2 通目が届くのを待ってから、接続がまだ答えることを確かめる。
+        for member in party.members:
+            assert await member.receive_json_from() == ROOM_DELETED
+            assert await received_before_a_rejection(member) == []
+        await party.close()
+
 
 async def _send_broadcast_actions(
     member: WebsocketCommunicator, seek_to: float
@@ -1001,8 +1073,8 @@ class TestRoomSetting:
         どの接続も手元に持つ設定で判断するので、ゲストは設定を知る 3 通り（入室中に配られた ·
         後から入った · 離席から戻った）のそれぞれで確かめる。どれかで読み漏らすと止まらない。
         """
-        party = await room_with_guests("pushed", "resumed")
-        pushed, away = party.guests
+        party = await room_with_guests("pushed", "resumed", "watcher")
+        pushed, away, watcher = party.guests
         # 回線が切れた（離席。在室者のまま戻りを待つ）。
         await away.disconnect(code=1012)
         if setting:
@@ -1016,17 +1088,16 @@ class TestRoomSetting:
             back, party.room_id, resume_token=party.joined[1]["resume_token"]
         )
         assert resumed["user"] == party.joined[1]["user"]
-        # 観覧の接続は、在室者の全員の配信を受け取る。
-        spectator = await connect()
-        await spectate(spectator, party.room_id)
 
         for member, seek_to in ((pushed, 100), (late, 200), (back, 300)):
             await _send_broadcast_actions(member, seek_to)
         await _send_broadcast_actions(party.host, 400)
 
+        # 何も送らない在室者（watcher）は、ほかの全員の配信を受け取る（入退室の知らせ · 設定は数えない）。
         delivered = sorted(
             (message["user"]["user_name"], message["action"])
-            for message in await drain(spectator)
+            for message in await drain(watcher)
+            if message["action"] in BROADCAST_ACTIONS
         )
         expected = sorted(
             [
@@ -1048,7 +1119,7 @@ class TestRoomSetting:
         assert pending_effects(party.room_id) == sum(
             action == "effect" for _, action in expected
         )
-        await disconnect(party.host, pushed, late, back, spectator)
+        await disconnect(party.host, pushed, watcher, late, back)
 
 
 class TestSpectate:
@@ -1110,7 +1181,9 @@ class TestSpectate:
         guest = party.guests[0]
 
         await disconnect(party.host)
-        await recv_until(spectator, "user_list")
+        # ゲストへ一覧が届いた時点で、観覧の接続へも委譲の配信は出ている（ホストの退室の後始末は
+        # ``host_change`` → ``leave`` → ``user_list`` の順に配る）。
+        await recv_until(guest, "user_list")
         await send_action(
             guest,
             "video_operation",
@@ -1118,8 +1191,50 @@ class TestSpectate:
             option={**CREATE_OPTION, "time": 100.0},
         )
 
-        assert (await recv_until(spectator, "video_operation"))["operation"] == "seek"
+        # 観覧へは、委譲 · 退室の知らせは渡さない。落ちていなければ、次に届くのはこの操作。
+        assert (await spectator.receive_json_from())["operation"] == "seek"
         await disconnect(guest, spectator)
+
+    async def test_a_spectator_is_told_only_the_playback_and_the_end(self):
+        """観覧へ届くのは再生の操作（操作した人を除く）と、ルームの終わりの知らせだけ。
+
+        入退室 · 一覧 · リアクション · エフェクト · 操作の通知 · 設定は渡さない。観覧は一覧に出ないので、
+        渡すと在室者から見えないまま、誰がいて何をしているかをうかがえてしまう。
+        """
+        party = await room_with_guests()
+        guest = party.guests[0]
+        spectator = await connect()
+        await spectate(spectator, party.room_id)
+        newcomer = await connect()
+        await join(newcomer, party.room_id, user_name="newcomer")
+        await send_action(guest, "reaction", reaction_type="smile")
+        await send_action(guest, "effect", effect_type="fireworks")
+        await send_action(guest, "operation_notification", operation="seeked")
+        await round_trip(guest)
+        await send_action(party.host, "update_setting", disable_reaction=False)
+        await recv_until(party.host, "room_setting")
+        # 切断を待つと、退室の後始末（``leave`` · ``user_list`` の配信）も終わっている。
+        await disconnect(newcomer)
+
+        # 番兵の操作が、観覧へ最初に届くもの（それより前の配信は 1 つも渡っていない）。
+        await send_action(
+            party.host,
+            "video_operation",
+            operation="seek",
+            title="第1話",
+            option={**CREATE_OPTION, "time": 30.0},
+        )
+        relayed = await spectator.receive_json_from()
+        assert relayed["action"] == "video_operation"
+        assert (relayed["operation"], relayed["title"]) == ("seek", "第1話")
+        assert relayed["option"]["time"] == 30.0
+        assert "user" not in relayed
+        await send_action(party.host, "delete_room")
+        assert await spectator.receive_json_from() == {
+            "action": "server_message",
+            "message_type": "room_deleted",
+        }
+        await disconnect(*party.members, spectator)
 
     async def test_spectator_disconnect_leaves_the_room_untouched(self):
         """観覧の切断では、退室の通知も人数の変化も無く、削除も予約しない。"""
@@ -1142,11 +1257,10 @@ class TestSpectate:
         spectator = await connect()
         await spectate(spectator, room_id)
 
+        # 切断の後始末（退室 · 削除の予約）が終わるまで待つ。
         await disconnect(host)
 
-        told = await drain(spectator)
-        assert [message["action"] for message in told] == ["leave", "user_list"]
-        assert told[1]["user_list"] == []
+        assert presence.list_members(room_id) == []
         assert room_id in consumers._pending_room_deletes
         assert await repository.close_room_if_empty(room_id)
         await disconnect(spectator)

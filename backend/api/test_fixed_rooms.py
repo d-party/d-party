@@ -357,6 +357,36 @@ def test_issuing_a_new_code_gives_a_new_url_and_retires_the_old_one():
     assert _client().get(f"{BASE}/{new_code}").status_code == 200
 
 
+def test_issuing_a_new_code_ends_the_live_session(monkeypatch):
+    """続いていた集まりは閉じて知らせる。しおりは残り、新しいコードの「続きから」で再開できる。
+
+    集まりを続けると、その ``room_id`` を控えていた人が入り直し、入室の応答で新しいコードを受け取れる。
+    応答は閉じた後の常設ルーム（誰もいない · しおりあり）。
+    """
+    notified = []
+    monkeypatch.setattr(
+        closing,
+        "notify_room_deleted",
+        lambda room_id, *, service: notified.append(str(room_id)),
+    )
+    key = _key()
+    code = _create(key)["code"]
+    room = _load(code)
+    enter(room, is_host=True)
+
+    response = _client(key).post(f"{BASE}/{code}/codes")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["state"], body["members"]) == ("idle", 0)
+    assert body["bookmark"]["title"] == "第1話"
+    assert not Room.objects.alive().filter(pk=room.pk).exists()
+    assert not presence.room_exists(room.room_id)
+    assert notified == [str(room.room_id)]
+    assert FixedRoom.objects.get(code=body["code"]).session is None
+    assert _client().post(f"{BASE}/{body['code']}/session").status_code == 201
+
+
 @pytest.mark.parametrize(
     ("method", "path", "expected"),
     [

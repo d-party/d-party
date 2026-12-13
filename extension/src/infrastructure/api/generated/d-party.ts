@@ -537,7 +537,10 @@ export const getFixedRoomCodeCreateUrl = (code: string,) => {
 }
 
 /**
- * The codes (share URLs) of a fixed room. Issuing a new one retires the old one.
+ * The codes (share URLs) of a fixed room.
+ *
+ * Issuing a new one retires the old one and ends the live session, if any (its bookmark stays, so
+ * the new URL can continue from it).
  */
 export const fixedRoomCodeCreate = async (code: string, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomCodeCreateResponse> => {
 

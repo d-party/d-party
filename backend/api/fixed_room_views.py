@@ -29,7 +29,7 @@ from rest_framework.views import APIView
 
 from d_party.client_ip import client_ip
 from streamer import fixed_rooms
-from streamer.closing import delete_fixed_room
+from streamer.closing import delete_fixed_room, rotate_fixed_room
 from streamer.fixed_rooms import (
     MAX_FIXED_ROOMS_PER_OWNER,
     NothingToResumeError,
@@ -325,7 +325,11 @@ class FixedRoomDetailAPI(APIView):
 
 
 class FixedRoomCodesAPI(APIView):
-    """The codes (share URLs) of a fixed room. Issuing a new one retires the old one."""
+    """The codes (share URLs) of a fixed room.
+
+    Issuing a new one retires the old one and ends the live session, if any (its bookmark stays, so
+    the new URL can continue from it).
+    """
 
     throttle_classes = [FixedRoomWriteThrottle]
 
@@ -339,7 +343,8 @@ class FixedRoomCodesAPI(APIView):
         fixed = _owned(request, code)
         if isinstance(fixed, Response):
             return fixed
-        fixed = fixed_rooms.rotate(fixed)
+        # 続いていた集まりは閉じる（そこにいた人は、新しい URL の「続きから」で同じ所から再開できる）。
+        fixed = rotate_fixed_room(fixed)
         return Response(
             fixed_room_data(fixed),
             status=status.HTTP_201_CREATED,

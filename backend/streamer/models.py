@@ -85,6 +85,18 @@ class Room(LogicalDeletionMixin):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        indexes = [
+            # 続いているルームだけの索引。閉じたルームの行は統計のために 1 年以上残る（``close_expired_rooms`` の
+            # ``ROOM_RETENTION_DAYS``）ので、続いているルームを数える · 探す問い合わせ（統計の「接続中」·
+            # 管理画面 · cron の期限切れ）が、閉じた行を全部読まないようにする。
+            models.Index(
+                fields=["created_at"],
+                name="room_alive_created",
+                condition=models.Q(deleted_at__isnull=True),
+            )
+        ]
+
     @property
     def part_id(self) -> str:
         """再生している話を、拡張機能とやり取りする文字列にしたもの。"""
