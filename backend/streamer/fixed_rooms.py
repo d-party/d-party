@@ -365,7 +365,6 @@ def resume(code: object) -> tuple[Room, bool] | None:
                 rate=1.0,
                 at=now_ms,
                 title=fixed.bookmark_title,
-                changed=now_ms,
             ),
         )
         _start(

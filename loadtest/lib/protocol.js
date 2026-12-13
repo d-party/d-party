@@ -10,6 +10,13 @@ export function requestId() {
   return `${__VU}-${__ITER}-${_seq}-${Date.now()}`;
 }
 
+// プレイヤーの状態。拡張機能と同じ形（`paused` は bool、`rate` は数）で送る。全項目が必須。
+function playerOption({ partId, time, src = null }) {
+  return { time, src, paused: true, rate: 1, part_id: partId };
+}
+
+// `option` からルームの再生状態を始める（付けないと状態の無いルームになり、ゲストの ping が断られる）。
+// 止めた状態の 0 秒から始め、遅延計測の seek（下の videoPingMsg）がそこから動かす。
 export function createMsg({ partId, userName, title = '', userIcon = 'FaRegUser' }) {
   return {
     action: 'create',
@@ -18,6 +25,7 @@ export function createMsg({ partId, userName, title = '', userIcon = 'FaRegUser'
     user_name: userName,
     title,
     user_icon: userIcon,
+    option: playerOption({ partId, time: 0 }),
   };
 }
 
@@ -31,21 +39,31 @@ export function joinMsg({ roomId, userName, userIcon = 'FaRegUser' }) {
   };
 }
 
-// 遅延計測用の ping。option は全項目が必須なので埋め、`src` に送信時刻を載せる。
-// part_id はルームと同じにして、part_id の更新（DB 書き込み）を起こさない。
+// 遅延計測用の ping。止まったルームを、毎回ちがう位置へ seek する。再生状態が変わるので
+// （applied）送信元以外の全員へ配られ、配る `option` は送った `src` を引き継ぐ。その `src` に
+// 送信時刻を載せる。今の位置と同じ seek は noop で配られないので、位置は VU（= 1 ルーム）の中で
+// 1 秒ずつ進める（参加者が続けて送っても重ならない。0 秒は作ったときの位置なので使わない）。
+// `base_rev` は当て終えた rev だが、seek は見ない（古くても断られない）ので 0 で送る。`op_id` を
+// 付けると送信元へ op_result が返る（拡張機能と同じ流れ。読まずに捨てる）。
+// part_id はルームと同じにして、話の移動（DB 書き込み）を起こさない。
 const PING_PREFIX = 'LT:';
+// 位置は 1〜PING_POSITIONS 秒を巡回する。backend は 7 日を超える位置を切り詰める（どれも同じ
+// 位置になって noop になる）ので、そこまで進めない。
+const PING_POSITIONS = 100000;
+let _pingSeq = 0;
 export function videoPingMsg({ partId }) {
+  _pingSeq += 1;
   return {
     action: 'video_operation',
     request_id: requestId(),
-    operation: 'loadtest_ping',
-    option: {
-      time: 0,
+    operation: 'seek',
+    op_id: requestId(),
+    base_rev: 0,
+    option: playerOption({
+      partId,
+      time: 1 + (_pingSeq % PING_POSITIONS),
       src: `${PING_PREFIX}${Date.now()}`,
-      paused: 'true',
-      rate: '1',
-      part_id: partId,
-    },
+    }),
   };
 }
 

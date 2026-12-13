@@ -75,8 +75,7 @@ test("100 人: 入室と最初の再生で、全員がホストの位置に揃�
   assert.deepEqual(host.operations(), ["playing"]);
   assert.equal(world.operations().length, 1);
   assertLinear(world, "playing", 1);
-  // 入室でホストへの問い合わせは飛ばない（以前は 99 往復）。
-  assert.equal(world.server.countSent("sync_request"), 0);
+  // 入室で聞き直さない（join の応答に載る状態に合わせる）。
   assert.equal(world.server.countSent("sync_response"), 0);
   assert.deepEqual(world.server.throttled, []);
   assert.equal(guests.length, GUESTS);
@@ -246,8 +245,8 @@ test("100 人: Pod の入れ替えで全員が切れても、何も送らずに�
   assert.equal(world.server.members.size, GUESTS + 1);
   assert.equal(host.session.isHost, true);
   assert.equal(world.operations().length, before);
-  // 戻るのに要るのは、1 人につき join 1 回と時計合わせの ping だけ。ホストへの問い合わせは無い。
-  assert.equal(world.server.countSent("sync_request"), 0);
+  // 戻るのに要るのは、1 人につき join 1 回と時計合わせの ping だけ。聞き直しも無い。
+  assert.equal(world.server.countSent("sync_response"), 0);
   const rejoin = world.server.received.slice(received);
   const joins = rejoin.filter(({ message }) => message.action === "join");
   assert.equal(joins.length, GUESTS + 1);

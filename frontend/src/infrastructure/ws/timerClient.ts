@@ -111,15 +111,6 @@ export class TimerSpectatorClient {
           // 話を移す操作（「次の話」など）は、押した人の位置と題名のまま配られる。押した人は
           // ルームと別の話にいることもある（続けて押した 2 回目）ので、ルームの再生状態として読まない。
           if (NAV_HINTS.has(String(msg.operation))) break;
-          // 旧版の拡張機能の、ルームと別の話からの操作も、送り主の値のまま配られる（旧版どうしが
-          // 追従するため）。載っているルームの再生状態（`state`）と話が違えば読まない。
-          if (
-            isRecord(msg.state) &&
-            isRecord(msg.option) &&
-            msg.state.part_id !== msg.option.part_id
-          ) {
-            break;
-          }
           const playback = toPlayback(msg.option);
           if (playback) {
             this.handlers.onPlayback(playback, String(msg.title ?? ""));

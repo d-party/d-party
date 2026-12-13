@@ -8,8 +8,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "playing",
@@ -35,8 +34,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -50,8 +48,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -77,8 +74,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -92,8 +88,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -119,8 +114,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -134,8 +128,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -161,8 +154,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1009000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -176,8 +168,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "playing",
@@ -203,8 +194,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -218,8 +208,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -245,8 +234,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -260,8 +248,7 @@
    "paused": false,
    "rate": 2.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -287,8 +274,7 @@
     "paused": true,
     "rate": 2.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -302,8 +288,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -329,8 +314,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話 改",
-    "changed": 1010000
+    "title": "第1話 改"
    },
    "part_changed": false
   }
@@ -344,8 +328,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -371,8 +354,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -386,8 +368,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -413,8 +394,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -428,8 +408,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -455,8 +434,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -470,8 +448,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -497,8 +474,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -512,8 +488,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -539,8 +514,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -554,8 +528,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "ratechange",
@@ -581,8 +554,7 @@
     "paused": false,
     "rate": 1.5,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -596,8 +568,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "ratechange",
@@ -623,8 +594,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -638,8 +608,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -665,8 +634,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -680,8 +648,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -707,8 +674,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010500,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -722,8 +688,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -732,7 +697,7 @@
    "paused": false,
    "rate": 1.0,
    "at": null,
-   "base_rev": null,
+   "base_rev": 5,
    "from_part_id": null,
    "title": null
   },
@@ -749,8 +714,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -764,8 +728,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -791,8 +754,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -806,8 +768,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -833,8 +794,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -848,8 +808,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "next",
@@ -875,8 +834,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -890,8 +848,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "next",
@@ -917,50 +874,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "旧版の next はこれまでどおり配る",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 100.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
-  },
-  "op": {
-   "kind": "next",
-   "part_id": "0",
-   "time": 110.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": null
-  },
-  "now": 1010000,
-  "is_host": false,
-  "one_way": false,
-  "expect": {
-   "status": "relay",
-   "reason": "",
-   "state": {
-    "rev": 5,
-    "part_id": "1",
-    "time": 100.0,
-    "paused": false,
-    "rate": 1.0,
-    "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -998,8 +912,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "sync",
@@ -1025,8 +938,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1040,8 +952,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "sync",
@@ -1067,8 +978,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話 完全版",
-    "changed": 1000000
+    "title": "第1話 完全版"
    },
    "part_changed": false
   }
@@ -1082,8 +992,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "sync",
@@ -1109,8 +1018,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1124,8 +1032,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "sync",
@@ -1151,14 +1058,13 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
  },
  {
-  "name": "状態が無ければホストのハートビートで始める",
+  "name": "状態が無いルームでは、ホストの定期報告からタイムラインを始める",
   "state": null,
   "op": {
    "kind": "sync",
@@ -1184,14 +1090,13 @@
     "paused": false,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": true
   }
  },
  {
-  "name": "旧版のハートビートが合っていれば配るだけ",
+  "name": "base_rev の無い（0 の）ハートビートは、位置が合っていても捨てる",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -1199,8 +1104,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "sync",
@@ -1209,53 +1113,11 @@
    "paused": false,
    "rate": 1.0,
    "at": null,
-   "base_rev": null,
+   "base_rev": 0,
    "from_part_id": null,
    "title": null
   },
   "now": 1010000,
-  "is_host": true,
-  "one_way": false,
-  "expect": {
-   "status": "relay",
-   "reason": "",
-   "state": {
-    "rev": 5,
-    "part_id": "1",
-    "time": 100.0,
-    "paused": false,
-    "rate": 1.0,
-    "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "状態が変わった直後の旧版のハートビートは捨てる",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 100.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
-  },
-  "op": {
-   "kind": "sync",
-   "part_id": "1",
-   "time": 5.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": null
-  },
-  "now": 1001000,
   "is_host": true,
   "one_way": false,
   "expect": {
@@ -1268,92 +1130,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "ずれた旧版のハートビートにはタイムラインを合わせる",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 100.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
-  },
-  "op": {
-   "kind": "sync",
-   "part_id": "1",
-   "time": 250.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": null
-  },
-  "now": 1010000,
-  "is_host": true,
-  "one_way": false,
-  "expect": {
-   "status": "applied",
-   "reason": "",
-   "state": {
-    "rev": 6,
-    "part_id": "1",
-    "time": 250.0,
-    "paused": false,
-    "rate": 1.0,
-    "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "別の話にいる旧版のホストの定期報告では、ルームを移さない",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 100.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
-  },
-  "op": {
-   "kind": "sync",
-   "part_id": "2",
-   "time": 3.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": "第2話"
-  },
-  "now": 1010000,
-  "is_host": true,
-  "one_way": false,
-  "expect": {
-   "status": "relay",
-   "reason": "",
-   "state": {
-    "rev": 5,
-    "part_id": "1",
-    "time": 100.0,
-    "paused": false,
-    "rate": 1.0,
-    "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1367,8 +1144,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "loaded",
@@ -1394,8 +1170,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第2話",
-    "changed": 1010000
+    "title": "第2話"
    },
    "part_changed": true
   }
@@ -1409,8 +1184,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "loaded",
@@ -1436,8 +1210,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1451,8 +1224,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "loaded",
@@ -1478,8 +1250,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1493,8 +1264,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "loaded",
@@ -1520,8 +1290,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1535,8 +1304,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "loaded",
@@ -1562,8 +1330,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1577,8 +1344,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "pause",
@@ -1604,14 +1370,13 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
  },
  {
-  "name": "別の話にいる旧版のホストの操作は、状態を変えずに配る",
+  "name": "別の話にいるホストの再生も受け付けない",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -1619,8 +1384,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "playing",
@@ -1629,7 +1393,7 @@
    "paused": false,
    "rate": 1.0,
    "at": null,
-   "base_rev": null,
+   "base_rev": 5,
    "from_part_id": null,
    "title": null
   },
@@ -1637,8 +1401,8 @@
   "is_host": true,
   "one_way": false,
   "expect": {
-   "status": "relay",
-   "reason": "",
+   "status": "rejected",
+   "reason": "part_mismatch",
    "state": {
     "rev": 5,
     "part_id": "1",
@@ -1646,98 +1410,13 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
  },
  {
-  "name": "旧版のゲストの loaded は配るだけ",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 100.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
-  },
-  "op": {
-   "kind": "loaded",
-   "part_id": "2",
-   "time": 0.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": null
-  },
-  "now": 1010000,
-  "is_host": false,
-  "one_way": false,
-  "expect": {
-   "status": "relay",
-   "reason": "",
-   "state": {
-    "rev": 5,
-    "part_id": "1",
-    "time": 100.0,
-    "paused": false,
-    "rate": 1.0,
-    "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "旧版のゲストの別の話の操作は、状態を変えずに配る",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 100.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
-  },
-  "op": {
-   "kind": "pause",
-   "part_id": "2",
-   "time": 110.0,
-   "paused": true,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": null
-  },
-  "now": 1010000,
-  "is_host": false,
-  "one_way": false,
-  "expect": {
-   "status": "relay",
-   "reason": "",
-   "state": {
-    "rev": 5,
-    "part_id": "1",
-    "time": 100.0,
-    "paused": false,
-    "rate": 1.0,
-    "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "状態が無ければホストの操作で始める",
+  "name": "状態が無いルームでは、ホストの操作からタイムラインを始める",
   "state": null,
   "op": {
    "kind": "playing",
@@ -1746,7 +1425,7 @@
    "paused": false,
    "rate": 1.0,
    "at": null,
-   "base_rev": null,
+   "base_rev": 0,
    "from_part_id": null,
    "title": "第1話"
   },
@@ -1763,14 +1442,45 @@
     "paused": false,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": true
   }
  },
  {
-  "name": "状態が無いルームのゲストの操作は配るだけ",
+  "name": "create の option から始めるタイムラインは、未来の採取時刻を収め、題名が無ければ空にする",
+  "state": null,
+  "op": {
+   "kind": "create",
+   "part_id": "1",
+   "time": 12.5,
+   "paused": false,
+   "rate": 1.25,
+   "at": 1012000,
+   "base_rev": 0,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": true,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 1,
+    "part_id": "1",
+    "time": 12.5,
+    "paused": false,
+    "rate": 1.25,
+    "at": 1010500,
+    "title": ""
+   },
+   "part_changed": true
+  }
+ },
+ {
+  "name": "状態が無いルームでは、ゲストの操作も受け付けない",
   "state": null,
   "op": {
    "kind": "playing",
@@ -1779,7 +1489,7 @@
    "paused": false,
    "rate": 1.0,
    "at": null,
-   "base_rev": null,
+   "base_rev": 0,
    "from_part_id": null,
    "title": null
   },
@@ -1787,14 +1497,62 @@
   "is_host": false,
   "one_way": false,
   "expect": {
-   "status": "relay",
-   "reason": "",
+   "status": "rejected",
+   "reason": "no_state",
    "state": null,
    "part_changed": false
   }
  },
  {
-  "name": "新しい版の知らない操作は受け付けない",
+  "name": "状態が無いルームでは、ゲストのハートビートも状態が無いことで断る",
+  "state": null,
+  "op": {
+   "kind": "sync",
+   "part_id": "1",
+   "time": 110.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": null,
+   "base_rev": 0,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "rejected",
+   "reason": "no_state",
+   "state": null,
+   "part_changed": false
+  }
+ },
+ {
+  "name": "状態が無いルームでも、一方通行のゲストの操作は一方通行で断る",
+  "state": null,
+  "op": {
+   "kind": "playing",
+   "part_id": "9",
+   "time": 110.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": null,
+   "base_rev": 0,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": true,
+  "expect": {
+   "status": "rejected",
+   "reason": "one_way",
+   "state": null,
+   "part_changed": false
+  }
+ },
+ {
+  "name": "知らない操作は受け付けない",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -1802,8 +1560,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seeked",
@@ -1829,14 +1586,13 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
  },
  {
-  "name": "旧版の知らない操作はこれまでどおり配る",
+  "name": "base_rev の無い（0 の）知らない操作も受け付けない",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -1844,8 +1600,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "seeked",
@@ -1854,7 +1609,7 @@
    "paused": false,
    "rate": 1.0,
    "at": null,
-   "base_rev": null,
+   "base_rev": 0,
    "from_part_id": null,
    "title": null
   },
@@ -1862,8 +1617,8 @@
   "is_host": false,
   "one_way": false,
   "expect": {
-   "status": "relay",
-   "reason": "",
+   "status": "rejected",
+   "reason": "unknown_operation",
    "state": {
     "rev": 5,
     "part_id": "1",
@@ -1871,8 +1626,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1886,8 +1640,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1002000,
-   "title": "第1話",
-   "changed": 1002000
+   "title": "第1話"
   },
   "op": {
    "kind": "playing",
@@ -1913,8 +1666,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1004000,
-    "title": "第1話",
-    "changed": 1004000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1928,8 +1680,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1003000,
-   "title": "第1話",
-   "changed": 1003000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -1955,8 +1706,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1003000,
-    "title": "第1話",
-    "changed": 1004000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -1970,8 +1720,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1003000,
-   "title": "第1話",
-   "changed": 1003000
+   "title": "第1話"
   },
   "op": {
    "kind": "seek",
@@ -1997,8 +1746,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1003000,
-    "title": "第1話",
-    "changed": 1004000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -2012,8 +1760,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1003000,
-   "title": "第1話",
-   "changed": 1003000
+   "title": "第1話"
   },
   "op": {
    "kind": "ratechange",
@@ -2039,8 +1786,7 @@
     "paused": false,
     "rate": 1.5,
     "at": 1003000,
-    "title": "第1話",
-    "changed": 1004000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -2054,8 +1800,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "ended",
@@ -2081,8 +1826,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -2096,8 +1840,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "ended",
@@ -2123,8 +1866,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -2138,8 +1880,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "ended",
@@ -2165,8 +1906,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -2180,8 +1920,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "ended",
@@ -2207,8 +1946,7 @@
     "paused": true,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -2222,8 +1960,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "ended",
@@ -2249,92 +1986,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "採取時刻の古い操作が当たった直後でも、行き違った旧版のハートビートは捨てる",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 107.0,
-   "paused": true,
-   "rate": 1.0,
-   "at": 1007000,
-   "title": "第1話",
-   "changed": 1010000
-  },
-  "op": {
-   "kind": "sync",
-   "part_id": "1",
-   "time": 110.5,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": null
-  },
-  "now": 1010500,
-  "is_host": true,
-  "one_way": false,
-  "expect": {
-   "status": "rejected",
-   "reason": "stale",
-   "state": {
-    "rev": 5,
-    "part_id": "1",
-    "time": 107.0,
-    "paused": true,
-    "rate": 1.0,
-    "at": 1007000,
-    "title": "第1話",
-    "changed": 1010000
-   },
-   "part_changed": false
-  }
- },
- {
-  "name": "状態が変わってから時間が経っていれば、旧版のハートビートに合わせる",
-  "state": {
-   "rev": 5,
-   "part_id": "1",
-   "time": 107.0,
-   "paused": true,
-   "rate": 1.0,
-   "at": 1007000,
-   "title": "第1話",
-   "changed": 1010000
-  },
-  "op": {
-   "kind": "sync",
-   "part_id": "1",
-   "time": 113.0,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": null,
-   "from_part_id": null,
-   "title": null
-  },
-  "now": 1013000,
-  "is_host": true,
-  "one_way": false,
-  "expect": {
-   "status": "applied",
-   "reason": "",
-   "state": {
-    "rev": 6,
-    "part_id": "1",
-    "time": 113.0,
-    "paused": false,
-    "rate": 1.0,
-    "at": 1013000,
-    "title": "第1話",
-    "changed": 1013000
+    "title": "第1話"
    },
    "part_changed": false
   }
@@ -2348,8 +2000,7 @@
    "paused": true,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "playing",
@@ -2375,14 +2026,13 @@
     "paused": false,
     "rate": 1.0,
     "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "title": "第1話"
    },
    "part_changed": false
   }
  },
  {
-  "name": "旧版のホストの loaded は、別の話へルームを移す",
+  "name": "移る前の話が無いホストの loaded では移さない",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -2390,8 +2040,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "loaded",
@@ -2400,7 +2049,7 @@
    "paused": true,
    "rate": 1.0,
    "at": null,
-   "base_rev": null,
+   "base_rev": 0,
    "from_part_id": null,
    "title": null
   },
@@ -2408,56 +2057,22 @@
   "is_host": true,
   "one_way": false,
   "expect": {
-   "status": "applied",
-   "reason": "",
+   "status": "rejected",
+   "reason": "part_mismatch",
    "state": {
-    "rev": 6,
-    "part_id": "2",
-    "time": 0.0,
-    "paused": true,
-    "rate": 1.0,
-    "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
-   },
-   "part_changed": true
-  }
- },
- {
-  "name": "状態が無いルームでは、新しい版のホストの定期報告でも始める",
-  "state": null,
-  "op": {
-   "kind": "sync",
-   "part_id": "1",
-   "time": 12.5,
-   "paused": false,
-   "rate": 1.0,
-   "at": null,
-   "base_rev": 0,
-   "from_part_id": null,
-   "title": "第1話"
-  },
-  "now": 1010000,
-  "is_host": true,
-  "one_way": false,
-  "expect": {
-   "status": "applied",
-   "reason": "",
-   "state": {
-    "rev": 1,
+    "rev": 5,
     "part_id": "1",
-    "time": 12.5,
+    "time": 100.0,
     "paused": false,
     "rate": 1.0,
-    "at": 1010000,
-    "title": "第1話",
-    "changed": 1010000
+    "at": 1000000,
+    "title": "第1話"
    },
-   "part_changed": true
+   "part_changed": false
   }
  },
  {
-  "name": "別の話からの新しい版の定期報告は、配らず題名も変えない",
+  "name": "別の話からの定期報告は、配らず題名も変えない",
   "state": {
    "rev": 5,
    "part_id": "1",
@@ -2465,8 +2080,7 @@
    "paused": false,
    "rate": 1.0,
    "at": 1000000,
-   "title": "第1話",
-   "changed": 1000000
+   "title": "第1話"
   },
   "op": {
    "kind": "sync",
@@ -2492,8 +2106,7 @@
     "paused": false,
     "rate": 1.0,
     "at": 1000000,
-    "title": "第1話",
-    "changed": 1000000
+    "title": "第1話"
    },
    "part_changed": false
   }

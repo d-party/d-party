@@ -38,6 +38,8 @@ export const options = {
     room_setup_success: ['rate>0.95'],
     ws_connect_time: ['p(95)<1000'],
     broadcast_latency: ['p(95)<500'],
+    // 配られた ping が 1 つも無いと broadcast_latency は空のまま通るので、届いたことも見る。
+    broadcast_received: ['count>0'],
     ws_errors: ['count<1'], // スモークでは 0 を期待。スケール時は緩める。
   },
 };

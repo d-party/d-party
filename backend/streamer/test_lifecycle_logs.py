@@ -9,7 +9,7 @@ from channels.testing import WebsocketCommunicator
 
 from . import consumers, repository
 from .consumers import CLOSE_NORMAL, AnimePartyConsumer, DmmPartyConsumer
-from .factories import stored_room
+from .factories import CREATE_OPTION, stored_room
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -48,7 +48,13 @@ async def _recv_all(communicator, *actions: str) -> None:
 
 async def _create(host) -> dict:
     await host.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     created = await _recv_until(host, "create")
     await _recv_all(host, "user_list", "room_setting")

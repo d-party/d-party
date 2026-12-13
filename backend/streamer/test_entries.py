@@ -19,7 +19,7 @@ from .entries import (
     entries_total,
     record_entry,
 )
-from .factories import AnimeRoomFactory, enter, react, send_effect
+from .factories import CREATE_OPTION, AnimeRoomFactory, enter, react, send_effect
 from .models import ANIME_STORE, DMM_TV, HourlyEntryStat, Room, RoomEntryStat
 
 
@@ -157,7 +157,13 @@ async def _create(consumer, path: str) -> tuple[WebsocketCommunicator, str]:
     connected, _ = await communicator.connect()
     assert connected
     await communicator.send_json_to(
-        {"action": "create", "user_name": "host", "part_id": "1", "request_id": 1}
+        {
+            "action": "create",
+            "option": CREATE_OPTION,
+            "user_name": "host",
+            "part_id": "1",
+            "request_id": 1,
+        }
     )
     created = await communicator.receive_json_from()
     for _ in range(2):  # user_list, room_setting
