@@ -1,15 +1,17 @@
 "use client";
 
-import { Download, LoaderCircle, Play, RotateCw } from "lucide-react";
+import { Download, Play, RotateCw } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 
 import { RoomIcon } from "@d-party/ui/room-icons";
 
+import { Loader } from "@/components/ui/Loader";
 import { phrases } from "@/components/ui/phrases";
 import {
   type FixedRoomDetail,
   type FixedRoomLoad,
+  type Room,
   loadFixedRoom,
   resumeFixedRoom,
 } from "@/infrastructure/lobby";
@@ -18,7 +20,6 @@ import {
   D_ANIME_STORE_URL,
   DMM_TV_URL,
   LOBBY_SERVICE_NAME,
-  type LobbyService,
 } from "@/lib/links";
 
 import { ExtensionField, readExtensionField } from "./extension";
@@ -26,8 +27,10 @@ import { LobbyNotice, LobbyStage, ROOM_NOT_FOUND } from "./LobbyNotice";
 import { LobbyView } from "./LobbyView";
 import styles from "./FixedRoom.module.css";
 
-/** 待っている間に、常設ルームの状態を読み直す間隔。 */
+/** 待っている間に、常設ルームの状態を読み直す間隔（前の読み込みが返ってから数える）。 */
 const POLL_INTERVAL_MS = 3000;
+/** 読み直しを待つ上限。応答の無い backend で、読み直しを止めない。 */
+const POLL_TIMEOUT_MS = 5000;
 /**
  * この回数読んでも拡張機能の目印（`data-extension-version`）が無ければ、拡張機能が無い（か、
  * `/room` で動かない古い版）と見なして案内を出す。待つのはやめない。
@@ -59,15 +62,19 @@ function formatPosition(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-function serviceName(service: string): string {
-  return LOBBY_SERVICE_NAME[service as LobbyService] ?? service;
+/** 続いている集まり（`live` のとき、状態と一緒に届く）。無ければ null。 */
+function sessionOf(load: FixedRoomLoad): Room | null {
+  return load.status === "found" && load.room.state === "live"
+    ? load.room.room
+    : null;
 }
 
 /**
  * 常設ルームのロビー（`/room?code=<12 文字>`）。
  *
  * - 集まりが続いていれば（`live`）、ふつうのロビー（`LobbyView`）に任せる（拡張機能を確かめて
- *   再生ページへ移る）。拡張機能との契約の要素は、ここで描いたものを使い続ける。
+ *   再生ページへ移る）。集まりのルームは状態と一緒に届いているので、引き直さずに渡す。拡張機能との
+ *   契約の要素は、ここで描いたものを使い続ける。
  * - 誰もいなければ（`idle`）、前回の続き（しおり）と「続きから見る」を出す。押すとしおりから集まりを
  *   始め、`LobbyView` に任せる。
  * - 何も読み込まれていなければ（`empty`）、読み込み方を出して待つ。誰かが読み込んだら（3 秒ごとに
@@ -85,16 +92,24 @@ export function FixedRoomLobby({
   const searchParams = useSearchParams();
   const fieldRef = useRef<HTMLDivElement>(null);
   const [load, setLoad] = useState(first);
-  const [live, setLive] = useState(
-    first.status === "found" && first.room.state === "live",
-  );
+  // 続いている集まり。入る先が決まったら、もう読み直さない。
+  const [session, setSession] = useState(() => sessionOf(first));
   const [extensionMissing, setExtensionMissing] = useState(false);
   const pollsRef = useRef(0);
   const missing = load.status === "missing";
+  const live = session !== null;
+  // 描くたびに作り直さない（`LobbyView` はリンクが変わるとルームを引き直す）。
+  const link = useMemo(() => ({ code }), [code]);
 
   useEffect(() => {
     if (live || missing) return;
-    let cancelled = false;
+    let stopped = false;
+    let timer = 0;
+    // 前の読み込みが返ってから、次を予約する（遅い backend で読み込みを重ねない · 古い応答で
+    // 新しい状態を上書きしない）。
+    const schedule = (): void => {
+      timer = window.setTimeout(() => void tick(), POLL_INTERVAL_MS);
+    };
     const tick = async (): Promise<void> => {
       pollsRef.current += 1;
       if (
@@ -104,26 +119,41 @@ export function FixedRoomLobby({
         setExtensionMissing(true);
       }
       // 裏のタブでは読み直さない（戻ってきたら、次の周で読む）。
-      if (document.hidden) return;
-      const next = await loadFixedRoom(code);
-      if (cancelled || next.status === "error") return;
-      setLoad(next);
-      if (next.status === "found" && next.room.state === "live") setLive(true);
+      if (!document.hidden) {
+        const next = await loadFixedRoom(code, {
+          signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+        });
+        if (stopped) return;
+        // 読めなかったら、前の状態のまま次の周を待つ。
+        if (next.status !== "error") {
+          setLoad(next);
+          setSession(sessionOf(next));
+        }
+      }
+      schedule();
     };
-    const timer = window.setInterval(() => void tick(), POLL_INTERVAL_MS);
+    schedule();
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      stopped = true;
+      window.clearTimeout(timer);
     };
   }, [code, live, missing]);
 
-  // タイマー画面は、続いている集まりのものだけ（ふつうのロビーと同じ形で出す）。
-  if (searchParams.get("timer") === "true")
-    return <LobbyView link={{ code }} />;
+  // タイマー画面は、続いている集まりのものだけ（ふつうのロビーと同じ形で出す）。待っている間に
+  // 集まりが始まったら、そのルームで描き直す。
+  if (searchParams.get("timer") === "true") {
+    return (
+      <LobbyView
+        key={session?.room_id ?? "waiting"}
+        link={link}
+        initialRoom={session ?? undefined}
+      />
+    );
+  }
 
   let body: React.ReactNode;
-  if (live) {
-    body = <LobbyView link={{ code }} fieldRef={fieldRef} />;
+  if (session) {
+    body = <LobbyView link={link} fieldRef={fieldRef} initialRoom={session} />;
   } else if (load.status === "missing") {
     body = <LobbyNotice {...ROOM_NOT_FOUND} />;
   } else if (load.status === "error") {
@@ -149,7 +179,7 @@ export function FixedRoomLobby({
       <Waiting
         room={load.room}
         extensionMissing={extensionMissing}
-        onResumed={() => setLive(true)}
+        onResumed={setSession}
       />
     );
   }
@@ -169,15 +199,18 @@ function Waiting({
 }: {
   room: FixedRoomDetail;
   extensionMissing: boolean;
-  onResumed: () => void;
+  /** 「続きから見る」で始めた（か、もう続いていた）集まり。 */
+  onResumed: (session: Room) => void;
 }): React.JSX.Element {
   const [resume, setResume] = useState<"ready" | "busy" | "failed">("ready");
-  const idle = room.state !== "empty" && room.bookmark !== null;
+  // しおり。あれば「誰もいない（続きから始められる）」、無ければ「何も読み込まれていない」。
+  const bookmark = room.state === "empty" ? null : room.bookmark;
 
   const start = async (): Promise<void> => {
+    if (resume === "busy") return;
     setResume("busy");
     const started = await resumeFixedRoom(room.code);
-    if (started) onResumed();
+    if (started) onResumed(started);
     else setResume("failed");
   };
 
@@ -192,24 +225,22 @@ function Waiting({
           <h1 className={styles.name}>{room.name}</h1>
         </div>
       </div>
-      <p className={styles.pill} data-state={idle ? "idle" : "empty"}>
+      <p className={styles.pill} data-state={bookmark ? "idle" : "empty"}>
         <span className={styles.dot} aria-hidden="true" />
-        {idle ? "いまは誰もいません" : "何も再生していません"}
+        {bookmark ? "いまは誰もいません" : "何も再生していません"}
       </p>
 
-      {idle && room.bookmark ? (
+      {bookmark ? (
         <>
           <div className={styles.mark}>
             <span className={styles.markLabel}>前回の続き</span>
             <span className={styles.markTitle}>
-              {room.bookmark.title || "（題名なし）"}
+              {bookmark.title || "（題名なし）"}
             </span>
             <span className={styles.markMeta}>
-              <span className="num">
-                {formatPosition(room.bookmark.position)}
-              </span>{" "}
-              から · {serviceName(room.bookmark.service)} ·{" "}
-              {formatTime(room.bookmark.bookmarked_at)}
+              <span className="num">{formatPosition(bookmark.position)}</span>{" "}
+              から · {LOBBY_SERVICE_NAME[bookmark.service]} ·{" "}
+              {formatTime(bookmark.bookmarked_at)}
             </span>
           </div>
           <div className={`btn-row ${styles.actions}`}>
@@ -217,14 +248,11 @@ function Waiting({
               type="button"
               className="btn btn-pri"
               disabled={resume === "busy"}
+              aria-busy={resume === "busy"}
               onClick={() => void start()}
             >
               {resume === "busy" ? (
-                <LoaderCircle
-                  aria-hidden="true"
-                  strokeWidth={2.2}
-                  className={styles.spin}
-                />
+                <Loader size="sm" />
               ) : (
                 <Play aria-hidden="true" strokeWidth={2.2} />
               )}
@@ -308,7 +336,7 @@ function Waiting({
                   {entry.title || "（題名なし）"}
                 </span>
                 <span className={styles.historyService}>
-                  {serviceName(entry.service)}
+                  {LOBBY_SERVICE_NAME[entry.service]}
                 </span>
               </li>
             ))}

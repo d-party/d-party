@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from . import fixed_rooms, presence, repository
+from . import closing, fixed_rooms, presence, repository
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter
 from .fixed_rooms import Episode
 from .models import ANIME_STORE, FixedRoom, FixedRoomHistory, Room, RoomEntryStat
@@ -60,7 +60,7 @@ def notified(monkeypatch):
     """``room_deleted`` を配ったルームとサービス。"""
     sent: list = []
     monkeypatch.setattr(
-        repository,
+        closing,
         "notify_room_deleted",
         lambda room_id, *, service: sent.append((room_id, service)),
     )

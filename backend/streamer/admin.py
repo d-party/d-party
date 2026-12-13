@@ -12,7 +12,7 @@ from django_otp_webauthn.models import WebAuthnCredential
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
-from . import presence, repository
+from . import closing, presence
 from .models import FixedRoom, FixedRoomHistory, Room, RoomEntryStat
 
 logger = logging.getLogger(__name__)
@@ -183,11 +183,11 @@ class FixedRoomAdmin(ModelAdmin):
 
     # 消すときは、オーナーが消すときと同じく続いている集まりも閉じ、いた人へ知らせる。
     def delete_model(self, request, obj):
-        repository.delete_fixed_room(obj)
+        closing.delete_fixed_room(obj)
 
     def delete_queryset(self, request, queryset):
         for fixed in queryset.select_related("session"):
-            repository.delete_fixed_room(fixed)
+            closing.delete_fixed_room(fixed)
 
     @admin.display(description=_("in room"))
     def in_room(self, obj):

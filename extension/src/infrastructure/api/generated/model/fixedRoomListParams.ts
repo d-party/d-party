@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type FixedRoomsByCodesParams = {
+export type FixedRoomListParams = {
   /** 常設ルームのコード。繰り返して 20 個まで渡せる。 */
-  code: string[];
+  code?: string[];
 };

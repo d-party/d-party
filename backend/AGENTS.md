@@ -35,8 +35,9 @@ streamer/       同時視聴のコア
                   · RoomEntryStat（閉じたルームの延べ人数。ルームと 1 対 1）
                   · FixedRoom / FixedRoomHistory（常設ルームとその視聴の履歴）
                   · サービスの組（ANIME_STORE / DMM_TV。`part_id` と `Room.meta` の変換を持つ）
-  fixed_rooms.py  常設ルームの操作（作る · 読み込む · しおり · 履歴 · 続きから · オーナーの鍵）。REST API と repository から呼ぶ同期の関数
-  notify.py       接続の外（管理コマンド · REST API）からルームの接続へ `room_deleted` を配る
+  fixed_rooms.py  常設ルームの操作（作る · 読み込む · しおり · 履歴 · 続きから · オーナーの鍵 · 今の状態）。REST API と repository から呼ぶ同期の関数
+  notify.py       接続の外からルームの接続へ `room_deleted` を配る（チャンネルレイヤ越し）
+  closing.py      接続の外（REST API · 管理画面 · 管理コマンド）からルームを閉じる（閉じる · `room_closed` を記録 · 知らせる）。常設ルームの削除もここ
   codes.py        共有 URL に載せるコード（ルームは base62 の 11 文字、常設ルームは 12 文字。`secrets` で作る）
   mixins.py       LogicalDeletionMixin（論理削除）
   fields.py       EncryptedCharField（Fernet）。以前のマイグレーションが参照するだけで、今のモデルは使わない
@@ -202,8 +203,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   - **履歴**（`FixedRoomHistory`）: 話が常設ルームの話になるたびに 1 行。直前と同じ話なら時刻だけを新しくする。
     常設ルームごとに新しい方から `HISTORY_LIMIT`（100）行。誰が見たかは持たない。
   - **続きから**（`POST /api/v1/fixed-rooms/{code}/session`）: しおりから `Room` を作り、在室情報を開き、再生状態を
-    停止で始めておく（`presence.start_playback`）。最初に入った人がホストになる（`ensure_host`）。続いている集まりが
-    あればそれを返す（常設ルームの行のロックで、同時に押されても 1 つ）。誰も入らなかった集まりは
+    停止で始めておく（`presence.start_playback`）。最初に入った人がホストになる（`ensure_host`）。作ったら 201、続いている
+    集まりがあればそれを 200 で返す（常設ルームの行のロックで、同時に押されても 1 つ）。誰も入らなかった集まりは
     `close_expired_rooms` が閉じる（`reason` は `unused`。作成から 5 分 · 入室順の採番が 0 · 常設ルームの集まり）。
   - **オーナー**: 拡張機能が作る匿名の鍵（32 バイトの乱数の base64url。`chrome.storage.sync`）。REST は
     `X-Owner-Key` ヘッダーで受け、DB には SHA-256（`owner_key_hash`）だけを持つ。鍵も常設ルームのコードもログに
@@ -211,7 +212,9 @@ Helm が Service 名 `<release>-django` を渡す）。
     `pg_advisory_xact_lock` で、同時に作っても超えない）。作る · 変える · URL の作り直し · 履歴の消去 · 削除は
     オーナーだけ。読む · 続きからは、コードを知っていれば誰でもできる。
   - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
-    オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `repository.delete_fixed_room` を通す。
+    オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `closing.delete_fixed_room` を通す。
+  - 今の状態（`live` · `idle` · `empty`）は列に持たず、集まり · 在室情報 · しおりから `fixed_rooms.status` が決める。view は
+    状態の判定 · 履歴のクエリ · 在室情報の読みを持たない（応答の形へ並べるだけ）。
   - REST の書き込みは IP ごとに回数を抑える（`fixed_room_views.py` の `FixedRoomWriteThrottle` · `FixedRoomSessionThrottle`。
     IP は `client_ip`）。名前は 1〜30 文字で、制御文字 · 書式文字は使えない（`clean_name`。拡張機能の
     `cleanFixedRoomName` と同じ規則）。名前は OGP に出る。
@@ -239,6 +242,12 @@ Helm が Service 名 `<release>-django` を渡す）。
   - 統計は `GET /api/v1/statistics/<名前>`。全サービスの合算。
   - 常設ルームは `/api/v1/fixed-rooms`（上の「常設ルーム」）。REST の書き込みの口はここだけで、認証は DRF ではなく
     `X-Owner-Key` を view で見る（`DEFAULT_AUTHENTICATION_CLASSES` は空のまま）。
+  - **パスはリソース（名詞）だけにし、操作は HTTP のメソッドで表す。** 動詞のパス（`/rotate` など）· 一覧の絞り込みを
+    パスにしたもの（`/owned` など）· 操作のフラグを PATCH の本文に入れること（`clear_bookmark: true` など）はしない。
+    常設ルームの一覧は `GET /fixed-rooms`（`code` を渡せばそのコードのもの、渡さなければ `X-Owner-Key` の鍵のもの）、
+    下のリソースは `POST .../codes`（新しいコードの発行。前のコードは使えなくなる）· `DELETE .../bookmark` ·
+    `DELETE .../history` · `POST .../session`。作ったら 201 と `Location`、消したら 204、リソースに無いメソッドは 405。
+    PATCH は属性（名前 · アイコン · 読み込める人）だけを変える。一覧は `api/fixed_room_views.py` の頭。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、

@@ -83,6 +83,11 @@ export interface LobbyViewProps {
    * 作り直すと、拡張機能が書いた目印と判定が消える）。
    */
   fieldRef?: React.RefObject<HTMLDivElement | null>;
+  /**
+   * 呼ぶ側がもう引いてあるルーム（常設ルームのロビーは、状態と一緒に続いている集まりを受け取る）。
+   * 渡すと、ここでは引き直さない。
+   */
+  initialRoom?: Room;
 }
 
 /**
@@ -101,6 +106,7 @@ export interface LobbyViewProps {
 export function LobbyView({
   link,
   fieldRef: givenFieldRef,
+  initialRoom,
 }: LobbyViewProps): React.JSX.Element {
   const searchParams = useSearchParams();
   const wantsTimer = searchParams.get("timer") === "true";
@@ -108,7 +114,11 @@ export function LobbyView({
   // 確認ページから、対応した版が入っていると分かって戻ってきた。もう確認ページへは送らない。
   const probed = searchParams.get("probed") === "1";
 
-  const [room, setRoom] = useState<RoomState>({ status: "loading" });
+  const [room, setRoom] = useState<RoomState>(
+    initialRoom
+      ? { status: "found", room: initialRoom }
+      : { status: "loading" },
+  );
   const [extension, setExtension] = useState<Extension>("pending");
   // 判定の文言をしばらく見せてから選択肢に切り替える。
   const [noticeShown, setNoticeShown] = useState(false);
@@ -133,6 +143,7 @@ export function LobbyView({
     : "この動画配信サービス";
 
   useEffect(() => {
+    if (initialRoom) return;
     let cancelled = false;
     void resolveRoom(link).then((resolved) => {
       if (cancelled) return;
@@ -143,7 +154,7 @@ export function LobbyView({
     return () => {
       cancelled = true;
     };
-  }, [link]);
+  }, [link, initialRoom]);
 
   // ルームが無ければ拡張機能を待たない（確認ページへも送らない）。
   const roomMissing = room.status === "missing";

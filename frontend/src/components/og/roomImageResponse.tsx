@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 
 import { RoomOgImage } from "@/components/og/RoomOgImage";
 import {
-  isFixedRoomCode,
+  fixedRoomCodeOf,
   resolveFixedRoomForMetadata,
   resolveRoomForMetadata,
 } from "@/infrastructure/lobby";
@@ -17,8 +17,9 @@ import { loadOgCardFonts } from "@/lib/og/fonts";
 export async function roomImageResponse(
   link: RoomLink,
 ): Promise<ImageResponse> {
-  if ("code" in link && isFixedRoomCode(link.code)) {
-    const fixed = await resolveFixedRoomForMetadata(link.code);
+  const fixedCode = fixedRoomCodeOf(link);
+  if (fixedCode) {
+    const fixed = await resolveFixedRoomForMetadata(fixedCode);
     // 名前は常設ルームのオーナーが決めるので、描ける字に切ってから描く。
     const { fonts, title } = await loadOgCardFonts(fixed?.name.trim() ?? "");
     return new ImageResponse(<RoomOgImage title="" fixedRoomName={title} />, {

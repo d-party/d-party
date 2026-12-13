@@ -153,8 +153,6 @@ export const ROOM_ICONS: Record<string, IconType> = {
   FaLemon,
 };
 
-export const ROOM_ICON_KEYS: string[] = Object.keys(ROOM_ICONS);
-
 /**
  * `iconKey` の絵。知らないキー（新しい版で足した絵 · 壊れた値）は既定の絵にする。キーは他人が決めた値なので、
  * 自分のプロパティだけを引く（`constructor` などを部品として描かない）。関数を呼ぶのではなく表を引くので、

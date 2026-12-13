@@ -8,7 +8,7 @@ import type {
 import type { User } from "@/domain/protocol";
 
 import { Sidebar } from "./Sidebar";
-import type { FixedRoomSource } from "./sidebar/FixedRoomPicker";
+import type { FixedRoomSource } from "@/domain/fixedRooms";
 import { SidebarStore } from "./sidebarStore";
 
 /** 架空のデータ（利用マニュアルと同じ作品と参加者）。 */

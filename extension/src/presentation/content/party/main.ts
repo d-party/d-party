@@ -5,10 +5,10 @@ import type { NavHint } from "@/domain/protocol";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { chromeStatsRecorder } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
-import { readOwnerKey } from "@/infrastructure/storage/fixedRoomStorage";
+import { loadTargetFor } from "@/infrastructure/api/fixedRooms";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
-import { joinUrlFor } from "../dom/joinUrl";
+import { moveToRoom } from "../dom/joinUrl";
 import { getParam, partyModeFromUrl, toHttpUrl } from "../dom/utils";
 import { contentSettings, contentSettingsProvider } from "./contentSettings";
 import { PlayerControllerDom, episodeTitle } from "./PlayerControllerDom";
@@ -84,7 +84,7 @@ async function createRoomIfAllowed(fixedRoom?: FixedRoomOption): Promise<void> {
   if (connectionStatus === "maintenance" || updateRequired) return;
   // 待っている間に重ねて押されても、ルームを 2 つ作らない。
   if (session.inRoom) return;
-  const ownerKey = fixedRoom ? await readOwnerKey() : null;
+  const target = fixedRoom && (await loadTargetFor(fixedRoom));
   if (session.inRoom) return;
   addControlButtons();
   bindPlayerEvents();
@@ -93,7 +93,7 @@ async function createRoomIfAllowed(fixedRoom?: FixedRoomOption): Promise<void> {
     getParam("partId") ?? "",
     episodeTitle(),
     sidebarStore.getSnapshot().draftRoomSettings,
-    fixedRoom && { code: fixedRoom.code, ownerKey: ownerKey ?? undefined },
+    target,
   );
 }
 
@@ -107,8 +107,7 @@ const session: RoomSession = new RoomSession({
   notifier,
   settings: contentSettingsProvider,
   stats: chromeStatsRecorder(),
-  // 常設ルームの集まりが移った（別の作品が読み込まれた）。サービスが変わることもあるので読み込み直す。
-  moveTo: (move) => window.location.assign(joinUrlFor(move)),
+  moveTo: moveToRoom,
 });
 
 sidebarStore.setMode(mode);

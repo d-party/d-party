@@ -6,7 +6,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from api import fixed_room_views
-from streamer import fixed_rooms, presence, repository
+from streamer import closing, fixed_rooms, presence, repository
 from streamer.factories import enter
 from streamer.fixed_rooms import Episode
 from streamer.models import ANIME_STORE, FixedRoom, Room
@@ -101,16 +101,26 @@ def test_the_sixth_fixed_room_is_refused():
     assert response.json() == {"message": "常設ルームは 5 つまで作れます"}
 
 
-def test_owned_lists_only_the_keys_own_rooms():
+def test_the_collection_lists_the_keys_own_rooms():
     key = _key()
     mine = [_create(key, "A")["code"], _create(key, "B")["code"]]
     _create(_key(), "C")
 
-    response = _client(key).get(f"{BASE}/owned")
+    response = _client(key).get(BASE)
 
     assert response.status_code == 200
     assert [room["code"] for room in response.json()["data"]] == mine
-    assert _client().get(f"{BASE}/owned").status_code == 401
+    # コードも鍵も無ければ、誰の常設ルームか分からない。
+    assert _client().get(BASE).status_code == 401
+    assert _client("short").get(BASE).status_code == 401
+
+
+def test_creating_points_at_the_new_fixed_room():
+    response = _client(_key()).post(BASE, {"name": "金曜アニメ会"}, format="json")
+
+    assert response.status_code == 201
+    assert response["Location"] == f"{BASE}/{response.json()['code']}"
+    assert _client().get(response["Location"]).status_code == 200
 
 
 # --- 読む ------------------------------------------------------------------------------
@@ -124,7 +134,10 @@ def test_lookup_by_codes_returns_the_ones_that_exist_in_order():
 
     assert response.status_code == 200
     assert [room["code"] for room in response.json()["data"]] == [second, first]
-    assert _client().get(BASE).status_code == 400
+    # コードで引くのに鍵は要らない。鍵があっても、返すのは渡したコードのものだけ。
+    other = _client(_key()).get(BASE, {"code": [first]})
+    assert [room["code"] for room in other.json()["data"]] == [first]
+    assert _client().get(BASE, {"code": ["bad"]}).json() == {"data": []}
 
 
 def test_detail_follows_the_state_from_empty_to_live_to_idle():
@@ -192,7 +205,8 @@ def test_resume_starts_one_session_and_returns_it_again():
     first = _client().post(f"{BASE}/{code}/session")
     second = _client().post(f"{BASE}/{code}/session")
 
-    assert first.status_code == 200
+    # 作ったら 201、続いていれば 200 で同じ集まり。
+    assert (first.status_code, second.status_code) == (201, 200)
     assert first.json() == second.json()
     assert first.json()["code"] == code
     assert "party=join" in first.json()["redirect_url"]
@@ -259,7 +273,7 @@ def test_changing_only_the_icon_keeps_the_name():
         {"icon": "Fa-Cat"},
         {"icon": None},
         {"load_by_owner_only": "yes"},
-        {"clear_bookmark": 1},
+        {"load_by_owner_only": 1},
     ],
 )
 def test_bad_changes_are_refused(body):
@@ -276,12 +290,20 @@ def test_clearing_the_bookmark_empties_the_room_but_keeps_its_history():
     code = _create(key)["code"]
     repository.close_room_now(_load(code).room_id)
 
-    response = _client(key).patch(
-        f"{BASE}/{code}", {"clear_bookmark": True}, format="json"
-    )
+    assert _client(_key()).delete(f"{BASE}/{code}/bookmark").status_code == 403
+    response = _client(key).delete(f"{BASE}/{code}/bookmark")
 
-    assert response.json()["state"] == "empty"
-    assert len(_client().get(f"{BASE}/{code}").json()["history"]) == 1
+    assert response.status_code == 204
+    detail = _client().get(f"{BASE}/{code}").json()
+    assert (detail["state"], detail["bookmark"]) == ("empty", None)
+    assert len(detail["history"]) == 1
+    # しおりは属性ではないので、PATCH では外せない（知らない項目として無視する）。
+    assert (
+        _client(key)
+        .patch(f"{BASE}/{code}", {"clear_bookmark": True}, format="json")
+        .json()
+        == _client(key).get(BASE).json()["data"][0]
+    )
 
 
 def test_clearing_the_history_keeps_the_bookmark():
@@ -296,23 +318,45 @@ def test_clearing_the_history_keeps_the_bookmark():
     assert _client(_key()).delete(f"{BASE}/{code}/history").status_code == 403
 
 
-def test_rotating_gives_a_new_url_and_retires_the_old_one():
+def test_issuing_a_new_code_gives_a_new_url_and_retires_the_old_one():
     key = _key()
     code = _create(key)["code"]
 
-    response = _client(key).post(f"{BASE}/{code}/rotate")
+    assert _client(_key()).post(f"{BASE}/{code}/codes").status_code == 403
+    response = _client(key).post(f"{BASE}/{code}/codes")
 
-    assert response.status_code == 200
+    assert response.status_code == 201
     new_code = response.json()["code"]
     assert new_code != code
+    assert response["Location"] == f"{BASE}/{new_code}"
     assert _client().get(f"{BASE}/{code}").status_code == 404
     assert _client().get(f"{BASE}/{new_code}").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/owned"),
+        ("post", "/{code}/rotate"),
+        ("get", "/{code}/codes"),
+        ("get", "/{code}/bookmark"),
+        ("put", "/{code}"),
+    ],
+)
+def test_paths_are_resources_and_methods_are_the_operations(method, path):
+    """動詞のパス · 一覧の絞り込みをパスにしたものは無い。リソースに無いメソッドは 405。"""
+    key = _key()
+    code = _create(key)["code"]
+
+    response = getattr(_client(key), method)(BASE + path.format(code=code))
+
+    assert response.status_code in (404, 405)
 
 
 def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
     notified = []
     monkeypatch.setattr(
-        repository,
+        closing,
         "notify_room_deleted",
         lambda room_id, *, service: notified.append(str(room_id)),
     )
@@ -341,4 +385,4 @@ def test_writes_are_throttled_per_client(monkeypatch):
 
     assert statuses == [201, 201, 429]
     # 読むのは数えない。
-    assert _client().get(f"{BASE}/owned", HTTP_X_OWNER_KEY=key).status_code == 200
+    assert _client(key).get(BASE).status_code == 200

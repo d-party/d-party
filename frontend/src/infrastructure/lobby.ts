@@ -1,6 +1,6 @@
 import {
   fixedRoomByCode,
-  fixedRoomResume,
+  fixedRoomSessionCreate,
   roomByCode,
   roomById,
 } from "@/infrastructure/api/generated/d-party";
@@ -78,6 +78,11 @@ export function resolveRoomForMetadata(link: RoomLink): Promise<Room | null> {
   });
 }
 
+/** `link` が常設ルームを指していれば、そのコード（共有 URL の形は同じで、コードの長さで見分ける）。 */
+export function fixedRoomCodeOf(link: RoomLink): string | null {
+  return "code" in link && isFixedRoomCode(link.code) ? link.code : null;
+}
+
 /** 常設ルームの今の状態。`error` は応答が無い · 想定外の応答（呼ぶ側は前の値のまま続ける）。 */
 export type FixedRoomLoad =
   | { status: "found"; room: FixedRoomDetail }
@@ -125,8 +130,9 @@ export async function resolveFixedRoomForMetadata(
 export async function resumeFixedRoom(code: string): Promise<Room | null> {
   if (!isFixedRoomCode(code)) return null;
   try {
-    const res = await fixedRoomResume(code);
-    return res.status === 200 ? res.data : null;
+    // 始めたら 201、もう続いていれば 200。どちらも入る先の集まり。
+    const res = await fixedRoomSessionCreate(code);
+    return res.status === 200 || res.status === 201 ? res.data : null;
   } catch {
     return null;
   }

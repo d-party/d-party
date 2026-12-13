@@ -8,10 +8,10 @@ import type {
   SpaNavigateRequest,
   SpaNavigateResponse,
 } from "@/infrastructure/messages";
-import { readOwnerKey } from "@/infrastructure/storage/fixedRoomStorage";
+import { loadTargetFor } from "@/infrastructure/api/fixedRooms";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
-import { joinUrlFor } from "../../dom/joinUrl";
+import { moveToRoom } from "../../dom/joinUrl";
 import { getParam, partyModeFromUrl } from "../../dom/utils";
 import {
   contentSettings,
@@ -135,7 +135,7 @@ async function createRoomIfAllowed(fixedRoom?: FixedRoomOption): Promise<void> {
   if (session.inRoom) return;
   // 待っている間にサイト内の移動で再生ページを離れていたら作らない（離れたら退室するのと同じ理由）。
   if (!isPlaybackPath()) return;
-  const ownerKey = fixedRoom ? await readOwnerKey() : null;
+  const target = fixedRoom && (await loadTargetFor(fixedRoom));
   if (session.inRoom || !isPlaybackPath()) return;
   addControlButtons();
   bindPlayerEvents();
@@ -143,7 +143,7 @@ async function createRoomIfAllowed(fixedRoom?: FixedRoomOption): Promise<void> {
     dmmPartId(),
     shareTitle(),
     sidebarStore.getSnapshot().draftRoomSettings,
-    fixedRoom && { code: fixedRoom.code, ownerKey: ownerKey ?? undefined },
+    target,
   );
 }
 
@@ -157,8 +157,7 @@ const session: RoomSession = new RoomSession({
   settings: contentSettingsProvider,
   stats: chromeStatsRecorder(),
   shareLinkFor: roomUrl,
-  // 常設ルームの集まりが移った（別の作品が読み込まれた）。サービスが変わることもあるので読み込み直す。
-  moveTo: (move) => window.location.assign(joinUrlFor(move)),
+  moveTo: moveToRoom,
 });
 
 sidebarStore.setMode(mode);
@@ -296,6 +295,12 @@ function syncWithDom(): void {
  * 送ったり、ほかの人の操作で再生ページへ連れ戻されたりする。
  */
 function leaveOnExit(): void {
+  // 常設ルームの新しい集まりへ移るのを待っている途中なら、移らない（離れたページから連れ戻さない）。
+  if (session.cancelMove()) {
+    sidebarStore.resetToCreate();
+    sidebarStore.hide();
+    return;
+  }
   if (!session.inRoom) return;
   session.leave();
   sidebarStore.resetToCreate();

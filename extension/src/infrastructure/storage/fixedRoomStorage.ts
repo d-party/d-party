@@ -5,7 +5,7 @@
  *   作る。backend はこの SHA-256 だけを持ち、鍵を知っていることでオーナーと見分ける。同期を有効に
  *   していれば、同じ Google アカウントの別の端末にも届く（そこでも同じオーナーになる）。
  *   鍵を失うと（同期をせずに拡張機能を消した）、常設ルームは URL で使い続けられるが、管理はできなくなる。
- * - 入ったことのある常設ルーム（`fixed_rooms_visited`）: 読み込み先の一覧に出す。10 件まで。
+ * - 入ったことのある常設ルーム（`fixed_rooms_visited`）: コードと最後に入った時刻。読み込み先の一覧に出す。10 件まで。
  *
  * どちらもキーの名前を変えない（利用者の値がそこにある）。
  */
@@ -15,9 +15,6 @@ import {
   readVisited,
   rememberVisit,
 } from "@/domain/fixedRooms";
-import type { FixedRoomRef } from "@/domain/protocol";
-
-import { onSyncKeysChanged } from "./onSyncKeysChanged";
 
 const OWNER_KEY = "fixed_room_owner_key";
 const VISITED_KEY = "fixed_rooms_visited";
@@ -64,27 +61,26 @@ export async function readVisitedFixedRooms(): Promise<VisitedFixedRoom[]> {
 }
 
 /** 入った · 読み込んだ · ロビーを開いた常設ルームを覚える。書けなくても止めない。 */
-export async function rememberFixedRoom(
-  ref: Pick<FixedRoomRef, "code" | "name">,
-): Promise<void> {
+export async function rememberFixedRoom(code: string): Promise<void> {
   try {
     const visited = await readVisitedFixedRooms();
     await chrome.storage.sync.set({
-      [VISITED_KEY]: rememberVisit(visited, ref, Date.now()),
+      [VISITED_KEY]: rememberVisit(visited, code, Date.now()),
     });
   } catch {
     // 拡張機能を読み込み直した後の古い content script など。覚えられないだけ。
   }
 }
 
-export async function forgetFixedRoom(code: string): Promise<void> {
-  const visited = await readVisitedFixedRooms();
-  await chrome.storage.sync.set({ [VISITED_KEY]: forgetVisit(visited, code) });
-}
-
-/** 鍵か覚えている一覧が変わったら `reload` を呼ぶ（別の端末 · 別のタブで変えたとき）。 */
-export function onFixedRoomStorageChanged(
-  reload: () => Promise<void>,
-): () => void {
-  return onSyncKeysChanged([OWNER_KEY, VISITED_KEY], reload);
+/** 覚えている一覧から外す。外せたら true（書けなければ false。例外にしない）。 */
+export async function forgetFixedRoom(code: string): Promise<boolean> {
+  try {
+    const visited = await readVisitedFixedRooms();
+    await chrome.storage.sync.set({
+      [VISITED_KEY]: forgetVisit(visited, code),
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }

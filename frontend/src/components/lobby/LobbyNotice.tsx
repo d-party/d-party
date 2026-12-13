@@ -4,7 +4,7 @@ import { ToggleRight } from "lucide-react";
 
 import { cn } from "@d-party/ui";
 
-import { Loader } from "@d-party/ui/loader";
+import { Loader } from "@/components/ui/Loader";
 import { Callout } from "@/components/ui/Callout";
 import { phrases } from "@/components/ui/phrases";
 

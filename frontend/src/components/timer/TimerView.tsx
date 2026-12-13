@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Pause, PictureInPicture2, Play, Radio } from "lucide-react";
 
-import { Loader } from "@d-party/ui/loader";
+import { Loader } from "@/components/ui/Loader";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { WEBSOCKET_ENDPOINT } from "@/infrastructure/env";
 import { pad2 } from "@/lib/format";

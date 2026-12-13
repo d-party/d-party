@@ -9,7 +9,6 @@
  * 有効にしていれば、同じ Google アカウントの別の端末でも同じオーナーになる。
  */
 
-import type { FixedRoomRef } from "./protocol";
 import type { StreamingService } from "./settings";
 
 /** `empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりがある）。`live`: 集まりが続いている。 */
@@ -39,10 +38,23 @@ export type CreateFixedRoomResult =
   /** `limit`: もう作れない（5 つまで）。`invalid`: 名前が使えない。`failed`: 通信の失敗など。 */
   | { ok: false; reason: "limit" | "invalid" | "failed" };
 
-/** 入ったことのある常設ルーム（`chrome.storage.sync` に覚えておく）。 */
+/**
+ * 常設ルームの一覧を取る · 作る口。UI（サイドバー · ポップアップ · 設定タブ）はこれだけを知り、
+ * backend へのつなぎ方（直接か、background 経由か）は渡す側が決める。Storybook では見本に差し替える。
+ */
+export interface FixedRoomSource {
+  /** 読み込み先の一覧。取れなければ null。 */
+  load: () => Promise<FixedRoomOption[] | null>;
+  /** `icon` は react-icons のキー。 */
+  create: (name: string, icon: string) => Promise<CreateFixedRoomResult>;
+}
+
+/**
+ * 入ったことのある常設ルーム（`chrome.storage.sync` に覚えておく）。覚えるのはコードと時刻だけで、
+ * 名前や今の状態は一覧を出すときに backend から引く。
+ */
 export interface VisitedFixedRoom {
   code: string;
-  name: string;
   /** 最後に入った · 読み込んだ · ロビーを開いた時刻（ms）。 */
   at: number;
 }
@@ -63,7 +75,7 @@ export function isFixedRoomCode(value: unknown): value is string {
   return typeof value === "string" && FIXED_ROOM_CODE_PATTERN.test(value);
 }
 
-/** 読めない行を捨てて、覚えている一覧として読む。 */
+/** 読めない行を捨てて、覚えている一覧として読む（ほかの項目が付いた行は、コードと時刻だけを読む）。 */
 export function readVisited(value: unknown): VisitedFixedRoom[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -72,22 +84,22 @@ export function readVisited(value: unknown): VisitedFixedRoom[] {
         typeof row === "object" &&
         row !== null &&
         isFixedRoomCode((row as VisitedFixedRoom).code) &&
-        typeof (row as VisitedFixedRoom).name === "string" &&
         Number.isFinite((row as VisitedFixedRoom).at),
     )
+    .map(({ code, at }) => ({ code, at }))
     .slice(0, MAX_VISITED_FIXED_ROOMS);
 }
 
-/** `ref` に入った（読み込んだ · ロビーを開いた）ことを、一覧の先頭に覚える。 */
+/** `code` の常設ルームに入った（読み込んだ · ロビーを開いた）ことを、一覧の先頭に覚える。 */
 export function rememberVisit(
   visited: readonly VisitedFixedRoom[],
-  ref: Pick<FixedRoomRef, "code" | "name">,
+  code: string,
   at: number,
 ): VisitedFixedRoom[] {
-  return [
-    { code: ref.code, name: ref.name, at },
-    ...visited.filter((row) => row.code !== ref.code),
-  ].slice(0, MAX_VISITED_FIXED_ROOMS);
+  return [{ code, at }, ...visited.filter((row) => row.code !== code)].slice(
+    0,
+    MAX_VISITED_FIXED_ROOMS,
+  );
 }
 
 export function forgetVisit(
@@ -122,6 +134,31 @@ export function replacesWatchers(option: FixedRoomOption): boolean {
   return option.state === "live" && option.members > 0;
 }
 
+/**
+ * 一覧に出す今の状態の文言と、見ている人がいるか（緑の点）。「続きから」で始まったばかりの集まりは、
+ * 続いていてもまだ誰もいないことがある。
+ */
+export function describeFixedRoom(option: FixedRoomOption): {
+  text: string;
+  watching: boolean;
+} {
+  const title = option.bookmark?.title;
+  switch (option.state) {
+    case "live":
+      return {
+        text: `${option.members > 0 ? `${option.members}人が視聴中` : "まだ誰もいません"}${title ? `：${title}` : ""}`,
+        watching: option.members > 0,
+      };
+    case "idle":
+      return {
+        text: title ? `前回：${title}` : "誰もいません",
+        watching: false,
+      };
+    case "empty":
+      return { text: "何も読み込まれていません", watching: false };
+  }
+}
+
 /** 常設ルームの集まりが移った先（`room_moved`）。 */
 export interface RoomMove {
   service: StreamingService;
@@ -129,9 +166,18 @@ export interface RoomMove {
   roomId: string;
 }
 
-export function isStreamingService(value: unknown): value is StreamingService {
-  return value === "anime-store" || value === "dmm-tv";
-}
+/** 名前が使えないときの文言。 */
+export const FIXED_ROOM_NAME_ERROR = `名前は 1〜${FIXED_ROOM_NAME_MAX_LENGTH} 文字で、改行などは使えません。`;
+
+/** 作れなかったときの文言。 */
+export const FIXED_ROOM_CREATE_ERRORS: Record<
+  Exclude<CreateFixedRoomResult, { ok: true }>["reason"],
+  string
+> = {
+  limit: `常設ルームは ${MAX_OWNED_FIXED_ROOMS} つまで作れます。使わないものは、設定タブの「常設ルーム」で削除できます。`,
+  invalid: FIXED_ROOM_NAME_ERROR,
+  failed: "作れませんでした。時間をおいてもう一度お試しください。",
+};
 
 /** 名前を作る前に確かめる。前後の空白を除いて 1〜30 文字で、改行などを含まない。 */
 export function cleanFixedRoomName(value: string): string | null {

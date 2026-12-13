@@ -43,7 +43,7 @@ async function rememberThisFixedRoom(): Promise<void> {
       signal: AbortSignal.timeout(SERVICE_LOOKUP_TIMEOUT_MS),
     });
     if (response.status === 200) {
-      await rememberFixedRoom({ code, name: response.data.name });
+      await rememberFixedRoom(code);
     }
   } catch {
     // 覚えられないだけ（読み込み先の一覧で URL から選べないが、ロビーはそのまま動く）。

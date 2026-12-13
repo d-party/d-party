@@ -16,7 +16,7 @@ function api(rooms: FixedRoomOption[] | null): FixedRoomsApi {
     clearHistory: ok,
     rotate: ok,
     remove: ok,
-    forget: () => Promise.resolve(),
+    forget: ok,
   };
 }
 

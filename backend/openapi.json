@@ -108,9 +108,17 @@
         },
         "/api/v1/fixed-rooms": {
             "get": {
-                "operationId": "fixedRoomsByCodes",
-                "description": "Fixed rooms: look several up by their codes, or create one.",
+                "operationId": "fixedRoomList",
+                "description": "Fixed rooms: the ones with the given codes, or the ones the owner key owns; create one.\n\nWith `code` (repeatable), the fixed rooms that exist among them, in the given\norder. Without it, the fixed rooms the key in `X-Owner-Key` owns, oldest first.",
                 "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵。`code` を渡さないときに要る（その鍵の常設ルームを返す）。"
+                    },
                     {
                         "in": "query",
                         "name": "code",
@@ -120,8 +128,7 @@
                                 "type": "string"
                             }
                         },
-                        "description": "常設ルームのコード。繰り返して 20 個まで渡せる。",
-                        "required": true
+                        "description": "常設ルームのコード。繰り返して 20 個まで渡せる。"
                     }
                 ],
                 "tags": [
@@ -141,7 +148,7 @@
                         },
                         "description": ""
                     },
-                    "400": {
+                    "401": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -155,7 +162,7 @@
             },
             "post": {
                 "operationId": "fixedRoomCreate",
-                "description": "Fixed rooms: look several up by their codes, or create one.",
+                "description": "Fixed rooms: the ones with the given codes, or the ones the owner key owns; create one.\n\nWith `code` (repeatable), the fixed rooms that exist among them, in the given\norder. Without it, the fixed rooms the key in `X-Owner-Key` owns, oldest first.",
                 "parameters": [
                     {
                         "in": "header",
@@ -425,10 +432,10 @@
                 }
             }
         },
-        "/api/v1/fixed-rooms/{code}/history": {
+        "/api/v1/fixed-rooms/{code}/bookmark": {
             "delete": {
-                "operationId": "fixedRoomClearHistory",
-                "description": "Forget the fixed room's watch history (the bookmark stays).",
+                "operationId": "fixedRoomBookmarkDelete",
+                "description": "Forget the bookmark: the fixed room goes back to having nothing loaded. The history stays.",
                 "parameters": [
                     {
                         "in": "header",
@@ -491,10 +498,10 @@
                 }
             }
         },
-        "/api/v1/fixed-rooms/{code}/rotate": {
+        "/api/v1/fixed-rooms/{code}/codes": {
             "post": {
-                "operationId": "fixedRoomRotate",
-                "description": "Give the fixed room a new code (share URL). The old URL stops working.",
+                "operationId": "fixedRoomCodeCreate",
+                "description": "The codes (share URLs) of a fixed room. Issuing a new one retires the old one.",
                 "parameters": [
                     {
                         "in": "header",
@@ -521,7 +528,7 @@
                     {}
                 ],
                 "responses": {
-                    "200": {
+                    "201": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -564,10 +571,76 @@
                 }
             }
         },
+        "/api/v1/fixed-rooms/{code}/history": {
+            "delete": {
+                "operationId": "fixedRoomHistoryDelete",
+                "description": "Forget the watch history. The bookmark stays.",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Owner-Key",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/fixed-rooms/{code}/session": {
             "post": {
-                "operationId": "fixedRoomResume",
-                "description": "Start a session from the bookmark (\"continue watching\"), or get the current one.\n\nThe session starts paused at the bookmark's position. The first person to\njoin it becomes its host. 409 when nothing has been loaded yet.",
+                "operationId": "fixedRoomSessionCreate",
+                "description": "Start a session from the bookmark (\"continue watching\").\n\n201 with the new session: it starts paused at the bookmark's position,\nand the first person to join it becomes its host. 200 with the current\nsession when one is already going on. 409 when nothing has been loaded yet.",
                 "parameters": [
                     {
                         "in": "path",
@@ -595,6 +668,16 @@
                         },
                         "description": ""
                     },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Room"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -606,51 +689,6 @@
                         "description": ""
                     },
                     "409": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiMessage"
-                                }
-                            }
-                        },
-                        "description": ""
-                    }
-                }
-            }
-        },
-        "/api/v1/fixed-rooms/owned": {
-            "get": {
-                "operationId": "fixedRoomsOwned",
-                "description": "The fixed rooms the owner key in `X-Owner-Key` owns, oldest first.",
-                "parameters": [
-                    {
-                        "in": "header",
-                        "name": "X-Owner-Key",
-                        "schema": {
-                            "type": "string"
-                        },
-                        "description": "オーナーの鍵（拡張機能が作る 32 バイトの乱数の base64url。パディング無しの 43 文字）。サーバーは SHA-256 だけを持つ。",
-                        "required": true
-                    }
-                ],
-                "tags": [
-                    "fixed-rooms"
-                ],
-                "security": [
-                    {}
-                ],
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/FixedRoomListResult"
-                                }
-                            }
-                        },
-                        "description": ""
-                    },
-                    "401": {
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1670,10 +1708,6 @@
                     "load_by_owner_only": {
                         "type": "boolean",
                         "description": "作品を読み込めるのをオーナーだけにするか。"
-                    },
-                    "clear_bookmark": {
-                        "type": "boolean",
-                        "description": "true ならしおりを外す（何も読み込まれていない状態へ戻す）。"
                     }
                 }
             },

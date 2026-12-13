@@ -61,7 +61,7 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   `"disabled"` を書き、frontend が「設定で無効になっています」を出してプレイヤーへは移らない。
 - レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `components/` ← `presentation/` ←
   `manual/` で、内側は外側を import しない。`components/` は注入先（popup · options · content script）が
-  共有する部品と Storybook の補助（`storybookChromeMock` · `announcementSamples`）で、注入先に依存しない。
+  共有する部品と Storybook の補助（`storybookChromeMock` · `announcementSamples` · `fixedRoomSamples`）で、注入先に依存しない。
   `eslint.config.mjs` の `layerBoundaries` が `no-restricted-imports` で落とす。React で描くもの
   （トーストの `ReactNotifier` など）は、`ports.ts` の境界を実装していても `presentation/` に置く。
 - プレイヤーのページの入口（`content/party/main.ts` · `content/dmm/player/main.ts`）は、ポートの実装を
@@ -182,8 +182,8 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - サイドバーの作成画面の「常設ルームに読み込む」（`sidebar/FixedRoomPicker.tsx`。開いているかは
     `SidebarState.pickingFixedRoom`）で、読み込み先を選んで今の話を読み込む（`RoomSession.createRoom` の
     `fixedRoom`。`create` に `fixed_code` と、鍵があれば `owner_key` を付ける）。一覧はオーナーのもの
-    （`GET /fixed-rooms/owned`）と、入ったことのあるもの（`chrome.storage.sync` の `fixed_rooms_visited`。10 件。
-    `GET /fixed-rooms?code=` で今の状態を引く）を、最後に使った順に並べる（`orderFixedRooms`）。content script
+    （鍵を付けた `GET /fixed-rooms`）と、入ったことのあるもの（`chrome.storage.sync` の `fixed_rooms_visited`。コードと
+    最後に入った時刻だけを 10 件。名前と今の状態は `GET /fixed-rooms?code=` で引く）を、最後に使った順に並べる（`orderFixedRooms`）。content script
     からは background 経由（`fixedRooms` · `fixedRoomCreate`）。見ている人がいる常設ルームへ読み込むときは、
     全員が移動することを確かめてから読み込む。読み込めなければ（`failed_load`）作成画面へ戻す。
   - 入った常設ルームは覚える（`mountSidebar` が `SidebarState.fixedRoom` の変化を見る）。ロビーで常設ルームを
@@ -191,6 +191,17 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   - 前の集まりにいた人へは `room_moved` が届く。知らせを出し、3 秒後に新しい集まりの再生ページへ移る
     （`RoomSessionDeps.moveTo` → `dom/joinUrl.ts`。サービスが変わることもあるので、ページを読み込み直す）。
     続けて届く `room_deleted` は、もう入室していないので読まない（「ルームが削除されました」を出さない）。
+    待っている 3 秒の間に別のルームを作った · 入った · 退室した · DMM TV で再生ページを離れたら、移らない
+    （`RoomSession.cancelMove`）。
+  - 読み込むときに `create` へ付けるもの（コードと鍵）は `infrastructure/api/fixedRooms.ts` の `loadTargetFor` が作る。
+    鍵は、自分がオーナーの常設ルームへ読み込むときだけ付ける。2 つの入口（`party/main.ts` · `dmm/player/main.ts`）は
+    これと `dom/joinUrl.ts` の `moveToRoom` をつなぐだけにする。
+  - backend との通信の形（snake_case の項目 · 状態コード）は `infrastructure/api/fixedRooms.ts` で閉じ、画面には
+    `domain/fixedRooms.ts` の型と成否だけを渡す。画面が backend へのつなぎ方を知らないよう、一覧と作成の口は
+    `domain/fixedRooms.ts` の `FixedRoomSource`（設定タブはそれを広げた `FixedRoomsApi`）で受ける。
+  - 1 行分の中身（アイコン · 名前 · 状態）は `components/FixedRoomSummary.tsx`、作るフォームの状態と部品は
+    `components/FixedRoomCreateFields.tsx`、状態の文言（`describeFixedRoom`）· 失敗の文言は `domain/fixedRooms.ts` に
+    1 つだけ持ち、設定タブ · ポップアップ · サイドバーで使い回す（緑の点は、見ている人がいるときだけ）。
   - 常設ルームの集まりでは、共有パネルに常設ルームのアイコンと名前を出し（`setFixedRoom`）、操作タブの「ルームを削除」は
     「今回の視聴を終わる」と言う（常設ルームは残り、しおりから続きを見られる）。
   - オーナーは匿名の鍵（`chrome.storage.sync` の `fixed_room_owner_key`。32 バイトの乱数の base64url）で見分ける。
@@ -306,12 +317,12 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
   `mountSidebar` に `service: "dmm-tv"` を渡し、共有の文言もそこから決める（`SharePanel` の `SHARE_SERVICES`）。
 - 設定 UI はポップアップ（`popup.html`）と設定タブ（`options.html`、manifest の `options_ui`）の 2 つ。
   設定タブはポップアップのヘッダー右上の歯車のボタン（`chrome.runtime.openOptionsPage()`。開いていれば
-  そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 4 つの
+  そのタブへ移る）と、ツールバーのアイコンの右クリック →「オプション」から開く。設定タブは 5 つの
   項目を上から順に並べた 1 枚のページで、左のメニュー（狭い画面では上に固定）を押すとその項目まで
   スクロールし、表示している位置に合わせて選択が移る（`options/useScrollSpy.ts`。押した項目は、
   最下部で上端まで届かなくても次に利用者がスクロールするまで選択したままにする）。表示中の項目は
   URL の `#` に持つ。キーボードのフォーカスはスクロールでは動かさない。どちらも `popup/` のパネルと `tabs.ts` の `TABS` を使い、`layout`（`popup` /
-  `page`）で変えるのはセクションを畳むかどうかだけ。幅に応じた並べ方は設定タブの `@container` に
+  `page`）で変えるのはセクションを畳むかどうかだけ（常設ルームだけは別で、ポップアップは一覧だけにしている。上の「常設ルーム」）。幅に応じた並べ方は設定タブの `@container` に
   対するコンテナクエリ（`@lg:` など）で書く。ポップアップにはコンテナが無いので当たらない。
 - 初回インストール時に開くページとポップアップ「情報」タブの「使い方」は、公開サイトの利用マニュアル
   （`DOCS_URL` = `/docs`）。開いたかどうかの記録は `chrome.storage.local` の `usagePageOpened`

@@ -29,10 +29,9 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError
 from django.utils.timezone import now
 
-from streamer import presence
-from streamer.models import FixedRoom, Room
-from streamer.notify import notify_room_deleted
-from streamer.repository import close_room_now
+from streamer import fixed_rooms, presence
+from streamer.closing import close_and_notify
+from streamer.models import Room
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +65,7 @@ class Command(BaseCommand):
         rooms = Room.objects.alive()
         expired = rooms.filter(created_at__lt=cutoff)
         closed = sum(
-            _close_and_notify(room_id, service=service, reason="expired")
+            close_and_notify(room_id, service=service, reason="expired")
             for room_id, service in list(expired.values_list("room_id", "service"))
         )
         candidates = list(
@@ -76,14 +75,14 @@ class Command(BaseCommand):
         )
         # 在室情報が Redis から消えたルーム（Redis の再起動など）。もう誰も同期できない。
         lost = sum(
-            _close_and_notify(room_id, service=service, reason="presence_lost")
+            close_and_notify(room_id, service=service, reason="presence_lost")
             for room_id, service in candidates
             if not presence.room_exists(room_id)
         )
         # 常設ルームの「続きから」で作ったのに、誰も入らなかった集まり。
         sessions = _fixed_room_sessions()
         unused = sum(
-            _close_and_notify(room_id, service=service, reason="unused")
+            close_and_notify(room_id, service=service, reason="unused")
             for room_id, service in candidates
             if room_id in sessions
             and presence.room_exists(room_id)
@@ -110,30 +109,10 @@ class Command(BaseCommand):
 def _fixed_room_sessions() -> set:
     """常設ルームの今の集まりの ``room_id``。常設ルームの表がまだ無い（migrate の前）なら空。"""
     try:
-        return set(
-            FixedRoom.objects.exclude(session=None).values_list("session_id", flat=True)
-        )
+        return fixed_rooms.session_ids()
     except DatabaseError:
         logger.exception(
             "failed to list the sessions of fixed rooms",
             extra={"event": "fixed_room_lookup_failed"},
         )
         return set()
-
-
-def _close_and_notify(room_id, *, service: str, reason: str) -> bool:
-    """Close the room like a host delete does. ``False`` if someone else closed it first
-    (a host delete or another run of this command racing this one)."""
-    if not close_room_now(room_id):
-        return False
-    logger.info(
-        "room closed",
-        extra={
-            "event": "room_closed",
-            "service": service,
-            "room_id": str(room_id),
-            "reason": reason,
-        },
-    )
-    notify_room_deleted(room_id, service=service)
-    return True

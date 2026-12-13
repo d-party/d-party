@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import { cn } from "@d-party/ui";
 
-import { Loader } from "@d-party/ui/loader";
+import { Loader } from "@/components/ui/Loader";
 import { formatCount } from "@/lib/format";
 
 import { runOnView } from "./runOnView";

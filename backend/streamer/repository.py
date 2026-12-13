@@ -26,14 +26,12 @@ from .entries import add_room_entries, record_entry
 from .format import FixedRoomRef, RoomSetting, User
 from .models import (
     EffectType,
-    FixedRoom,
     ReactionType,
     Room,
     Service,
     insert_room,
     service_of,
 )
-from .notify import notify_room_deleted
 from .playback import Operation, Outcome, Playback, Status, decide
 from .presence import Member
 from .reactions import add_effect_counts, add_reaction_counts
@@ -91,11 +89,7 @@ def load_fixed_room(
 def fixed_room_of(room: Room) -> FixedRoomRef | None:
     """``room`` を今の集まりにしている常設ルーム。無い · 引けない（migrate の前）なら ``None``。"""
     try:
-        fixed = (
-            fixed_rooms.FixedRoom.objects.filter(session_id=room.room_id)
-            .values("code", "name", "icon")
-            .first()
-        )
+        fixed = fixed_rooms.ref_of_session(room.room_id)
     except DatabaseError:
         logger.exception(
             "failed to look up the fixed room of a room",
@@ -106,7 +100,10 @@ def fixed_room_of(room: Room) -> FixedRoomRef | None:
             },
         )
         return None
-    return None if fixed is None else FixedRoomRef(**fixed)
+    if fixed is None:
+        return None
+    code, name, icon = fixed
+    return FixedRoomRef(code=code, name=name, icon=icon)
 
 
 @database_sync_to_async
@@ -334,27 +331,6 @@ def close_room_now(room_id: object) -> bool:
             rooms.delete()
     presence.close_room(room_id)
     return locked is not None
-
-
-def delete_fixed_room(fixed: FixedRoom) -> None:
-    """常設ルームを履歴ごと消し、続いていた集まりを閉じて、そこにいた全員へ ``room_deleted`` を配る。
-
-    オーナーの削除（REST API）と管理画面の削除の両方から呼ぶ（同期）。管理画面で行を消すだけだと、
-    集まりがふつうのルームとして残り、いた人は常設ルームが消えたことを知らないまま見続ける。
-    """
-    live = fixed_rooms.delete(fixed)
-    if live is None or not close_room_now(live.room_id):
-        return
-    logger.info(
-        "room closed",
-        extra={
-            "event": "room_closed",
-            "service": live.service,
-            "room_id": str(live.room_id),
-            "reason": "fixed_room_deleted",
-        },
-    )
-    notify_room_deleted(live.room_id, service=live.service)
 
 
 def _guarded(

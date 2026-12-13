@@ -17,7 +17,7 @@ import { PortalContainerContext } from "@d-party/ui";
 
 import { attachShadowStyles } from "./shadowStyles";
 import { Sidebar, type SidebarProps } from "./Sidebar";
-import type { FixedRoomSource } from "./sidebar/FixedRoomPicker";
+import type { FixedRoomSource } from "@/domain/fixedRooms";
 import { SidebarController, SidebarStore, sidebarWidth } from "./sidebarStore";
 
 export type SidebarHandlers = Omit<SidebarProps, "store">;
@@ -109,10 +109,11 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
 function rememberFixedRooms(store: SidebarStore): void {
   let remembered: string | null = null;
   store.subscribe(() => {
-    const { fixedRoom } = store.getSnapshot();
-    if (!fixedRoom || fixedRoom.code === remembered) return;
-    remembered = fixedRoom.code;
-    void rememberFixedRoom(fixedRoom);
+    const code = store.getSnapshot().fixedRoom?.code ?? null;
+    if (code === remembered) return;
+    // 退室で null に戻す。同じ常設ルームへ入り直したときも、入った時刻を新しくする。
+    remembered = code;
+    if (code) void rememberFixedRoom(code);
   });
 }
 

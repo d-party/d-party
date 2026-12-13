@@ -722,6 +722,29 @@ test("常設ルームに別の作品が読み込まれたら、知らせてか�
   ]);
 });
 
+test("新しい集まりへ移るのを待つ間にやめたら（再生ページを離れた · 別のルームへ入った）、移らない", async (t) => {
+  const { world, guests } = await room(t, { guests: 2 });
+  const moved = {
+    action: "room_moved",
+    service: "anime-store",
+    part_id: "9",
+    room_id: "room-2",
+    user: { user_id: "x", user_name: "mio" },
+  };
+  for (const guest of guests) guest.socket.connection.deliver(moved);
+  await world.advance(1000);
+
+  // 待っている間だけ取り消せる。
+  assert.equal(guests[0].session.cancelMove(), true);
+  assert.equal(guests[0].session.cancelMove(), false);
+  // 自分で別のルームへ入ったら、そちらを優先する。
+  guests[1].session.joinRoom("another-room");
+  await world.advance(5000);
+
+  assert.deepEqual(guests[0].moves, []);
+  assert.deepEqual(guests[1].moves, []);
+});
+
 test("常設ルームに読み込めなければ、作成画面へ戻して接続の失敗とは言わない", async (t) => {
   const world = new World(t);
   const host = world.client("host", { player: { time: 30 } });

@@ -2,29 +2,31 @@
  * 常設ルームの REST API（`/api/v1/fixed-rooms`）。失敗（通信 · 4xx · 5xx · 想定外の形）は例外にせず、
  * 値で返して呼び出し側の UI を壊さない。
  *
- * backend を直接叩くのは host_permissions を持つポップアップ · 設定タブ · background だけ。
- * content script（サイドバー）は background 経由の `request*` を使う（公開ページの content script からの
- * fetch は CORS と Local Network Access で止まる）。
+ * ここの関数で backend を直接叩くのは host_permissions を持つポップアップ · 設定タブ · background だけ。
+ * 動画のページの content script（サイドバー）は background 経由の `request*` を使う（公開ページの
+ * content script からの fetch は CORS と Local Network Access で止まる）。ロビーの content script
+ * （`content/version`）は backend と同じオリジンなので、生成されたクライアントを直接使う。
+ *
+ * 通信の形（snake_case の項目 · 状態コード）はここで閉じ、呼び出し側には `domain/fixedRooms.ts` の型と
+ * 成否だけを返す。
  */
+import type { FixedRoomTarget } from "@/application/RoomSession";
 import {
   type CreateFixedRoomResult,
   type FixedRoomOption,
-  isStreamingService,
   orderFixedRooms,
 } from "@/domain/fixedRooms";
+import { isStreamingService } from "@/domain/settings";
 import {
-  fixedRoomClearHistory,
+  fixedRoomBookmarkDelete,
+  fixedRoomCodeCreate,
   fixedRoomCreate,
   fixedRoomDelete,
-  fixedRoomRotate,
+  fixedRoomHistoryDelete,
+  fixedRoomList,
   fixedRoomUpdate,
-  fixedRoomsByCodes,
-  fixedRoomsOwned,
 } from "@/infrastructure/api/generated/d-party";
-import type {
-  FixedRoom,
-  PatchedFixedRoomUpdateRequest,
-} from "@/infrastructure/api/generated/model";
+import type { FixedRoom } from "@/infrastructure/api/generated/model";
 import type {
   FixedRoomCreateRequest,
   FixedRoomCreateResponse,
@@ -84,10 +86,11 @@ export async function fetchFixedRoomOptions(): Promise<
       readVisitedFixedRooms(),
     ]);
     const visitedAt = new Map(visited.map((row) => [row.code, row.at]));
+    // 一覧は 1 つのリソース。コードを渡さなければ鍵のオーナーのもの、渡せばそのコードのもの。
     const [owned, looked] = await Promise.all([
-      key ? fixedRoomsOwned(ownerHeaders(key)) : null,
+      key ? fixedRoomList(undefined, ownerHeaders(key)) : null,
       visited.length > 0
-        ? fixedRoomsByCodes({ code: visited.map((row) => row.code) })
+        ? fixedRoomList({ code: visited.map((row) => row.code) })
         : null,
     ]);
     if (owned && owned.status !== 200) return null;
@@ -143,23 +146,49 @@ async function asOwner(
   }
 }
 
+/** 名前 · アイコン · 読み込める人のうち、渡したものを変える。 */
 export function updateFixedRoom(
   code: string,
-  change: PatchedFixedRoomUpdateRequest,
+  change: { name?: string; icon?: string; loadByOwnerOnly?: boolean },
 ): Promise<boolean> {
-  return asOwner((init) => fixedRoomUpdate(code, change, init), 200);
+  const { loadByOwnerOnly, ...rest } = change;
+  const body = {
+    ...rest,
+    ...(loadByOwnerOnly === undefined
+      ? {}
+      : { load_by_owner_only: loadByOwnerOnly }),
+  };
+  return asOwner((init) => fixedRoomUpdate(code, body, init), 200);
 }
 
-export function rotateFixedRoom(code: string): Promise<boolean> {
-  return asOwner((init) => fixedRoomRotate(code, init), 200);
+/** 新しいコード（共有 URL）を発行する。前の URL は使えなくなる。 */
+export function reissueFixedRoomCode(code: string): Promise<boolean> {
+  return asOwner((init) => fixedRoomCodeCreate(code, init), 201);
 }
 
 export function deleteFixedRoom(code: string): Promise<boolean> {
   return asOwner((init) => fixedRoomDelete(code, init), 204);
 }
 
+/** しおりを外す（何も読み込まれていない状態へ戻す。履歴は残る）。 */
+export function clearFixedRoomBookmark(code: string): Promise<boolean> {
+  return asOwner((init) => fixedRoomBookmarkDelete(code, init), 204);
+}
+
+/** 見た話の履歴を消す（しおりは残る）。 */
 export function clearFixedRoomHistory(code: string): Promise<boolean> {
-  return asOwner((init) => fixedRoomClearHistory(code, init), 204);
+  return asOwner((init) => fixedRoomHistoryDelete(code, init), 204);
+}
+
+/**
+ * `option` の常設ルームへ読み込むときに `create` へ付けるもの。オーナーの鍵は、自分がオーナーの
+ * 常設ルームのときだけ付ける（ほかの人の常設ルームへは送らない）。
+ */
+export async function loadTargetFor(
+  option: FixedRoomOption,
+): Promise<FixedRoomTarget> {
+  const ownerKey = option.owned ? await readOwnerKey() : null;
+  return { code: option.code, ...(ownerKey ? { ownerKey } : {}) };
 }
 
 // --- content script から（background 経由） ---------------------------------------------

@@ -1,5 +1,5 @@
 import { type EffectType, isEffect } from "@/domain/effects";
-import { type RoomMove, isStreamingService } from "@/domain/fixedRooms";
+import type { RoomMove } from "@/domain/fixedRooms";
 import { describeOperation } from "@/domain/history";
 import {
   type CreateEvent,
@@ -19,6 +19,7 @@ import {
   fromWire,
   isDefaultRoomSettings,
 } from "@/domain/roomSettings";
+import { isStreamingService } from "@/domain/settings";
 
 import { ServerClock } from "./ServerClock";
 import {
@@ -158,6 +159,8 @@ export class RoomSession {
   private pendingSettings: RoomSettings | null = null;
   // 常設ルームの集まりが移ったとき、知らせを読む間だけ待ってから移る。
   private static readonly MOVE_DELAY_MS = 3000;
+  /** 常設ルームの新しい集まりへ移るのを待っているタイマー（知らせを読む間）。 */
+  private moveTimer: number | null = null;
   private lastOneWayNoticeAt = 0;
   private static readonly ONE_WAY_NOTICE_THROTTLE_MS = 3000;
 
@@ -229,6 +232,7 @@ export class RoomSession {
     fixedRoom?: FixedRoomTarget,
   ): void {
     this.cancelReconnect();
+    this.cancelMove();
     this._inRoom = true;
     this.joined = false;
     this.roomSettingsInitialized = false;
@@ -269,6 +273,7 @@ export class RoomSession {
   /** Join an existing room. 応答に載っている再生状態へ合わせる（ホストには聞かない）。 */
   joinRoom(roomId: string): void {
     this.cancelReconnect();
+    this.cancelMove();
     this.deps.sidebar.setConnectionStatus("idle");
     this.sendJoin(roomId);
   }
@@ -671,6 +676,7 @@ export class RoomSession {
 
   /** 退室する。サイドバーを隠す・作成画面へ戻すのは呼び出し側。 */
   leave(): void {
+    this.cancelMove();
     this.send({ action: "leave", request_id: now() });
     // サーバは leave を受けて接続を閉じる。自分で退室したので切断のアラートは出さない。
     this.intentionalTeardown = true;
@@ -949,7 +955,22 @@ export class RoomSession {
       partId: message.part_id,
       roomId: message.room_id,
     };
-    window.setTimeout(() => moveTo(move), RoomSession.MOVE_DELAY_MS);
+    this.cancelMove();
+    this.moveTimer = window.setTimeout(() => {
+      this.moveTimer = null;
+      moveTo(move);
+    }, RoomSession.MOVE_DELAY_MS);
+  }
+
+  /**
+   * 常設ルームの新しい集まりへ移るのをやめる（待っている間に、別のルームを作った · 入った ·
+   * 再生ページを離れた）。待っていたら true。サイドバーを作成画面へ戻すのは呼び出し側。
+   */
+  cancelMove(): boolean {
+    if (this.moveTimer === null) return false;
+    window.clearTimeout(this.moveTimer);
+    this.moveTimer = null;
+    return true;
   }
 
   /** 常設ルームに読み込めなかった。サーバーは続けて接続を閉じる。作成画面へ戻す。 */

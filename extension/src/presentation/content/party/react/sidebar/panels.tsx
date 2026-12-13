@@ -86,6 +86,21 @@ function UpdateRequiredNotice(): React.JSX.Element {
   );
 }
 
+/**
+ * ルームを作れない（常設ルームに読み込めない）理由。作れるなら null。アップデートは利用者が自分で
+ * 直せるので、メンテナンスより先に知らせる。
+ */
+export function createDisabledReason({
+  updateRequired,
+  maintenance,
+}: {
+  updateRequired?: boolean;
+  maintenance?: boolean;
+}): string | null {
+  if (updateRequired) return "拡張機能のアップデートが必要です";
+  return maintenance ? "メンテナンス中です" : null;
+}
+
 export function CreatePanel({
   onCreateRoom,
   onOpenFixedRooms,
@@ -107,12 +122,7 @@ export function CreatePanel({
   draftSettings: RoomSettingsValue;
   onChangeDraftSettings: (next: RoomSettingsValue) => void;
 }): React.JSX.Element {
-  // アップデートは利用者が自分で直せるので、メンテナンスより先に知らせる。
-  const disabledReason = updateRequired
-    ? "拡張機能のアップデートが必要です"
-    : maintenance
-      ? "メンテナンス中です"
-      : null;
+  const disabledReason = createDisabledReason({ updateRequired, maintenance });
   return (
     // `m-auto` で、短いときは縦中央、伸びたら上からスクロールする。
     <div className="flex flex-1 flex-col overflow-y-auto p-6">

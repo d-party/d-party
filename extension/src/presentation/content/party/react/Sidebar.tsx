@@ -12,7 +12,7 @@ import { useSyncExternalStore } from "react";
 import { Announcements } from "@/components/Announcements";
 import { Logo } from "@/components/Logo";
 import type { Announcement } from "@/domain/announcement";
-import type { FixedRoomOption } from "@/domain/fixedRooms";
+import type { FixedRoomOption, FixedRoomSource } from "@/domain/fixedRooms";
 import type { RoomSettings as RoomSettingsValue } from "@/domain/roomSettings";
 import type { StreamingService } from "@/domain/settings";
 import {
@@ -28,12 +28,14 @@ import {
 
 import type { SidebarState, SidebarStore, SidebarTab } from "./sidebarStore";
 import { ConnectionBadge, UserCountBadge } from "./sidebar/badges";
-import {
-  FixedRoomPicker,
-  type FixedRoomSource,
-} from "./sidebar/FixedRoomPicker";
+import { FixedRoomPicker } from "./sidebar/FixedRoomPicker";
 import { HistoryPanel } from "./sidebar/HistoryPanel";
-import { ControlPanel, CreatePanel, UsersPanel } from "./sidebar/panels";
+import {
+  ControlPanel,
+  CreatePanel,
+  UsersPanel,
+  createDisabledReason,
+} from "./sidebar/panels";
 import { SharePanel } from "./sidebar/SharePanel";
 
 export interface SidebarProps {
@@ -149,11 +151,10 @@ function Panel({
   const isOwner = state.users.some(
     (user) => user.user_id === state.selfUserId && user.is_host === true,
   );
-  const disabledReason = state.updateRequired
-    ? "拡張機能のアップデートが必要です"
-    : state.connectionStatus === "maintenance"
-      ? "メンテナンス中です"
-      : null;
+  const disabledReason = createDisabledReason({
+    updateRequired: state.updateRequired,
+    maintenance: state.connectionStatus === "maintenance",
+  });
   return (
     <div className="flex h-full w-80 flex-col bg-card text-card-foreground shadow-2xl ring-1 ring-border">
       <header className="flex items-center justify-between bg-neutral-950/50 px-3 py-2.5 text-white">

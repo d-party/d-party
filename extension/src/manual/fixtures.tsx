@@ -7,7 +7,7 @@ import { statsToStorage } from "@/domain/personalStats";
 import type { User } from "@/domain/protocol";
 import { STORAGE_KEYS } from "@/domain/settings";
 import { SAMPLE_FIXED_ROOMS } from "@/components/fixedRoomSamples";
-import type { FixedRoomSource } from "@/presentation/content/party/react/sidebar/FixedRoomPicker";
+import type { FixedRoomSource } from "@/domain/fixedRooms";
 import type { FixedRoomsApi } from "@/presentation/popup/FixedRoomsPanel";
 
 export const SHARE_URL = "https://d-party.net/room?code=Hk3TqZ8mWnA";
@@ -279,5 +279,5 @@ export const MANUAL_FIXED_ROOMS_API: FixedRoomsApi = {
   clearHistory: () => Promise.resolve(true),
   rotate: () => Promise.resolve(true),
   remove: () => Promise.resolve(true),
-  forget: () => Promise.resolve(),
+  forget: () => Promise.resolve(true),
 };

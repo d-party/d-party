@@ -127,20 +127,6 @@
   justify-content: flex-start;
 }
 
-.spin {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
-
 .error {
   margin: 0;
   font-size: 13px;

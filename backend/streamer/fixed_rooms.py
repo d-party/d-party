@@ -1,6 +1,6 @@
 """常設ルーム（``models.FixedRoom``）の操作。
 
-REST API（``api/views.py``）と、consumer（``repository.py`` の async の包み）から呼ぶ同期の関数。
+REST API（``api/fixed_room_views.py``）と、consumer（``repository.py`` の async の包み）から呼ぶ同期の関数。
 PostgreSQL（常設ルーム · 履歴 · ルームの行）と Redis（在室情報 · 再生状態。``presence.py``）に触る。
 
 - 1 回ごとの集まりは今までどおりの ``Room``。常設ルームはそれを ``session`` に結び付ける。
@@ -18,7 +18,9 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import Literal
 lazy import datetime
+lazy import uuid
 
 from django.db import connection, transaction
 from django.utils import timezone
@@ -159,6 +161,47 @@ def bookmark_service(fixed: FixedRoom) -> Service | None:
     return service_by_key(fixed.bookmark_service) if fixed.has_bookmark else None
 
 
+@dataclass(frozen=True)
+class Status:
+    """常設ルームの今の状態。列には持たず、集まりと在室情報としおりから決める。"""
+
+    # ``live``: 集まりが続いている。``idle``: 誰もいない（しおりから続きを始められる）。
+    # ``empty``: 何も読み込まれていない。
+    state: Literal["live", "idle", "empty"]
+    # 続いている集まり（``live`` のとき）。
+    session: Room | None
+    # 集まりにいる人数（``live`` でなければ 0）。
+    members: int
+
+
+def status(fixed: FixedRoom) -> Status:
+    live = live_session(fixed)
+    if live is not None:
+        return Status("live", live, presence.count_members(live.room_id))
+    return Status("idle" if fixed.has_bookmark else "empty", None, 0)
+
+
+def history(fixed: FixedRoom) -> list[FixedRoomHistory]:
+    """見た話の履歴（新しい順）。"""
+    return list(fixed.history.order_by("-watched_at", "-id")[:HISTORY_LIMIT])
+
+
+def ref_of_session(room_id: uuid.UUID) -> tuple[str, str, str] | None:
+    """``room_id`` のルームを今の集まりにしている常設ルームの ``(code, name, icon)``。"""
+    return (
+        FixedRoom.objects.filter(session_id=room_id)
+        .values_list("code", "name", "icon")
+        .first()
+    )
+
+
+def session_ids() -> set:
+    """常設ルームが今の集まりにしているルームの ``room_id``（閉じたルームを指したままのものも含む）。"""
+    return set(
+        FixedRoom.objects.exclude(session=None).values_list("session_id", flat=True)
+    )
+
+
 # --- オーナーの操作（REST） -----------------------------------------------------
 
 
@@ -200,9 +243,8 @@ def update(
     name: str | None = None,
     icon: str | None = None,
     load_by_owner_only: bool | None = None,
-    clear_bookmark: bool = False,
 ) -> FixedRoom:
-    """名前 · アイコン · 読み込みの制限を変える · しおりを外す（何も読み込まれていない状態へ戻す）。"""
+    """名前 · アイコン · 読み込みの制限のうち、渡したものを変える。"""
     fields = ["updated_at"]
     if name is not None:
         fixed.name = name
@@ -213,12 +255,27 @@ def update(
     if load_by_owner_only is not None:
         fixed.load_by_owner_only = load_by_owner_only
         fields.append("load_by_owner_only")
-    if clear_bookmark:
-        _clear_bookmark(fixed)
-        fields += ["bookmark_service", "bookmark_meta", "bookmark_title"]
-        fields += ["bookmark_position", "bookmarked_at"]
     fixed.save(update_fields=fields)
     return fixed
+
+
+def clear_bookmark(fixed: FixedRoom) -> None:
+    """しおりを外す（何も読み込まれていない状態へ戻す。履歴は残る）。"""
+    fixed.bookmark_service = ""
+    fixed.bookmark_meta = {}
+    fixed.bookmark_title = ""
+    fixed.bookmark_position = 0.0
+    fixed.bookmarked_at = None
+    fixed.save(
+        update_fields=[
+            "bookmark_service",
+            "bookmark_meta",
+            "bookmark_title",
+            "bookmark_position",
+            "bookmarked_at",
+            "updated_at",
+        ]
+    )
 
 
 def rotate(fixed: FixedRoom) -> FixedRoom:
@@ -275,11 +332,12 @@ def load(
     return fixed, room, previous
 
 
-def resume(code: object) -> Room | None:
+def resume(code: object) -> tuple[Room, bool] | None:
     """「続きから」。しおりから集まりを作り、停止した再生状態で始めておく。
 
-    続いている集まりがあればそれを返す（同時に押されても 1 つしか作らない）。常設ルームが無ければ
-    ``None``、しおりが無ければ ``NothingToResumeError``。最初に入った人がホストになる。
+    ``(集まり, 新しく作ったか)``。続いている集まりがあればそれを返す（同時に押されても 1 つしか
+    作らない）。常設ルームが無ければ ``None``、しおりが無ければ ``NothingToResumeError``。最初に
+    入った人がホストになる。
     """
     if not is_fixed_room_code(code):
         return None
@@ -289,7 +347,7 @@ def resume(code: object) -> Room | None:
             return None
         live = live_session(fixed)
         if live is not None:
-            return live
+            return live, False
         service = bookmark_service(fixed)
         if service is None:
             raise NothingToResumeError
@@ -329,7 +387,7 @@ def resume(code: object) -> Room | None:
             "fixed_room_id": str(fixed.id),
         },
     )
-    return room
+    return room, True
 
 
 def _start(fixed: FixedRoom, room: Room, episode: Episode) -> None:
@@ -381,14 +439,6 @@ def _set_bookmark(fixed: FixedRoom, episode: Episode, at: datetime.datetime) -> 
     fixed.bookmark_title = episode.title
     fixed.bookmark_position = max(0.0, episode.position)
     fixed.bookmarked_at = at
-
-
-def _clear_bookmark(fixed: FixedRoom) -> None:
-    fixed.bookmark_service = ""
-    fixed.bookmark_meta = {}
-    fixed.bookmark_title = ""
-    fixed.bookmark_position = 0.0
-    fixed.bookmarked_at = None
 
 
 def _record(fixed: FixedRoom, episode: Episode, at: datetime.datetime) -> None:

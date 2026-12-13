@@ -1075,7 +1075,7 @@
 }
 
 /* ===== 静止した姿（動きを減らす設定 · `still`）: 動きを止め、ゆっくり明るさだけ変える ===== */
-@keyframes breathe {
+@keyframes dpl-breathe {
   0%,
   100% {
     opacity: 1;

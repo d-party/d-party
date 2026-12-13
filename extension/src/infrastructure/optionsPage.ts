@@ -8,10 +8,21 @@
 
 const SECTION_KEY = "optionsSection";
 
-/** 設定タブを開き（開いていればそのタブへ移り）、`section`（項目の id）を見せる。 */
+/**
+ * 設定タブを開き（開いていればそのタブへ移り）、`section`（項目の id）を見せる。項目を置けなくても
+ * 設定タブは開く（先頭が出るだけ）。開けなくても例外にしない。
+ */
 export async function openOptionsSection(section: string): Promise<void> {
-  await chrome.storage.session.set({ [SECTION_KEY]: section });
-  await chrome.runtime.openOptionsPage();
+  try {
+    await chrome.storage.session.set({ [SECTION_KEY]: section });
+  } catch {
+    // 項目を渡せないだけ。
+  }
+  try {
+    await chrome.runtime.openOptionsPage();
+  } catch {
+    // 拡張機能を読み込み直した後の古いページなど。
+  }
 }
 
 /**

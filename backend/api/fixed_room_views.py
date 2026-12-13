@@ -1,9 +1,22 @@
 """常設ルームの REST API（``/api/v1/fixed-rooms``）。操作の中身は ``streamer/fixed_rooms.py``。
 
+リソースと、その下のリソース（パスは名詞だけにし、操作は HTTP のメソッドで表す）::
+
+    GET    /fixed-rooms?code=..        コードで引く（いくつでも）
+    GET    /fixed-rooms                鍵のオーナーの常設ルーム
+    POST   /fixed-rooms                作る（201 · Location）
+    GET    /fixed-rooms/{code}         状態 · しおり · 履歴 · 続いている集まり
+    PATCH  /fixed-rooms/{code}         名前 · アイコン · 読み込める人
+    DELETE /fixed-rooms/{code}         削除
+    POST   /fixed-rooms/{code}/codes   新しいコード（共有 URL）を発行する。前のコードは使えなくなる
+    DELETE /fixed-rooms/{code}/bookmark  しおりを外す
+    DELETE /fixed-rooms/{code}/history   履歴を消す
+    POST   /fixed-rooms/{code}/session   しおりから集まりを始める（201）。続いていればそれ（200）
+
 - 読むのと「続きから」は、コードを知っていれば誰でもできる（共有 URL を知っていることが入室の条件
   なのと同じ）。
-- 作る · 名前などを変える · URL を作り直す · 履歴を消す · 削除は、オーナーの鍵（``X-Owner-Key``
-  ヘッダー。拡張機能が ``chrome.storage.sync`` に持つ乱数）が要る。
+- 作る · 変える · コードの発行 · しおりと履歴の消去 · 削除と、自分の常設ルームの一覧は、オーナーの鍵
+  （``X-Owner-Key`` ヘッダー。拡張機能が ``chrome.storage.sync`` に持つ乱数）が要る。
 - 書き込みは IP ごとに回数を抑える（``client_ip`` で数える。Cloudflare の ``CF-Connecting-IP``）。
 """
 
@@ -16,15 +29,13 @@ from rest_framework.views import APIView
 
 from d_party.client_ip import client_ip
 from streamer import fixed_rooms
+from streamer.closing import delete_fixed_room
 from streamer.fixed_rooms import (
-    HISTORY_LIMIT,
     MAX_FIXED_ROOMS_PER_OWNER,
     NothingToResumeError,
     TooManyFixedRoomsError,
 )
 from streamer.models import DEFAULT_FIXED_ROOM_ICON, FixedRoom, service_by_key
-from streamer.presence import count_members
-from streamer.repository import delete_fixed_room
 
 from .serializers import (
     FIXED_ROOM_LOOKUP_HELP,
@@ -83,7 +94,13 @@ def _message(text: str, code: int) -> Response:
 
 
 _NOT_FOUND = "常設ルームが見つかりません"
+_NAME_ERROR = "名前は 1〜30 文字で、改行などは使えません"
 _ICON_ERROR = "アイコンは react-icons のキー（英数字 64 文字まで）で指定してください"
+
+
+def _path(code: str) -> str:
+    """常設ルームの URL（``Location`` に載せる）。"""
+    return f"/api/v1/fixed-rooms/{code}"
 
 
 def _bookmark_data(fixed: FixedRoom) -> dict | None:
@@ -101,24 +118,17 @@ def _bookmark_data(fixed: FixedRoom) -> dict | None:
 
 def fixed_room_data(fixed: FixedRoom, *, detail: bool = False) -> dict:
     """常設ルームの応答（``FixedRoom`` · ``detail`` なら ``FixedRoomDetail``）。"""
-    live = fixed_rooms.live_session(fixed)
-    if live is not None:
-        state = "live"
-    elif fixed.has_bookmark:
-        state = "idle"
-    else:
-        state = "empty"
+    current = fixed_rooms.status(fixed)
     data = {
         "code": fixed.code,
         "name": fixed.name,
         "icon": fixed.icon,
-        "state": state,
-        "members": count_members(live.room_id) if live else 0,
+        "state": current.state,
+        "members": current.members,
         "load_by_owner_only": fixed.load_by_owner_only,
         "bookmark": _bookmark_data(fixed),
     }
     if detail:
-        history = fixed.history.order_by("-watched_at", "-id")[:HISTORY_LIMIT]
         data["history"] = [
             {
                 "service": service_by_key(entry.service).slug,
@@ -126,24 +136,29 @@ def fixed_room_data(fixed: FixedRoom, *, detail: bool = False) -> dict:
                 "title": entry.title,
                 "watched_at": entry.watched_at,
             }
-            for entry in history
+            for entry in fixed_rooms.history(fixed)
         ]
+        live = current.session
         data["room"] = room_data(live, code=fixed.code) if live else None
     return data
 
 
-def _owner_hash(request) -> str | None:
-    return fixed_rooms.hash_owner_key(request.headers.get(OWNER_KEY_HEADER))
-
-
-def _owned(request, code: str) -> FixedRoom | Response:
-    """オーナーの鍵で ``code`` の常設ルームを引く。引けなければ返す応答（401 · 403 · 404）。"""
-    owner_hash = _owner_hash(request)
+def _owner_hash(request) -> str | Response:
+    """``X-Owner-Key`` の鍵のハッシュ値。ヘッダーが無い · 鍵の形をしていなければ、返す応答（401）。"""
+    owner_hash = fixed_rooms.hash_owner_key(request.headers.get(OWNER_KEY_HEADER))
     if owner_hash is None:
         return _message(
             f"{OWNER_KEY_HEADER} ヘッダーが無いか、形が違います",
             status.HTTP_401_UNAUTHORIZED,
         )
+    return owner_hash
+
+
+def _owned(request, code: str) -> FixedRoom | Response:
+    """オーナーの鍵で ``code`` の常設ルームを引く。引けなければ返す応答（401 · 403 · 404）。"""
+    owner_hash = _owner_hash(request)
+    if isinstance(owner_hash, Response):
+        return owner_hash
     fixed = fixed_rooms.find(code)
     if fixed is None:
         return _message(_NOT_FOUND, status.HTTP_404_NOT_FOUND)
@@ -154,6 +169,10 @@ def _owned(request, code: str) -> FixedRoom | Response:
     return fixed
 
 
+def _body(request) -> dict:
+    return request.data if isinstance(request.data, dict) else {}
+
+
 _OWNER_ERRORS = {
     401: ApiMessageSerializer,
     403: ApiMessageSerializer,
@@ -162,32 +181,45 @@ _OWNER_ERRORS = {
 
 
 class FixedRoomCollectionAPI(APIView):
-    """Fixed rooms: look several up by their codes, or create one."""
+    """Fixed rooms: the ones with the given codes, or the ones the owner key owns; create one.
+
+    With `code` (repeatable), the fixed rooms that exist among them, in the given
+    order. Without it, the fixed rooms the key in `X-Owner-Key` owns, oldest first.
+    """
 
     # docstring は OpenAPI の description になるので、実装の事情はコメントに書く。
-    # 引くのは、拡張機能が覚えている「入ったことのある常設ルーム」の今の状態を出すため。
+    # コードで引くのは、拡張機能が覚えている「入ったことのある常設ルーム」の今の状態を出すため。
     throttle_classes = [FixedRoomWriteThrottle]
 
     @extend_schema(
-        operation_id="fixedRoomsByCodes",
+        operation_id="fixedRoomList",
         parameters=[
             OpenApiParameter(
                 name="code",
                 type=str,
                 many=True,
-                required=True,
+                required=False,
                 description=FIXED_ROOM_LOOKUP_HELP,
-            )
+            ),
+            OpenApiParameter(
+                name=OWNER_KEY_HEADER,
+                location=OpenApiParameter.HEADER,
+                required=False,
+                type=str,
+                description="オーナーの鍵。`code` を渡さないときに要る（その鍵の常設ルームを返す）。",
+            ),
         ],
-        responses={200: FixedRoomListResultSerializer, 400: ApiMessageSerializer},
+        responses={200: FixedRoomListResultSerializer, 401: ApiMessageSerializer},
     )
     def get(self, request, format=None) -> Response:
         codes = request.GET.getlist("code")
-        if not codes:
-            return _message(
-                "code パラメータが存在しません", status.HTTP_400_BAD_REQUEST
-            )
-        found = fixed_rooms.find_many(codes)
+        if codes:
+            found = fixed_rooms.find_many(codes)
+        else:
+            owner_hash = _owner_hash(request)
+            if isinstance(owner_hash, Response):
+                return owner_hash
+            found = fixed_rooms.owned(owner_hash)
         return Response({"data": [fixed_room_data(fixed) for fixed in found]})
 
     @extend_schema(
@@ -203,18 +235,12 @@ class FixedRoomCollectionAPI(APIView):
     )
     def post(self, request, format=None) -> Response:
         owner_hash = _owner_hash(request)
-        if owner_hash is None:
-            return _message(
-                f"{OWNER_KEY_HEADER} ヘッダーが無いか、形が違います",
-                status.HTTP_401_UNAUTHORIZED,
-            )
-        body = request.data if isinstance(request.data, dict) else {}
+        if isinstance(owner_hash, Response):
+            return owner_hash
+        body = _body(request)
         name = fixed_rooms.clean_name(body.get("name"))
         if name is None:
-            return _message(
-                "名前は 1〜30 文字で、改行などは使えません",
-                status.HTTP_400_BAD_REQUEST,
-            )
+            return _message(_NAME_ERROR, status.HTTP_400_BAD_REQUEST)
         icon = fixed_rooms.clean_icon(body.get("icon", DEFAULT_FIXED_ROOM_ICON))
         if icon is None:
             return _message(_ICON_ERROR, status.HTTP_400_BAD_REQUEST)
@@ -225,26 +251,10 @@ class FixedRoomCollectionAPI(APIView):
                 f"常設ルームは {MAX_FIXED_ROOMS_PER_OWNER} つまで作れます",
                 status.HTTP_409_CONFLICT,
             )
-        return Response(fixed_room_data(fixed), status=status.HTTP_201_CREATED)
-
-
-class FixedRoomOwnedAPI(APIView):
-    """The fixed rooms the owner key in `X-Owner-Key` owns, oldest first."""
-
-    @extend_schema(
-        operation_id="fixedRoomsOwned",
-        parameters=[_OWNER_KEY_PARAMETER],
-        responses={200: FixedRoomListResultSerializer, 401: ApiMessageSerializer},
-    )
-    def get(self, request, format=None) -> Response:
-        owner_hash = _owner_hash(request)
-        if owner_hash is None:
-            return _message(
-                f"{OWNER_KEY_HEADER} ヘッダーが無いか、形が違います",
-                status.HTTP_401_UNAUTHORIZED,
-            )
         return Response(
-            {"data": [fixed_room_data(f) for f in fixed_rooms.owned(owner_hash)]}
+            fixed_room_data(fixed),
+            status=status.HTTP_201_CREATED,
+            headers={"Location": _path(fixed.code)},
         )
 
 
@@ -281,36 +291,24 @@ class FixedRoomDetailAPI(APIView):
         fixed = _owned(request, code)
         if isinstance(fixed, Response):
             return fixed
-        body = request.data if isinstance(request.data, dict) else {}
+        body = _body(request)
         name = None
         if "name" in body:
             name = fixed_rooms.clean_name(body["name"])
             if name is None:
-                return _message(
-                    "名前は 1〜30 文字で、改行などは使えません",
-                    status.HTTP_400_BAD_REQUEST,
-                )
+                return _message(_NAME_ERROR, status.HTTP_400_BAD_REQUEST)
         icon = None
         if "icon" in body:
             icon = fixed_rooms.clean_icon(body["icon"])
             if icon is None:
                 return _message(_ICON_ERROR, status.HTTP_400_BAD_REQUEST)
-        flags = {key: body.get(key) for key in ("load_by_owner_only", "clear_bookmark")}
-        if any(
-            value is not None and not isinstance(value, bool)
-            for value in flags.values()
-        ):
+        owner_only = body.get("load_by_owner_only")
+        if owner_only is not None and not isinstance(owner_only, bool):
             return _message(
-                "load_by_owner_only と clear_bookmark は true か false で指定してください",
+                "load_by_owner_only は true か false で指定してください",
                 status.HTTP_400_BAD_REQUEST,
             )
-        fixed_rooms.update(
-            fixed,
-            name=name,
-            icon=icon,
-            load_by_owner_only=flags["load_by_owner_only"],
-            clear_bookmark=flags["clear_bookmark"] is True,
-        )
+        fixed_rooms.update(fixed, name=name, icon=icon, load_by_owner_only=owner_only)
         return Response(fixed_room_data(fixed))
 
     @extend_schema(
@@ -326,65 +324,97 @@ class FixedRoomDetailAPI(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class FixedRoomSessionAPI(APIView):
-    """Start a session from the bookmark ("continue watching"), or get the current one.
-
-    The session starts paused at the bookmark's position. The first person to
-    join it becomes its host. 409 when nothing has been loaded yet.
-    """
-
-    throttle_classes = [FixedRoomSessionThrottle]
-
-    @extend_schema(
-        operation_id="fixedRoomResume",
-        request=None,
-        responses={
-            200: RoomSerializer,
-            404: ApiMessageSerializer,
-            409: ApiMessageSerializer,
-        },
-    )
-    def post(self, request, code, format=None) -> Response:
-        try:
-            room = fixed_rooms.resume(code)
-        except NothingToResumeError:
-            return _message("まだ何も読み込まれていません", status.HTTP_409_CONFLICT)
-        if room is None:
-            return _message(_NOT_FOUND, status.HTTP_404_NOT_FOUND)
-        return Response(room_data(room, code=code))
-
-
-class FixedRoomRotateAPI(APIView):
-    """Give the fixed room a new code (share URL). The old URL stops working."""
+class FixedRoomCodesAPI(APIView):
+    """The codes (share URLs) of a fixed room. Issuing a new one retires the old one."""
 
     throttle_classes = [FixedRoomWriteThrottle]
 
     @extend_schema(
-        operation_id="fixedRoomRotate",
+        operation_id="fixedRoomCodeCreate",
         parameters=[_OWNER_KEY_PARAMETER],
         request=None,
-        responses={200: FixedRoomSerializer, **_OWNER_ERRORS},
+        responses={201: FixedRoomSerializer, **_OWNER_ERRORS},
     )
     def post(self, request, code, format=None) -> Response:
         fixed = _owned(request, code)
         if isinstance(fixed, Response):
             return fixed
-        return Response(fixed_room_data(fixed_rooms.rotate(fixed)))
+        fixed = fixed_rooms.rotate(fixed)
+        return Response(
+            fixed_room_data(fixed),
+            status=status.HTTP_201_CREATED,
+            headers={"Location": _path(fixed.code)},
+        )
 
 
-class FixedRoomHistoryAPI(APIView):
-    """Forget the fixed room's watch history (the bookmark stays)."""
+class FixedRoomBookmarkAPI(APIView):
+    """The bookmark of a fixed room (the episode and position to continue from)."""
 
     throttle_classes = [FixedRoomWriteThrottle]
 
     @extend_schema(
-        operation_id="fixedRoomClearHistory",
+        operation_id="fixedRoomBookmarkDelete",
         parameters=[_OWNER_KEY_PARAMETER],
         responses={204: None, **_OWNER_ERRORS},
     )
     def delete(self, request, code, format=None) -> Response:
+        """Forget the bookmark: the fixed room goes back to having nothing loaded. The history stays."""
+        fixed = _owned(request, code)
+        if isinstance(fixed, Response):
+            return fixed
+        fixed_rooms.clear_bookmark(fixed)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FixedRoomHistoryAPI(APIView):
+    """The watch history of a fixed room."""
+
+    throttle_classes = [FixedRoomWriteThrottle]
+
+    @extend_schema(
+        operation_id="fixedRoomHistoryDelete",
+        parameters=[_OWNER_KEY_PARAMETER],
+        responses={204: None, **_OWNER_ERRORS},
+    )
+    def delete(self, request, code, format=None) -> Response:
+        """Forget the watch history. The bookmark stays."""
         fixed = _owned(request, code)
         if isinstance(fixed, Response):
             return fixed
         fixed_rooms.clear_history(fixed)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FixedRoomSessionAPI(APIView):
+    """The current session (a room) of a fixed room."""
+
+    throttle_classes = [FixedRoomSessionThrottle]
+
+    @extend_schema(
+        operation_id="fixedRoomSessionCreate",
+        request=None,
+        responses={
+            200: RoomSerializer,
+            201: RoomSerializer,
+            404: ApiMessageSerializer,
+            409: ApiMessageSerializer,
+        },
+    )
+    def post(self, request, code, format=None) -> Response:
+        """Start a session from the bookmark ("continue watching").
+
+        201 with the new session: it starts paused at the bookmark's position,
+        and the first person to join it becomes its host. 200 with the current
+        session when one is already going on. 409 when nothing has been loaded yet.
+        """
+        try:
+            resumed = fixed_rooms.resume(code)
+        except NothingToResumeError:
+            return _message("まだ何も読み込まれていません", status.HTTP_409_CONFLICT)
+        if resumed is None:
+            return _message(_NOT_FOUND, status.HTTP_404_NOT_FOUND)
+        room, created = resumed
+        return Response(
+            room_data(room, code=code),
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )

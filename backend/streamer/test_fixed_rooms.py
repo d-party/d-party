@@ -497,9 +497,11 @@ def test_resume_starts_a_paused_session_at_the_bookmark():
     fixed.refresh_from_db()
     assert 600.0 + 20 - 10 - 1 < fixed.bookmark_position < 600.0 + 20 - 10 + 1
 
-    resumed = fixed_rooms.resume(fixed.code)
+    started = fixed_rooms.resume(fixed.code)
 
-    assert resumed is not None
+    assert started is not None
+    resumed, created = started
+    assert created is True
     assert resumed.room_id != room.room_id
     assert resumed.part_id == "1"
     state, _ = presence.read_playback(resumed.room_id)
@@ -507,7 +509,7 @@ def test_resume_starts_a_paused_session_at_the_bookmark():
     assert state.paused is True
     assert state.time == pytest.approx(fixed.bookmark_position)
     # 続いている集まりがあれば、それを返す（2 つ作らない）。
-    assert fixed_rooms.resume(fixed.code) == resumed
+    assert fixed_rooms.resume(fixed.code) == (resumed, False)
 
 
 @pytest.mark.django_db
@@ -525,7 +527,7 @@ async def test_the_first_to_join_a_resumed_session_becomes_its_host():
     fixed = await database_sync_to_async(_fixed)()
     room = await database_sync_to_async(_session)(fixed)
     await database_sync_to_async(repository.close_room_now)(room.room_id)
-    resumed = await database_sync_to_async(fixed_rooms.resume)(fixed.code)
+    resumed, _ = await database_sync_to_async(fixed_rooms.resume)(fixed.code)
 
     guest = await _connect()
     joined = await _join(guest, str(resumed.room_id))
@@ -551,8 +553,9 @@ def _backdate(room: Room, minutes: int) -> None:
 def test_a_resumed_session_nobody_entered_is_closed_by_the_cron(caplog):
     fixed = _fixed()
     fixed_rooms.session_closed(_session(fixed), None, 0)
-    unused = fixed_rooms.resume(fixed.code)
-    assert unused is not None
+    started = fixed_rooms.resume(fixed.code)
+    assert started is not None
+    unused, _ = started
     _backdate(unused, 10)
     # 誰かが入った集まりと、常設ルームのものではない作りたてのルームは閉じない。
     used_fixed = _fixed()

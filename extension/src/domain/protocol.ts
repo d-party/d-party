@@ -269,7 +269,8 @@ export interface JoinEvent {
  */
 export interface RoomMovedEvent {
   action: "room_moved";
-  service: "anime-store" | "dmm-tv";
+  /** `StreamingService` の slug。知らない値（backend が先に増えた）もありうるので、`isStreamingService` で確かめてから使う。 */
+  service: string;
   part_id: string;
   room_id: string;
   title: string;

@@ -90,7 +90,9 @@ function announce(text: string): () => void {
   if (!announcer) {
     announcer = document.createElement("div");
     announcer.setAttribute("role", "status");
-    announcer.className = "sr-only";
+    // 見えなくする。class（`sr-only`）には頼らない（拡張機能が差し込むページには、その CSS が無い）。
+    announcer.style.cssText =
+      "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0";
     document.body.append(announcer);
   }
   const region = announcer;

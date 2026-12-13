@@ -18,6 +18,4 @@ export interface PatchedFixedRoomUpdateRequest {
   icon?: string;
   /** 作品を読み込めるのをオーナーだけにするか。 */
   load_by_owner_only?: boolean;
-  /** true ならしおりを外す（何も読み込まれていない状態へ戻す）。 */
-  clear_bookmark?: boolean;
 }
