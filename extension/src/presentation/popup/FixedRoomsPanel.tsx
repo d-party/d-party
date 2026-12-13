@@ -111,9 +111,18 @@ export function FixedRoomsPanel({
       )}
       <Suspense
         fallback={
-          // サイドバー · 公開サイトのロビーと同じ読み込み中の表示（文言は出さず、読み上げだけ）。
-          <div className="flex items-center justify-center py-10">
-            <Loader label="常設ルームを読み込んでいます" />
+          // サイドバー · 公開サイトのロビーと同じ読み込み中の表示（文言は出さず、読み上げだけ）。ポップアップは
+          // 狭いので半分（80px）にし、小さい表示向けの姿（線が太い `md`）で描く。
+          <div
+            className={cn(
+              "flex items-center justify-center",
+              layout === "popup" ? "py-8 [--dpl-art-size:80px]" : "py-10",
+            )}
+          >
+            <Loader
+              size={layout === "popup" ? "md" : "lg"}
+              label="常設ルームを読み込んでいます"
+            />
           </div>
         }
       >

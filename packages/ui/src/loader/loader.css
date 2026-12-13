@@ -38,13 +38,14 @@
   transform: none;
   transition: none;
 }
+/* 大きい表示 · カードの中の絵の大きさは、入れ物（とその外側）の `--dpl-art-size` で変えられる（ポップアップでは 80px）。 */
 .dpl-lg .dpl-art {
-  width: 160px;
-  height: 160px;
+  width: var(--dpl-art-size, 160px);
+  height: var(--dpl-art-size, 160px);
 }
 .dpl-md .dpl-art {
-  width: 64px;
-  height: 64px;
+  width: var(--dpl-art-size, 64px);
+  height: var(--dpl-art-size, 64px);
 }
 .dpl-sm .dpl-art {
   width: 20px;

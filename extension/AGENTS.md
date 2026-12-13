@@ -212,7 +212,7 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     （`OptionsApp`）が開いたとき · 開いている間に読んで、その項目までスクロールする（読んだら消す）。
   - 入力欄のキー操作はページへ渡さない（`FixedRoomPicker` の `keepKeysInside`。スペースで再生 · 停止が切り替わる）。
   - 常設ルームの一覧を取っている間（サイドバーの読み込み先 · ポップアップと設定タブの「常設ルーム」）は、公開サイトのロビーと
-    同じ読み込み中の表示（`@d-party/ui/loader` の `Loader`。文言は出さず、読み上げだけ）を出す。CSS は `sidebar.css` と
+    同じ読み込み中の表示（`@d-party/ui/loader` の `Loader`。文言は出さず、読み上げだけ。ポップアップは半分の 80px で、線の太い `md` の姿）を出す。CSS は `sidebar.css` と
     ポップアップ · 設定タブの `styles.css` が `@import "@d-party/ui/loader.css"` する（サイドバーは Shadow DOM の中なので、
     JS から CSS を読み込ませない。Storybook はポップアップの `styles.css` で読む）。
 - ルーム設定は create メッセージに含めず、create の後にオーナーが `update_setting` で送る。

@@ -19,6 +19,7 @@ extension と frontend が共有する shadcn/ui プリミティブ。消費側�
   CSS Modules にせず、class とキーフレームの名前に `dpl-` を付けた素の CSS にしている。`Loader.tsx` は CSS を
   読み込まず、使う側の CSS が `@import` する（frontend の `globals.css` · 拡張機能の `sidebar.css` とポップアップ · 設定タブの `styles.css`）。
   barrel には入れない（使う画面だけが読む）。動きを減らす設定 · 画面の外（`data-idle`）で止める規則も `loader.css` が持つ。
+  大きい表示 · カードの中の絵の大きさは、外側の要素の `--dpl-art-size` で変えられる（拡張機能のポップアップは `md` を 80px で出す）。
 - `src/service-colors.css` は対応サービスのテーマカラー（dアニメストアのオレンジ `anime-store`・
   DMM TV の黄色 `dmm-tv`）。Tailwind の `@theme` なので `bg-anime-store` などで使える。
   extension の `theme.css` と frontend の `globals.css` が `@import "@d-party/ui/service-colors.css"` する。
