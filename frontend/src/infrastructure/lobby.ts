@@ -17,15 +17,15 @@ const ROOM_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * 共有 URL のコードの形（backend の `streamer/codes.py`。base62 の 11 文字）。固定ルームは 12 文字で、
+ * 共有 URL のコードの形（backend の `streamer/codes.py`。base62 の 11 文字）。常設ルームは 12 文字で、
  * `GET /api/v1/rooms?code=` は続いている集まりのルームを返す。
  */
 const ROOM_CODE_PATTERN = /^[0-9A-Za-z]{11,12}$/;
 
-/** 固定ルームのコードの形（base62 の 12 文字）。 */
+/** 常設ルームのコードの形（base62 の 12 文字）。 */
 const FIXED_ROOM_CODE_PATTERN = /^[0-9A-Za-z]{12}$/;
 
-/** 共有 URL のコードが固定ルームのものか（ルームのコードは 11 文字）。 */
+/** 共有 URL のコードが常設ルームのものか（ルームのコードは 11 文字）。 */
 export function isFixedRoomCode(code: string): boolean {
   return FIXED_ROOM_CODE_PATTERN.test(code);
 }
@@ -78,13 +78,13 @@ export function resolveRoomForMetadata(link: RoomLink): Promise<Room | null> {
   });
 }
 
-/** 固定ルームの今の状態。`error` は応答が無い · 想定外の応答（呼ぶ側は前の値のまま続ける）。 */
+/** 常設ルームの今の状態。`error` は応答が無い · 想定外の応答（呼ぶ側は前の値のまま続ける）。 */
 export type FixedRoomLoad =
   | { status: "found"; room: FixedRoomDetail }
   | { status: "missing" }
   | { status: "error" };
 
-/** `code` の固定ルームの状態 · しおり · 履歴 · 続いている集まり（例外は投げない）。 */
+/** `code` の常設ルームの状態 · しおり · 履歴 · 続いている集まり（例外は投げない）。 */
 export async function loadFixedRoom(
   code: string,
   options?: RequestOptions,
@@ -107,7 +107,7 @@ export function loadFixedRoomOnServer(code: string): Promise<FixedRoomLoad> {
   });
 }
 
-/** メタデータと OGP 画像のための固定ルーム（名前）。引けなければ `null`。 */
+/** メタデータと OGP 画像のための常設ルーム（名前）。引けなければ `null`。 */
 export async function resolveFixedRoomForMetadata(
   code: string,
 ): Promise<FixedRoomDetail | null> {
@@ -120,7 +120,7 @@ export async function resolveFixedRoomForMetadata(
 
 /**
  * 「続きから見る」。しおりから集まりを始める（もう続いていればそれ）。始められなければ `null`
- * （固定ルームが無い · 何も読み込まれていない · 応答が無い）。
+ * （常設ルームが無い · 何も読み込まれていない · 応答が無い）。
  */
 export async function resumeFixedRoom(code: string): Promise<Room | null> {
   if (!isFixedRoomCode(code)) return null;

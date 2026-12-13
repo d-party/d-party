@@ -25,8 +25,8 @@ export default function SettingsPage(): React.JSX.Element {
       <DocSection id="popup" title={["ポップアップの", "構成"]}>
         <p>
           ポップアップには 5
-          つのタブ（設定・固定ルーム・リアクション・実績・情報）があります。固定ルームのタブは{" "}
-          <TextLink href={docPath("fixed-room")}>固定ルーム</TextLink>{" "}
+          つのタブ（設定・常設ルーム・リアクション・実績・情報）があります。常設ルームのタブは{" "}
+          <TextLink href={docPath("fixed-room")}>常設ルーム</TextLink>{" "}
           の章で説明します。選んでいるタブだけ名前が表示され、ほかのタブはマウスを乗せると名前が出ます。いちばん下には拡張機能のバージョンが表示されます。右上の歯車のボタン（マウスを乗せると「設定を別タブで開く」と表示）を押すと、同じ設定を新しいタブで開けます（
           <TextLink href="#settings-tab">別タブで開く</TextLink>）。
         </p>
@@ -99,7 +99,7 @@ export default function SettingsPage(): React.JSX.Element {
         </p>
         <DocFigure
           name="options-settings"
-          alt="新しいタブで開いた設定。左に 設定・固定ルーム・リアクション・実績・情報 のメニューが並んで 設定 が選ばれ、右にユーザー設定、d-party の有効化、同時視聴設定（リアクションの表示方法の 3 つの選択肢を含む）、ユーティリティ設定が開いた状態で上から順に並んでいる"
+          alt="新しいタブで開いた設定。左に 設定・常設ルーム・リアクション・実績・情報 のメニューが並んで 設定 が選ばれ、右にユーザー設定、d-party の有効化、同時視聴設定（リアクションの表示方法の 3 つの選択肢を含む）、ユーティリティ設定が開いた状態で上から順に並んでいる"
           caption="別タブで開いた設定（設定タブ）"
         />
       </DocSection>

@@ -211,7 +211,7 @@ OpId = Annotated[str | None, _optional(_read_op_id)]
 OptionalPartId = Annotated[str | None, _optional(_read_part_id)]
 
 
-# 固定ルームのコードとオーナーの鍵。形は ``fixed_rooms`` が確かめるので、ここでは長さだけを抑える
+# 常設ルームのコードとオーナーの鍵。形は ``fixed_rooms`` が確かめるので、ここでは長さだけを抑える
 # （ちょうどの長さへ切ると、長すぎる値が別の正しい値に化ける）。
 FIXED_CODE_MAX_LENGTH = 32
 OWNER_KEY_MAX_LENGTH = 64
@@ -227,10 +227,10 @@ class CreateRequest(BaseModel):
     # 作った人のプレイヤーの状態。あれば、ルームのタイムラインをここから始める（旧版は送らない）。
     option: Option | None = None
     at: Millis = None
-    # 固定ルームに読み込むときだけ付ける（共有 URL のコード）。そのときのルームは固定ルームの集まりになり、
+    # 常設ルームに読み込むときだけ付ける（共有 URL のコード）。そのときのルームは常設ルームの集まりになり、
     # 続いていた前の集まりは閉じる（そこにいた人へは ``room_moved``）。
     fixed_code: FixedCode = ""
-    # オーナーだけが読み込める固定ルームへ読み込むときの、オーナーの鍵。
+    # オーナーだけが読み込める常設ルームへ読み込むときの、オーナーの鍵。
     owner_key: OwnerKey = ""
 
 
@@ -361,16 +361,18 @@ class ResponseBaseFormat(BaseModel):
 
 
 class FixedRoomRef(BaseModel):
-    """ルームを今の集まりにしている固定ルーム。共有 URL は ``code`` で作る。"""
+    """ルームを今の集まりにしている常設ルーム。共有 URL は ``code`` で作る。"""
 
     code: str
     name: str
+    # react-icons (Font Awesome 6) のキー。
+    icon: str
 
 
 class Join(ResponseBaseFormat):
     action: str = "join"
     room_id: UUID
-    # 共有 URL（``/room?code=...``）に載せるコード。固定ルームの集まりでは固定ルームのコード。
+    # 共有 URL（``/room?code=...``）に載せるコード。常設ルームの集まりでは常設ルームのコード。
     room_code: str
     user: User
     # 本人にだけ返す。切断から戻るときの join に付けると、同じ参加者として戻れる。
@@ -378,7 +380,7 @@ class Join(ResponseBaseFormat):
     # 今の再生状態（まだ操作が届いていなければ None）と、サーバー時刻（ms）。
     state: PlaybackState | None = _omitted_when_none()
     server_time: int | None = _omitted_when_none()
-    # 固定ルームの集まりなら、その固定ルーム。
+    # 常設ルームの集まりなら、その常設ルーム。
     fixed_room: FixedRoomRef | None = _omitted_when_none()
 
 
@@ -399,7 +401,7 @@ class Create(ResponseBaseFormat):
 
 
 class RoomMoved(ResponseBaseFormat):
-    """固定ルームに別の作品が読み込まれた。前の集まりにいた全員へ、閉じる直前に送る。
+    """常設ルームに別の作品が読み込まれた。前の集まりにいた全員へ、閉じる直前に送る。
 
     受け手は新しい集まり（``service`` の再生ページの ``part_id`` の話 · ``room_id``）へ移る。
     URL は載せない（受け手がサービスの再生ページの URL を組む。外の URL へ飛ばす口を作らない）。
@@ -498,7 +500,7 @@ class UserAdd(ResponseBaseFormat):
 
 class ServerMessage(ResponseBaseFormat):
     action: str = "server_message"
-    # ``failed_load``: 固定ルームに読み込めなかった（固定ルームが無い · オーナーだけが読み込める）。
+    # ``failed_load``: 常設ルームに読み込めなかった（常設ルームが無い · オーナーだけが読み込める）。
     message_type: Literal[
         "failed_join", "failed_spectate", "failed_load", "host_change", "room_deleted"
     ]

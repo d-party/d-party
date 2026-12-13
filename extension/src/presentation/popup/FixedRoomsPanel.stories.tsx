@@ -10,7 +10,7 @@ function api(rooms: FixedRoomOption[] | null): FixedRoomsApi {
   return {
     load: () => Promise.resolve(rooms),
     create: () => Promise.resolve({ ok: false, reason: "failed" }),
-    rename: ok,
+    edit: ok,
     setOwnerOnly: ok,
     clearBookmark: ok,
     clearHistory: ok,
@@ -36,7 +36,7 @@ export default meta;
 
 type Story = StoryObj<typeof FixedRoomsPanel>;
 
-/** オーナーの固定ルームと、入ったことのある固定ルーム。 */
+/** オーナーの常設ルームと、入ったことのある常設ルーム。 */
 export const Default: Story = { args: { api: api(SAMPLE_FIXED_ROOMS) } };
 
 /** まだ何も無い。 */

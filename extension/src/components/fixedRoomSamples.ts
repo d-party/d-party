@@ -1,10 +1,11 @@
-/** Storybook の固定ルームの見本（架空のデータ。利用マニュアルと同じ作品）。 */
+/** Storybook の常設ルームの見本（架空のデータ。利用マニュアルと同じ作品）。 */
 import type { FixedRoomOption } from "@/domain/fixedRooms";
 
 export const SAMPLE_FIXED_ROOMS: FixedRoomOption[] = [
   {
     code: "Kp3xQ9aTm2Lw",
     name: "金曜アニメ会",
+    icon: "FaMoon",
     state: "idle",
     members: 0,
     loadByOwnerOnly: false,
@@ -18,6 +19,7 @@ export const SAMPLE_FIXED_ROOMS: FixedRoomOption[] = [
   {
     code: "Zr8LmN2qWx5T",
     name: "深夜の映画部",
+    icon: "FaFilm",
     state: "live",
     members: 2,
     loadByOwnerOnly: false,
@@ -28,6 +30,7 @@ export const SAMPLE_FIXED_ROOMS: FixedRoomOption[] = [
   {
     code: "Hq4VbT7yUe1K",
     name: "家族用",
+    icon: "FaHouse",
     state: "empty",
     members: 0,
     loadByOwnerOnly: false,
@@ -38,6 +41,7 @@ export const SAMPLE_FIXED_ROOMS: FixedRoomOption[] = [
   {
     code: "Wd2PcR6sJm9A",
     name: "サークルの上映会",
+    icon: "FaMasksTheater",
     state: "idle",
     members: 0,
     loadByOwnerOnly: true,

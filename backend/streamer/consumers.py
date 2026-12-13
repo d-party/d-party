@@ -437,7 +437,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         self._user: Member | None = None
         # ルーム設定のキャッシュ。メッセージごとに DB を引かないため。setting_send で更新する。
         self._setting = RoomSetting()
-        # 固定ルームの集まりなら、その固定ルーム（入室の応答に載せる）。
+        # 常設ルームの集まりなら、その常設ルーム（入室の応答に載せる）。
         self._fixed: FixedRoomRef | None = None
         # 閉じた後も、同じ読み込みで届いていたフレームは処理されうる。二重に閉じない。
         self._closing = False
@@ -631,7 +631,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def _load_fixed_room(
         self, request: CreateRequest, part_id: str
     ) -> tuple[Room, Room | None] | None:
-        """固定ルームに読み込む。``(新しい集まり, 続いていた前の集まり)``。
+        """常設ルームに読み込む。``(新しい集まり, 続いていた前の集まり)``。
 
         読み込めなければ ``failed_load`` を返して接続を閉じ、``None``。
         """
@@ -647,7 +647,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 ),
             )
         except LoadRefusedError:
-            # 固定ルームのコードはログに出さない（ルームのコードと同じく、知っていれば入れる値）。
+            # 常設ルームのコードはログに出さない（ルームのコードと同じく、知っていれば入れる値）。
             logger.info(
                 "fixed room load refused",
                 extra={"event": "fixed_room_load_failed", "service": self.service.key},
@@ -658,7 +658,7 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         return room, previous
 
     async def _move_session(self, previous: Room, room: Room, user: Member) -> None:
-        """固定ルームの前の集まりにいた全員へ、新しい集まりへ移るよう知らせてから閉じる。"""
+        """常設ルームの前の集まりにいた全員へ、新しい集まりへ移るよう知らせてから閉じる。"""
         await _group_send(
             previous,
             RoomMoved(

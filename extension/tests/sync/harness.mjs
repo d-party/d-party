@@ -516,7 +516,7 @@ export class Client {
     this.shown = [];
     this.sentEffects = [];
     this.sentReactions = [];
-    /** 固定ルームの集まりが移ったときに、移ろうとした先（`moveTo`）。 */
+    /** 常設ルームの集まりが移ったときに、移ろうとした先（`moveTo`）。 */
     this.moves = [];
     this.fixedRoom = null;
     this.resets = 0;

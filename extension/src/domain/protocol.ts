@@ -71,11 +71,11 @@ export interface CreateRoomMessage {
   /** `option` を採った時刻の見積もり（サーバー時刻 ms）。分からなければ省く。 */
   at?: number;
   /**
-   * 固定ルームに読み込むときだけ付ける（固定ルームのコード）。続いていた前の集まりにいた人へは
+   * 常設ルームに読み込むときだけ付ける（常設ルームのコード）。続いていた前の集まりにいた人へは
    * `room_moved` が届く。読み込めなければ `failed_load` が返り、接続が閉じる。
    */
   fixed_code?: string;
-  /** オーナーだけが読み込める固定ルームへ読み込むときの、オーナーの鍵。 */
+  /** オーナーだけが読み込める常設ルームへ読み込むときの、オーナーの鍵。 */
   owner_key?: string;
   request_id: number;
 }
@@ -226,17 +226,19 @@ export interface PongEvent {
   rev: number;
 }
 
-/** ルームを今の集まりにしている固定ルーム。 */
+/** ルームを今の集まりにしている常設ルーム。 */
 export interface FixedRoomRef {
-  /** 固定ルームのコード（共有 URL に載せる。12 文字）。 */
+  /** 常設ルームのコード（共有 URL に載せる。12 文字）。 */
   code: string;
   name: string;
+  /** アイコン（react-icons のキー。`@d-party/ui/room-icons`）。知らないキーは既定の絵で出す。 */
+  icon: string;
 }
 
 export interface CreateEvent {
   action: "create";
   room_id: string;
-  /** 共有 URL（`/room?code=...`）に載せるコード。固定ルームの集まりでは固定ルームのコード。 */
+  /** 共有 URL（`/room?code=...`）に載せるコード。常設ルームの集まりでは常設ルームのコード。 */
   room_code: string;
   user: User;
   /** 本人にだけ届く、再接続用の値。対応していないサーバからは届かない。 */
@@ -244,7 +246,7 @@ export interface CreateEvent {
   /** 今の再生状態と、サーバー時刻（ms）。 */
   state?: PlaybackState;
   server_time?: number;
-  /** 固定ルームの集まりなら、その固定ルーム。 */
+  /** 常設ルームの集まりなら、その常設ルーム。 */
   fixed_room?: FixedRoomRef;
 }
 
@@ -262,7 +264,7 @@ export interface JoinEvent {
 }
 
 /**
- * 固定ルームに別の作品が読み込まれた。今の集まりは閉じる（続けて `room_deleted` も届く）ので、
+ * 常設ルームに別の作品が読み込まれた。今の集まりは閉じる（続けて `room_deleted` も届く）ので、
  * 新しい集まり（`service` の再生ページの `part_id` の話 · `room_id`）へ移る。
  */
 export interface RoomMovedEvent {
@@ -278,8 +280,8 @@ export interface RoomMovedEvent {
 export interface ServerMessageEvent {
   action: "server_message";
   /**
-   * `failed_spectate` はタイマー画面（frontend）にだけ届く。`failed_load` は固定ルームに
-   * 読み込めなかった（固定ルームが無い · オーナーだけが読み込める）。
+   * `failed_spectate` はタイマー画面（frontend）にだけ届く。`failed_load` は常設ルームに
+   * 読み込めなかった（常設ルームが無い · オーナーだけが読み込める）。
    */
   message_type:
     | "failed_join"

@@ -6,6 +6,6 @@
  */
 
 export type FixedRoomsByCodesParams = {
-  /** 固定ルームのコード。繰り返して 20 個まで渡せる。 */
+  /** 常設ルームのコード。繰り返して 20 個まで渡せる。 */
   code: string[];
 };

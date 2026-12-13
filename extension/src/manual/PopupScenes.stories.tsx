@@ -34,7 +34,7 @@ const meta: Meta<typeof PopupApp> = {
   component: PopupApp,
   parameters: { layout: "centered" },
   // 既定では backend からアナウンスを取りにいく。撮影結果が変わらないよう、ふだんは出さない。
-  // 固定ルームも backend を呼ばずに見本を出す。
+  // 常設ルームも backend を呼ばずに見本を出す。
   args: {
     loadAnnouncements: announcementsOf(),
     fixedRoomsApi: MANUAL_FIXED_ROOMS_API,

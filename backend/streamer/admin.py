@@ -151,15 +151,16 @@ class FixedRoomHistoryInline(TabularInline):
 
 @admin.register(FixedRoom)
 class FixedRoomAdmin(ModelAdmin):
-    """固定ルーム。削除は論理削除ではなく、履歴ごと消える（利用者が消すときと同じ）。
+    """常設ルーム。削除は論理削除ではなく、履歴ごと消える（利用者が消すときと同じ）。
 
     オーナーの鍵は SHA-256 しか持たないので、ここからオーナーを辿ることはできない。
     """
 
     list_display = (
         "name",
+        "icon",
         "code",
-        "session",
+        "in_room",
         "bookmark_service",
         "bookmark_title",
         "load_by_owner_only",
@@ -172,6 +173,14 @@ class FixedRoomAdmin(ModelAdmin):
     ordering = ("-created_at",)
     readonly_fields = ("owner_key_hash", "session", "created_at", "updated_at")
     inlines = (FixedRoomHistoryInline,)
+
+    @admin.display(description=_("in room"))
+    def in_room(self, obj):
+        """今の集まりの在室人数。集まりが無い（閉じた）なら空欄。"""
+        room = obj.session
+        if room is None or room.is_dead():
+            return None
+        return presence.count_members(room.room_id)
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

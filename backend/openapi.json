@@ -120,7 +120,7 @@
                                 "type": "string"
                             }
                         },
-                        "description": "固定ルームのコード。繰り返して 20 個まで渡せる。",
+                        "description": "常設ルームのコード。繰り返して 20 個まで渡せる。",
                         "required": true
                     }
                 ],
@@ -694,7 +694,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "ルームのコード（共有 URL の `code`）。固定ルームのコードなら、続いている集まりのルーム（`code` は固定ルームのコード）。",
+                        "description": "ルームのコード（共有 URL の `code`）。常設ルームのコードなら、続いている集まりのルーム（`code` は常設ルームのコード）。",
                         "required": true
                     }
                 ],
@@ -1396,7 +1396,11 @@
                     },
                     "name": {
                         "type": "string",
-                        "description": "固定ルームの名前。"
+                        "description": "常設ルームの名前。"
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "常設ルームのアイコン（react-icons の Font Awesome 6 のキー。`FaCouch` など）。知らないキーは既定の絵で表示する。"
                     },
                     "state": {
                         "allOf": [
@@ -1427,6 +1431,7 @@
                 "required": [
                     "bookmark",
                     "code",
+                    "icon",
                     "load_by_owner_only",
                     "members",
                     "name",
@@ -1477,8 +1482,13 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "固定ルームの名前（1〜30 文字。改行などの制御文字は使えない）。",
+                        "description": "常設ルームの名前（1〜30 文字。改行などの制御文字は使えない）。",
                         "maxLength": 30
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "アイコン（react-icons のキー。英数字だけ）。省略すると `FaCouch`。",
+                        "maxLength": 64
                     }
                 },
                 "required": [
@@ -1494,7 +1504,11 @@
                     },
                     "name": {
                         "type": "string",
-                        "description": "固定ルームの名前。"
+                        "description": "常設ルームの名前。"
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "常設ルームのアイコン（react-icons の Font Awesome 6 のキー。`FaCouch` など）。知らないキーは既定の絵で表示する。"
                     },
                     "state": {
                         "allOf": [
@@ -1535,13 +1549,14 @@
                             }
                         ],
                         "nullable": true,
-                        "description": "続いている集まり（`live` のとき。`code` は固定ルームのコード）。"
+                        "description": "続いている集まり（`live` のとき。`code` は常設ルームのコード）。"
                     }
                 },
                 "required": [
                     "bookmark",
                     "code",
                     "history",
+                    "icon",
                     "load_by_owner_only",
                     "members",
                     "name",
@@ -1646,6 +1661,11 @@
                         "type": "string",
                         "description": "新しい名前。",
                         "maxLength": 30
+                    },
+                    "icon": {
+                        "type": "string",
+                        "description": "新しいアイコン（react-icons のキー。英数字だけ）。",
+                        "maxLength": 64
                     },
                     "load_by_owner_only": {
                         "type": "boolean",

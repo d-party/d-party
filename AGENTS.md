@@ -50,9 +50,13 @@ Django ──▶ PostgreSQL（永続化） / Redis（Channels レイヤ · 在�
   `extension/tests/sync/fakeServer.mjs`。入出力例 `backend/streamer/testdata/playback_cases.json` を両側のテストが読む）
 - REST API: `backend/api/` → `backend/openapi.json`（drf-spectacular が出力）→
   `{extension,frontend}/src/infrastructure/api/generated/`（orval が生成）。手で書かない。
-- 固定ルーム: 共有 URL は同じ `/room?code=` で、コードの長さで見分ける（ルーム 11 文字 · 固定ルーム 12 文字。
+- 常設ルーム: 共有 URL は同じ `/room?code=` で、コードの長さで見分ける（ルーム 11 文字 · 常設ルーム 12 文字。
   `backend/streamer/codes.py` ⇔ `extension/src/domain/fixedRooms.ts` ⇔ `frontend/src/infrastructure/lobby.ts`）。
-  オーナーの鍵の形（32 バイトの base64url）と `X-Owner-Key` ヘッダー、名前の規則（1〜30 文字 · 制御文字なし）も両側で揃える
+  オーナーの鍵の形（32 バイトの base64url）と `X-Owner-Key` ヘッダー、名前の規則（1〜30 文字 · 制御文字なし）も両側で揃える。
+  アイコンは react-icons のキーで、選べる一覧は `packages/ui/src/roomIcons.tsx` の 1 か所（拡張機能と frontend が読み、
+  backend は形だけを確かめる。既定の `FaCouch` は backend の `DEFAULT_FIXED_ROOM_ICON` と揃える）。
+  画面での呼び名は「常設ルーム」で、コード · API · 保存のキーは fixed room（`fixed_rooms` · `/fixed-rooms` ·
+  `fixed_room_owner_key`）のまま
 - ロビーの DOM 契約: `frontend` の `.chrome_extension_field` ⇔ `extension` の `content-version`
   （コードで開く `/room?code=<code>` と、id で開く `/anime-store/lobby/*` · `/dmm-tv/lobby/*`。判定は
   `"true"` / `"false"` / `"disabled"`、v3.0.0 からの目印 `data-extension-version`。確認ページ

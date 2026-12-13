@@ -340,7 +340,7 @@ export const Create: Story = {
   },
 };
 
-/** 「固定ルームに読み込む」で読み込み先を選ぶところ。 */
+/** 「常設ルームに読み込む」で読み込み先を選ぶところ。 */
 export const FixedRoomPicker: Story = {
   render: () => {
     const store = new SidebarStore();

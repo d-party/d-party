@@ -5,7 +5,7 @@
 （約 65 bit）。1000 億ルームを作っても、新しいコードが既存のものと重なる確率は 1 回あたり
 約 2 × 10^-9 で、重なったら一意制約で落ちるので引き直す。
 
-固定ルーム（``models.FixedRoom``）のコードは 12 文字にする。共有 URL（``/room?code=``）は
+常設ルーム（``models.FixedRoom``）のコードは 12 文字にする。共有 URL（``/room?code=``）は
 同じ形なので、長さでどちらの表を引くかが決まり、2 つの表のコードが重なることもない。
 """
 
@@ -36,7 +36,7 @@ def new_room_code() -> str:
 
 
 def new_fixed_room_code() -> str:
-    """新しい固定ルームのコード。"""
+    """新しい常設ルームのコード。"""
     return _new_code(FIXED_ROOM_CODE_LENGTH)
 
 
@@ -46,7 +46,7 @@ def is_room_code(value: object) -> bool:
 
 
 def is_fixed_room_code(value: object) -> bool:
-    """``value`` が固定ルームのコードの形をしているか（その固定ルームがあるかは見ない）。"""
+    """``value`` が常設ルームのコードの形をしているか（その常設ルームがあるかは見ない）。"""
     return (
         isinstance(value, str) and _FIXED_ROOM_CODE_PATTERN.fullmatch(value) is not None
     )

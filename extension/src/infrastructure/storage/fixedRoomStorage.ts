@@ -1,11 +1,11 @@
 /**
- * 固定ルームのために `chrome.storage.sync` に持つもの。
+ * 常設ルームのために `chrome.storage.sync` に持つもの。
  *
- * - オーナーの鍵（`fixed_room_owner_key`）: 32 バイトの乱数の base64url。初めて固定ルームを作るときに
+ * - オーナーの鍵（`fixed_room_owner_key`）: 32 バイトの乱数の base64url。初めて常設ルームを作るときに
  *   作る。backend はこの SHA-256 だけを持ち、鍵を知っていることでオーナーと見分ける。同期を有効に
  *   していれば、同じ Google アカウントの別の端末にも届く（そこでも同じオーナーになる）。
- *   鍵を失うと（同期をせずに拡張機能を消した）、固定ルームは URL で使い続けられるが、管理はできなくなる。
- * - 入ったことのある固定ルーム（`fixed_rooms_visited`）: 読み込み先の一覧に出す。10 件まで。
+ *   鍵を失うと（同期をせずに拡張機能を消した）、常設ルームは URL で使い続けられるが、管理はできなくなる。
+ * - 入ったことのある常設ルーム（`fixed_rooms_visited`）: 読み込み先の一覧に出す。10 件まで。
  *
  * どちらもキーの名前を変えない（利用者の値がそこにある）。
  */
@@ -35,7 +35,7 @@ export async function readOwnerKey(): Promise<string | null> {
   }
 }
 
-/** オーナーの鍵。まだ無ければ作って保存する（固定ルームを作るときに呼ぶ）。 */
+/** オーナーの鍵。まだ無ければ作って保存する（常設ルームを作るときに呼ぶ）。 */
 export async function ensureOwnerKey(): Promise<string> {
   const existing = await readOwnerKey();
   if (existing) return existing;
@@ -63,8 +63,10 @@ export async function readVisitedFixedRooms(): Promise<VisitedFixedRoom[]> {
   }
 }
 
-/** 入った · 読み込んだ · ロビーを開いた固定ルームを覚える。書けなくても止めない。 */
-export async function rememberFixedRoom(ref: FixedRoomRef): Promise<void> {
+/** 入った · 読み込んだ · ロビーを開いた常設ルームを覚える。書けなくても止めない。 */
+export async function rememberFixedRoom(
+  ref: Pick<FixedRoomRef, "code" | "name">,
+): Promise<void> {
   try {
     const visited = await readVisitedFixedRooms();
     await chrome.storage.sync.set({

@@ -171,7 +171,7 @@ def test_channel_layer_failure_does_not_fail_the_run(monkeypatch, caplog):
 
     assert not _is_alive(expired)
     assert _closed_count(caplog) == 1
-    # 知らせるのは ``streamer/notify.py``（REST API の固定ルームの削除も使う）。
+    # 知らせるのは ``streamer/notify.py``（REST API の常設ルームの削除も使う）。
     (failed,) = [
         r for r in caplog.records if getattr(r, "event", None) == "room_notify_failed"
     ]

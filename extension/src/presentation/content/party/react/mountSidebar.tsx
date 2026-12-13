@@ -22,7 +22,7 @@ import { SidebarController, SidebarStore, sidebarWidth } from "./sidebarStore";
 
 export type SidebarHandlers = Omit<SidebarProps, "store">;
 
-/** 固定ルームの一覧と作成。content script からは backend を直接叩けないので background に任せる。 */
+/** 常設ルームの一覧と作成。content script からは backend を直接叩けないので background に任せる。 */
 const FIXED_ROOMS: FixedRoomSource = {
   load: requestFixedRoomOptions,
   create: requestCreateFixedRoom,
@@ -103,7 +103,7 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
 }
 
 /**
- * 入った固定ルーム（読み込んだ · 招待で入った）を覚え、次に「固定ルームに読み込む」を開いたときの
+ * 入った常設ルーム（読み込んだ · 招待で入った）を覚え、次に「常設ルームに読み込む」を開いたときの
  * 一覧に出す（最後に入ったものが先頭）。
  */
 function rememberFixedRooms(store: SidebarStore): void {

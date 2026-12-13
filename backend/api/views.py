@@ -503,7 +503,7 @@ _PLAYER_URLS = {
 
 
 def room_data(room: Room, *, code: str | None = None) -> dict:
-    """ルームの応答（``Room``）の中身。``code`` は共有 URL のコード（固定ルームの集まりでは固定ルームの）。"""
+    """ルームの応答（``Room``）の中身。``code`` は共有 URL のコード（常設ルームの集まりでは常設ルームの）。"""
     return {
         "room_id": str(room.room_id),
         "code": code or room.code,
@@ -548,8 +548,8 @@ class RoomByCodeAPI(APIView):
                 type=str,
                 required=True,
                 description=(
-                    "ルームのコード（共有 URL の `code`）。固定ルームのコードなら、"
-                    "続いている集まりのルーム（`code` は固定ルームのコード）。"
+                    "ルームのコード（共有 URL の `code`）。常設ルームのコードなら、"
+                    "続いている集まりのルーム（`code` は常設ルームのコード）。"
                 ),
             )
         ],

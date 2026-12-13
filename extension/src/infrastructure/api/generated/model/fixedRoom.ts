@@ -10,8 +10,10 @@ import type { FixedRoomStateEnum } from './fixedRoomStateEnum';
 export interface FixedRoom {
   /** 共有 URL（`/room?code=...`）に載せるコード（12 文字）。 */
   code: string;
-  /** 固定ルームの名前。 */
+  /** 常設ルームの名前。 */
   name: string;
+  /** 常設ルームのアイコン（react-icons の Font Awesome 6 のキー。`FaCouch` など）。知らないキーは既定の絵で表示する。 */
+  icon: string;
   /**
      * `empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりから続きを始められる）。`live`: 集まりが続いている。
      *

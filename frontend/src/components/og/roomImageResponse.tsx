@@ -19,7 +19,7 @@ export async function roomImageResponse(
 ): Promise<ImageResponse> {
   if ("code" in link && isFixedRoomCode(link.code)) {
     const fixed = await resolveFixedRoomForMetadata(link.code);
-    // 名前は固定ルームのオーナーが決めるので、描ける字に切ってから描く。
+    // 名前は常設ルームのオーナーが決めるので、描ける字に切ってから描く。
     const { fonts, title } = await loadOgCardFonts(fixed?.name.trim() ?? "");
     return new ImageResponse(<RoomOgImage title="" fixedRoomName={title} />, {
       ...OG_SIZE,

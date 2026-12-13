@@ -294,6 +294,12 @@ UNFOLD = {
                         "icon": "meeting_room",
                         "link": reverse_lazy("admin:streamer_room_changelist"),
                     },
+                    {
+                        # 常設ルーム（ずっと同じ URL のルーム）。今の集まりは「ルーム」にも並ぶ。
+                        "title": _("常設ルーム"),
+                        "icon": "weekend",
+                        "link": reverse_lazy("admin:streamer_fixedroom_changelist"),
+                    },
                 ],
             },
             {

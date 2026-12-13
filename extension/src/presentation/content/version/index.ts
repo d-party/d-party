@@ -33,7 +33,7 @@ withField((field) => {
 void run();
 void rememberThisFixedRoom();
 
-/** 固定ルームのロビーなら、その固定ルームを覚える（読み込み先の一覧の先頭に出す）。 */
+/** 常設ルームのロビーなら、その常設ルームを覚える（読み込み先の一覧の先頭に出す）。 */
 async function rememberThisFixedRoom(): Promise<void> {
   const { pathname, search } = window.location;
   const code = new URLSearchParams(search).get("code");

@@ -56,16 +56,16 @@ export interface RoomSessionDeps {
   /** 操作ごとの id。既定は乱数。 */
   newOpId?: () => string;
   /**
-   * 固定ルームの集まりが移った（別の作品が読み込まれた）ので、新しい集まりの再生ページへ移る。
+   * 常設ルームの集まりが移った（別の作品が読み込まれた）ので、新しい集まりの再生ページへ移る。
    * 省くと移らずに作成画面へ戻る。
    */
   moveTo?: (move: RoomMove) => void;
 }
 
-/** 固定ルームに読み込むときの宛先（`createRoom`）。 */
+/** 常設ルームに読み込むときの宛先（`createRoom`）。 */
 export interface FixedRoomTarget {
   code: string;
-  /** オーナーの鍵（持っていれば）。オーナーだけが読み込める固定ルームで要る。 */
+  /** オーナーの鍵（持っていれば）。オーナーだけが読み込める常設ルームで要る。 */
   ownerKey?: string;
 }
 
@@ -78,7 +78,7 @@ const RECONNECTED = "再接続しました";
 const FOLLOW_FAILED =
   "参加者が別の話へ移りましたが、この画面では自動で移れませんでした。同じ話を開くと同期が続きます";
 const LOAD_FAILED =
-  "固定ルームに読み込めませんでした（固定ルームが削除された · オーナーだけが読み込める設定です）";
+  "常設ルームに読み込めませんでした（常設ルームが削除された · オーナーだけが読み込める設定です）";
 /**
  * サーバーがこの code で閉じたら入り直さない。1008 は送った内容を受け付けなかった（入り直しても
  * 繰り返す）、4001 は同じ参加者の別の接続に取って代わられた。
@@ -156,7 +156,7 @@ export class RoomSession {
   private roomSettingsInitialized = false;
   // 作成時に選んだ設定。create の応答後に update_setting で送る。
   private pendingSettings: RoomSettings | null = null;
-  // 固定ルームの集まりが移ったとき、知らせを読む間だけ待ってから移る。
+  // 常設ルームの集まりが移ったとき、知らせを読む間だけ待ってから移る。
   private static readonly MOVE_DELAY_MS = 3000;
   private lastOneWayNoticeAt = 0;
   private static readonly ONE_WAY_NOTICE_THROTTLE_MS = 3000;
@@ -220,7 +220,7 @@ export class RoomSession {
 
   /**
    * `settings` は create の応答後に `update_setting` で送る（既定値なら送らない）。`fixedRoom` を渡すと
-   * 固定ルームに読み込む（固定ルームの新しい集まりになり、続いていた集まりの人はここへ移る）。
+   * 常設ルームに読み込む（常設ルームの新しい集まりになり、続いていた集まりの人はここへ移る）。
    */
   createRoom(
     partId: string,
@@ -754,7 +754,7 @@ export class RoomSession {
           sidebar.addHistory({
             direction: "system",
             icon: "party",
-            label: "固定ルームに読み込みました",
+            label: "常設ルームに読み込みました",
           });
         } else {
           notifier.success("ルームの作成に成功しました");
@@ -922,14 +922,14 @@ export class RoomSession {
   }
 
   /**
-   * 固定ルームに別の作品が読み込まれ、この集まりは閉じる。知らせを出してから、新しい集まりの
+   * 常設ルームに別の作品が読み込まれ、この集まりは閉じる。知らせを出してから、新しい集まりの
    * 再生ページへ移る。続けて届く `room_deleted` は、もう入室していないので読まない。
    */
   private handleRoomMoved(message: RoomMovedEvent): void {
     const { notifier, sidebar } = this.deps;
     this.closeQuietly();
     const what = message.title ? `「${message.title}」` : "別の作品";
-    const label = `『${message.user.user_name}』さんが${what}を固定ルームに読み込みました`;
+    const label = `『${message.user.user_name}』さんが${what}を常設ルームに読み込みました`;
     sidebar.addHistory({
       direction: "system",
       icon: "party",
@@ -952,7 +952,7 @@ export class RoomSession {
     window.setTimeout(() => moveTo(move), RoomSession.MOVE_DELAY_MS);
   }
 
-  /** 固定ルームに読み込めなかった。サーバーは続けて接続を閉じる。作成画面へ戻す。 */
+  /** 常設ルームに読み込めなかった。サーバーは続けて接続を閉じる。作成画面へ戻す。 */
   private handleLoadFailed(): void {
     const { notifier, sidebar } = this.deps;
     this.closeQuietly();

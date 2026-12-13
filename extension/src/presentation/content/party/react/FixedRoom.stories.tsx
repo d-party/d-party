@@ -25,7 +25,7 @@ const created: CreateFixedRoomResult = {
   room: {
     ...SAMPLE_FIXED_ROOMS[2],
     code: "Nw5XrE3tYq8B",
-    name: "新しい固定ルーム",
+    name: "新しい常設ルーム",
   },
 };
 
@@ -73,12 +73,12 @@ function creating(): SidebarStore {
   return store;
 }
 
-/** 作成画面。「ルームを作成」の下に「固定ルームに読み込む」が出る。 */
+/** 作成画面。「ルームを作成」の下に「常設ルームに読み込む」が出る。 */
 export const CreatePanel: Story = {
   render: () => frame(creating(), source(SAMPLE_FIXED_ROOMS)),
 };
 
-/** 読み込み先を選ぶ。オーナーのもの · 入ったことのあるもの。オーナーだけが読み込める固定ルームは選べない。 */
+/** 読み込み先を選ぶ。オーナーのもの · 入ったことのあるもの。オーナーだけが読み込める常設ルームは選べない。 */
 export const Picker: Story = {
   render: () => {
     const store = creating();
@@ -87,7 +87,7 @@ export const Picker: Story = {
   },
 };
 
-/** 固定ルームがまだ無い。 */
+/** 常設ルームがまだ無い。 */
 export const PickerEmpty: Story = {
   render: () => {
     const store = creating();
@@ -123,11 +123,15 @@ function joined(): SidebarStore {
   store.setShareTitle(EPISODE);
   store.updateUsers(USERS);
   store.setSelfUserId("1");
-  store.setFixedRoom({ code: "Kp3xQ9aTm2Lw", name: "金曜アニメ会" });
+  store.setFixedRoom({
+    code: "Kp3xQ9aTm2Lw",
+    name: "金曜アニメ会",
+    icon: "FaMoon",
+  });
   return store;
 }
 
-/** 固定ルームの集まりの共有タブ。リンクは固定ルームの URL。 */
+/** 常設ルームの集まりの共有タブ。リンクは常設ルームの URL。 */
 export const ShareTab: Story = {
   render: () => {
     const store = joined();
@@ -136,7 +140,7 @@ export const ShareTab: Story = {
   },
 };
 
-/** 固定ルームの集まりのホストの操作タブ。ルームを消すのではなく「今回の視聴を終わる」。 */
+/** 常設ルームの集まりのホストの操作タブ。ルームを消すのではなく「今回の視聴を終わる」。 */
 export const OwnerControlTab: Story = {
   render: () => {
     const store = joined();

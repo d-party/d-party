@@ -1,14 +1,16 @@
 import {
   ArrowLeft,
+  Clapperboard,
   LoaderCircle,
   Lock,
-  Pin,
   Plus,
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
 import { Suspense, use, useId, useState } from "react";
 
+import { IconPicker } from "@/components/IconPicker";
+import { RoomIconButton, RoomIconTile } from "@/components/RoomIconTile";
 import { Button } from "@/components/ui/button";
 import {
   type CreateFixedRoomResult,
@@ -20,12 +22,14 @@ import {
   replacesWatchers,
 } from "@/domain/fixedRooms";
 import { cn } from "@d-party/ui";
+import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
 
-/** サイドバーから固定ルームを扱うための口（`mountSidebar` が background 経由のものを渡す）。 */
+/** サイドバーから常設ルームを扱うための口（`mountSidebar` が background 経由のものを渡す）。 */
 export interface FixedRoomSource {
   /** 読み込み先の一覧。取れなければ null。 */
   load: () => Promise<FixedRoomOption[] | null>;
-  create: (name: string) => Promise<CreateFixedRoomResult>;
+  /** `icon` は react-icons のキー。 */
+  create: (name: string, icon: string) => Promise<CreateFixedRoomResult>;
 }
 
 export interface FixedRoomPickerProps {
@@ -41,9 +45,9 @@ export interface FixedRoomPickerProps {
 }
 
 /**
- * 「固定ルームに読み込む」。読み込み先を選び、今の話をその固定ルームの新しい集まりにする。
+ * 「常設ルームに読み込む」。読み込み先を選び、今の話をその常設ルームの新しい集まりにする。
  *
- * 一覧は開いたときに 1 度だけ取る（作ったら取り直す）。見ている人がいる固定ルームへ読み込むときは、
+ * 一覧は開いたときに 1 度だけ取る（作ったら取り直す）。見ている人がいる常設ルームへ読み込むときは、
  * 全員が移動することを確かめてから読み込む。
  */
 export function FixedRoomPicker({
@@ -75,7 +79,7 @@ export function FixedRoomPicker({
         >
           <ArrowLeft className="size-4" aria-hidden />
         </button>
-        <p className="text-sm font-semibold">固定ルームに読み込む</p>
+        <p className="text-sm font-semibold">常設ルームに読み込む</p>
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
         いつも同じ URL で集まれるルームに、この話を読み込みます。作品を替えても
@@ -85,7 +89,7 @@ export function FixedRoomPicker({
         fallback={
           <div className="flex flex-1 items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" aria-hidden />
-            固定ルームを読み込んでいます…
+            常設ルームを読み込んでいます…
           </div>
         }
       >
@@ -128,7 +132,7 @@ function PickerBody({
     return (
       <div className="flex flex-col items-center gap-3 py-8 text-center">
         <p className="text-xs text-muted-foreground">
-          固定ルームの一覧を取得できませんでした。
+          常設ルームの一覧を取得できませんでした。
         </p>
         <Button variant="outline" size="sm" onClick={() => onReload()}>
           <RefreshCw aria-hidden /> もう一度
@@ -162,13 +166,13 @@ function PickerBody({
     <>
       {options.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs leading-relaxed text-muted-foreground">
-          固定ルームはまだありません。作るか、ほかの人の固定ルームの URL
+          常設ルームはまだありません。作るか、ほかの人の常設ルームの URL
           を開くと、ここに出ます。
         </p>
       ) : (
         <div
           role="radiogroup"
-          aria-label="読み込む固定ルーム"
+          aria-label="読み込む常設ルーム"
           className="flex flex-col gap-1.5"
         >
           {options.map((option) => (
@@ -205,7 +209,7 @@ function PickerBody({
           ) : chosen ? (
             <span className="truncate">「{chosen.name}」に読み込む</span>
           ) : (
-            "固定ルームを選んでください"
+            "常設ルームを選んでください"
           )}
         </Button>
         {disabledReason && (
@@ -260,32 +264,38 @@ function OptionRow({
       disabled={!loadable}
       onClick={onSelect}
       className={cn(
-        "flex w-full flex-col gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
+        "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
         checked
           ? "border-amber-500/70 bg-amber-500/10"
           : "border-border hover:bg-muted/60",
       )}
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
-        <span className="truncate">{option.name}</span>
-        {option.owned && (
-          <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300">
-            オーナー
-          </span>
-        )}
-        {!loadable && (
-          <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-        )}
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            status.live ? "bg-emerald-500" : "bg-muted-foreground/60",
+      <RoomIconTile iconKey={option.icon} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
+          <span className="truncate">{option.name}</span>
+          {option.owned && (
+            <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:text-amber-300">
+              オーナー
+            </span>
           )}
-        />
-        <span className="truncate">{status.text}</span>
+          {!loadable && (
+            <Lock
+              className="size-3 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+          )}
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span
+            aria-hidden
+            className={cn(
+              "size-1.5 shrink-0 rounded-full",
+              status.live ? "bg-emerald-500" : "bg-muted-foreground/60",
+            )}
+          />
+          <span className="truncate">{status.text}</span>
+        </span>
       </span>
     </button>
   );
@@ -295,7 +305,7 @@ const CREATE_ERRORS: Record<
   Exclude<CreateFixedRoomResult, { ok: true }>["reason"],
   string
 > = {
-  limit: `固定ルームは ${MAX_OWNED_FIXED_ROOMS} つまで作れます。設定の「固定ルーム」で整理してください。`,
+  limit: `常設ルームは ${MAX_OWNED_FIXED_ROOMS} つまで作れます。設定の「常設ルーム」で整理してください。`,
   invalid: `名前は 1〜${FIXED_ROOM_NAME_MAX_LENGTH} 文字で、改行などは使えません。`,
   failed: "作れませんでした。時間をおいてもう一度お試しください。",
 };
@@ -315,8 +325,11 @@ function CreateFixedRoomForm({
   onCreated: (room: FixedRoomOption) => void;
 }): React.JSX.Element {
   const inputId = useId();
+  const iconsId = useId();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [icon, setIcon] = useState(DEFAULT_ROOM_ICON);
+  const [pickingIcon, setPickingIcon] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -330,7 +343,7 @@ function CreateFixedRoomForm({
         title={full ? CREATE_ERRORS.limit : undefined}
         onClick={() => setOpen(true)}
       >
-        <Plus aria-hidden /> 新しい固定ルームを作る
+        <Plus aria-hidden /> 新しい常設ルームを作る
       </Button>
     );
   }
@@ -344,11 +357,13 @@ function CreateFixedRoomForm({
     }
     setBusy(true);
     setError(null);
-    const result = await create(cleaned);
+    const result = await create(cleaned, icon);
     setBusy(false);
     if (result.ok) {
       setOpen(false);
       setName("");
+      setIcon(DEFAULT_ROOM_ICON);
+      setPickingIcon(false);
       onCreated(result.room);
     } else {
       setError(CREATE_ERRORS[result.reason]);
@@ -356,24 +371,48 @@ function CreateFixedRoomForm({
   };
 
   return (
+    // 入力欄 · アイコンの一覧のキーは、ページへ渡さない（スペースで再生 · 停止が切り替わる）。
     <form
       onSubmit={(event) => void submit(event)}
+      onKeyDown={keepKeysInside}
+      onKeyUp={keepKeysInside}
       className="flex flex-col gap-2 rounded-lg border border-border p-3"
     >
       <label htmlFor={inputId} className="text-xs font-semibold">
-        新しい固定ルームの名前
+        新しい常設ルームの名前とアイコン
       </label>
-      <input
-        id={inputId}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={keepKeysInside}
-        onKeyUp={keepKeysInside}
-        maxLength={FIXED_ROOM_NAME_MAX_LENGTH}
-        placeholder="例：金曜アニメ会"
-        autoComplete="off"
-        className="h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      />
+      <div className="flex items-center gap-2">
+        <RoomIconButton
+          iconKey={icon}
+          open={pickingIcon}
+          controls={iconsId}
+          onClick={() => setPickingIcon((value) => !value)}
+        />
+        <input
+          id={inputId}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={FIXED_ROOM_NAME_MAX_LENGTH}
+          placeholder="例：金曜アニメ会"
+          autoComplete="off"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      </div>
+      {pickingIcon && (
+        <div id={iconsId}>
+          <IconPicker
+            icons={ROOM_ICONS}
+            value={icon}
+            onChange={(key) => {
+              setIcon(key);
+              setPickingIcon(false);
+            }}
+            label="常設ルームのアイコン"
+            accent="amber"
+            className="max-h-36"
+          />
+        </div>
+      )}
       <p className="text-[11px] leading-snug text-muted-foreground">
         名前は共有したリンクのプレビューにも出ます。
       </p>
@@ -390,6 +429,7 @@ function CreateFixedRoomForm({
           className="flex-1"
           onClick={() => {
             setOpen(false);
+            setPickingIcon(false);
             setError(null);
           }}
         >
@@ -437,7 +477,7 @@ function ConfirmReplace({
       </div>
       <div className="flex flex-col gap-0.5 rounded-lg border border-border px-3 py-2">
         <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-          <Pin className="size-3" aria-hidden /> 読み込む話
+          <Clapperboard className="size-3" aria-hidden /> 読み込む話
         </span>
         <span className="text-[13px] font-semibold">
           {episodeTitle || "この話"}

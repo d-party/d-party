@@ -63,7 +63,7 @@ export interface InjectDmmPlayerRequest {
   type: "injectDmmPlayer";
 }
 
-/** 固定ルームの読み込み先の一覧（自分がオーナーのものと、入ったことのあるもの）。 */
+/** 常設ルームの読み込み先の一覧（自分がオーナーのものと、入ったことのあるもの）。 */
 export interface FixedRoomsRequest {
   type: "fixedRooms";
 }
@@ -73,10 +73,12 @@ export interface FixedRoomsResponse {
   options: FixedRoomOption[] | null;
 }
 
-/** 固定ルームを作る（オーナーの鍵がまだ無ければ作る）。 */
+/** 常設ルームを作る（オーナーの鍵がまだ無ければ作る）。 */
 export interface FixedRoomCreateRequest {
   type: "fixedRoomCreate";
   name: string;
+  /** react-icons のキー。 */
+  icon: string;
 }
 
 export interface FixedRoomCreateResponse {

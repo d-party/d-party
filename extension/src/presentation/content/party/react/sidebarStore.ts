@@ -43,9 +43,9 @@ export interface SidebarState {
   roomSettings: RoomSettings;
   /** ルーム作成前に選んでいる設定。 */
   draftRoomSettings: RoomSettings;
-  /** 固定ルームの集まりに入っていれば、その固定ルーム。 */
+  /** 常設ルームの集まりに入っていれば、その常設ルーム。 */
   fixedRoom: FixedRoomRef | null;
-  /** 作成画面のうち、「固定ルームに読み込む」の画面を開いているか。 */
+  /** 作成画面のうち、「常設ルームに読み込む」の画面を開いているか。 */
   pickingFixedRoom: boolean;
 }
 
