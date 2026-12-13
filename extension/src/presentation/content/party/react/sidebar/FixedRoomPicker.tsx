@@ -82,10 +82,6 @@ export function FixedRoomPicker({
         </button>
         <p className="text-sm font-semibold">常設ルームに読み込む</p>
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        いつも同じ URL で集まれるルームに、この話を読み込みます。作品を替えても
-        URL は変わりません。
-      </p>
       <Suspense
         fallback={
           // 公開サイトのロビーの「ルームに接続しています」と同じ表示（文言は出さず、読み上げだけ）。
@@ -165,6 +161,11 @@ function PickerBody({
 
   return (
     <>
+      {/* 説明は一覧と一緒に出す（取っている間は読み込み中の表示だけにする）。 */}
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        いつも同じ URL で集まれるルームに、この話を読み込みます。作品を替えても
+        URL は変わりません。
+      </p>
       {options.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs leading-relaxed text-muted-foreground">
           常設ルームはまだありません。作るか、ほかの人の常設ルームの URL
