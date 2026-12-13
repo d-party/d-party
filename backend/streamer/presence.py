@@ -515,15 +515,21 @@ def server_time() -> int:
     return _millis(_client().time())
 
 
-def read_playback(room_id: object) -> tuple[Playback | None, int]:
+def read_playback(
+    room_id: object, *, alive_required: bool = False
+) -> tuple[Playback | None, int]:
     """``(再生状態, サーバー時刻 ms)``。状態の無いルームでは ``None``。
 
     時刻は Redis の ``TIME``。ワーカーや Pod の時計がずれていても、タイムラインの時刻は 1 つになる。
+    ``alive_required`` なら、ルームがここに無ければ（閉じた · 消えた）``RoomLostError``（同じ往復で確かめる）。
     """
     with _client().pipeline(transaction=False) as pipe:
         pipe.get(_playback(room_id))
         pipe.time()
-        raw, now = pipe.execute()
+        pipe.hexists(_meta(room_id), "alive")
+        raw, now, alive = pipe.execute()
+    if alive_required and not alive:
+        raise RoomLostError(str(room_id))
     return Playback.loads(raw), _millis(now)
 
 

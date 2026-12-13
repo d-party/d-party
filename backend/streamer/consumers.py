@@ -567,6 +567,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         self._entered = False
         # ルームにいない接続を閉じるタイマー（``_watch_idle``）。
         self._idle_watch: asyncio.Task | None = None
+        # 入っているルームが閉じていたことに気付き、知らせ（``room_deleted``）を待っている（``_room_gone``）。
+        self._room_gone_noticed = False
         # 接続元（``CF-Connecting-IP`` の単位）。ルームを作る回数を数える。無ければ数えない。
         self._client_key: str | None = None
         # action ごとの流量の上限。超えたことは action ごとに 1 回だけ記録する。
@@ -777,6 +779,8 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             await _close_abandoned_room(room, previous)
             raise
         await self._enter(room, user)
+        if request.fixed_code and await self._closed_before_entering(room, previous):
+            return
         logger.info(
             "room created",
             extra=self._log_fields(
@@ -800,6 +804,18 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
         await self._reply(self._setting)
         if previous is not None:
             await self._move_session(previous, room, user)
+
+    async def _closed_before_entering(self, room: Room, previous: Room | None) -> bool:
+        """読み込んだ常設ルームの集まりが、入り終える前に閉じられていた（URL の再発行など）なら、知らせて ``True``。
+
+        前の集まりは移す先が無くなったので、移さずに閉じる（いた人には ``room_deleted``）。
+        """
+        if await repository.room_exists(room):
+            return False
+        if previous is not None:
+            await _close_room(previous, reason="replaced")
+        await self._room_gone(room)
+        return True
 
     async def _load_fixed_room(
         self, request: CreateRequest, part_id: str
@@ -984,6 +1000,10 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
             return False
         user, previous = resumed
         await self._enter(room, user)
+        if not await repository.room_exists(room):
+            # 戻してから結び付くまでの間に閉じた（その知らせはグループに入る前に配られていた）。
+            await self._room_gone(room)
+            return True
         logger.info("user resumed", extra=self._log_fields(user, event="user_resumed"))
         # サーバーが切断に気付く前に戻ってきたのなら、古い接続がまだ生きている。後始末を
         # させずに閉じさせる（もう無い接続へ送っても、誰も受け取らないだけ）。
@@ -1088,17 +1108,20 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
     async def sync_request(self, room, user):
         """今の再生状態を返す。ホストには聞かず、サーバーが持つ状態から直接答える。
 
-        状態の無いルームでは何も返さない。
+        状態の無いルームでは何も返さない。閉じたルームなら ``RoomLostError``（``_room_gone``）。
         """
-        state, _ = await repository.read_playback(room)
+        state, _ = await repository.read_live_playback(room)
         if state is None:
             return
         await self._reply(SyncResponse(state=PlaybackState.of(state)))
 
     @_member_action(PingRequest)
     async def ping(self, room, user, request: PingRequest):
-        """サーバー時刻と今の rev を返す（時計の差の見積もりと、取りこぼしの検出）。"""
-        state, now_ms = await repository.read_playback(room)
+        """サーバー時刻と今の rev を返す（時計の差の見積もりと、取りこぼしの検出）。
+
+        閉じたルームなら ``RoomLostError``（``_room_gone``。ゲストは ping しか送らないことが多いので、ここで気付く）。
+        """
+        state, now_ms = await repository.read_live_playback(room)
         await self._reply(
             Pong(
                 client_time=request.echoed,
@@ -1371,20 +1394,37 @@ class BasePartyConsumer(AsyncJsonWebsocketConsumer):
                 room=room, event="room_closed", reason="presence_lost"
             ),
         )
-        await self._broadcast(
-            room, ServerMessage(message_type="room_deleted"), RoomSend
-        )
+        await _notify_room_deleted(room)
         return True
 
     async def _room_gone(self, room: Room) -> None:
         """入っているルームが閉じていた（在室情報が無い）。閉じて、まだなら知らせ、この接続をルームから外す。
 
         閉じたのが別の処理なら、その ``room_deleted`` を取りこぼしている（入室と閉じるのが行き違った ·
-        配るのに失敗した）。この接続へ直接知らせて外す（外さないと、閉じたルームに結び付いたまま残る）。
+        配るのに失敗した）。この接続にも知らせて外す（外さないと、閉じたルームに結び付いたまま残る）。
+        気付くのは 1 回だけ（知らせが届くまでの間の操作では、閉じ直さない）。
         """
-        if not await self._room_lost(room):
-            await self._reply(ServerMessage(message_type="room_deleted"))
-            await self._detach(room)
+        if self._room_gone_noticed:
+            return
+        await self._room_lost(room)
+        self._room_gone_noticed = True
+        # 閉じたのが自分なら全員へ配っている（自分にも届く）が、配れなかったときのために、自分の列にも積む
+        # （2 通目は外れた後に届くので ``room_send`` が捨てる）。この接続へ直接は送らない。先に積まれていた配信
+        # （常設ルームの ``room_moved`` など）より前に届けると、外れた後に届くそれらが捨てられて消える。
+        # 届けるのも外すのも ``room_send``。
+        try:
+            await self.channel_layer.send(
+                self.channel_name,
+                RoomSend(
+                    response=ServerMessage(message_type="room_deleted"),
+                    sender_channel_name="",
+                ).model_dump(mode="json"),
+            )
+        except Exception:
+            logger.exception(
+                "failed to notify a connection of its closed room",
+                extra=self._log_fields(room=room, event="room_notify_failed"),
+            )
 
     async def _leave(
         self, close_code: int | None = None, *, may_return: bool = False

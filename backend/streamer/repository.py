@@ -275,6 +275,12 @@ def read_playback(room: Room) -> tuple[Playback | None, int]:
     return presence.read_playback(room.room_id)
 
 
+@_redis_only
+def read_live_playback(room: Room) -> tuple[Playback | None, int]:
+    """``read_playback`` と同じ。ルームが閉じていたら（在室情報が無い）``presence.RoomLostError``。"""
+    return presence.read_playback(room.room_id, alive_required=True)
+
+
 @database_sync_to_async
 def follow_part(room: Room) -> None:
     """ルームの行の話（``Room.meta``。新しく入る人が飛ぶ先）を、今の再生状態の話に合わせる。

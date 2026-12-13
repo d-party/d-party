@@ -91,7 +91,13 @@ def delete_fixed_room(fixed: FixedRoom) -> None:
     オーナーの削除（REST API）と管理画面の削除の両方から呼ぶ。行を消すだけだと、集まりがふつうの
     ルームとして残り、いた人は常設ルームが消えたことを知らないまま見続ける。
     """
-    live = fixed_rooms.delete(fixed)
+    with transaction.atomic():
+        # 集まりは、ロックを取った後に読む（``rotate_fixed_room`` と同じ。読み込み · 「続きから」が新しく結び付けた
+        # 集まりを見落とさない）。もう消えていたら何もしない。
+        locked = FixedRoom.objects.select_for_update().filter(pk=fixed.pk).first()
+        if locked is None:
+            return
+        live = fixed_rooms.delete(locked)
     if live is not None:
         close_and_notify(
             live.room_id, service=live.service, reason="fixed_room_deleted"

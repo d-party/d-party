@@ -292,6 +292,59 @@ async def test_a_new_url_ends_the_session_so_its_room_id_tells_nothing(caplog):
 
 
 @ws
+async def test_a_first_session_closed_before_its_loader_enters_tells_the_loader(
+    monkeypatch,
+):
+    """前の集まりが無い読み込みでも、読み込んだ人が入り終える前に閉じられたら ``room_deleted`` を返す。"""
+    fixed = await database_sync_to_async(_fixed)()
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    loader = await connect()
+
+    assert await _load(loader, fixed.code) == {
+        "action": "server_message",
+        "message_type": "room_deleted",
+    }
+    await loader.disconnect()
+
+
+@ws
+async def test_a_session_closed_before_its_loader_enters_ends_both_sessions(
+    monkeypatch,
+):
+    """読み込んだ集まりが、読み込んだ人が入り終える前に閉じられたら（URL の再発行が重なった）、読み込んだ人へは
+    ``room_deleted`` を返す（想定外の例外で切らない）。前の集まりは移す先が無いので、移さずに閉じる。"""
+    fixed = await database_sync_to_async(_fixed)()
+    first_host = await connect()
+    first = await _load(first_host, fixed.code)
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        # 再発行が、新しい集まりを閉じた（読み込んだ人はまだ入っていない）。
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    loader = await connect()
+
+    second = await _load(loader, fixed.code)
+
+    assert second == {"action": "server_message", "message_type": "room_deleted"}
+    deleted = await recv_until(first_host, "server_message")
+    assert deleted["message_type"] == "room_deleted"
+    assert not await is_alive(first["room_id"])
+    await loader.disconnect()
+    await first_host.disconnect()
+
+
+@ws
 async def test_an_ordinary_room_says_nothing_about_fixed_rooms():
     host = await connect()
     await host.send_json_to(
@@ -1067,3 +1120,60 @@ class TestUrlReissueWithALiveSession:
         assert stored == {"code": results["code"], "session_id": None}
         assert stored["code"] != fixed.code
         assert not Room.objects.alive().filter(pk=room.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_deleting_closes_a_session_bound_while_waiting_for_the_lock():
+    """読み込み · 「続きから」が常設ルームの行を持っている間に削除が待ったら、その処理が結び付けた新しい集まりを
+    閉じる（見落とすと、常設ルームが消えたことを知らないまま見続ける人が残る）。"""
+    fixed = _fixed()
+    _session(fixed)
+    locked, release = threading.Event(), threading.Event()
+
+    def bind_a_new_session():
+        with transaction.atomic():
+            row = FixedRoom.objects.select_for_update().get(pk=fixed.pk)
+            locked.set()
+            release.wait(10)
+            room = AnimeRoomFactory(part_id="3")
+            presence.open_room(room.room_id, "3")
+            row.session = room
+            row.save(update_fields=["session"])
+            return room.room_id
+
+    results: dict[str, object] = {}
+    threads = [in_thread(bind_a_new_session, results, "bound")]
+    try:
+        assert locked.wait(10)
+        threads.append(
+            in_thread(
+                lambda: closing.delete_fixed_room(FixedRoom.objects.get(pk=fixed.pk)),
+                results,
+                "deleted",
+            )
+        )
+        wait_until_blocked(threads[1])
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(10)
+
+    assert not any(thread.is_alive() for thread in threads)
+    assert not FixedRoom.objects.filter(pk=fixed.pk).exists()
+    assert not Room.objects.alive().filter(pk=results["bound"]).exists()
+
+
+@pytest.mark.django_db
+def test_deleting_a_fixed_room_twice_does_nothing_the_second_time(monkeypatch):
+    """もう消えた常設ルームの削除（管理画面とオーナーの削除が重なった）は、何もしない。"""
+    fixed = _fixed()
+    closing.delete_fixed_room(FixedRoom.objects.get(pk=fixed.pk))
+    closed = []
+    monkeypatch.setattr(
+        closing, "close_and_notify", lambda *args, **kwargs: closed.append(args)
+    )
+
+    closing.delete_fixed_room(fixed)
+
+    assert closed == []
+    assert not FixedRoom.objects.filter(pk=fixed.pk).exists()

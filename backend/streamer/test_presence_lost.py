@@ -8,7 +8,9 @@ Redis は永続化していないので、再起動するとルームの在室�
 場合は ``test_reconnect.py`` が受け持つ。
 """
 
+import asyncio
 import logging
+import uuid
 
 import pytest
 from channels.db import database_sync_to_async
@@ -16,10 +18,11 @@ from channels.layers import get_channel_layer
 
 from . import consumers, presence, repository
 from .factories import anyone_in_any_room, stored_room
-from .format import HostSend, ServerMessage
+from .format import HostSend, RoomMoved, RoomSend, ServerMessage
 from .models import ANIME_STORE
 from .testing import (
     EACH_SERVICE,
+    SERVER_RESTART,
     connect,
     create,
     disconnect,
@@ -229,3 +232,159 @@ class TestMissedNotice:
         assert await spectator.receive_json_from() == ROOM_DELETED
         assert await received_before_a_rejection(spectator) == []
         await disconnect(spectator, *party.members)
+
+    async def test_a_queued_room_moved_still_arrives_before_the_notice(
+        self, monkeypatch
+    ):
+        """気付いたときに先に積まれていた配信（常設ルームの ``room_moved``）は、知らせより先に届く。
+
+        知らせが追い越すと、外れた後に届く ``room_moved`` は捨てられ、拡張機能は新しい集まりへ移れない。
+        """
+        party = await room_with_guests()
+        guest = party.guests[0]
+        layer = get_channel_layer()
+        channels = list(layer.groups[party.room_id])
+        started, proceed = asyncio.Event(), asyncio.Event()
+        apply_operation = repository.apply_operation
+
+        async def apply_once_the_move_is_queued(*args, **kwargs):
+            started.set()
+            await proceed.wait()
+            return await apply_operation(*args, **kwargs)
+
+        monkeypatch.setattr(
+            repository, "apply_operation", apply_once_the_move_is_queued
+        )
+        await database_sync_to_async(repository.close_room_now)(party.room_id)
+
+        await send_action(guest, "video_operation", operation="play", option=PLAYING)
+        # ゲストの操作を処理している間に、前の集まりの全員へ ``room_moved`` が積まれる。
+        await started.wait()
+        moved = RoomMoved(
+            service="anime-store",
+            part_id="2",
+            room_id=uuid.uuid4(),
+            title="第2話",
+            user=party.created["user"],
+        )
+        for channel in channels:
+            await layer.send(
+                channel,
+                RoomSend(response=moved, sender_channel_name="").model_dump(
+                    mode="json"
+                ),
+            )
+        proceed.set()
+
+        assert (await guest.receive_json_from())["action"] == "room_moved"
+        assert await guest.receive_json_from() == ROOM_DELETED
+        await party.close()
+
+    async def test_a_guest_that_only_pings_is_told(self):
+        """ゲストがふだん送るのは ``ping`` だけ。``ping`` でもルームが無いと気付く。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+        await database_sync_to_async(repository.close_room_now)(party.room_id)
+
+        await send_action(guest, "ping", client_time=1.0)
+
+        assert await guest.receive_json_from() == ROOM_DELETED
+        await party.close()
+
+    async def test_a_member_coming_back_as_the_room_closes_is_told(self, monkeypatch):
+        """切断から戻す（``resume_token``）のと閉じるのが行き違ったら、入室の応答の代わりに ``room_deleted`` を返す。"""
+        party = await room_with_guests()
+        await party.guests[0].disconnect(code=SERVER_RESTART)
+        resume_user = repository.resume_user
+
+        async def resume_then_close(room, token, conn):
+            resumed = await resume_user(room, token, conn)
+            await database_sync_to_async(repository.close_room_now)(room.room_id)
+            return resumed
+
+        monkeypatch.setattr(repository, "resume_user", resume_then_close)
+        back = await connect()
+
+        await send_action(
+            back,
+            "join",
+            room_id=party.room_id,
+            user_name="guest",
+            resume_token=party.joined[0]["resume_token"],
+        )
+
+        assert await back.receive_json_from() == ROOM_DELETED
+        assert await received_before_a_rejection(back) == []
+        await disconnect(back, party.host)
+
+    async def test_the_notice_reaches_the_connection_that_closed_it_even_if_the_broadcast_fails(
+        self, monkeypatch, caplog
+    ):
+        """在室情報が消えたルームを閉じた接続は、全員へ配るのに失敗しても（記録だけ残す）、自分には知らせを受けて外れる。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+        presence._client().delete(*presence._keys(party.room_id))
+
+        async def failing_group_send(*args, **kwargs):
+            raise ConnectionError("channel layer is down")
+
+        monkeypatch.setattr(consumers, "_group_send", failing_group_send)
+
+        await send_action(guest, "video_operation", operation="play", option=PLAYING)
+
+        assert await guest.receive_json_from() == ROOM_DELETED
+        assert not await is_alive(party.room_id)
+        assert [r.levelname for r in events(caplog, "room_notify_failed")] == ["ERROR"]
+        await party.close()
+
+    async def test_the_room_is_noticed_once_until_the_notice_arrives(self, monkeypatch):
+        """知らせが届くまでの間に続けて操作しても、閉じ直す（DB のトランザクション）のは 1 回だけ。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+        await database_sync_to_async(repository.close_room_now)(party.room_id)
+        closed: list[object] = []
+        close_room = repository.close_room
+
+        async def counting_close_room(room):
+            closed.append(room.room_id)
+            return await close_room(room)
+
+        monkeypatch.setattr(repository, "close_room", counting_close_room)
+
+        for _ in range(3):
+            await send_action(
+                guest, "video_operation", operation="play", option=PLAYING
+            )
+
+        assert await guest.receive_json_from() == ROOM_DELETED
+        assert await received_before_a_rejection(guest) == []
+        assert len(closed) == 1
+        await party.close()
+
+    async def test_a_notice_that_cannot_be_queued_is_only_logged(
+        self, monkeypatch, caplog
+    ):
+        """チャンネルレイヤが落ちていて、全員への知らせも自分への知らせも積めなくても、記録するだけで接続は落とさない。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+        presence._client().delete(*presence._keys(party.room_id))
+        layer = get_channel_layer()
+        send = layer.send
+
+        async def failing_group_send(*args, **kwargs):
+            raise ConnectionError("channel layer is down")
+
+        async def send_except_notices(channel, message):
+            if message.get("type") == "room_send":
+                raise ConnectionError("channel layer is down")
+            return await send(channel, message)
+
+        monkeypatch.setattr(consumers, "_group_send", failing_group_send)
+        monkeypatch.setattr(layer, "send", send_except_notices)
+
+        await send_action(guest, "video_operation", operation="play", option=PLAYING)
+
+        assert await received_before_a_rejection(guest) == []
+        assert not await is_alive(party.room_id)
+        assert len(events(caplog, "room_notify_failed")) == 2
+        await party.close()
