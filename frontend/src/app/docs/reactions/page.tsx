@@ -139,8 +139,8 @@ export default function ReactionsPage(): React.JSX.Element {
             }
           >
             <p>
-              ツールバーの d-party
-              のアイコンを押し、笑顔のアイコンのタブを選びます。
+              ツールバーの d-party のアイコンを押し、上に並ぶタブから{" "}
+              <Ui>リアクション</Ui> を選びます。
             </p>
           </Step>
           <Step
