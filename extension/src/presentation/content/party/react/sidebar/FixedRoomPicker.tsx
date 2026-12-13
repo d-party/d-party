@@ -352,7 +352,7 @@ function CreateFixedRoomForm({
             form.reset();
           }}
         >
-          やめる
+          キャンセル
         </Button>
         <Button
           type="submit"
@@ -363,7 +363,7 @@ function CreateFixedRoomForm({
           {form.busy ? (
             <LoaderCircle className="animate-spin" aria-hidden />
           ) : null}
-          作る
+          作成
         </Button>
       </div>
     </form>
@@ -414,7 +414,7 @@ function ConfirmReplace({
           差し替えて読み込む
         </Button>
         <Button variant="outline" className="w-full" onClick={onCancel}>
-          やめる
+          キャンセル
         </Button>
       </div>
     </div>

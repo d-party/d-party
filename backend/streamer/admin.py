@@ -171,7 +171,7 @@ class FixedRoomAdmin(ModelAdmin):
     list_select_related = ("session",)
     search_fields = ("name", "code")
     ordering = ("-created_at",)
-    # コードは共有 URL として配られている（作り直すのはオーナーの「URL の作り直し」だけ）。
+    # コードは共有 URL として配られている（変えるのはオーナーの「URL を再発行」だけ）。
     readonly_fields = (
         "code",
         "owner_key_hash",

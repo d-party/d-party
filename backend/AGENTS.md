@@ -213,7 +213,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   - **オーナー**: 拡張機能が作る匿名の鍵（32 バイトの乱数の base64url。`chrome.storage.sync`）。REST は
     `X-Owner-Key` ヘッダーで受け、DB には SHA-256（`owner_key_hash`）だけを持つ。鍵も常設ルームのコードもログに
     出さない（ログは `fixed_room_id`）。1 つの鍵で `MAX_FIXED_ROOMS_PER_OWNER`（5）まで（鍵ごとの
-    `pg_advisory_xact_lock` で、同時に作っても超えない）。作る · 変える · URL の作り直し · 履歴の消去 · 削除は
+    `pg_advisory_xact_lock` で、同時に作っても超えない）。作る · 変える · URL の再発行 · 履歴の消去 · 削除は
     オーナーだけ。読む · 続きからは、コードを知っていれば誰でもできる。
   - 削除は論理削除にしない（履歴ごと消す。プライバシーポリシーの約束）。続いていた集まりは閉じて `room_deleted` を配る。
     オーナーの削除（REST API）も管理画面の削除（1 件 · 一覧でまとめて）も `closing.delete_fixed_room` を通す。
@@ -228,7 +228,7 @@ Helm が Service 名 `<release>-django` を渡す）。
     `create` / `join` の応答の `fixed_room` にも載せる（共有パネルに出す）。
   - 画面での呼び名は「常設ルーム」。コード · API · 表の名前は fixed room のまま（`FixedRoom` · `/fixed-rooms`）。
     管理画面のサイドバーの「同時視聴」に一覧がある。コードは管理画面でも読むだけ（共有 URL として配られている。
-    変えるのはオーナーの「URL の作り直し」だけ）。
+    変えるのはオーナーの「URL を再発行」だけ）。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、
   `admin_logically_deleted` / `admin_revived`（`model` · `count` · `pks`（100 件まで）· `admin_user_id`）で記録する。

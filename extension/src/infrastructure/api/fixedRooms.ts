@@ -78,7 +78,7 @@ function toOption(
 
 /**
  * 読み込み先の一覧（自分がオーナーの常設ルームと、入ったことのある常設ルーム）。取れなければ
- * null。覚えていた常設ルームが消えていたら（削除 · URL の作り直し）、一覧には出さない。
+ * null。覚えていた常設ルームが消えていたら（削除 · URL の再発行）、一覧には出さない。
  */
 export async function fetchFixedRoomOptions(): Promise<
   FixedRoomOption[] | null

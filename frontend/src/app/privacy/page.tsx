@@ -305,7 +305,7 @@ export default function PrivacyPage(): React.JSX.Element {
             <p>
               常設ルームの URL
               を知っている人は、拡張機能が無くても、ロビーでその常設ルームの名前・アイコン・状態（視聴中の人数）・しおり・視聴の履歴を閲覧できます。オーナーは
-              URL を作り直して、前の URL を使えなくできます。
+              URL を再発行して、前の URL を使えなくできます。
             </p>
 
             <H3 no="2.4">{phrases("自動的に", "取得される", "情報")}</H3>
@@ -467,7 +467,7 @@ export default function PrivacyPage(): React.JSX.Element {
               <li>
                 <strong>常設ルームの削除</strong>:
                 オーナーは、本拡張機能の設定の「常設ルーム」から、常設ルームの削除・視聴の履歴の消去・しおりの解除・URL
-                の作り直しができます。オーナーの鍵を失ったなどで操作できない場合は、GitHub
+                の再発行ができます。オーナーの鍵を失ったなどで操作できない場合は、GitHub
                 Issue でご連絡ください（常設ルームの URL は Issue
                 に書かないでください。連絡の方法をご案内します）。
               </li>

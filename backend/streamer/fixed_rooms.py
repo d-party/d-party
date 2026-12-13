@@ -279,7 +279,7 @@ def clear_bookmark(fixed: FixedRoom) -> None:
 
 
 def rotate(fixed: FixedRoom) -> FixedRoom:
-    """URL（コード）を作り直す。前の URL では入れなくなる（続いている集まりの人はそのまま）。"""
+    """URL（コード）を再発行する。前の URL では入れなくなる（続いている集まりの人はそのまま）。"""
 
     def assign() -> FixedRoom:
         fixed.code = new_fixed_room_code()
