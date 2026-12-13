@@ -1,343 +1,332 @@
-"""壊れたフレームを受けた consumer が、退室の後始末をしてから接続を閉じることのテスト。
+"""action のメッセージとして読めないフレームと、受け付けない action の扱い。
 
-基底クラスは ``handle_action`` より前に例外を投げるので、``receive`` で受け止めないと
-``disconnect`` が呼ばれず、在室者の行が alive のまま残る（幽霊の参加者）。
+壊れたフレーム（JSON として読めない · オブジェクトでない · バイナリ · 大きすぎる）は振り分け
+（``receive_json``）より前で落ちるので、``BasePartyConsumer.receive`` が退室の後始末をしてから 1008 で
+閉じる。受け止めないと ``disconnect`` が呼ばれず、在室者が Redis に残る（幽霊の参加者）。未知の action と
+action の無いメッセージは、エラーを返すだけで切らない。
+
+受け付けなかったメッセージのログ · 検証エラーと想定外の例外の後始末は ``test_error_logs.py``、文字列の
+長さの上限は ``test_input_limits.py`` が受け持つ。
 """
 
 import logging
 import uuid
 from types import SimpleNamespace
+from unittest.mock import ANY
 
 import pytest
-from channels.db import database_sync_to_async
-from channels.testing import WebsocketCommunicator
+from channels.layers import get_channel_layer
 
-from . import consumers
+from . import consumers, presence
 from .consumers import (
-    CLOSE_INTERNAL_ERROR,
     CLOSE_POLICY_VIOLATION,
     MAX_FRAME_LENGTH,
     AnimePartyConsumer,
 )
-from .factories import CREATE_OPTION, anyone_in_any_room, is_in_any_room
-from .models import Room
+from .factories import is_in_any_room
+from .format import RoomSend, ServerMessage
+from .testing import (
+    EACH_SERVICE,
+    connect,
+    create,
+    drain,
+    events,
+    is_alive,
+    received_before_a_reaction,
+    recv_all,
+    room_with_guests,
+    round_trip,
+    send_action,
+    spectate,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-OPTION = {"time": 1.5, "src": None, "paused": False, "rate": 1, "part_id": "1"}
+CLOSED_BY_POLICY = {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
 
 
-@pytest.fixture(autouse=True)
-def forget_pending_room_deletes():
-    yield
-    consumers._pending_room_deletes.clear()
+def _padded(length: int) -> str:
+    """``length`` 文字ちょうどの、正しい ``user_list`` のフレーム。"""
+    head, tail = '{"action": "user_list", "pad": "', '"}'
+    return head + "a" * (length - len(head) - len(tail)) + tail
 
 
-async def _connect() -> WebsocketCommunicator:
-    communicator = WebsocketCommunicator(
-        AnimePartyConsumer.as_asgi(), "/anime-store/party/"
-    )
-    connected, _ = await communicator.connect()
-    assert connected
-    return communicator
-
-
-async def _recv_until(communicator, action: str) -> dict:
-    while True:
-        message = await communicator.receive_json_from()
-        if message["action"] == action:
-            return message
-
-
-async def _recv_all(communicator, *actions: str) -> None:
-    """``actions`` がすべて届くまで受け取る（届く順は channel layer しだい）。"""
-    pending = set(actions)
-    while pending:
-        pending.discard((await communicator.receive_json_from())["action"])
-
-
-@database_sync_to_async
-def _is_alive(model, pk) -> bool:
-    return model.objects.alive().filter(pk=pk).exists()
-
-
-async def _room_with_guest():
-    """ホストとゲストが入ったルーム。入室で届くメッセージは受け取り済みで返す。"""
-    host = await _connect()
-    await host.send_json_to(
-        {
-            "action": "create",
-            "option": CREATE_OPTION,
-            "user_name": "host",
-            "part_id": "1",
-            "request_id": 1,
-        }
-    )
-    created = await _recv_until(host, "create")
-    await _recv_all(host, "user_list", "room_setting")
-    guest = await _connect()
-    await guest.send_json_to(
-        {
-            "action": "join",
-            "room_id": created["room_id"],
-            "user_name": "guest",
-            "request_id": 1,
-        }
-    )
-    joined = await _recv_until(guest, "join")
-    await _recv_all(guest, "user_list", "room_setting")
-    await _recv_all(host, "user_add", "user_list")
-    return host, created, guest, joined["user"]
-
-
-MALFORMED_TEXT = {
-    # 空のテキストフレームは WebsocketCommunicator.send_to で送れないので、生の ASGI で送る。
-    "empty": "",
-    "not_json": "not json",
-    "array": "[1, 2]",
-    "string": '"join"',
-    "number": "1",
+# ASGI の ``websocket.receive`` の中身。空のテキストは ``send_to`` で送れないので、どれも生の ASGI で送る。
+MALFORMED_FRAMES = {
+    "empty": {"text": ""},
+    "not_json": {"text": "not json"},
+    "array": {"text": "[1, 2]"},
+    "string": {"text": '"join"'},
+    "number": {"text": "1"},
     # Python の json は 4300 桁を超える整数を ValueError にする。
-    "huge_integer": "1" * 5000,
-    "unterminated_nesting": "[" * 50_000,
-    "oversized": '{"action": "user_list", "pad": "' + "a" * MAX_FRAME_LENGTH + '"}',
-    # ハンドラへ **content で展開すると、引数の束縛で TypeError になる。
-    "self_key": '{"action": "user_list", "self": 1}',
-    # available_actions の検索で TypeError（unhashable）になる。
-    "non_string_action": '{"action": {"a": 1}}',
+    "huge_integer": {"text": "1" * 5000},
+    "unterminated_nesting": {"text": "[" * 50_000},
+    "one_over_the_limit": {"text": _padded(MAX_FRAME_LENGTH + 1)},
+    # ハンドラへ ``**content`` で展開すると、引数の束縛で TypeError になる。
+    "self_key": {"text": '{"action": "user_list", "self": 1}'},
+    # ``available_actions`` の検索で TypeError（unhashable）になる。
+    "object_action": {"text": '{"action": {"a": 1}}'},
+    # action の無いメッセージ（405 を返して切らない）とは別に、文字列でない action は壊れたものとして扱う。
+    "null_action": {"text": '{"action": null}'},
+    "binary": {"bytes": b"\x00\x01"},
 }
 
 
-@pytest.mark.parametrize("text", MALFORMED_TEXT.values(), ids=MALFORMED_TEXT.keys())
-async def test_malformed_text_frame_removes_the_sender_and_closes(text):
-    host, created, guest, guest_user = await _room_with_guest()
+class TestMalformedFrames:
+    """読めないフレームを送った接続は、退室の後始末をしてから 1008 で閉じる。
 
-    await guest.send_input({"type": "websocket.receive", "text": text})
+    1008 は自分から去ったのと同じく即退室で、離席にはしない（戻ってきても同じフレームを送るだけ）。
+    """
 
-    closed = await guest.receive_output()
-    assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
-    left = await _recv_until(host, "leave")
-    assert left["user"]["user_id"] == guest_user["user_id"]
-    user_list = await _recv_until(host, "user_list")
-    assert [user["user_name"] for user in user_list["user_list"]] == ["host"]
-    assert not is_in_any_room(guest_user["user_id"])
-    assert await _is_alive(Room, created["room_id"])
-    await host.disconnect()
-
-
-async def test_binary_frame_removes_the_sender_and_closes():
-    host, _, guest, guest_user = await _room_with_guest()
-
-    await guest.send_to(bytes_data=b"\x00\x01")
-
-    closed = await guest.receive_output()
-    assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
-    assert not is_in_any_room(guest_user["user_id"])
-    await host.disconnect()
-
-
-@pytest.mark.parametrize("time", ["NaN", "Infinity", "-Infinity", "1e999"])
-async def test_non_finite_time_is_rejected_instead_of_relayed(time):
-    """NaN / Infinity は送り直すと JSON にならず、受け手がフレームごと捨てる。"""
-    host, _, guest, guest_user = await _room_with_guest()
-    option = '{"time": %s, "src": null, "paused": false, "rate": 1, "part_id": "1"}'
-
-    await guest.send_to(
-        text_data='{"action": "video_operation", "operation": "seeked", '
-        f'"option": {option % time}, "request_id": 2}}'
+    @pytest.mark.parametrize(
+        "frame", MALFORMED_FRAMES.values(), ids=MALFORMED_FRAMES.keys()
     )
+    async def test_the_sender_leaves_at_once(self, frame):
+        """送ったゲストはすぐ退室し、ほかの人へ ``leave`` と一覧が届く。ルームは続く。"""
+        party = await room_with_guests()
+        guest_id = party.joined[0]["user"]["user_id"]
 
-    closed = await guest.receive_output()
-    assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
-    # ホストに届くのは退室の知らせで、壊れた video_operation ではない。
-    assert (await host.receive_json_from())["action"] == "leave"
-    assert not is_in_any_room(guest_user["user_id"])
-    await host.disconnect()
+        await party.guests[0].send_input({"type": "websocket.receive", **frame})
 
+        assert await party.guests[0].receive_output() == CLOSED_BY_POLICY
+        left, listed = await recv_all(party.host, "leave", "user_list")
+        assert left["user"]["user_id"] == guest_id
+        assert [user["user_name"] for user in listed["user_list"]] == ["host"]
+        assert not is_in_any_room(guest_id)
+        assert await is_alive(party.room_id)
+        await party.host.disconnect()
 
-async def test_frames_after_the_close_are_ignored():
-    """閉じた後に処理されたフレームで、二重に閉じたり退室し直したりしない。"""
-    host, _, guest, _ = await _room_with_guest()
+    @EACH_SERVICE
+    async def test_the_host_sending_one_hands_over_the_host_role(self, consumer):
+        """ホストが送ったら、残った人へホストを渡す（ホスト不在のルームを残さない）。"""
+        party = await room_with_guests(consumer=consumer)
+        guest = party.guests[0]
 
-    await guest.send_to(text_data="not json")
-    await guest.send_to(text_data="still not json")
-    await guest.send_json_to({"action": "user_list", "request_id": 2})
+        await party.host.send_to(text_data="not json")
 
-    closed = await guest.receive_output()
-    assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
-    assert await guest.receive_nothing()
-    await _recv_until(host, "leave")
-    await host.disconnect()
+        assert await party.host.receive_output() == CLOSED_BY_POLICY
+        changed, left, listed = await recv_all(
+            guest, "server_message", "leave", "user_list"
+        )
+        assert changed["message_type"] == "host_change"
+        assert left["user"]["user_id"] == party.created["user"]["user_id"]
+        assert [(u["user_name"], u["is_host"]) for u in listed["user_list"]] == [
+            ("guest", True)
+        ]
+        await guest.disconnect()
 
+    async def test_a_connection_not_in_a_room_is_just_closed(self):
+        """入室前の接続も同じく 1008 で閉じる（後始末するものが無くても落ちない）。"""
+        communicator = await connect()
 
-async def test_malformed_frame_before_entering_a_room_just_closes():
-    communicator = await _connect()
+        await communicator.send_to(text_data="not json")
 
-    await communicator.send_to(text_data="not json")
+        assert await communicator.receive_output() == CLOSED_BY_POLICY
 
-    closed = await communicator.receive_output()
-    assert closed == {"type": "websocket.close", "code": CLOSE_POLICY_VIOLATION}
-    assert not anyone_in_any_room()
+    async def test_a_spectator_is_closed_without_touching_the_room(self):
+        """観覧の接続は在室者ではないので、閉じてもルームの人数 · 一覧は変わらず、何も配らない。
 
+        後始末は観覧の接続として終える（在室者の後始末へ進むと、在室者が無いので例外で落ちる）。
+        """
+        host = await connect()
+        created = await create(host)
+        viewer = await connect()
+        await spectate(viewer, created["room_id"])
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        '{"action": "user_list", "pad": "'
-        + "a" * (MAX_FRAME_LENGTH - len('{"action": "user_list", "pad": ""}'))
-        + '"}',
-        # 上限の内側なら、深い入れ子でも普通のメッセージとして扱う。
-        '{"action": "user_list", "pad": ' + "[" * 30_000 + "]" * 30_000 + "}",
-    ],
-    ids=["at_the_limit", "deep_nesting"],
-)
-async def test_valid_frames_within_the_limit_are_handled(text):
-    host, _, guest, _ = await _room_with_guest()
-    assert len(text) <= MAX_FRAME_LENGTH
+        await viewer.send_to(text_data="not json")
 
-    await guest.send_to(text_data=text)
-
-    assert (await guest.receive_json_from())["action"] == "user_list"
-    await host.disconnect()
-    await guest.disconnect()
-
-
-async def test_missing_action_keeps_the_connection():
-    """action の無いメッセージはエラー応答を返すだけで、切らない。"""
-    host, _, guest, guest_user = await _room_with_guest()
-
-    await guest.send_json_to({"request_id": 2})
-
-    reply = await guest.receive_json_from()
-    assert reply["errors"]
-    assert is_in_any_room(guest_user["user_id"])
-    await host.disconnect()
-    await guest.disconnect()
+        assert await viewer.receive_output() == CLOSED_BY_POLICY
+        # consumer が例外で落ちていれば、ここでその例外が出る。
+        await viewer.disconnect()
+        assert await drain(host) == []
+        assert [m["user_name"] for m in presence.list_members(created["room_id"])] == [
+            "host"
+        ]
+        await host.disconnect()
 
 
-async def test_an_exception_escaping_receive_json_still_cleans_up(monkeypatch):
-    """上で弾けなかった例外も、受け皿の handle_exception を通って後始末する。
+class TestFrameLength:
+    """上限（``MAX_FRAME_LENGTH`` 文字）の内側のフレームは、ふつうのメッセージとして読む。
 
-    こちらの不具合（1011）なので、すぐには退室させず離席にする。戻らなければ掃除が退室させる。
+    1 文字超えたものは ``TestMalformedFrames`` の ``one_over_the_limit``。
     """
-    host, _, guest, guest_user = await _room_with_guest()
-    monkeypatch.setattr(consumers, "AWAY_GRACE_SECONDS", -1.0)
 
-    async def broken(self, content, **kwargs):
-        raise RuntimeError("boom")
+    @pytest.mark.parametrize(
+        "text",
+        [
+            _padded(MAX_FRAME_LENGTH),
+            '{"action": "user_list", "pad": ' + "[" * 30_000 + "]" * 30_000 + "}",
+        ],
+        ids=["at_the_limit", "deep_nesting"],
+    )
+    async def test_a_frame_within_the_limit_is_handled(self, text):
+        """上限ちょうどの長さ · 深い入れ子でも、上限の内側なら答える。"""
+        party = await room_with_guests()
+        assert len(text) <= MAX_FRAME_LENGTH
 
-    monkeypatch.setattr(AnimePartyConsumer, "receive_json", broken)
-    await guest.send_json_to({"action": "user_list", "request_id": 2})
+        await party.guests[0].send_to(text_data=text)
 
-    closed = await guest.receive_output()
-    assert closed == {"type": "websocket.close", "code": CLOSE_INTERNAL_ERROR}
-    assert is_in_any_room(guest_user["user_id"])
-    await consumers.sweep_away()
-    await _recv_until(host, "leave")
-    assert not is_in_any_room(guest_user["user_id"])
-    await host.disconnect()
-
-
-async def test_an_error_while_cleaning_up_is_logged_once(monkeypatch, caplog):
-    """切断済みの相手への close が落ちても、受け皿で二重に記録・後始末しない。"""
-    host, _, guest, guest_user = await _room_with_guest()
-    monkeypatch.setattr(consumers, "AWAY_GRACE_SECONDS", -1.0)
-
-    class ClientDisconnectedError(OSError):
-        pass
-
-    async def gone(self, *args, **kwargs):
-        raise ClientDisconnectedError
-
-    # どちらもゲストの接続しか呼ばない（ホストへの配信は group の送信で、close もしない）。
-    # monkeypatch.undo() は conftest の差し替え（偽の Redis など）まで戻すので使わない。
-    with monkeypatch.context() as patch:
-        patch.setattr(AnimePartyConsumer, "_reply", gone)
-        patch.setattr(AnimePartyConsumer, "close", gone)
-        await guest.send_json_to({"action": "user_list", "request_id": 2})
-
-        with pytest.raises(ClientDisconnectedError):
-            await guest.receive_output()
-        errors = [r for r in caplog.records if r.levelname == "ERROR"]
-        assert len(errors) == 1
-        await consumers.sweep_away()
-        left = await _recv_until(host, "leave")
-        assert left["user"]["user_id"] == guest_user["user_id"]
-        assert not is_in_any_room(guest_user["user_id"])
-    await host.disconnect()
+        assert (await party.guests[0].receive_json_from())["action"] == "user_list"
+        await party.close()
 
 
-async def test_envelopes_without_a_handler_are_dropped(monkeypatch, caplog):
-    """受け口の無い型の配信は、捨てて記録する（接続を落とさない）。
+class TestNonFiniteNumbers:
+    """JSON に無い数（NaN · Infinity）は、受け付けずに検証エラーとして閉じる。
 
-    デプロイの途中は、前の版の Pod が消した型（``user_send`` など）を、次の版の Pod が足した型を
-    流してくる。記録は型ごとに 1 回だけ。受け口のある型は、これまでどおり受け口へ渡す。
+    Python の json は読めてしまうが、送り直すと JSON にならず、受け手の ``JSON.parse`` がフレームごと捨てる。
     """
-    caplog.set_level(logging.WARNING, logger="streamer.consumers")
-    consumer = AnimePartyConsumer()
-    consumer.channel_name = "self"
-    sent = []
 
-    async def record(self, content, close=False):
-        sent.append(content)
+    @pytest.mark.parametrize("time", ["NaN", "Infinity", "-Infinity", "1e999"])
+    async def test_is_rejected_instead_of_relayed(self, time):
+        """``option.time`` が有限でない操作は配らず、送った人を退室させる。"""
+        party = await room_with_guests()
+        option = '{"time": %s, "src": null, "paused": false, "rate": 1, "part_id": "1"}'
 
-    monkeypatch.setattr(AnimePartyConsumer, "send_json", record)
-    dropped = {
-        "response": {"action": "sync_response"},
-        "sender_channel_name": "other",
-    }
+        await party.guests[0].send_to(
+            text_data='{"action": "video_operation", "operation": "seeked", '
+            f'"option": {option % time}, "request_id": 2}}'
+        )
 
-    await consumer.dispatch({"type": "user_send", **dropped})
-    await consumer.dispatch({"type": "user_send", **dropped})
-    await consumer.dispatch({"type": "x" * 100, **dropped})
-    assert sent == []
-    logged = [
-        r.envelope
-        for r in caplog.records
-        if getattr(r, "event", None) == "unknown_envelope"
-    ]
-    assert logged == ["user_send", "x" * 64]
+        assert await party.guests[0].receive_output() == CLOSED_BY_POLICY
+        # ゲストからホストへ届くものは送った順に並ぶ。最初が退室の知らせなら、操作は配られていない。
+        assert (await party.host.receive_json_from())["action"] == "leave"
+        assert not is_in_any_room(party.joined[0]["user"]["user_id"])
+        await party.host.disconnect()
 
-    await consumer.dispatch(
-        {
-            "type": "room_send",
+
+class TestFramesAfterTheClose:
+    """閉じた後も、同じ読み込みで届いていたフレームは処理されうる。それで二重に閉じたり記録したりしない。"""
+
+    async def test_are_ignored(self, caplog):
+        """閉じた後のフレームは、壊れていても正しくても捨てる。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        await guest.send_to(text_data="not json")
+        await guest.send_to(text_data="still not json")
+        await send_action(guest, "user_list")
+
+        assert await guest.receive_output() == CLOSED_BY_POLICY
+        # フレームは届いた順に処理されるので、切断が処理し終えたら、その前のフレームも処理し終えている。
+        await guest.disconnect()
+        assert await guest.receive_nothing()
+        assert len(events(caplog, "malformed_frame")) == 1
+        await party.host.disconnect()
+
+
+class TestUnknownActions:
+    """``@action()`` の付いていない名前と action の無いメッセージには 405 を返し、切らない。
+
+    応答の形 ``{"errors", "data", "action", "response_status", "request_id"}`` は、以前使っていた
+    djangochannelsrestframework のものを引き継いでいる。
+    """
+
+    @pytest.mark.parametrize(
+        "fields",
+        [{"action": "teleport"}, {}],
+        ids=["unknown_action", "missing_action"],
+    )
+    async def test_get_an_error_reply_and_keep_the_connection(self, fields):
+        """エラーを本人へ返すだけで、退室させず、ほかの人へは何も配らない。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        await guest.send_json_to({**fields, "request_id": 7})
+
+        assert await guest.receive_json_from() == {
+            "errors": [ANY],
+            "data": None,
+            "action": fields.get("action"),
+            "response_status": 405,
+            "request_id": 7,
+        }
+        # 続けて送ったメッセージにも答える（接続は生きている）。
+        await round_trip(guest)
+        assert is_in_any_room(party.joined[0]["user"]["user_id"])
+        assert await received_before_a_reaction(guest, party.host) == []
+        await party.close()
+
+    async def test_methods_that_are_not_actions_cannot_be_called(self):
+        """consumer のほかのメソッド（配信の受け口 · 切断の処理など）は、名前を送っても呼べない。"""
+        party = await room_with_guests()
+        guest = party.guests[0]
+
+        for name in ("room_send", "host_send", "superseded", "disconnect", "_leave"):
+            await send_action(guest, name, response={"action": "room_deleted"})
+
+            reply = await guest.receive_json_from()
+            assert (reply["action"], reply["response_status"]) == (name, 405), name
+        await round_trip(guest)
+        assert is_in_any_room(party.joined[0]["user"]["user_id"])
+        assert await received_before_a_reaction(guest, party.host) == []
+        await party.close()
+
+
+class TestChannelEnvelopes:
+    """channel layer から届く配信（封筒の ``type`` がハンドラ名）の受け止め方。"""
+
+    async def test_an_envelope_without_a_handler_is_dropped_and_logged_once(
+        self, caplog
+    ):
+        """受け口の無い型は、接続を落とさずに捨て、型ごとに 1 回だけ記録する。
+
+        デプロイの途中は新旧の Pod が同じグループにいて、片方の版にしか無い型（消した型 · 足した型）が届く。
+        Channels の既定では、後始末（``disconnect``）なしに接続が落ちる。
+        """
+        caplog.set_level(logging.WARNING, logger="streamer.consumers")
+        host = await connect()
+        created = await create(host)
+        layer = get_channel_layer()
+        dropped = {"response": {"action": "user_add"}, "sender_channel_name": ""}
+
+        for envelope in ("user_send", "user_send", "x" * 65):
+            await layer.group_send(created["room_id"], {"type": envelope, **dropped})
+        # 受け口のある型。グループの配信は届いた順に処理されるので、これが届けば前の 3 つも処理し終えている。
+        sentinel = RoomSend(
+            response=ServerMessage(message_type="host_change"), sender_channel_name=""
+        )
+        await layer.group_send(created["room_id"], sentinel.model_dump(mode="json"))
+
+        assert await host.receive_json_from() == {
+            "action": "server_message",
+            "message_type": "host_change",
+        }
+        assert [r.envelope for r in events(caplog, "unknown_envelope")] == [
+            "user_send",
+            "x" * consumers.MAX_LOGGED_ACTION_LENGTH,
+        ]
+        await host.disconnect()
+
+    @pytest.mark.parametrize(
+        "handler", ["room_send", "setting_send", "group_send", "host_send"]
+    )
+    async def test_nothing_is_sent_after_the_close(self, handler, monkeypatch):
+        """閉じた後に届いた配信は送らない（ASGI サーバは close の後の send を例外にする）。
+
+        閉じた後にだけ届く状況は WebSocket 越しには作れないので、consumer を直に呼ぶ。ほかの条件では
+        送る状態（送り主は別 · この接続がホスト）にしておき、止めているのが閉じたことだけだと確かめる。
+        """
+        consumer = AnimePartyConsumer()
+        consumer.channel_name = "self"
+        consumer._user = SimpleNamespace(user_id=uuid.uuid4(), is_host=True)
+        sent = []
+
+        async def record(self, content, close=False):
+            sent.append(content)
+
+        async def refresh(*args, **kwargs):
+            return None
+
+        monkeypatch.setattr(AnimePartyConsumer, "send_json", record)
+        monkeypatch.setattr(consumers.repository, "refresh", refresh)
+        message = {
             "response": {"action": "room_setting"},
             "sender_channel_name": "other",
         }
-    )
-    assert sent == [{"action": "room_setting"}]
 
+        await getattr(consumer, handler)(message)
+        assert len(sent) == 1, "閉じる前は送る（前提の確認）"
 
-@pytest.mark.parametrize(
-    "handler", ["room_send", "setting_send", "group_send", "host_send"]
-)
-async def test_channel_messages_after_the_close_are_not_sent(handler, monkeypatch):
-    """close の後に届いた配信は送らない（ASGI サーバは close の後の send を例外にする）。
-
-    ほかの条件では送る状態（送り主は別・宛先はこの接続のホスト）にしておき、
-    止めているのが ``_closing`` だけであることを確かめる。
-    """
-    consumer = AnimePartyConsumer()
-    consumer.channel_name = "self"
-    consumer._user = SimpleNamespace(user_id=uuid.uuid4(), is_host=True)
-    sent = []
-
-    async def record(self, content, close=False):
-        sent.append(content)
-
-    async def refresh(*args, **kwargs):
-        return None
-
-    monkeypatch.setattr(AnimePartyConsumer, "send_json", record)
-    monkeypatch.setattr(consumers.repository, "refresh", refresh)
-    message = {
-        "response": {"action": "room_setting"},
-        "sender_channel_name": "other",
-    }
-
-    await getattr(consumer, handler)(message)
-    assert len(sent) == 1, "閉じる前は送る（前提の確認）"
-
-    consumer._closing = True
-    await getattr(consumer, handler)(message)
-    assert len(sent) == 1
+        consumer._closing = True
+        await getattr(consumer, handler)(message)
+        assert len(sent) == 1

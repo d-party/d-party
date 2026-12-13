@@ -1,322 +1,235 @@
-"""DMM TV consumer の最小スモークテスト。
+"""DMM TV の consumer（``DmmPartyConsumer``）と、サービスごとの consumer で違う所のテスト。
 
-同時視聴の同期本体は ``BasePartyConsumer`` で dアニメと共有しており、その網羅的な
-テストは ``tests.py``（``AnimePartyConsumer``）にある。ここでは DMM 用のサブクラスが
-**正しく DMM 専用モデル（``Room`` / ``DmmReaction`` /
-``DmmReactionStat``）を対象に動く**ことだけを確認する（サービス分離の回帰防止）。
+同期コア（``BasePartyConsumer``）はサービス非依存で、その振る舞いは dアニメストアの接続で
+``test_consumer_actions.py`` · ``test_playback_sync.py`` ほかが確かめる。ここではサービスで違う所（WebSocket の
+パス · ``part_id`` の長さの上限と ``Room.meta`` の形 · ルームと集計とログの ``service``）と、接続が
+自分のサービスのルームにしか入れないことだけを、両サービスの consumer で確かめる。
+``part_id`` ⇔ ``meta`` の変換そのものは ``test_rooms.py`` が持つ。
 """
+
+import logging
 
 import pytest
 from channels.db import database_sync_to_async
-from channels.testing import WebsocketCommunicator
-from django.db.models import Sum
-from django.test import TransactionTestCase
 
+from . import routing
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
-from .factories import CREATE_OPTION, is_in_any_room, pending_reactions
+from .factories import CREATE_OPTION, stored_room
 from .models import (
+    ANIME_STORE,
     DMM_PART_ID_MAX_LENGTH,
     DMM_TV,
-    Room,
+    PART_ID_MAX_LENGTH,
+)
+from .testing import (
+    EACH_SERVICE,
+    PATHS,
+    connect,
+    create,
+    disconnect,
+    events,
+    recv_until,
+    room_with_guests,
+    round_trip,
+    send_action,
 )
 
+pytestmark = pytest.mark.django_db(transaction=True)
 
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.asyncio
-class TestDmmPartyConsumer(TransactionTestCase):
-    async def _recv_until(self, communicator, action):
-        msg = await communicator.receive_json_from()
-        while msg["action"] != action:
-            msg = await communicator.receive_json_from()
-        return msg
+# consumer → そのサービス。
+SERVICE_OF = {AnimePartyConsumer: ANIME_STORE, DmmPartyConsumer: DMM_TV}
+# DMM TV の ``season/content``（どちらも 25 文字前後の英数字の id。dアニメストアの上限 16 より長い）。
+DMM_PART_ID = "4adfc6g0nrvbcmj8ii2iopxua/c7tzzizzvhuj53zhmpf9aa2c0"
 
-    async def _drain(self, communicator):
-        while await communicator.receive_nothing() is False:
-            await communicator.receive_json_from()
 
-    @pytest.mark.django_db(transaction=True)
-    @pytest.mark.asyncio
-    async def test_dmm_create_persists_dmm_models(self):
-        """create が Room を作って入室させ、長い DMM content id が切り詰められないこと。"""
-        communicator = WebsocketCommunicator(
-            DmmPartyConsumer.as_asgi(), "/dmm-tv/party/"
+class TestRouting:
+    """WebSocket のエンドポイントだけをサービスで分け、パスごとにそのサービスの consumer へ振り分ける。"""
+
+    def test_each_path_reaches_the_consumer_of_its_service(self):
+        """``routing.py`` のパスとサービスの組（テストが接続に使う ``testing.PATHS`` とも同じ）。
+
+        拡張機能はサービスのパスへ接続するので、組が入れ替わると別のサービスのルームとして作られる。
+        """
+        routed = {
+            f"/{pattern.pattern}": pattern.callback.consumer_class
+            for pattern in routing.websocket_urlpatterns
+        }
+
+        assert {path: consumer.service.key for path, consumer in routed.items()} == {
+            "/anime-store/party/": "anime_store",
+            "/dmm-tv/party/": "dmm_tv",
+        }
+        assert routed == {path: consumer for consumer, path in PATHS.items()}
+
+
+class TestCreate:
+    """``create`` は接続したサービスのルームを作り、``part_id`` をそのサービスの上限へ切る。"""
+
+    @pytest.mark.parametrize(
+        ("consumer", "part_id", "meta"),
+        [
+            (AnimePartyConsumer, "123456", {"part_id": "123456"}),
+            (
+                DmmPartyConsumer,
+                DMM_PART_ID,
+                {
+                    "season": "4adfc6g0nrvbcmj8ii2iopxua",
+                    "content": "c7tzzizzvhuj53zhmpf9aa2c0",
+                },
+            ),
+            (
+                AnimePartyConsumer,
+                "9" * (PART_ID_MAX_LENGTH + 1),
+                {"part_id": "9" * PART_ID_MAX_LENGTH},
+            ),
+            (
+                DmmPartyConsumer,
+                "x" * (DMM_PART_ID_MAX_LENGTH + 50),
+                {"season": "", "content": "x" * DMM_PART_ID_MAX_LENGTH},
+            ),
+        ],
+        ids=["anime_store", "dmm_tv", "anime_store_too_long", "dmm_tv_too_long"],
+    )
+    async def test_stores_the_room_under_its_service(
+        self, consumer, part_id, meta, caplog
+    ):
+        """行の ``service`` · ``meta`` と節目のログの ``service`` は接続したサービスのもの。
+
+        長すぎる ``part_id`` はそのサービスの上限で切り、タイムラインの話も切った値にする
+        （DMM TV の id は dアニメストアの上限 16 では切らない）。
+        """
+        caplog.set_level(logging.INFO)
+        host = await connect(consumer)
+
+        created = await create(host, part_id=part_id)
+
+        room = await stored_room(created["room_id"])
+        service = SERVICE_OF[consumer]
+        assert room.service == service.key
+        assert room.meta == meta
+        assert created["state"]["part_id"] == service.to_part_id(meta)
+        (log,) = events(caplog, "room_created")
+        assert log.service == service.key
+        await disconnect(host)
+
+
+class TestServiceBoundary:
+    """接続は自分のサービスのルームにしか入れない（別のサービスのルームの id は、無いルームと同じ）。"""
+
+    @pytest.mark.parametrize(
+        ("creator", "visitor", "action", "refusal"),
+        [
+            (DmmPartyConsumer, AnimePartyConsumer, "join", "failed_join"),
+            (AnimePartyConsumer, DmmPartyConsumer, "join", "failed_join"),
+            (AnimePartyConsumer, DmmPartyConsumer, "spectate", "failed_spectate"),
+        ],
+        ids=[
+            "join_dmm_tv_from_anime_store",
+            "join_anime_store_from_dmm_tv",
+            "spectate_anime_store_from_dmm_tv",
+        ],
+    )
+    async def test_a_room_of_another_service_cannot_be_entered(
+        self, creator, visitor, action, refusal
+    ):
+        """別のサービスのルームの id での ``join`` · ``spectate`` は断られる。"""
+        host = await connect(creator)
+        created = await create(host)
+        guest = await connect(visitor)
+
+        await send_action(guest, action, room_id=created["room_id"], user_name="guest")
+
+        refused = await recv_until(guest, "server_message")
+        assert refused["message_type"] == refusal
+        await disconnect(host, guest)
+
+
+class TestEpisode:
+    """話の切り替えは、そのサービスの ``part_id`` の上限と ``meta`` の形で扱う。"""
+
+    @pytest.mark.parametrize(
+        ("consumer", "part_id", "meta"),
+        [
+            (
+                AnimePartyConsumer,
+                "9" * PART_ID_MAX_LENGTH,
+                {"part_id": "9" * PART_ID_MAX_LENGTH},
+            ),
+            (
+                DmmPartyConsumer,
+                f"{'s' * 40}/{'c' * 87}",
+                {"season": "s" * 40, "content": "c" * 87},
+            ),
+        ],
+        ids=["anime_store", "dmm_tv"],
+    )
+    async def test_the_room_moves_to_an_episode_at_the_service_limit(
+        self, consumer, part_id, meta
+    ):
+        """上限ちょうどの長さの話へは移れ、切られずに配られ、``Room.meta`` にもその形で入る。
+
+        DMM TV の ``season/content`` は配信するだけの値の上限（64 文字）を超えうる。受信時にそこで
+        切ると、切れた値がゲストへ配られ、ルームの話としても保存されてしまう。
+        """
+        assert len(part_id) == SERVICE_OF[consumer].part_id_max_length
+        party = await room_with_guests(consumer=consumer)
+
+        await send_action(
+            party.host,
+            "video_operation",
+            operation="loaded",
+            option={**CREATE_OPTION, "part_id": part_id},
+            op_id="h1",
+            base_rev=1,
+            from_part_id="1",
         )
-        connected, _ = await communicator.connect()
-        assert connected
-        # DMM の content id は 25 文字前後（dアニメの数値 partId より長い）。
-        content_id = "c7tzzizzvhuj53zhmpf9aa2c0"
-        await communicator.send_json_to(
-            {
-                "action": "create",
-                "option": CREATE_OPTION,
-                "user_name": "host",
-                "user_icon": "FaCat",
-                "part_id": content_id,
-                "title": "大賢者リドルの時間逆行 - 第1話",
-                "request_id": 1,
-            }
-        )
-        create = await self._recv_until(communicator, "create")
-        assert create["user"]["user_name"] == "host"
-        assert await self.dmm_user_exist(create["user"]["user_id"])
-        assert await self.dmm_room_exist(create["room_id"])
-        room = await self.get_dmm_room(create["room_id"])
-        # part_id(max_length=128) なので長い content id がそのまま保存される。
-        assert room.part_id == content_id
-        await communicator.disconnect()
 
-    @pytest.mark.django_db(transaction=True)
-    @pytest.mark.asyncio
-    async def test_dmm_reaction_persisted_and_folded_on_delete(self):
-        """既定リアクションが DmmReaction に保存され、ルーム削除時に DmmReactionStat へ
-        畳み込まれて生データが消えること（fold のサービス別モデル差し替えの確認）。"""
-        communicator = WebsocketCommunicator(
-            DmmPartyConsumer.as_asgi(), "/dmm-tv/party/"
-        )
-        await communicator.connect()
-        await communicator.send_json_to(
-            {
-                "action": "create",
-                "option": CREATE_OPTION,
-                "user_name": "host",
-                "part_id": "c7tzzizzvhuj53zhmpf9aa2c0",
-                "request_id": 1,
-            }
-        )
-        create = await self._recv_until(communicator, "create")
-        room_id = create["room_id"]
-        # create が push する user_list / room_setting を読み捨て、以降の順序を確定させる。
-        await self._drain(communicator)
-
-        # 他テストの DmmReactionStat が残りうるので差分で見る。
-        baseline = await self.dmm_stat_total()
-
-        # 既定リアクション（ReactionType のメンバ）は永続化される。
-        await communicator.send_json_to(
-            {"action": "reaction", "reaction_type": "fav", "request_id": 2}
-        )
-        # user_list を要求し、その応答を待つことで先行の reaction 処理完了を保証する
-        # （consumer はアクションを受信順に逐次処理する）。
-        await communicator.send_json_to({"action": "user_list", "request_id": 3})
-        await self._recv_until(communicator, "user_list")
-        assert await self.dmm_reaction_count(room_id) == 1
-
-        # ホストによる削除でリアクションが集計へ畳まれ、生データはハードデリートされる。
-        await communicator.send_json_to({"action": "delete_room", "request_id": 4})
-        await self._recv_until(communicator, "server_message")
-        assert await self.dmm_reaction_count(room_id) == 0
-        assert await self.dmm_stat_total() - baseline == 1
-        await communicator.disconnect()
-
-    # ── DB ヘルパ ─────────────────────────────────────────────────────────
-    @database_sync_to_async
-    def dmm_user_exist(self, user_id):
-        return is_in_any_room(user_id)
-
-    @database_sync_to_async
-    def dmm_room_exist(self, room_id):
-        return Room.objects.filter(room_id=room_id).exists()
-
-    @database_sync_to_async
-    def get_dmm_room(self, room_id):
-        return Room.objects.get(room_id=room_id)
-
-    @database_sync_to_async
-    def dmm_reaction_count(self, room_id):
-        return pending_reactions(room_id)
-
-    @database_sync_to_async
-    def dmm_stat_total(self):
-        return DMM_TV.reaction_stats.aggregate(total=Sum("count"))["total"] or 0
+        relayed = await recv_until(party.guests[0], "video_operation")
+        assert relayed["option"]["part_id"] == part_id
+        assert relayed["state"]["part_id"] == part_id
+        # ルームの行の話は、配った後に書き換える。
+        await round_trip(party.host)
+        assert (await stored_room(party.room_id)).meta == meta
+        await party.close()
 
 
-async def _receive_action(communicator: WebsocketCommunicator, action: str) -> dict:
-    message = await communicator.receive_json_from()
-    while message["action"] != action:
-        message = await communicator.receive_json_from()
-    return message
+class TestStats:
+    """ルームで数えたものは、閉じるとそのサービスの集計へ入り、ほかのサービスには入らない。"""
+
+    @EACH_SERVICE
+    async def test_counts_of_a_room_go_to_its_service(self, consumer):
+        """リアクション · エフェクトの数は、ルームを閉じるとそのサービスの日別の集計へ入る。"""
+        party = await room_with_guests(consumer=consumer)
+        await send_action(party.host, "reaction", reaction_type="fav")
+        await send_action(party.host, "effect", effect_type="fireworks")
+
+        await send_action(party.host, "delete_room")
+        # 自分宛ての配信は、送った action の処理（ルームを閉じる）が終わってから届く。
+        deleted = await recv_until(party.host, "server_message")
+
+        assert deleted["message_type"] == "room_deleted"
+        assert await _counts() == {
+            service.key: ((1, 1) if service is SERVICE_OF[consumer] else (0, 0))
+            for service in SERVICE_OF.values()
+        }
+        await party.close()
 
 
 @database_sync_to_async
-def _dmm_part_id(room_id: str) -> str:
-    return Room.objects.get(room_id=room_id).part_id
-
-
-@pytest.mark.django_db(transaction=True)
-async def test_dmm_host_video_operation_keeps_a_long_part_id():
-    """再生状態の ``part_id`` は配信するだけの値（64 文字）ではなく、DMM の列の長さで扱う。
-
-    DMM の ``season/content`` は 64 文字を超えうる。受信時に 64 文字で切ると、切れた値が
-    ゲストへ配られ、ホストのものとして保存もされてしまう。
-    """
-    host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
-    guest = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
-    assert (await host.connect())[0]
-    assert (await guest.connect())[0]
-    await host.send_json_to(
-        {
-            "action": "create",
-            "option": CREATE_OPTION,
-            "user_name": "host",
-            "part_id": "s/c",
-            "request_id": 1,
-        }
-    )
-    room_id = (await _receive_action(host, "create"))["room_id"]
-    await guest.send_json_to(
-        {"action": "join", "user_name": "guest", "room_id": room_id, "request_id": 1}
-    )
-    await _receive_action(guest, "join")
-    while await guest.receive_nothing() is False:
-        await guest.receive_json_from()
-
-    part_id = f"{'s' * 40}/{'c' * 59}"
-    assert 64 < len(part_id) <= 128
-    await host.send_json_to(
-        {
-            "action": "video_operation",
-            "operation": "loaded",
-            "option": {
-                "time": 1,
-                "src": None,
-                "paused": "False",
-                "rate": "1",
-                "part_id": part_id,
-            },
-            "from_part_id": "s/c",
-            "request_id": 2,
-        }
-    )
-    relayed = await _receive_action(guest, "video_operation")
-
-    assert relayed["option"]["part_id"] == part_id
-    assert await _dmm_part_id(room_id) == part_id
-    await host.disconnect()
-    await guest.disconnect()
-
-
-async def _create_room(
-    communicator: WebsocketCommunicator, part_id: str = "s/c"
-) -> str:
-    assert (await communicator.connect())[0]
-    await communicator.send_json_to(
-        {
-            "action": "create",
-            "option": CREATE_OPTION,
-            "user_name": "host",
-            "part_id": part_id,
-            "request_id": 1,
-        }
-    )
-    return (await _receive_action(communicator, "create"))["room_id"]
-
-
-async def _drain(communicator: WebsocketCommunicator) -> None:
-    while await communicator.receive_nothing() is False:
-        await communicator.receive_json_from()
-
-
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize(
-    ("creator", "joiner"),
-    [
-        (DmmPartyConsumer, AnimePartyConsumer),
-        (AnimePartyConsumer, DmmPartyConsumer),
-    ],
-)
-async def test_rooms_are_not_shared_across_services(creator, joiner):
-    """DMM TV のルームへ dアニメストアの接続からは入れない（逆も同じ）。テーブルが別なので失敗する。"""
-    host = WebsocketCommunicator(creator.as_asgi(), "/party/")
-    room_id = await _create_room(host)
-    guest = WebsocketCommunicator(joiner.as_asgi(), "/party/")
-    assert (await guest.connect())[0]
-    await guest.send_json_to(
-        {"action": "join", "user_name": "guest", "room_id": room_id, "request_id": 1}
-    )
-
-    failed = await _receive_action(guest, "server_message")
-
-    assert failed["message_type"] == "failed_join"
-    await host.disconnect()
-    await guest.disconnect()
-
-
-@pytest.mark.django_db(transaction=True)
-async def test_dmm_create_truncates_part_id_to_the_dmm_column():
-    """受信時は最も長い列で切り、保存時に DMM の列の長さ（128）へ切る。dアニメストアの 16 ではない。"""
-    host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
-    room_id = await _create_room(host, part_id="x" * (DMM_PART_ID_MAX_LENGTH + 50))
-
-    assert await _dmm_part_id(room_id) == "x" * DMM_PART_ID_MAX_LENGTH
-    await host.disconnect()
-
-
-@database_sync_to_async
-def _stored_room(room_id: str) -> Room:
-    return Room.objects.get(room_id=room_id)
-
-
-@pytest.mark.django_db(transaction=True)
-async def test_dmm_update_setting_is_stored_in_the_room():
-    """ホストの update_setting はルームの行に保存され、room_setting として配られる。"""
-    host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
-    room_id = await _create_room(host)
-    await _drain(host)
-
-    await host.send_json_to(
-        {
-            "action": "update_setting",
-            "one_way": True,
-            "owner_leave_delete": False,
-            "disable_reaction": True,
-            "request_id": 2,
-        }
-    )
-    pushed = await _receive_action(host, "room_setting")
-
-    assert pushed["one_way"] is True
-    assert pushed["disable_reaction"] is True
-    room = await _stored_room(room_id)
-    assert (room.one_way, room.owner_leave_delete, room.disable_reaction) == (
-        True,
-        False,
-        True,
-    )
-    await host.disconnect()
-
-
-@pytest.mark.django_db(transaction=True)
-async def test_dmm_loaded_without_the_previous_episode_does_not_move_the_room():
-    """移る前の話（``from_part_id``）の無い ``loaded``（前の版の拡張機能の形）は、配らず話も変えない。"""
-    host = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
-    room_id = await _create_room(host, part_id="season1/content1")
-    guest = WebsocketCommunicator(DmmPartyConsumer.as_asgi(), "/dmm-tv/party/")
-    assert (await guest.connect())[0]
-    await guest.send_json_to(
-        {"action": "join", "user_name": "guest", "room_id": room_id, "request_id": 1}
-    )
-    await _receive_action(guest, "join")
-    await _drain(host)
-
-    await guest.send_json_to(
-        {
-            "action": "video_operation",
-            "operation": "loaded",
-            "option": {
-                "time": 0,
-                "src": None,
-                "paused": "False",
-                "rate": "1",
-                "part_id": "season1/content2",
-            },
-            "request_id": 2,
-        }
-    )
-    # 同じ接続のメッセージは順に処理されるので、応答が返れば上の処理は終わっている。
-    await guest.send_json_to({"action": "user_list", "request_id": 3})
-    await _receive_action(guest, "user_list")
-
-    assert await host.receive_nothing()
-    assert await _dmm_part_id(room_id) == "season1/content1"
-    await host.disconnect()
-    await guest.disconnect()
+def _counts() -> dict[str, tuple[int, int]]:
+    """サービスごとの ``(お気に入り（fav）のリアクション数, 花火のエフェクト数)``。"""
+    return {
+        service.key: (
+            sum(
+                service.reaction_stats.filter(reaction_type="F").values_list(
+                    "count", flat=True
+                )
+            ),
+            sum(
+                service.effect_stats.filter(effect_type="fireworks").values_list(
+                    "count", flat=True
+                )
+            ),
+        )
+        for service in SERVICE_OF.values()
+    }

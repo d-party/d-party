@@ -1,6 +1,16 @@
-"""入退室などの節目のログ（``event`` 付きの INFO）。増幅する操作は記録しない。"""
+"""入退室などの節目のログ（``event`` 付きの INFO）。
+
+節目ごとに、出ること · 載せる項目（``service`` · ``room_id`` · ``user_id`` と件数だけ）· 出してはいけないもの
+（ユーザー名 · アイコン · 題名 · フレームの中身 · IP · ``resume_token`` · ルームのコード）が出ないことを、本番で
+書かれる 1 行（JSON）で確かめる。1 ルーム N 人で増幅する操作は記録しない。
+
+受け付けなかったメッセージのログは ``test_error_logs.py``、在室情報が消えたルームの ``room_closed``
+（``presence_lost``）は ``test_presence_lost.py``、常設ルームの ``fixed_room_*`` は ``test_fixed_rooms.py``、
+離席者の掃除の失敗は ``test_reconnect.py``、流量の上限は ``test_throttle.py`` が受け持つ。
+"""
 
 import asyncio
+import json
 import logging
 import uuid
 
@@ -8,336 +18,495 @@ import pytest
 from channels.testing import WebsocketCommunicator
 
 from . import consumers, repository
-from .consumers import CLOSE_NORMAL, AnimePartyConsumer, DmmPartyConsumer
+from .consumers import AnimePartyConsumer
 from .factories import CREATE_OPTION, stored_room
+from .testing import (
+    CONSUMER_LOGGER,
+    EACH_SERVICE,
+    PATHS,
+    SERVER_RESTART,
+    Party,
+    connect,
+    create,
+    disconnect,
+    events,
+    is_alive,
+    join,
+    log_fields,
+    log_line,
+    recv_until,
+    room_with_guests,
+    round_trip,
+    send_action,
+    spectate,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-LOGGER = "streamer.consumers"
-OPTION = {"time": 1.5, "src": None, "paused": False, "rate": 1, "part_id": "1"}
+# タブを閉じた。自分から去ったので即退室。
+GOING_AWAY = 1001
+PLAYING = {**CREATE_OPTION, "paused": False}
+# どのルームでもない UUID。
+MISSING_ROOM_ID = str(uuid.uuid4())
 
 
 @pytest.fixture(autouse=True)
 def capture_info(caplog):
-    caplog.set_level(logging.INFO, logger=LOGGER)
-    yield
-    consumers._pending_room_deletes.clear()
+    """節目のログ（INFO）を捕まえる。"""
+    caplog.set_level(logging.INFO, logger=CONSUMER_LOGGER)
 
 
-async def _connect(
-    consumer=AnimePartyConsumer, path: str = "/anime-store/party/"
-) -> WebsocketCommunicator:
-    communicator = WebsocketCommunicator(consumer.as_asgi(), path)
-    connected, _ = await communicator.connect()
-    assert connected
-    return communicator
+def _logged(caplog, event: str, level: int = logging.INFO) -> dict:
+    """``event`` がちょうど 1 回、``level`` で記録されたことを確かめ、その項目を返す。"""
+    (record,) = events(caplog, event)
+    assert record.levelno == level
+    return log_fields(record)
 
 
-async def _recv_until(communicator, action: str) -> dict:
-    while True:
-        message = await communicator.receive_json_from()
-        if message["action"] == action:
-            return message
+def _room(room_id: str, consumer=AnimePartyConsumer) -> dict:
+    """ルームの節目のログに必ず載る項目。"""
+    return {"service": consumer.service.key, "room_id": room_id}
 
 
-async def _recv_all(communicator, *actions: str) -> None:
-    pending = set(actions)
-    while pending:
-        pending.discard((await communicator.receive_json_from())["action"])
+async def _close_others(party, *closed: WebsocketCommunicator) -> None:
+    """``closed`` を除いた ``party`` の接続を閉じる（テストの最後の片付け）。"""
+    for communicator in party.members:
+        if communicator not in closed:
+            await communicator.disconnect()
 
 
-async def _create(host) -> dict:
-    await host.send_json_to(
-        {
-            "action": "create",
-            "option": CREATE_OPTION,
-            "user_name": "host",
-            "part_id": "1",
-            "request_id": 1,
+async def _sends_leave(communicator: WebsocketCommunicator) -> int:
+    """``leave`` を送って閉じてもらう。閉じた code を返す。"""
+    await send_action(communicator, "leave")
+    return (await communicator.receive_output())["code"]
+
+
+async def _closes_the_tab(communicator: WebsocketCommunicator) -> int:
+    """クライアントが閉じる（タブを閉じた）。閉じた code を返す。"""
+    await communicator.disconnect(code=GOING_AWAY)
+    return GOING_AWAY
+
+
+class TestEntering:
+    """入室の節目（``room_created`` · ``user_joined`` · ``spectator_*``）と、入れなかったこと。"""
+
+    @EACH_SERVICE
+    async def test_creating_and_joining_log_who_entered(self, consumer, caplog):
+        """作った人 · 入った人の id とサービスだけを載せる。"""
+        party = await room_with_guests(consumer=consumer)
+        room = _room(party.room_id, consumer)
+
+        assert _logged(caplog, "room_created") == {
+            **room,
+            "user_id": party.created["user"]["user_id"],
+            "fixed_room": False,
         }
+        assert _logged(caplog, "user_joined") == {
+            **room,
+            "user_id": party.joined[0]["user"]["user_id"],
+        }
+        await party.close()
+
+    async def test_a_spectator_is_logged_on_entering_and_leaving(self, caplog):
+        """観覧の接続は在室者ではないので ``user_id`` を持たない。抜けたときは閉じた code を載せる。"""
+        host = await connect()
+        created = await create(host)
+        viewer = await connect()
+        await spectate(viewer, created["room_id"])
+
+        await viewer.disconnect(code=GOING_AWAY)
+
+        assert _logged(caplog, "spectator_joined") == _room(created["room_id"])
+        assert _logged(caplog, "spectator_left") == {
+            **_room(created["room_id"]),
+            "close_code": GOING_AWAY,
+        }
+        await host.disconnect()
+
+    @pytest.mark.parametrize(
+        ("action", "event"),
+        [("join", "join_failed"), ("spectate", "spectate_failed")],
     )
-    created = await _recv_until(host, "create")
-    await _recv_all(host, "user_list", "room_setting")
-    return created
-
-
-async def _join(guest, room_id: str) -> dict:
-    await guest.send_json_to(
-        {"action": "join", "room_id": room_id, "user_name": "guest", "request_id": 1}
+    @pytest.mark.parametrize(
+        ("room_id", "logged"),
+        [
+            (MISSING_ROOM_ID, MISSING_ROOM_ID),
+            # 共有 URL のコード（11 文字）の形。知っていれば入れる値なので出さない。
+            ("AbCdEfGh123", None),
+        ],
+        ids=["missing_room", "not_a_uuid"],
     )
-    joined = await _recv_until(guest, "join")
-    await _recv_all(guest, "user_list", "room_setting")
-    return joined
+    async def test_a_failed_entry_logs_only_a_well_formed_room_id(
+        self, action, event, room_id, logged, caplog
+    ):
+        """入れなかったルームの id は、UUID として読めたものだけを載せる（それ以外は入力なので出さない）。"""
+        communicator = await connect()
 
-
-def _events(caplog, event: str) -> list[logging.LogRecord]:
-    return [
-        r
-        for r in caplog.records
-        if r.name == LOGGER and getattr(r, "event", None) == event
-    ]
-
-
-def _fields(record: logging.LogRecord, *names: str) -> dict:
-    return {name: getattr(record, name) for name in names}
-
-
-async def test_create_and_join_are_logged_with_ids_only(caplog):
-    host = await _connect()
-    created = await _create(host)
-    guest = await _connect()
-    joined = await _join(guest, created["room_id"])
-
-    (room_created,) = _events(caplog, "room_created")
-    assert _fields(room_created, "service", "room_id", "user_id") == {
-        "service": "anime_store",
-        "room_id": created["room_id"],
-        "user_id": created["user"]["user_id"],
-    }
-    (user_joined,) = _events(caplog, "user_joined")
-    assert _fields(user_joined, "room_id", "user_id") == {
-        "room_id": created["room_id"],
-        "user_id": joined["user"]["user_id"],
-    }
-    assert all(r.levelno == logging.INFO for r in (room_created, user_joined))
-    # ユーザー名は入力なので載せない。
-    assert not any(hasattr(r, "user_name") for r in caplog.records)
-    assert "host" not in room_created.getMessage()
-    assert "guest" not in user_joined.getMessage()
-    await guest.disconnect()
-    await host.disconnect()
-
-
-async def test_leave_logs_the_close_code_and_remaining_members(caplog):
-    host = await _connect()
-    created = await _create(host)
-    guest = await _connect()
-    joined = await _join(guest, created["room_id"])
-    await _recv_all(host, "user_add", "user_list")
-
-    await guest.send_json_to({"action": "leave", "request_id": 2})
-    assert await guest.receive_output() == {
-        "type": "websocket.close",
-        "code": CLOSE_NORMAL,
-    }
-    await _recv_until(host, "leave")
-
-    (left,) = _events(caplog, "user_left")
-    assert _fields(
-        left, "room_id", "user_id", "is_host", "remaining", "close_code"
-    ) == {
-        "room_id": created["room_id"],
-        "user_id": joined["user"]["user_id"],
-        "is_host": False,
-        "remaining": 1,
-        "close_code": CLOSE_NORMAL,
-    }
-    await host.disconnect()
-
-
-async def test_disconnect_logs_the_clients_close_code(caplog):
-    host = await _connect()
-    created = await _create(host)
-
-    await host.disconnect(code=1001)
-
-    (left,) = _events(caplog, "user_left")
-    assert _fields(left, "room_id", "is_host", "remaining", "close_code") == {
-        "room_id": created["room_id"],
-        "is_host": True,
-        "remaining": 0,
-        "close_code": 1001,
-    }
-
-
-async def test_host_leaving_logs_the_host_change(caplog):
-    host = await _connect()
-    created = await _create(host)
-    guest = await _connect()
-    await _join(guest, created["room_id"])
-    await _recv_all(host, "user_add", "user_list")
-
-    await host.disconnect()
-    # host_change は server_message として届く。
-    await _recv_all(guest, "server_message", "leave", "user_list")
-
-    (changed,) = _events(caplog, "host_changed")
-    assert changed.room_id == created["room_id"]
-    await guest.disconnect()
-
-
-async def test_delete_room_logs_the_close_with_its_reason(caplog):
-    host = await _connect()
-    created = await _create(host)
-
-    await host.send_json_to({"action": "delete_room", "request_id": 2})
-    await _recv_until(host, "server_message")
-
-    (closed,) = _events(caplog, "room_closed")
-    assert _fields(closed, "room_id", "reason") == {
-        "room_id": created["room_id"],
-        "reason": "host_delete",
-    }
-    await host.disconnect()
-
-
-async def test_setting_update_and_owner_leave_delete_are_logged(caplog):
-    host = await _connect()
-    created = await _create(host)
-
-    await host.send_json_to(
-        {"action": "update_setting", "owner_leave_delete": True, "request_id": 2}
-    )
-    await _recv_until(host, "room_setting")
-    await host.disconnect()
-
-    (updated,) = _events(caplog, "room_setting_updated")
-    assert updated.room_id == created["room_id"]
-    assert updated.setting == {
-        "one_way": False,
-        "owner_leave_delete": True,
-        "disable_reaction": False,
-    }
-    (closed,) = _events(caplog, "room_closed")
-    assert closed.reason == "owner_left"
-
-
-async def test_a_grace_delete_that_finds_someone_back_logs_nothing(caplog):
-    host = await _connect()
-    created = await _create(host)
-    await host.disconnect()
-    guest = await _connect()
-    await _join(guest, created["room_id"])  # 予約を取り消す
-    caplog.clear()
-
-    # 別ワーカーの予約が残っていた場合。削除前の生存確認で何もしない。
-    consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
-    await consumers._pending_room_deletes[created["room_id"]]
-
-    assert _events(caplog, "room_closed") == []
-    assert _events(caplog, "room_close_failed") == []
-    await guest.disconnect()
-
-
-async def test_the_grace_delete_logs_the_close_as_empty(caplog):
-    host = await _connect()
-    created = await _create(host)
-    await host.disconnect()
-    assert created["room_id"] in consumers._pending_room_deletes
-
-    consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
-    await consumers._pending_room_deletes[created["room_id"]]
-
-    (closed,) = _events(caplog, "room_closed")
-    assert _fields(closed, "service", "room_id", "reason") == {
-        "service": "anime_store",
-        "room_id": created["room_id"],
-        "reason": "empty",
-    }
-
-
-async def test_a_failing_grace_delete_is_logged_instead_of_lost(monkeypatch, caplog):
-    host = await _connect()
-    created = await _create(host)
-    await host.disconnect()
-
-    async def boom(room_id):
-        raise RuntimeError("database is gone")
-
-    monkeypatch.setattr(repository, "close_room_if_empty", boom)
-    consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
-    task = consumers._pending_room_deletes[created["room_id"]]
-    await task  # タスク自身は落ちない（例外は記録して飲む）。
-    assert task.exception() is None
-
-    (failed,) = _events(caplog, "room_close_failed")
-    assert failed.levelno == logging.ERROR
-    assert failed.room_id == created["room_id"]
-    assert "database is gone" in failed.exc_text
-
-
-async def test_failed_join_logs_only_a_well_formed_room_id(caplog):
-    missing = str(uuid.uuid4())
-    for room_id in (missing, "not-a-uuid"):
-        guest = await _connect()
-        await guest.send_json_to(
-            {"action": "join", "room_id": room_id, "user_name": "g", "request_id": 1}
+        await send_action(
+            communicator, action, request_id=1, room_id=room_id, user_name="g"
         )
-        assert (await guest.receive_json_from())["message_type"] == "failed_join"
+
+        reply = await communicator.receive_json_from()
+        assert reply["message_type"] == f"failed_{action}"
+        assert _logged(caplog, event) == {"service": "anime_store", "room_id": logged}
+        assert not [log_line(r) for r in caplog.records if "AbCdEfGh123" in log_line(r)]
+        await communicator.disconnect()
+
+
+class TestLeaving:
+    """退室 · 離席 · 復帰の節目（``user_left`` · ``user_away`` · ``user_resumed`` · ``host_changed``）。"""
+
+    @pytest.mark.parametrize(
+        ("leaver", "end", "remaining"),
+        [
+            ("guest", _sends_leave, 1),
+            ("host", _closes_the_tab, 1),
+            ("host", _closes_the_tab, 0),
+        ],
+        ids=["guest_sends_leave", "host_closes_the_tab", "last_one_closes_the_tab"],
+    )
+    async def test_leaving_logs_who_left_and_how(self, leaver, end, remaining, caplog):
+        """ホストか · 何人残ったか · どう閉じたかを載せる。最後の 1 人でも載せる。
+
+        ホストが抜けて誰か残っていれば、委譲も記録する（誰も残っていなければ委譲しない）。
+        """
+        if remaining:
+            party = await room_with_guests()
+        else:
+            host = await connect()
+            party = Party(host, await create(host), [], [])
+        communicator, entered = (
+            (party.host, party.created)
+            if leaver == "host"
+            else (party.guests[0], party.joined[0])
+        )
+
+        code = await end(communicator)
+
+        assert _logged(caplog, "user_left") == {
+            **_room(party.room_id),
+            "user_id": entered["user"]["user_id"],
+            "is_host": leaver == "host",
+            "remaining": remaining,
+            "close_code": code,
+        }
+        if leaver == "host" and remaining:
+            assert _logged(caplog, "host_changed") == _room(party.room_id)
+        else:
+            assert events(caplog, "host_changed") == []
+        await _close_others(party, communicator)
+
+    async def test_a_dropped_member_coming_back_logs_away_then_resumed(self, caplog):
+        """離席は閉じた code を、復帰は誰が戻ったかだけを載せる。再接続のトークンは出さない。"""
+        party = await room_with_guests()
+        guest = party.joined[0]
+
+        await party.guests[0].disconnect(code=SERVER_RESTART)
+        back = await connect()
+        await join(back, party.room_id, resume_token=guest["resume_token"])
+
+        assert _logged(caplog, "user_away") == {
+            **_room(party.room_id),
+            "user_id": guest["user"]["user_id"],
+            "close_code": SERVER_RESTART,
+        }
+        assert _logged(caplog, "user_resumed") == {
+            **_room(party.room_id),
+            "user_id": guest["user"]["user_id"],
+        }
+        assert events(caplog, "user_left") == []
+        secret = guest["resume_token"].split(".", 1)[1]
+        assert not [log_line(r) for r in caplog.records if secret in log_line(r)]
+        await disconnect(party.host, back)
+
+    async def test_not_coming_back_logs_user_left_with_the_reason(
+        self, monkeypatch, caplog
+    ):
+        """猶予が切れて退室させたときは、閉じた code の代わりに ``reason`` を載せる。"""
+        monkeypatch.setattr(consumers, "AWAY_GRACE_SECONDS", -1.0)
+        party = await room_with_guests()
+        await party.guests[0].disconnect(code=SERVER_RESTART)
+
+        await consumers.sweep_away()
+
+        assert _logged(caplog, "user_left") == {
+            **_room(party.room_id),
+            "user_id": party.joined[0]["user"]["user_id"],
+            "is_host": False,
+            "remaining": 1,
+            "reason": "away_expired",
+        }
+        await party.host.disconnect()
+
+    async def test_someone_entering_a_room_without_a_host_logs_the_host_change(
+        self, caplog
+    ):
+        """全員が抜けた後の猶予の間に入った人がホストになったことも、委譲として記録する。"""
+        host = await connect()
+        created = await create(host)
+        await host.disconnect()
+        newcomer = await connect()
+
+        joined = await join(newcomer, created["room_id"])
+
+        assert joined["user"]["is_host"] is True
+        assert _logged(caplog, "host_changed") == _room(created["room_id"])
+        await newcomer.disconnect()
+
+
+class TestSettings:
+    """ルーム設定の変更（``room_setting_updated``）は、変えたホストと設定の全体を載せる。"""
+
+    async def test_only_the_hosts_update_is_logged(self, caplog):
+        """ホスト以外の変更は捨てるので記録しない。ホストの変更は設定の全体を載せる。"""
+        party = await room_with_guests()
+
+        await send_action(party.guests[0], "update_setting", one_way=True)
+        await round_trip(party.guests[0])
+        assert events(caplog, "room_setting_updated") == []
+
+        await send_action(party.host, "update_setting", disable_reaction=True)
+        await recv_until(party.guests[0], "room_setting")
+
+        assert _logged(caplog, "room_setting_updated") == {
+            **_room(party.room_id),
+            "user_id": party.created["user"]["user_id"],
+            "setting": {
+                "one_way": False,
+                "owner_leave_delete": False,
+                "disable_reaction": True,
+            },
+        }
+        await party.close()
+
+
+class TestRoomClosed:
+    """ルームを閉じたこと（``room_closed``）は、閉じた理由（``reason``）を載せる。"""
+
+    @EACH_SERVICE
+    async def test_the_host_deleting_the_room_logs_host_delete(self, consumer, caplog):
+        """ホストが削除したら ``host_delete``。サービスはルームの行のものを載せる。"""
+        host = await connect(consumer)
+        created = await create(host)
+
+        await send_action(host, "delete_room")
+        await recv_until(host, "server_message")
+
+        assert _logged(caplog, "room_closed") == {
+            **_room(created["room_id"], consumer),
+            "reason": "host_delete",
+        }
+        await host.disconnect()
+
+    async def test_the_owner_leaving_logs_owner_left(self, caplog):
+        """``owner_leave_delete`` のルームでホストが抜けたら ``owner_left``。委譲はしないので記録しない。"""
+        party = await room_with_guests()
+        await send_action(party.host, "update_setting", owner_leave_delete=True)
+        await recv_until(party.guests[0], "room_setting")
+
+        await party.host.disconnect()
+
+        assert _logged(caplog, "room_closed") == {
+            **_room(party.room_id),
+            "reason": "owner_left",
+        }
+        assert events(caplog, "host_changed") == []
+        await party.guests[0].disconnect()
+
+
+class TestGraceDelete:
+    """空になったルームは、猶予（``ROOM_GRACE_SECONDS``）の後に閉じる。その記録と予約の扱い。
+
+    猶予を待たずに、同じ予約を待ち時間 0 で入れ直して確かめる。
+    """
+
+    async def test_logs_the_close_as_empty(self, caplog):
+        """猶予の間に誰も戻らなければ、``empty`` として閉じたことを記録する。"""
+        host = await connect()
+        created = await create(host)
+        await host.disconnect()
+        assert created["room_id"] in consumers._pending_room_deletes
+
+        consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
+        await consumers._pending_room_deletes[created["room_id"]]
+
+        assert _logged(caplog, "room_closed") == {
+            **_room(created["room_id"]),
+            "reason": "empty",
+        }
+        assert not await is_alive(created["room_id"])
+
+    async def test_a_room_someone_came_back_to_is_kept_without_a_log(self, caplog):
+        """削除の直前に在室者を確かめ、戻った人がいれば閉じず、何も記録しない。
+
+        予約はワーカーごとに持つので、別のワーカーで入り直した人は予約を取り消せない。
+        """
+        host = await connect()
+        created = await create(host)
+        await host.disconnect()
+        guest = await connect()
+        await join(guest, created["room_id"])  # このワーカーの予約は取り消す
+        caplog.clear()
+
+        consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
+        await consumers._pending_room_deletes[created["room_id"]]
+
+        assert events(caplog, "room_closed") == []
+        assert events(caplog, "room_close_failed") == []
+        assert await is_alive(created["room_id"])
         await guest.disconnect()
 
-    first, second = _events(caplog, "join_failed")
-    assert first.room_id == missing
-    assert second.room_id is None
-    assert "not-a-uuid" not in caplog.text
+    async def test_a_failure_is_logged_instead_of_lost(self, monkeypatch, caplog):
+        """閉じられなかったら ERROR で記録する（誰も待たないタスクなので、記録しないと GC まで出ない）。"""
+        host = await connect()
+        created = await create(host)
+        await host.disconnect()
+
+        async def boom(room_id):
+            raise RuntimeError("database is gone")
+
+        monkeypatch.setattr(repository, "close_room_if_empty", boom)
+        consumers._schedule_room_delete(await stored_room(created["room_id"]), delay=0)
+        task = consumers._pending_room_deletes[created["room_id"]]
+        await task  # タスク自身は落ちない（例外は記録して飲む）。
+
+        assert task.exception() is None
+        assert _logged(caplog, "room_close_failed", logging.ERROR) == _room(
+            created["room_id"]
+        )
+        (record,) = events(caplog, "room_close_failed")
+        assert "database is gone" in json.loads(log_line(record))["exception"]
+
+    async def test_a_superseded_delete_does_not_drop_the_newer_one(self):
+        """予約し直された削除を、古いタスクの後始末が予約から消さない（消すと入り直しで取り消せない）。"""
+        host = await connect()
+        created = await create(host)
+        room_id = created["room_id"]
+        consumers._schedule_room_delete(await stored_room(room_id), delay=0)
+        old = consumers._pending_room_deletes[room_id]
+        newer = asyncio.get_running_loop().create_future()
+        consumers._pending_room_deletes[room_id] = newer
+
+        await old
+
+        assert consumers._pending_room_deletes[room_id] is newer
+        newer.cancel()
+        await host.disconnect()
 
 
-async def test_spectators_are_logged_on_both_ends(caplog):
-    host = await _connect()
-    created = await _create(host)
-    spectator = await _connect()
-    await spectator.send_json_to(
-        {"action": "spectate", "room_id": created["room_id"], "request_id": 1}
-    )
-    await _recv_until(spectator, "spectate")
-    await spectator.disconnect(code=1000)
-
-    (joined,) = _events(caplog, "spectator_joined")
-    (left,) = _events(caplog, "spectator_left")
-    assert joined.room_id == left.room_id == created["room_id"]
-    assert left.close_code == 1000
-    assert not hasattr(joined, "user_id")
-
-    missing = await _connect()
-    await missing.send_json_to(
-        {"action": "spectate", "room_id": str(uuid.uuid4()), "request_id": 1}
-    )
-    assert (await missing.receive_json_from())["message_type"] == "failed_spectate"
-    await missing.disconnect()
-    assert len(_events(caplog, "spectate_failed")) == 1
-    await host.disconnect()
+# 1 ルーム N 人で増幅する · 頻繁に送られる action（``(action, 中身, 受け付けた印に届くもの)``）。
+AMPLIFIED = [
+    ("video_operation", {"operation": "playing", "option": PLAYING}, "video_operation"),
+    ("operation_notification", {"operation": "seeked"}, "operation_notification"),
+    ("reaction", {"reaction_type": "smile"}, "reaction"),
+    ("effect", {"effect_type": "fireworks"}, "effect"),
+    ("sync_request", {}, "sync_response"),
+    ("ping", {"client_time": 1}, "pong"),
+    ("user_list", {}, "user_list"),
+]
+# 本人へ答えるだけの action（ほかは送り主以外へ配る）。
+REPLIED = {"sync_request", "ping", "user_list"}
 
 
-async def test_amplified_operations_are_not_logged(caplog):
-    host = await _connect()
-    created = await _create(host)
-    guest = await _connect()
-    await _join(guest, created["room_id"])
-    await _recv_all(host, "user_add", "user_list")
-    caplog.clear()
+class TestNotLogged:
+    """節目でないものは記録しない。どの行にも、ユーザーの入力 · 秘密の値 · IP は出さない。"""
 
-    await host.send_json_to(
-        {
-            "action": "video_operation",
-            "operation": "playing",
-            "option": OPTION,
-            "request_id": 2,
-        }
-    )
-    await _recv_until(guest, "video_operation")
-    await host.send_json_to(
-        {"action": "reaction", "reaction_type": "good", "request_id": 3}
-    )
-    await _recv_until(guest, "reaction")
-    await guest.send_json_to({"action": "sync_request", "request_id": 4})
-    await _recv_until(guest, "sync_response")
-    # 配信が終わるのを待ってから数える。
-    await asyncio.sleep(0)
+    async def test_operations_amplified_by_the_room_are_not_logged(self, caplog):
+        """再生操作 · リアクション · 同期 · 操作の通知などは、受け付けて配っても記録しない。"""
+        party = await room_with_guests()
+        caplog.clear()
 
-    assert [r for r in caplog.records if r.name == LOGGER] == []
-    await guest.disconnect()
-    await host.disconnect()
+        for action, fields, delivered in AMPLIFIED:
+            await send_action(party.host, action, **fields)
 
+            receiver = party.host if action in REPLIED else party.guests[0]
+            # 送り主への応答なら、届いた時点で送った接続の処理（記録するならその記録）は済んでいる。
+            # ほかの人への配信は処理の途中で届きうるが、遅れて出た記録も後の周（最後は送り主への応答）で拾う。
+            await recv_until(receiver, delivered)
+            assert not [r for r in caplog.records if r.name.startswith("streamer")], (
+                action
+            )
+        await party.close()
 
-async def test_dmm_tv_rooms_are_logged_under_their_own_service(caplog):
-    host = await _connect(DmmPartyConsumer, "/dmm-tv/party/")
-    created = await _create(host)
-    await host.send_json_to({"action": "delete_room", "request_id": 2})
-    await _recv_until(host, "server_message")
+    async def test_no_line_carries_what_users_typed_or_where_they_are(self, caplog):
+        """ユーザー名 · アイコン · 題名 · 再接続トークン · ルームのコード · IP は、どの行にも出ない。"""
+        ip = "203.0.113.7"
 
-    (room_created,) = _events(caplog, "room_created")
-    (room_closed,) = _events(caplog, "room_closed")
-    assert room_created.service == room_closed.service == "dmm_tv"
-    assert room_closed.room_id == created["room_id"]
-    assert room_closed.reason == "host_delete"
-    await host.disconnect()
+        async def connect_from_ip() -> WebsocketCommunicator:
+            communicator = WebsocketCommunicator(
+                AnimePartyConsumer.as_asgi(),
+                PATHS[AnimePartyConsumer],
+                headers=[
+                    (b"cf-connecting-ip", ip.encode()),
+                    (b"x-forwarded-for", ip.encode()),
+                ],
+            )
+            communicator.scope["client"] = (ip, 50000)
+            connected, _ = await communicator.connect()
+            assert connected
+            return communicator
+
+        host = await connect_from_ip()
+        created = await create(
+            host, user_name="host-secret", user_icon="FaSecret", title="title-secret"
+        )
+        guest = await connect_from_ip()
+        joined = await join(
+            guest, created["room_id"], user_name="guest-secret", user_icon="FaSecret"
+        )
+        viewer = await connect_from_ip()
+        await spectate(viewer, created["room_id"])
+        await send_action(host, "update_setting", one_way=True)
+        await recv_until(guest, "room_setting")
+        await guest.disconnect(code=SERVER_RESTART)
+        back = await connect_from_ip()
+        await join(back, created["room_id"], resume_token=joined["resume_token"])
+        stranger = await connect_from_ip()
+        await send_action(
+            stranger,
+            "join",
+            request_id=1,
+            room_id=created["room_code"],
+            user_name="stranger",
+        )
+        await recv_until(stranger, "server_message")
+        await _sends_leave(back)
+        await viewer.disconnect(code=GOING_AWAY)
+        await send_action(host, "delete_room")
+        await recv_until(host, "server_message")
+        for communicator in (host, stranger):
+            await communicator.disconnect()
+
+        # 確かめる行が実際に出ている（空振りしない）。
+        assert [r.event for r in caplog.records if r.name == CONSUMER_LOGGER] == [
+            "room_created",
+            "user_joined",
+            "spectator_joined",
+            "room_setting_updated",
+            "user_away",
+            "user_resumed",
+            "join_failed",
+            "user_left",
+            "spectator_left",
+            "room_closed",
+        ]
+        secrets = [
+            "host-secret",
+            "guest-secret",
+            "FaSecret",
+            "title-secret",
+            ip,
+            created["room_code"],
+            # 再接続のトークンの、user_id より後ろ（秘密の部分）。
+            *(
+                entered["resume_token"].split(".", 1)[1]
+                for entered in (created, joined)
+            ),
+        ]
+        leaked = [
+            (secret, log_line(r))
+            for r in caplog.records
+            for secret in secrets
+            if secret in log_line(r)
+        ]
+        assert leaked == []

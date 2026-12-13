@@ -6,6 +6,8 @@ import pytest
 from django.contrib.auth.models import User
 from django_otp_webauthn.models import WebAuthnCredential
 
+from .testing import events
+
 pytestmark = pytest.mark.django_db
 
 LOGGER = "streamer.signals"
@@ -14,14 +16,6 @@ LOGGER = "streamer.signals"
 @pytest.fixture(autouse=True)
 def capture_info(caplog):
     caplog.set_level(logging.INFO, logger=LOGGER)
-
-
-def _events(caplog, event: str) -> list[logging.LogRecord]:
-    return [
-        r
-        for r in caplog.records
-        if r.name == LOGGER and getattr(r, "event", None) == event
-    ]
 
 
 def _credential(user: User) -> WebAuthnCredential:
@@ -35,7 +29,7 @@ def test_registering_a_passkey_is_logged(caplog):
 
     credential = _credential(root)
 
-    (record,) = _events(caplog, "passkey_registered")
+    (record,) = events(caplog, "passkey_registered", LOGGER)
     assert record.levelno == logging.INFO
     assert (record.credential_id, record.admin_user_id) == (credential.pk, root.pk)
     assert record.getMessage() == "passkey registered for root"
@@ -50,7 +44,7 @@ def test_using_a_passkey_is_not_logged_as_a_registration(caplog):
     credential.sign_count = 1
     credential.save()
 
-    assert _events(caplog, "passkey_registered") == []
+    assert events(caplog, "passkey_registered", LOGGER) == []
 
 
 def test_removing_a_passkey_is_logged(caplog):
@@ -60,7 +54,7 @@ def test_removing_a_passkey_is_logged(caplog):
 
     credential.delete()
 
-    (record,) = _events(caplog, "passkey_removed")
+    (record,) = events(caplog, "passkey_removed", LOGGER)
     assert (record.credential_id, record.admin_user_id) == (pk, root.pk)
 
 
@@ -71,5 +65,5 @@ def test_removing_the_user_logs_the_removal_of_its_passkeys(caplog):
 
     root.delete()
 
-    (record,) = _events(caplog, "passkey_removed")
+    (record,) = events(caplog, "passkey_removed", LOGGER)
     assert record.admin_user_id == user_id

@@ -78,7 +78,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   メッセージに f-string で埋め込まない。`print` は使わない（ruff の `T20`）。
 - ユーザーの入力（ユーザー名 · フレームの中身）や IP はログに書かない。
 - WebSocket は入退室などの節目だけを INFO で記録し、`extra` の `event` で引けるようにする
-  （`consumers.py`）。`room_created` · `user_joined` · `join_failed` · `spectator_joined` ·
+  （`consumers.py`）。`room_created`（常設ルームの集まりなら `fixed_room` が真）· `user_joined` · `join_failed` · `spectator_joined` ·
   `spectate_failed` · `user_left`（`is_host` · `remaining` · `close_code`。離席のまま猶予が切れたときは
   `reason` が `away_expired`）· `user_away`（`close_code`）· `user_resumed` · `spectator_left` ·
   `host_changed` · `room_setting_updated`（`setting`）· `room_closed`（`reason` は
@@ -444,11 +444,19 @@ Dev Container からは `DATABASE_HOST=localhost` でつながる。
 
 ## テストとカバレッジ
 
-- テストは対象のアプリの中に `test_<対象>.py` で置く（`tests.py` は consumer と API の既存分）。
+- テストは対象のアプリの中に `test_<対象>.py` で置く（`api/tests.py` は API の既存分）。
+- WebSocket でルームに出入りする手順（接続 · `create` · `join` · `spectate` · 受け取り · 処理の終わりの待ち ·
+  節目のログの絞り込み）は `streamer/testing.py` に 1 か所で持ち、テストのファイルで書き直さない。テストをまたいで残る状態
+  （猶予つき削除の予約など）の片付けは `conftest.py` の autouse の fixture に置く。
+- 新しく書く · 書き直すテストは、対象の振る舞いごとに `Test<対象>` のクラスにまとめ、クラスとテストに何を保証するのかを
+  docstring で書く（streamer の consumer · 同期 · 在室情報のテストはこの形。モジュール直下の関数で書いた既存のテストは、
+  書き直すときに合わせる）。入力だけが違う同じ確かめは `pytest.mark.parametrize` にまとめ、`ids` で何の場合かが読めるようにする。
+- 「届いていない」「配られていない」は、処理の終わりを待ってから確かめる（`round_trip` · `settled` · 番兵の
+  `received_before_*`）。待たずに `receive_nothing` や `drain` の空で確かめると、配信がまだ走っていないだけでも通る。
 - `uv run pytest --cov --cov-report=term-missing:skip-covered` で漏れている行と分岐が出る。
 - 計測の設定は `pyproject.toml` の `[tool.coverage.*]`。分岐も数え、import されないファイルも
   0% として数える（`source = ["."]`）。
-- 計測から外すのは、テストとその支援コード（`factories.py` · `conftest.py`）、生成物
+- 計測から外すのは、テストとその支援コード（`factories.py` · `streamer/testing.py` · `conftest.py`）、生成物
   （`migrations/`）、プロセスの起動だけを担うもの（`manage.py` · `gunicorn.conf.py`。起動は
   `Backend / Build` が確かめる）に限る。テストを書けるコードを `omit` や `# pragma: no cover` で
   隠さない。

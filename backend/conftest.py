@@ -2,7 +2,8 @@
 
 Channels' ``RedisChannelLayer`` keeps a connection pool whose asyncio locks are
 bound to the event loop of the first test that uses them; reusing it across the
-fresh event loops that ``TransactionTestCase`` creates per test leads to
+fresh event loop that pytest-asyncio creates for each test
+(``asyncio_default_fixture_loop_scope = "function"``) leads to
 non-deterministic "bound to a different event loop" errors. Tests don't need a
 real Redis, so we swap in the in-process ``InMemoryChannelLayer`` and clear the
 cached backend around every test for full isolation.
@@ -60,3 +61,16 @@ def stop_away_sweeper(monkeypatch):
     from streamer import consumers
 
     monkeypatch.setattr(consumers, "SWEEPER_ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
+def forget_pending_room_deletes():
+    """空になったルームの猶予つき削除の予約を、テストをまたいで残さない。
+
+    予約（``consumers._pending_room_deletes``）はプロセス全体で持つので、前のテストのものが残ると
+    後のテストのルームの扱いに混ざる。
+    """
+    yield
+    from streamer import consumers
+
+    consumers._pending_room_deletes.clear()

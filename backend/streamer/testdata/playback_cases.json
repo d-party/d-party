@@ -1712,6 +1712,46 @@
   }
  },
  {
+  "name": "遅れて届いた倍速の再生中のシークは、進めた時間に速度を掛けた分だけ先にする",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 103.0,
+   "paused": false,
+   "rate": 2.0,
+   "at": 1003000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "seek",
+   "part_id": "1",
+   "time": 500.0,
+   "paused": false,
+   "rate": 2.0,
+   "at": 1001000,
+   "base_rev": 4,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1004000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 504.0,
+    "paused": false,
+    "rate": 2.0,
+    "at": 1003000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
   "name": "遅れて届いた停止中のシークは、位置を進めない",
   "state": {
    "rev": 5,
@@ -2099,6 +2139,406 @@
   "expect": {
    "status": "rejected",
    "reason": "part_mismatch",
+   "state": {
+    "rev": 5,
+    "part_id": "1",
+    "time": 100.0,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1000000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "送り主の位置を採るのは、ちょうど 1 秒の差まで",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "pause",
+   "part_id": "1",
+   "time": 111.0,
+   "paused": true,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 111.0,
+    "paused": true,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "停止中の再生でも、離れた送り主の位置は採らない",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 50.0,
+   "paused": true,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "playing",
+   "part_id": "1",
+   "time": 300.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 50.0,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "再生中のシークは、ちょうど 0.5 秒の差まで何も変えない",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "seek",
+   "part_id": "1",
+   "time": 110.5,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "noop",
+   "reason": "",
+   "state": {
+    "rev": 5,
+    "part_id": "1",
+    "time": 100.0,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1000000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "タイムラインが終わりのちょうど 1 秒手前なら、ended で止める",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "ended",
+   "part_id": "1",
+   "time": 111.0,
+   "paused": true,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 111.0,
+    "paused": true,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "タイムラインが終わりを越えていたら、ended で終わりへ戻して止める",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "ended",
+   "part_id": "1",
+   "time": 105.0,
+   "paused": true,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 105.0,
+    "paused": true,
+    "rate": 1.0,
+    "at": 1010000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "停止中の速度の変更は、停止のまま速度だけを変える",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 50.0,
+   "paused": true,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "ratechange",
+   "part_id": "1",
+   "time": 50.0,
+   "paused": true,
+   "rate": 1.5,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 50.0,
+    "paused": true,
+    "rate": 1.5,
+    "at": 1010000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "遅れて届いた停止は、今の状態の時刻で、近くにいた送り主の位置に止める",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 103.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1003000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "pause",
+   "part_id": "1",
+   "time": 102.5,
+   "paused": true,
+   "rate": 1.0,
+   "at": 1002500,
+   "base_rev": 4,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1004000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 102.5,
+    "paused": true,
+    "rate": 1.0,
+    "at": 1003000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "遅れて届いた再生中のシークを進めても、位置の上限を越えない",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 103.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1003000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "seek",
+   "part_id": "1",
+   "time": 604799.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1001000,
+   "base_rev": 4,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1004000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "applied",
+   "reason": "",
+   "state": {
+    "rev": 6,
+    "part_id": "1",
+    "time": 604800.0,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1003000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "一方通行では、ゲストの「次の話」も配らない",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "next",
+   "part_id": "1",
+   "time": 110.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": null
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": true,
+  "expect": {
+   "status": "rejected",
+   "reason": "one_way",
+   "state": {
+    "rev": 5,
+    "part_id": "1",
+    "time": 100.0,
+    "paused": false,
+    "rate": 1.0,
+    "at": 1000000,
+    "title": "第1話"
+   },
+   "part_changed": false
+  }
+ },
+ {
+  "name": "「次の話」に付いた題名では、ルームの題名を変えない",
+  "state": {
+   "rev": 5,
+   "part_id": "1",
+   "time": 100.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1000000,
+   "title": "第1話"
+  },
+  "op": {
+   "kind": "next",
+   "part_id": "2",
+   "time": 110.0,
+   "paused": false,
+   "rate": 1.0,
+   "at": 1010000,
+   "base_rev": 5,
+   "from_part_id": null,
+   "title": "第2話"
+  },
+  "now": 1010000,
+  "is_host": false,
+  "one_way": false,
+  "expect": {
+   "status": "relay",
+   "reason": "",
    "state": {
     "rev": 5,
     "part_id": "1",
