@@ -2,15 +2,15 @@ import {
   BarChart3,
   Info,
   type LucideIcon,
-  Pin,
   Settings,
   Smile,
+  Sofa,
 } from "lucide-react";
 
 /** ポップアップと設定タブ（options.html）で共通の項目。 */
 export const TABS = [
   { value: "settings", label: "設定", icon: Settings },
-  { value: "fixed", label: "固定ルーム", icon: Pin },
+  { value: "fixed", label: "常設ルーム", icon: Sofa },
   { value: "reaction", label: "リアクション", icon: Smile },
   { value: "stats", label: "実績", icon: BarChart3 },
   { value: "info", label: "情報", icon: Info },

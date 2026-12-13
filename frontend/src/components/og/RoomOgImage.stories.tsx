@@ -43,7 +43,7 @@ export const NoTitleFallback: Story = {
   args: { title: "" },
 };
 
-/** 固定ルームの共有 URL のカード。作品ではなく、固定ルームの名前を出す。 */
+/** 常設ルームの共有 URL のカード。作品ではなく、常設ルームの名前を出す。 */
 export const FixedRoom: Story = {
   args: { title: "", fixedRoomName: "金曜アニメ会" },
 };

@@ -118,11 +118,11 @@ chrome.runtime.onMessage.addListener(
     sendResponse: (response: FixedRoomCreateResponse) => void,
   ) => {
     if (message?.type !== "fixedRoomCreate") return undefined;
-    if (typeof message.name !== "string") {
+    if (typeof message.name !== "string" || typeof message.icon !== "string") {
       sendResponse({ result: { ok: false, reason: "invalid" } });
       return undefined;
     }
-    void createFixedRoom(message.name).then((result) =>
+    void createFixedRoom(message.name, message.icon).then((result) =>
       sendResponse({ result }),
     );
     return true;

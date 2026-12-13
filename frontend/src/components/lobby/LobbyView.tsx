@@ -79,7 +79,7 @@ export interface LobbyViewProps {
   link: RoomLink;
   /**
    * 拡張機能との契約の要素（`ExtensionField`）を呼ぶ側が持っているとき、その ref。渡すと、舞台と
-   * 要素を描かずに文言の板だけを描く（固定ルームのロビーが、待っている間から同じ要素を使い続ける。
+   * 要素を描かずに文言の板だけを描く（常設ルームのロビーが、待っている間から同じ要素を使い続ける。
    * 作り直すと、拡張機能が書いた目印と判定が消える）。
    */
   fieldRef?: React.RefObject<HTMLDivElement | null>;

@@ -12,7 +12,12 @@ from rest_framework import serializers
 
 from announcements.models import Announcement
 from streamer.fixed_rooms import MAX_LOOKUP_CODES
-from streamer.models import FIXED_ROOM_NAME_MAX_LENGTH, SERVICES
+from streamer.models import (
+    DEFAULT_FIXED_ROOM_ICON,
+    FIXED_ROOM_ICON_MAX_LENGTH,
+    FIXED_ROOM_NAME_MAX_LENGTH,
+    SERVICES,
+)
 
 
 class ApiMessageSerializer(serializers.Serializer):
@@ -81,7 +86,13 @@ class FixedRoomSerializer(serializers.Serializer):
     code = serializers.CharField(
         help_text="共有 URL（`/room?code=...`）に載せるコード（12 文字）。"
     )
-    name = serializers.CharField(help_text="固定ルームの名前。")
+    name = serializers.CharField(help_text="常設ルームの名前。")
+    icon = serializers.CharField(
+        help_text=(
+            "常設ルームのアイコン（react-icons の Font Awesome 6 のキー。`FaCouch` など）。"
+            "知らないキーは既定の絵で表示する。"
+        )
+    )
     state = serializers.ChoiceField(
         choices=["empty", "idle", "live"],
         help_text=(
@@ -107,7 +118,7 @@ class FixedRoomDetailSerializer(FixedRoomSerializer):
     )
     room = RoomSerializer(
         allow_null=True,
-        help_text="続いている集まり（`live` のとき。`code` は固定ルームのコード）。",
+        help_text="続いている集まり（`live` のとき。`code` は常設ルームのコード）。",
     )
 
 
@@ -118,7 +129,12 @@ class FixedRoomListResultSerializer(serializers.Serializer):
 class FixedRoomCreateRequestSerializer(serializers.Serializer):
     name = serializers.CharField(
         max_length=FIXED_ROOM_NAME_MAX_LENGTH,
-        help_text="固定ルームの名前（1〜30 文字。改行などの制御文字は使えない）。",
+        help_text="常設ルームの名前（1〜30 文字。改行などの制御文字は使えない）。",
+    )
+    icon = serializers.CharField(
+        required=False,
+        max_length=FIXED_ROOM_ICON_MAX_LENGTH,
+        help_text=f"アイコン（react-icons のキー。英数字だけ）。省略すると `{DEFAULT_FIXED_ROOM_ICON}`。",
     )
 
 
@@ -127,6 +143,11 @@ class FixedRoomUpdateRequestSerializer(serializers.Serializer):
         required=False,
         max_length=FIXED_ROOM_NAME_MAX_LENGTH,
         help_text="新しい名前。",
+    )
+    icon = serializers.CharField(
+        required=False,
+        max_length=FIXED_ROOM_ICON_MAX_LENGTH,
+        help_text="新しいアイコン（react-icons のキー。英数字だけ）。",
     )
     load_by_owner_only = serializers.BooleanField(
         required=False, help_text="作品を読み込めるのをオーナーだけにするか。"
@@ -138,7 +159,7 @@ class FixedRoomUpdateRequestSerializer(serializers.Serializer):
 
 
 FIXED_ROOM_LOOKUP_HELP = (
-    f"固定ルームのコード。繰り返して {MAX_LOOKUP_CODES} 個まで渡せる。"
+    f"常設ルームのコード。繰り返して {MAX_LOOKUP_CODES} 個まで渡せる。"
 )
 
 

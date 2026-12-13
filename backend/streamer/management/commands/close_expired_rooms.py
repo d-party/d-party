@@ -80,7 +80,7 @@ class Command(BaseCommand):
             for room_id, service in candidates
             if not presence.room_exists(room_id)
         )
-        # 固定ルームの「続きから」で作ったのに、誰も入らなかった集まり。
+        # 常設ルームの「続きから」で作ったのに、誰も入らなかった集まり。
         sessions = _fixed_room_sessions()
         unused = sum(
             _close_and_notify(room_id, service=service, reason="unused")
@@ -108,7 +108,7 @@ class Command(BaseCommand):
 
 
 def _fixed_room_sessions() -> set:
-    """固定ルームの今の集まりの ``room_id``。固定ルームの表がまだ無い（migrate の前）なら空。"""
+    """常設ルームの今の集まりの ``room_id``。常設ルームの表がまだ無い（migrate の前）なら空。"""
     try:
         return set(
             FixedRoom.objects.exclude(session=None).values_list("session_id", flat=True)

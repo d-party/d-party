@@ -21,8 +21,12 @@ DMM_PART_ID_MAX_LENGTH = 128
 TITLE_MAX_LENGTH = 255
 USER_NAME_MAX_LENGTH = 20
 USER_ICON_MAX_LENGTH = 64
-# 固定ルームの名前（利用者が付ける。OGP にも出る）。
+# 常設ルームの名前（利用者が付ける。OGP にも出る）。
 FIXED_ROOM_NAME_MAX_LENGTH = 30
+# 常設ルームのアイコン（react-icons (Font Awesome 6) のキー）。選べる一覧は ``packages/ui`` の ``roomIcons.tsx``
+# が持ち、ここは形だけを確かめる（``fixed_rooms.clean_icon``）。知らないキーは表示する側が既定の絵にする。
+FIXED_ROOM_ICON_MAX_LENGTH = 64
+DEFAULT_FIXED_ROOM_ICON = "FaCouch"
 DEFAULT_USER_NAME = "user"
 # react-icons (Font Awesome 6) のキー。
 DEFAULT_USER_ICON = "FaRegUser"
@@ -170,7 +174,7 @@ class RoomEntryStat(models.Model):
 
 
 class FixedRoom(models.Model):
-    """固定ルーム。ずっと同じ共有 URL（``code``）で集まれる、作品を差し替えられるルーム。
+    """常設ルーム。ずっと同じ共有 URL（``code``）で集まれる、作品を差し替えられるルーム。
 
     1 回ごとの集まりは、今までどおりの ``Room`` を作って ``session`` に結び付ける（入退室 · 同期 ·
     統計 · 寿命は ``Room`` のまま）。全員が抜けて ``Room`` が閉じても、最後に見ていた話と位置
@@ -178,7 +182,7 @@ class FixedRoom(models.Model):
 
     結び付きを ``Room`` の列にしないのは ``RoomEntryStat`` と同じ理由（本番の migrate は新しい Pod が
     動き出した後に走るので、``Room`` に列を足すと migrate までの間ルームを引けなくなる）。
-    この表に触るのは固定ルームの処理だけで、ふつうのルームの処理からは失敗しても止めない
+    この表に触るのは常設ルームの処理だけで、ふつうのルームの処理からは失敗しても止めない
     （``repository._guarded``）。
 
     オーナーは拡張機能が作る匿名の鍵（``chrome.storage.sync`` に置く乱数）で見分け、ここには
@@ -191,6 +195,9 @@ class FixedRoom(models.Model):
         max_length=FIXED_ROOM_CODE_LENGTH, unique=True, default=new_fixed_room_code
     )
     name = models.CharField(max_length=FIXED_ROOM_NAME_MAX_LENGTH)
+    icon = models.CharField(
+        max_length=FIXED_ROOM_ICON_MAX_LENGTH, default=DEFAULT_FIXED_ROOM_ICON
+    )
     # オーナーの鍵の SHA-256（16 進）。鍵そのものは保存しない · ログに出さない。
     owner_key_hash = models.CharField(max_length=64, db_index=True, editable=False)
     # 作品の読み込みをオーナーに限る。既定は URL を知っている全員。
@@ -227,10 +234,10 @@ class FixedRoom(models.Model):
 
 
 class FixedRoomHistory(models.Model):
-    """固定ルームで見た話の履歴。話がルームの話になったとき（読み込み · 次の話へ進む）に 1 行。
+    """常設ルームで見た話の履歴。話がルームの話になったとき（読み込み · 次の話へ進む）に 1 行。
 
     直前の行と同じ話なら行を足さずに時刻を更新する（「続きから」で同じ話を始め直したときなど）。
-    固定ルームごとに新しい方から ``fixed_rooms.HISTORY_LIMIT`` 行だけを残す。個人ごとの履歴は作らない
+    常設ルームごとに新しい方から ``fixed_rooms.HISTORY_LIMIT`` 行だけを残す。個人ごとの履歴は作らない
     （誰が見たかは持たない）。
     """
 

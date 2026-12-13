@@ -6,15 +6,17 @@ import {
   LoaderCircle,
   Lock,
   PencilLine,
-  Pin,
   Plus,
   RefreshCw,
   RotateCcw,
+  Sofa,
   Trash2,
   X,
 } from "lucide-react";
 import { Suspense, use, useId, useState } from "react";
 
+import { IconPicker } from "@/components/IconPicker";
+import { RoomIconButton, RoomIconTile } from "@/components/RoomIconTile";
 import { Button } from "@/components/ui/button";
 import { useTransientFlag } from "@/components/useTransientFlag";
 import {
@@ -35,12 +37,18 @@ import {
 } from "@/infrastructure/api/fixedRooms";
 import { forgetFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
 import { Switch, cn } from "@d-party/ui";
+import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
 
-/** 固定ルームの API（Storybook で差し替える）。 */
+/** 常設ルームの API（Storybook で差し替える）。 */
 export interface FixedRoomsApi {
   load: () => Promise<FixedRoomOption[] | null>;
-  create: (name: string) => Promise<CreateFixedRoomResult>;
-  rename: (code: string, name: string) => Promise<boolean>;
+  /** `icon` は react-icons のキー。 */
+  create: (name: string, icon: string) => Promise<CreateFixedRoomResult>;
+  /** 名前 · アイコンのうち、変えたものだけを送る。 */
+  edit: (
+    code: string,
+    change: { name?: string; icon?: string },
+  ) => Promise<boolean>;
   setOwnerOnly: (code: string, ownerOnly: boolean) => Promise<boolean>;
   clearBookmark: (code: string) => Promise<boolean>;
   clearHistory: (code: string) => Promise<boolean>;
@@ -52,7 +60,7 @@ export interface FixedRoomsApi {
 const DEFAULT_API: FixedRoomsApi = {
   load: fetchFixedRoomOptions,
   create: createFixedRoom,
-  rename: (code, name) => updateFixedRoom(code, { name }),
+  edit: updateFixedRoom,
   setOwnerOnly: (code, ownerOnly) =>
     updateFixedRoom(code, { load_by_owner_only: ownerOnly }),
   clearBookmark: (code) => updateFixedRoom(code, { clear_bookmark: true }),
@@ -63,8 +71,8 @@ const DEFAULT_API: FixedRoomsApi = {
 };
 
 /**
- * ポップアップと設定タブの「固定ルーム」。オーナーの固定ルームを作る · 管理し、入ったことのある
- * 固定ルームの URL を出す。作品を読み込むのは動画のページのサイドバー。
+ * ポップアップと設定タブの「常設ルーム」。オーナーの常設ルームを作る · 管理し、入ったことのある
+ * 常設ルームの URL を出す。作品を読み込むのは動画のページのサイドバー。
  */
 export function FixedRoomsPanel({
   api = DEFAULT_API,
@@ -79,13 +87,13 @@ export function FixedRoomsPanel({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex gap-2.5 rounded-lg border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
-        <Pin
+        <Sofa
           className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
           aria-hidden
         />
         <p>
           いつも同じ URL
-          で集まれるルームです。動画のページのサイドバーにある「固定ルームに読み込む」で、見る話を結び付けます。全員が抜けても、最後に見ていた話と位置を覚えています。
+          で集まれるルームです。動画のページのサイドバーにある「常設ルームに読み込む」で、見る話を結び付けます。全員が抜けても、最後に見ていた話と位置を覚えています。
         </p>
       </div>
       <Suspense
@@ -121,7 +129,7 @@ function Rooms({
     return (
       <div className="flex flex-col items-center gap-3 py-6 text-center">
         <p className="text-xs text-muted-foreground">
-          固定ルームを取得できませんでした。
+          常設ルームを取得できませんでした。
         </p>
         <Button variant="outline" size="sm" onClick={onChanged}>
           <RefreshCw aria-hidden /> もう一度
@@ -139,7 +147,7 @@ function Rooms({
           id="fixed-owned"
           className="flex items-center justify-between text-sm font-semibold"
         >
-          オーナーの固定ルーム
+          オーナーの常設ルーム
           <span className="text-xs font-normal tabular-nums text-muted-foreground">
             {owned.length} / {MAX_OWNED_FIXED_ROOMS}
           </span>
@@ -165,7 +173,7 @@ function Rooms({
         <p className="flex gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
           <KeyRound className="mt-0.5 size-3 shrink-0" aria-hidden />
           オーナーかどうかは、この拡張機能が持つ鍵で見分けます。Chrome
-          の同期を有効にしていれば、同じアカウントの別のパソコンでも管理できます。拡張機能を削除すると鍵も消え、管理できなくなります（固定ルームは
+          の同期を有効にしていれば、同じアカウントの別のパソコンでも管理できます。拡張機能を削除すると鍵も消え、管理できなくなります（常設ルームは
           URL で使い続けられます）。
         </p>
       </section>
@@ -176,7 +184,7 @@ function Rooms({
           aria-labelledby="fixed-visited"
         >
           <h3 id="fixed-visited" className="text-sm font-semibold">
-            入ったことのある固定ルーム
+            入ったことのある常設ルーム
           </h3>
           {visited.map((room) => (
             <div
@@ -212,26 +220,31 @@ function statusText(room: FixedRoomOption): string {
 
 function RoomSummary({ room }: { room: FixedRoomOption }): React.JSX.Element {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
-        <span className="truncate">{room.name}</span>
-        {room.loadByOwnerOnly && (
-          <Lock
-            className="size-3 shrink-0 text-muted-foreground"
-            aria-label="オーナーだけが読み込める"
-          />
-        )}
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            room.state === "live" ? "bg-emerald-500" : "bg-muted-foreground/60",
+    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <RoomIconTile iconKey={room.icon} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+          <span className="truncate">{room.name}</span>
+          {room.loadByOwnerOnly && (
+            <Lock
+              className="size-3 shrink-0 text-muted-foreground"
+              aria-label="オーナーだけが読み込める"
+            />
           )}
-        />
-        <span className="truncate">{statusText(room)}</span>
-      </span>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span
+            aria-hidden
+            className={cn(
+              "size-1.5 shrink-0 rounded-full",
+              room.state === "live"
+                ? "bg-emerald-500"
+                : "bg-muted-foreground/60",
+            )}
+          />
+          <span className="truncate">{statusText(room)}</span>
+        </span>
+      </div>
     </div>
   );
 }
@@ -246,7 +259,7 @@ function OwnedRoom({
   onChanged: () => void;
 }): React.JSX.Element {
   const switchId = useId();
-  const [renaming, setRenaming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<"rotate" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -264,17 +277,20 @@ function OwnedRoom({
   return (
     <div className="flex flex-col gap-2.5 rounded-lg border border-border p-3">
       <div className="flex items-center gap-2">
-        {renaming ? (
-          <RenameForm
-            initial={room.name}
-            onCancel={() => setRenaming(false)}
-            onSave={(name) => run(() => api.rename(room.code, name))}
+        {editing ? (
+          <EditForm
+            room={room}
+            onCancel={() => setEditing(false)}
+            onSave={(change) => run(() => api.edit(room.code, change))}
           />
         ) : (
           <>
             <RoomSummary room={room} />
             <CopyUrlButton code={room.code} />
-            <IconButton label="名前を変える" onClick={() => setRenaming(true)}>
+            <IconButton
+              label="名前とアイコンを変える"
+              onClick={() => setEditing(true)}
+            >
               <PencilLine aria-hidden />
             </IconButton>
           </>
@@ -308,7 +324,7 @@ function OwnedRoom({
         >
           <p>
             {confirm === "remove"
-              ? "固定ルームを削除します。見た話の履歴も消え、URL は使えなくなります。視聴中の人は退室になります。"
+              ? "常設ルームを削除します。見た話の履歴も消え、URL は使えなくなります。視聴中の人は退室になります。"
               : "新しい URL にします。今の URL は使えなくなります（視聴中の人はそのまま見られます）。"}
           </p>
           <div className="flex gap-2">
@@ -430,20 +446,22 @@ function CopyUrlButton({ code }: { code: string }): React.JSX.Element {
 
 const NAME_ERROR = `名前は 1〜${FIXED_ROOM_NAME_MAX_LENGTH} 文字で、改行などは使えません。`;
 
-function RenameForm({
-  initial,
+/** 名前とアイコンを変える。アイコンは一覧で選び、名前と一緒に「保存」で送る（書き込みの回数を抑える）。 */
+function EditForm({
+  room,
   onSave,
   onCancel,
 }: {
-  initial: string;
-  onSave: (name: string) => Promise<void>;
+  room: FixedRoomOption;
+  onSave: (change: { name?: string; icon?: string }) => Promise<void>;
   onCancel: () => void;
 }): React.JSX.Element {
-  const [name, setName] = useState(initial);
+  const [name, setName] = useState(room.name);
+  const [icon, setIcon] = useState(room.icon || DEFAULT_ROOM_ICON);
   const [error, setError] = useState(false);
   return (
     <form
-      className="flex min-w-0 flex-1 flex-col gap-1.5"
+      className="flex min-w-0 flex-1 flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         const cleaned = cleanFixedRoomName(name);
@@ -451,23 +469,41 @@ function RenameForm({
           setError(true);
           return;
         }
-        void onSave(cleaned).then(onCancel);
+        const change = {
+          ...(cleaned !== room.name ? { name: cleaned } : {}),
+          ...(icon !== room.icon ? { icon } : {}),
+        };
+        if (Object.keys(change).length === 0) {
+          onCancel();
+          return;
+        }
+        void onSave(change).then(onCancel);
       }}
     >
-      <div className="flex gap-1.5">
+      <div className="flex items-center gap-1.5">
+        <RoomIconTile iconKey={icon} />
         <input
-          aria-label="固定ルームの名前"
+          aria-label="常設ルームの名前"
           value={name}
           onChange={(event) => setName(event.target.value)}
           maxLength={FIXED_ROOM_NAME_MAX_LENGTH}
           autoFocus
           className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
-        <Button type="submit" size="sm">
-          保存
-        </Button>
+      </div>
+      <IconPicker
+        icons={ROOM_ICONS}
+        value={icon}
+        onChange={setIcon}
+        label="常設ルームのアイコン"
+        accent="amber"
+      />
+      <div className="flex justify-end gap-1.5">
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
           やめる
+        </Button>
+        <Button type="submit" size="sm">
+          保存
         </Button>
       </div>
       {error && (
@@ -483,7 +519,7 @@ const CREATE_ERRORS: Record<
   Exclude<CreateFixedRoomResult, { ok: true }>["reason"],
   string
 > = {
-  limit: `固定ルームは ${MAX_OWNED_FIXED_ROOMS} つまで作れます。使わないものを削除してください。`,
+  limit: `常設ルームは ${MAX_OWNED_FIXED_ROOMS} つまで作れます。使わないものを削除してください。`,
   invalid: NAME_ERROR,
   failed: "作れませんでした。時間をおいてもう一度お試しください。",
 };
@@ -498,7 +534,10 @@ function CreateForm({
   onCreated: () => void;
 }): React.JSX.Element {
   const inputId = useId();
+  const iconsId = useId();
   const [name, setName] = useState("");
+  const [icon, setIcon] = useState(DEFAULT_ROOM_ICON);
+  const [pickingIcon, setPickingIcon] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -520,10 +559,12 @@ function CreateForm({
         }
         setBusy(true);
         setError(null);
-        void create(cleaned).then((result) => {
+        void create(cleaned, icon).then((result) => {
           setBusy(false);
           if (result.ok) {
             setName("");
+            setIcon(DEFAULT_ROOM_ICON);
+            setPickingIcon(false);
             onCreated();
           } else {
             setError(CREATE_ERRORS[result.reason]);
@@ -532,15 +573,21 @@ function CreateForm({
       }}
     >
       <label htmlFor={inputId} className="sr-only">
-        新しい固定ルームの名前
+        新しい常設ルームの名前
       </label>
-      <div className="flex gap-1.5">
+      <div className="flex items-center gap-1.5">
+        <RoomIconButton
+          iconKey={icon}
+          open={pickingIcon}
+          controls={iconsId}
+          onClick={() => setPickingIcon((value) => !value)}
+        />
         <input
           id={inputId}
           value={name}
           onChange={(event) => setName(event.target.value)}
           maxLength={FIXED_ROOM_NAME_MAX_LENGTH}
-          placeholder="新しい固定ルームの名前"
+          placeholder="新しい常設ルームの名前"
           autoComplete="off"
           className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
@@ -553,6 +600,20 @@ function CreateForm({
           作る
         </Button>
       </div>
+      {pickingIcon && (
+        <div id={iconsId}>
+          <IconPicker
+            icons={ROOM_ICONS}
+            value={icon}
+            onChange={(key) => {
+              setIcon(key);
+              setPickingIcon(false);
+            }}
+            label="新しい常設ルームのアイコン"
+            accent="amber"
+          />
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-[11px] text-destructive">
           {error}

@@ -1,5 +1,5 @@
 /**
- * 固定ルームの REST API（`/api/v1/fixed-rooms`）。失敗（通信 · 4xx · 5xx · 想定外の形）は例外にせず、
+ * 常設ルームの REST API（`/api/v1/fixed-rooms`）。失敗（通信 · 4xx · 5xx · 想定外の形）は例外にせず、
  * 値で返して呼び出し側の UI を壊さない。
  *
  * backend を直接叩くのは host_permissions を持つポップアップ · 設定タブ · background だけ。
@@ -59,6 +59,7 @@ function toOption(
   return {
     code: room.code,
     name: room.name,
+    icon: typeof room.icon === "string" ? room.icon : "",
     // 知らない状態（backend が先に増えた）は、誰もいないものとして出す。
     state:
       room.state === "live" || room.state === "empty" ? room.state : "idle",
@@ -71,8 +72,8 @@ function toOption(
 }
 
 /**
- * 読み込み先の一覧（自分がオーナーの固定ルームと、入ったことのある固定ルーム）。取れなければ
- * null。覚えていた固定ルームが消えていたら（削除 · URL の作り直し）、一覧には出さない。
+ * 読み込み先の一覧（自分がオーナーの常設ルームと、入ったことのある常設ルーム）。取れなければ
+ * null。覚えていた常設ルームが消えていたら（削除 · URL の作り直し）、一覧には出さない。
  */
 export async function fetchFixedRoomOptions(): Promise<
   FixedRoomOption[] | null
@@ -108,13 +109,14 @@ export async function fetchFixedRoomOptions(): Promise<
   }
 }
 
-/** 固定ルームを作る。鍵がまだ無ければ、ここで作る。 */
+/** 常設ルームを作る。鍵がまだ無ければ、ここで作る。 */
 export async function createFixedRoom(
   name: string,
+  icon: string,
 ): Promise<CreateFixedRoomResult> {
   try {
     const key = await ensureOwnerKey();
-    const response = await fixedRoomCreate({ name }, ownerHeaders(key));
+    const response = await fixedRoomCreate({ name, icon }, ownerHeaders(key));
     if (response.status === 201) {
       const room = toOption(response.data, true, Date.now());
       return room ? { ok: true, room } : { ok: false, reason: "failed" };
@@ -179,8 +181,13 @@ export async function requestFixedRoomOptions(): Promise<
 
 export async function requestCreateFixedRoom(
   name: string,
+  icon: string,
 ): Promise<CreateFixedRoomResult> {
-  const request: FixedRoomCreateRequest = { type: "fixedRoomCreate", name };
+  const request: FixedRoomCreateRequest = {
+    type: "fixedRoomCreate",
+    name,
+    icon,
+  };
   try {
     const response = await chrome.runtime.sendMessage<
       FixedRoomCreateRequest,

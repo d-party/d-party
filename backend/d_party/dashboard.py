@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.conf import settings
+from django.db import DatabaseError
 from django.utils.timezone import localdate
 
 from streamer import repository
-from streamer.models import SERVICES, ReactionType
+from streamer.models import SERVICES, FixedRoom, ReactionType, Room
 from streamer.reactions import reaction_counts_by_type
 
 if TYPE_CHECKING:
@@ -55,6 +56,17 @@ def _count_services(count: Callable[[Service], int]) -> tuple[int, str]:
     return total, breakdown
 
 
+def _fixed_room_sessions() -> int | None:
+    """続いているルームのうち、常設ルームの集まりの数。表がまだ無い（migrate の前）なら ``None``。
+
+    本番の migrate は新しい Pod が動き出した後に走るので、その間もトップページを開けるようにする。
+    """
+    try:
+        return FixedRoom.objects.filter(session__in=Room.objects.alive()).count()
+    except DatabaseError:
+        return None
+
+
 def dashboard_callback(request, context):
     """トップページへ KPI カードとリアクション内訳を追加する。
 
@@ -65,6 +77,9 @@ def dashboard_callback(request, context):
     alive_rooms, alive_rooms_by_service = _count_services(
         lambda service: service.rooms.alive().count()
     )
+    fixed_sessions = _fixed_room_sessions()
+    if fixed_sessions is not None:
+        alive_rooms_by_service += f" · うち常設ルーム {fixed_sessions:,}"
     alive_users, alive_users_by_service = _count_services(repository.count_alive_users)
     rooms_today, rooms_today_by_service = _count_services(
         lambda service: service.rooms.filter(created_at__date=today).count()

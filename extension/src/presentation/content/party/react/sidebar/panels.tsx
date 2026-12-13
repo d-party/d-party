@@ -5,8 +5,8 @@ import {
   LoaderCircle,
   LogOut,
   PartyPopper,
-  Pin,
   Plus,
+  Sofa,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -96,7 +96,7 @@ export function CreatePanel({
   onChangeDraftSettings,
 }: {
   onCreateRoom: () => void;
-  /** 「固定ルームに読み込む」の画面を開く。省くとボタンを出さない。 */
+  /** 「常設ルームに読み込む」の画面を開く。省くとボタンを出さない。 */
   onOpenFixedRooms?: () => void;
   /** ヘルスチェックが通っていない間は作成させない。 */
   maintenance?: boolean;
@@ -190,7 +190,7 @@ export function CreatePanel({
               className="w-full border-amber-500/50 text-amber-700 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-300"
               onClick={onOpenFixedRooms}
             >
-              <Pin aria-hidden /> 固定ルームに読み込む
+              <Sofa aria-hidden /> 常設ルームに読み込む
             </Button>
             <p className="text-center text-[11px] text-muted-foreground">
               いつも同じ URL のルームで、この話を見ます
@@ -259,7 +259,7 @@ export function ControlPanel({
   onLeave: () => void;
   onDeleteRoom: () => void;
   isOwner: boolean;
-  /** 固定ルームの集まり。ルームを消しても固定ルームは残るので、「今回の視聴を終わる」と言う。 */
+  /** 常設ルームの集まり。ルームを消しても常設ルームは残るので、「今回の視聴を終わる」と言う。 */
   fixedRoom?: boolean;
   roomSettings: RoomSettingsValue;
   onChangeRoomSettings: (next: RoomSettingsValue) => void;
@@ -294,7 +294,7 @@ export function ControlPanel({
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
               {fixedRoom
-                ? "オーナーのみが実行できます。全員が退室になります。固定ルームは残り、同じ URL から続きを見られます。"
+                ? "オーナーのみが実行できます。全員が退室になります。常設ルームは残り、同じ URL から続きを見られます。"
                 : "オーナーのみが実行できます。全員が退室になります。"}
             </p>
           </div>

@@ -1,9 +1,9 @@
-"""固定ルーム（``models.FixedRoom``）の操作。
+"""常設ルーム（``models.FixedRoom``）の操作。
 
 REST API（``api/views.py``）と、consumer（``repository.py`` の async の包み）から呼ぶ同期の関数。
-PostgreSQL（固定ルーム · 履歴 · ルームの行）と Redis（在室情報 · 再生状態。``presence.py``）に触る。
+PostgreSQL（常設ルーム · 履歴 · ルームの行）と Redis（在室情報 · 再生状態。``presence.py``）に触る。
 
-- 1 回ごとの集まりは今までどおりの ``Room``。固定ルームはそれを ``session`` に結び付ける。
+- 1 回ごとの集まりは今までどおりの ``Room``。常設ルームはそれを ``session`` に結び付ける。
 - 作品を読み込むと（WebSocket の ``create`` に ``fixed_code``）、新しい ``Room`` を作って結び付け直す。
   前の集まりが続いていれば、呼び出し側が移動を知らせてから閉じる。
 - 全員が抜けて ``Room`` が閉じると、その時点の話と位置をしおりに書く（``session_closed``）。
@@ -26,6 +26,8 @@ from django.utils import timezone
 from . import presence
 from .codes import insert_with_unique_code, is_fixed_room_code, new_fixed_room_code
 from .models import (
+    DEFAULT_FIXED_ROOM_ICON,
+    FIXED_ROOM_ICON_MAX_LENGTH,
     FIXED_ROOM_NAME_MAX_LENGTH,
     FixedRoom,
     FixedRoomHistory,
@@ -39,21 +41,23 @@ from .playback import Playback
 
 logger = logging.getLogger(__name__)
 
-# 1 つの鍵（オーナー）が持てる固定ルームの数。
+# 1 つの鍵（オーナー）が持てる常設ルームの数。
 MAX_FIXED_ROOMS_PER_OWNER = 5
-# 固定ルームごとに残す履歴の行数（新しい方から）。
+# 常設ルームごとに残す履歴の行数（新しい方から）。
 HISTORY_LIMIT = 100
 # しおりの位置は、閉じたときの位置から少し戻す（続きを見るときに話の流れを思い出せるように）。
 RESUME_REWIND_SECONDS = 10.0
-# 一度に引ける固定ルームの数（拡張機能が覚えている、入ったことのある固定ルーム）。
+# 一度に引ける常設ルームの数（拡張機能が覚えている、入ったことのある常設ルーム）。
 MAX_LOOKUP_CODES = 20
 # オーナーの鍵の形。32 バイトの base64url（パディング無し）。
 _OWNER_KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
+# アイコンのキーの形（react-icons の名前。``FaCouch`` など）。
+_ICON_PATTERN = re.compile(rf"[A-Za-z0-9]{{1,{FIXED_ROOM_ICON_MAX_LENGTH}}}")
 
 
 @dataclass(frozen=True)
 class Episode:
-    """固定ルームに結び付ける話（しおり · 履歴に書くもの）。"""
+    """常設ルームに結び付ける話（しおり · 履歴に書くもの）。"""
 
     service: Service
     meta: dict
@@ -63,15 +67,15 @@ class Episode:
 
 
 class FixedRoomError(Exception):
-    """固定ルームの操作を受け付けなかった。"""
+    """常設ルームの操作を受け付けなかった。"""
 
 
 class LoadRefusedError(FixedRoomError):
-    """読み込めない（固定ルームが無い · オーナーだけが読み込める固定ルームで、鍵が合わない）。"""
+    """読み込めない（常設ルームが無い · オーナーだけが読み込める常設ルームで、鍵が合わない）。"""
 
 
 class TooManyFixedRoomsError(FixedRoomError):
-    """この鍵では、もう固定ルームを作れない（``MAX_FIXED_ROOMS_PER_OWNER``）。"""
+    """この鍵では、もう常設ルームを作れない（``MAX_FIXED_ROOMS_PER_OWNER``）。"""
 
 
 class NothingToResumeError(FixedRoomError):
@@ -92,7 +96,7 @@ def is_owner(fixed: FixedRoom, owner_hash: str | None) -> bool:
 
 
 def clean_name(value: object) -> str | None:
-    """固定ルームの名前。前後の空白を除き、1〜30 文字で制御文字を含まないもの。そうでなければ ``None``。"""
+    """常設ルームの名前。前後の空白を除き、1〜30 文字で制御文字を含まないもの。そうでなければ ``None``。"""
     if not isinstance(value, str):
         return None
     name = unicodedata.normalize("NFC", value).strip()
@@ -104,15 +108,26 @@ def clean_name(value: object) -> str | None:
     return name
 
 
+def clean_icon(value: object) -> str | None:
+    """アイコンのキー。react-icons の名前の形（英数字 64 文字まで）でなければ ``None``。
+
+    選べる一覧（``packages/ui`` の ``roomIcons.tsx``）とは突き合わせない（ユーザーのアイコンと同じ）。
+    一覧に無いキーは、表示する側が既定の絵にする。
+    """
+    if isinstance(value, str) and _ICON_PATTERN.fullmatch(value):
+        return value
+    return None
+
+
 def find(code: object) -> FixedRoom | None:
-    """``code`` の固定ルーム。コードの形をしていなければ DB を引かない。"""
+    """``code`` の常設ルーム。コードの形をしていなければ DB を引かない。"""
     if not is_fixed_room_code(code):
         return None
     return FixedRoom.objects.select_related("session").filter(code=code).first()
 
 
 def find_many(codes: list[str]) -> list[FixedRoom]:
-    """``codes`` のうち、ある固定ルーム（渡した順）。"""
+    """``codes`` のうち、ある常設ルーム（渡した順）。"""
     wanted = [code for code in dict.fromkeys(codes) if is_fixed_room_code(code)]
     found = {
         fixed.code: fixed
@@ -124,7 +139,7 @@ def find_many(codes: list[str]) -> list[FixedRoom]:
 
 
 def owned(owner_hash: str) -> list[FixedRoom]:
-    """``owner_hash`` の鍵の固定ルーム（作った順）。"""
+    """``owner_hash`` の鍵の常設ルーム（作った順）。"""
     return list(
         FixedRoom.objects.select_related("session")
         .filter(owner_key_hash=owner_hash)
@@ -153,8 +168,10 @@ def _lock_owner(owner_hash: str) -> None:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [int(owner_hash[:15], 16)])
 
 
-def create(owner_hash: str, name: str) -> FixedRoom:
-    """固定ルームを作る。``name`` は ``clean_name`` を通したもの。"""
+def create(
+    owner_hash: str, name: str, icon: str = DEFAULT_FIXED_ROOM_ICON
+) -> FixedRoom:
+    """常設ルームを作る。``name`` は ``clean_name``、``icon`` は ``clean_icon`` を通したもの。"""
     with transaction.atomic():
         _lock_owner(owner_hash)
         if (
@@ -164,7 +181,10 @@ def create(owner_hash: str, name: str) -> FixedRoom:
             raise TooManyFixedRoomsError
         fixed = insert_with_unique_code(
             lambda: FixedRoom.objects.create(
-                code=new_fixed_room_code(), name=name, owner_key_hash=owner_hash
+                code=new_fixed_room_code(),
+                name=name,
+                icon=icon,
+                owner_key_hash=owner_hash,
             )
         )
     logger.info(
@@ -178,14 +198,18 @@ def update(
     fixed: FixedRoom,
     *,
     name: str | None = None,
+    icon: str | None = None,
     load_by_owner_only: bool | None = None,
     clear_bookmark: bool = False,
 ) -> FixedRoom:
-    """名前 · 読み込みの制限を変える · しおりを外す（何も読み込まれていない状態へ戻す）。"""
+    """名前 · アイコン · 読み込みの制限を変える · しおりを外す（何も読み込まれていない状態へ戻す）。"""
     fields = ["updated_at"]
     if name is not None:
         fixed.name = name
         fields.append("name")
+    if icon is not None:
+        fixed.icon = icon
+        fields.append("icon")
     if load_by_owner_only is not None:
         fixed.load_by_owner_only = load_by_owner_only
         fields.append("load_by_owner_only")
@@ -213,7 +237,7 @@ def clear_history(fixed: FixedRoom) -> None:
 
 
 def delete(fixed: FixedRoom) -> Room | None:
-    """固定ルームを履歴ごと消す。続いていた集まり（呼び出し側が閉じる）を返す。"""
+    """常設ルームを履歴ごと消す。続いていた集まり（呼び出し側が閉じる）を返す。"""
     session = fixed.session
     fixed_room_id = fixed.id
     fixed.delete()
@@ -232,7 +256,7 @@ def load(
 ) -> tuple[FixedRoom, Room, Room | None]:
     """作品を読み込む（WebSocket の ``create``）。新しい集まり（``Room``）を作って結び付ける。
 
-    ``(固定ルーム, 新しい集まり, 続いていた前の集まり)`` を返す。前の集まりは、呼び出し側が
+    ``(常設ルーム, 新しい集まり, 続いていた前の集まり)`` を返す。前の集まりは、呼び出し側が
     移動を知らせてから閉じる（閉じてもしおりは書かない。もう結び付いていないので）。
     """
     if not is_fixed_room_code(code):
@@ -254,7 +278,7 @@ def load(
 def resume(code: object) -> Room | None:
     """「続きから」。しおりから集まりを作り、停止した再生状態で始めておく。
 
-    続いている集まりがあればそれを返す（同時に押されても 1 つしか作らない）。固定ルームが無ければ
+    続いている集まりがあればそれを返す（同時に押されても 1 つしか作らない）。常設ルームが無ければ
     ``None``、しおりが無ければ ``NothingToResumeError``。最初に入った人がホストになる。
     """
     if not is_fixed_room_code(code):

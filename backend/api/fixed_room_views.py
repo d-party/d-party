@@ -1,4 +1,4 @@
-"""固定ルームの REST API（``/api/v1/fixed-rooms``）。操作の中身は ``streamer/fixed_rooms.py``。
+"""常設ルームの REST API（``/api/v1/fixed-rooms``）。操作の中身は ``streamer/fixed_rooms.py``。
 
 - 読むのと「続きから」は、コードを知っていれば誰でもできる（共有 URL を知っていることが入室の条件
   なのと同じ）。
@@ -24,7 +24,7 @@ from streamer.fixed_rooms import (
     NothingToResumeError,
     TooManyFixedRoomsError,
 )
-from streamer.models import FixedRoom, service_by_key
+from streamer.models import DEFAULT_FIXED_ROOM_ICON, FixedRoom, service_by_key
 from streamer.notify import notify_room_deleted
 from streamer.presence import count_members
 from streamer.repository import close_room_now
@@ -87,7 +87,8 @@ def _message(text: str, code: int) -> Response:
     return Response({"message": text}, status=code)
 
 
-_NOT_FOUND = "固定ルームが見つかりません"
+_NOT_FOUND = "常設ルームが見つかりません"
+_ICON_ERROR = "アイコンは react-icons のキー（英数字 64 文字まで）で指定してください"
 
 
 def _bookmark_data(fixed: FixedRoom) -> dict | None:
@@ -104,7 +105,7 @@ def _bookmark_data(fixed: FixedRoom) -> dict | None:
 
 
 def fixed_room_data(fixed: FixedRoom, *, detail: bool = False) -> dict:
-    """固定ルームの応答（``FixedRoom`` · ``detail`` なら ``FixedRoomDetail``）。"""
+    """常設ルームの応答（``FixedRoom`` · ``detail`` なら ``FixedRoomDetail``）。"""
     live = fixed_rooms.live_session(fixed)
     if live is not None:
         state = "live"
@@ -115,6 +116,7 @@ def fixed_room_data(fixed: FixedRoom, *, detail: bool = False) -> dict:
     data = {
         "code": fixed.code,
         "name": fixed.name,
+        "icon": fixed.icon,
         "state": state,
         "members": count_members(live.room_id) if live else 0,
         "load_by_owner_only": fixed.load_by_owner_only,
@@ -140,7 +142,7 @@ def _owner_hash(request) -> str | None:
 
 
 def _owned(request, code: str) -> FixedRoom | Response:
-    """オーナーの鍵で ``code`` の固定ルームを引く。引けなければ返す応答（401 · 403 · 404）。"""
+    """オーナーの鍵で ``code`` の常設ルームを引く。引けなければ返す応答（401 · 403 · 404）。"""
     owner_hash = _owner_hash(request)
     if owner_hash is None:
         return _message(
@@ -152,7 +154,7 @@ def _owned(request, code: str) -> FixedRoom | Response:
         return _message(_NOT_FOUND, status.HTTP_404_NOT_FOUND)
     if not fixed_rooms.is_owner(fixed, owner_hash):
         return _message(
-            "この固定ルームのオーナーではありません", status.HTTP_403_FORBIDDEN
+            "この常設ルームのオーナーではありません", status.HTTP_403_FORBIDDEN
         )
     return fixed
 
@@ -168,7 +170,7 @@ class FixedRoomCollectionAPI(APIView):
     """Fixed rooms: look several up by their codes, or create one."""
 
     # docstring は OpenAPI の description になるので、実装の事情はコメントに書く。
-    # 引くのは、拡張機能が覚えている「入ったことのある固定ルーム」の今の状態を出すため。
+    # 引くのは、拡張機能が覚えている「入ったことのある常設ルーム」の今の状態を出すため。
     throttle_classes = [FixedRoomWriteThrottle]
 
     @extend_schema(
@@ -218,11 +220,14 @@ class FixedRoomCollectionAPI(APIView):
                 "名前は 1〜30 文字で、改行などは使えません",
                 status.HTTP_400_BAD_REQUEST,
             )
+        icon = fixed_rooms.clean_icon(body.get("icon", DEFAULT_FIXED_ROOM_ICON))
+        if icon is None:
+            return _message(_ICON_ERROR, status.HTTP_400_BAD_REQUEST)
         try:
-            fixed = fixed_rooms.create(owner_hash, name)
+            fixed = fixed_rooms.create(owner_hash, name, icon)
         except TooManyFixedRoomsError:
             return _message(
-                f"固定ルームは {MAX_FIXED_ROOMS_PER_OWNER} つまで作れます",
+                f"常設ルームは {MAX_FIXED_ROOMS_PER_OWNER} つまで作れます",
                 status.HTTP_409_CONFLICT,
             )
         return Response(fixed_room_data(fixed), status=status.HTTP_201_CREATED)
@@ -290,6 +295,11 @@ class FixedRoomDetailAPI(APIView):
                     "名前は 1〜30 文字で、改行などは使えません",
                     status.HTTP_400_BAD_REQUEST,
                 )
+        icon = None
+        if "icon" in body:
+            icon = fixed_rooms.clean_icon(body["icon"])
+            if icon is None:
+                return _message(_ICON_ERROR, status.HTTP_400_BAD_REQUEST)
         flags = {key: body.get(key) for key in ("load_by_owner_only", "clear_bookmark")}
         if any(
             value is not None and not isinstance(value, bool)
@@ -302,6 +312,7 @@ class FixedRoomDetailAPI(APIView):
         fixed_rooms.update(
             fixed,
             name=name,
+            icon=icon,
             load_by_owner_only=flags["load_by_owner_only"],
             clear_bookmark=flags["clear_bookmark"] is True,
         )

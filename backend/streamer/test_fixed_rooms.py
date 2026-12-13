@@ -1,4 +1,4 @@
-"""固定ルーム（``fixed_rooms.py``）のテスト。WebSocket から読み込む流れと、しおり · 履歴 · 続きから。
+"""常設ルーム（``fixed_rooms.py``）のテスト。WebSocket から読み込む流れと、しおり · 履歴 · 続きから。
 
 REST API は ``api/test_fixed_rooms.py``。
 """
@@ -32,6 +32,7 @@ def _fixed(**fields) -> FixedRoom:
     return fixed_rooms.create(
         fields.pop("owner_hash", fixed_rooms.hash_owner_key(_key())),
         fields.pop("name", "金曜アニメ会"),
+        fields.pop("icon", "FaCat"),
     )
 
 
@@ -64,6 +65,25 @@ def test_owner_key_is_hashed_only_in_its_shape():
 )
 def test_names_are_trimmed_and_checked(value, name):
     assert fixed_rooms.clean_name(value) == name
+
+
+@pytest.mark.parametrize(
+    ("value", "icon"),
+    [
+        ("FaCouch", "FaCouch"),
+        ("FaRegFaceSmile", "FaRegFaceSmile"),
+        ("a" * 64, "a" * 64),
+        ("a" * 65, None),
+        ("", None),
+        ("Fa Cat", None),
+        ("__proto__", None),
+        ("FaCat\n", None),
+        (None, None),
+        (1, None),
+    ],
+)
+def test_icons_are_checked_only_in_their_shape(value, icon):
+    assert fixed_rooms.clean_icon(value) == icon
 
 
 # --- 作る · 上限 ------------------------------------------------------------------------
@@ -125,7 +145,7 @@ async def _recv_until(communicator, action: str) -> dict:
 
 
 async def _load(communicator, code: str, **fields) -> dict:
-    """固定ルームに読み込む（``create`` に ``fixed_code``）。最初に届いた応答を返す。"""
+    """常設ルームに読み込む（``create`` に ``fixed_code``）。最初に届いた応答を返す。"""
     await communicator.send_json_to(
         {
             "action": "create",
@@ -182,7 +202,11 @@ async def test_loading_into_a_fixed_room_starts_a_session_with_its_url():
 
     assert created["action"] == "create"
     assert created["room_code"] == fixed.code
-    assert created["fixed_room"] == {"code": fixed.code, "name": "金曜アニメ会"}
+    assert created["fixed_room"] == {
+        "code": fixed.code,
+        "name": "金曜アニメ会",
+        "icon": "FaCat",
+    }
     stored = await _reload(fixed)
     assert str(stored.session_id) == created["room_id"]
     assert (stored.bookmark_service, stored.bookmark_meta) == (
@@ -198,9 +222,9 @@ async def test_loading_into_a_fixed_room_starts_a_session_with_its_url():
 
     guest = await _connect()
     joined = await _join(guest, created["room_id"])
-    # 入った人の共有 URL も固定ルームの URL になる。
+    # 入った人の共有 URL も常設ルームの URL になる。
     assert joined["room_code"] == fixed.code
-    assert joined["fixed_room"] == {"code": fixed.code, "name": "金曜アニメ会"}
+    assert joined["fixed_room"] == created["fixed_room"]
     await host.disconnect()
     await guest.disconnect()
 
@@ -515,7 +539,7 @@ def test_a_resumed_session_nobody_entered_is_closed_by_the_cron(caplog):
     unused = fixed_rooms.resume(fixed.code)
     assert unused is not None
     _backdate(unused, 10)
-    # 誰かが入った集まりと、固定ルームのものではない作りたてのルームは閉じない。
+    # 誰かが入った集まりと、常設ルームのものではない作りたてのルームは閉じない。
     used_fixed = _fixed()
     used = _session(used_fixed)
     enter(used, is_host=True)

@@ -7,8 +7,13 @@
 
 export interface FixedRoomCreateRequest {
   /**
-     * 固定ルームの名前（1〜30 文字。改行などの制御文字は使えない）。
+     * 常設ルームの名前（1〜30 文字。改行などの制御文字は使えない）。
      * @maxLength 30
      */
   name: string;
+  /**
+     * アイコン（react-icons のキー。英数字だけ）。省略すると `FaCouch`。
+     * @maxLength 64
+     */
+  icon?: string;
 }

@@ -4,8 +4,8 @@ export interface RoomOgImageProps {
   /** As sent by the extension, e.g. `"作品名 - 第1話 - サブタイトル"`. May be empty. */
   title: string;
   /**
-   * 固定ルームの名前（固定ルームの共有 URL のとき）。あれば作品ではなく名前を出す（作品は替わるので）。
-   * 空なら名前の無い固定ルームとして出す。
+   * 常設ルームの名前（常設ルームの共有 URL のとき）。あれば作品ではなく名前を出す（作品は替わるので）。
+   * 空なら名前の無い常設ルームとして出す。
    */
   fixedRoomName?: string;
 }
@@ -27,7 +27,7 @@ export function RoomOgImage({
     const named = fixedRoomName.length > 0;
     return (
       <OgCard
-        eyebrow="固定ルームで一緒に視聴"
+        eyebrow="常設ルームで一緒に視聴"
         headline={named ? fixedRoomName : "いつもの部屋で、同じ瞬間を。"}
         sub="いつも同じリンクで集まれるルーム"
         headlineSize={named ? 76 : 64}

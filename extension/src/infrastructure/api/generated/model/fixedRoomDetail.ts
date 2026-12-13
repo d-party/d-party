@@ -12,8 +12,10 @@ import type { Room } from './room';
 export interface FixedRoomDetail {
   /** 共有 URL（`/room?code=...`）に載せるコード（12 文字）。 */
   code: string;
-  /** 固定ルームの名前。 */
+  /** 常設ルームの名前。 */
   name: string;
+  /** 常設ルームのアイコン（react-icons の Font Awesome 6 のキー。`FaCouch` など）。知らないキーは既定の絵で表示する。 */
+  icon: string;
   /**
      * `empty`: 何も読み込まれていない。`idle`: 誰もいない（しおりから続きを始められる）。`live`: 集まりが続いている。
      *
@@ -30,6 +32,6 @@ export interface FixedRoomDetail {
   bookmark: FixedRoomBookmark | null;
   /** 見た話の履歴（新しい順。100 件まで）。 */
   history: FixedRoomHistoryEntry[];
-  /** 続いている集まり（`live` のとき。`code` は固定ルームのコード）。 */
+  /** 続いている集まり（`live` のとき。`code` は常設ルームのコード）。 */
   room: Room | null;
 }

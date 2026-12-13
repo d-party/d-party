@@ -1,4 +1,4 @@
-"""固定ルームの REST API（``api/fixed_room_views.py``）のテスト。"""
+"""常設ルームの REST API（``api/fixed_room_views.py``）のテスト。"""
 
 import secrets
 
@@ -62,12 +62,32 @@ def test_a_new_fixed_room_is_empty():
     assert created == {
         "code": created["code"],
         "name": "金曜アニメ会",
+        "icon": "FaCouch",
         "state": "empty",
         "members": 0,
         "load_by_owner_only": False,
         "bookmark": None,
     }
     assert len(created["code"]) == 12
+
+
+def test_creating_with_an_icon():
+    response = _client(_key()).post(
+        BASE, {"name": "家族用", "icon": "FaCat"}, format="json"
+    )
+
+    assert response.status_code == 201
+    assert response.json()["icon"] == "FaCat"
+
+
+@pytest.mark.parametrize("icon", ["", "Fa Cat", "__proto__", "a" * 65, 1, None])
+def test_creating_with_a_bad_icon_is_refused(icon):
+    response = _client(_key()).post(
+        BASE, {"name": "家族用", "icon": icon}, format="json"
+    )
+
+    assert response.status_code == 400
+    assert FixedRoom.objects.count() == 0
 
 
 def test_the_sixth_fixed_room_is_refused():
@@ -78,7 +98,7 @@ def test_the_sixth_fixed_room_is_refused():
     response = _client(key).post(BASE, {"name": "6 つ目"}, format="json")
 
     assert response.status_code == 409
-    assert response.json() == {"message": "固定ルームは 5 つまで作れます"}
+    assert response.json() == {"message": "常設ルームは 5 つまで作れます"}
 
 
 def test_owned_lists_only_the_keys_own_rooms():
@@ -121,7 +141,7 @@ def test_detail_follows_the_state_from_empty_to_live_to_idle():
     assert detail["bookmark"]["service"] == "anime-store"
     assert detail["bookmark"]["meta"] == {"part_id": "1"}
     assert detail["room"]["room_id"] == str(room.room_id)
-    # ロビーが共有 URL として読むコードは、固定ルームのもの。
+    # ロビーが共有 URL として読むコードは、常設ルームのもの。
     assert detail["room"]["code"] == code
     assert "partId=1" in detail["room"]["redirect_url"]
 
@@ -207,19 +227,40 @@ def test_only_the_owner_changes_a_fixed_room():
 
     response = _client(key).patch(
         f"{BASE}/{code}",
-        {"name": "土曜の部", "load_by_owner_only": True},
+        {"name": "土曜の部", "icon": "FaMoon", "load_by_owner_only": True},
         format="json",
     )
 
     assert response.status_code == 200
-    assert (response.json()["name"], response.json()["load_by_owner_only"]) == (
+    body = response.json()
+    assert (body["name"], body["icon"], body["load_by_owner_only"]) == (
         "土曜の部",
+        "FaMoon",
         True,
     )
 
 
+def test_changing_only_the_icon_keeps_the_name():
+    key = _key()
+    code = _create(key)["code"]
+
+    response = _client(key).patch(f"{BASE}/{code}", {"icon": "FaDog"}, format="json")
+
+    assert (response.json()["name"], response.json()["icon"]) == (
+        "金曜アニメ会",
+        "FaDog",
+    )
+
+
 @pytest.mark.parametrize(
-    "body", [{"name": ""}, {"load_by_owner_only": "yes"}, {"clear_bookmark": 1}]
+    "body",
+    [
+        {"name": ""},
+        {"icon": "Fa-Cat"},
+        {"icon": None},
+        {"load_by_owner_only": "yes"},
+        {"clear_bookmark": 1},
+    ],
 )
 def test_bad_changes_are_refused(body):
     key = _key()

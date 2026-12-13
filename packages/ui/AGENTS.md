@@ -8,6 +8,11 @@ extension と frontend が共有する shadcn/ui プリミティブ。消費側�
   `src/components/ui/button.tsx`（hover の浮き上がりと押し込みの演出）を持ち、frontend は React の部品を持たず
   `globals.css` の `.btn .btn-pri` / `.btn-sec` の class で書く。
 - `lib/portalContainer.ts` は Shadow DOM 内での Radix portal の出し先（tooltip が使う）。
+- `src/roomIcons.tsx`（`@d-party/ui/room-icons`）は常設ルームのアイコンの一覧（react-icons の Font Awesome 6）と、
+  キーから描く `RoomIcon`。拡張機能（選ぶ画面 · 一覧 · 共有パネル）と frontend（ロビー）が読む。barrel には入れない
+  （react-icons をアイコンを描く画面だけに読ませる）。キーを消す · 名前を変えると保存済みの常設ルームが既定の絵になる
+  ので、足すだけにする。既定（`DEFAULT_ROOM_ICON`）は backend の `DEFAULT_FIXED_ROOM_ICON` と同じ
+  （`backend/streamer/test_protocol_contract.py` が突き合わせる）。
 - `src/service-colors.css` は対応サービスのテーマカラー（dアニメストアのオレンジ `anime-store`・
   DMM TV の黄色 `dmm-tv`）。Tailwind の `@theme` なので `bg-anime-store` などで使える。
   extension の `theme.css` と frontend の `globals.css` が `@import "@d-party/ui/service-colors.css"` する。

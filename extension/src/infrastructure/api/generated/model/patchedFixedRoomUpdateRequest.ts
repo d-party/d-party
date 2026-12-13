@@ -11,6 +11,11 @@ export interface PatchedFixedRoomUpdateRequest {
      * @maxLength 30
      */
   name?: string;
+  /**
+     * 新しいアイコン（react-icons のキー。英数字だけ）。
+     * @maxLength 64
+     */
+  icon?: string;
   /** 作品を読み込めるのをオーナーだけにするか。 */
   load_by_owner_only?: boolean;
   /** true ならしおりを外す（何も読み込まれていない状態へ戻す）。 */

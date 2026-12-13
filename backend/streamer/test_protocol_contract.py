@@ -7,10 +7,10 @@
 import re
 from pathlib import Path
 
-from . import consumers, notify, playback
+from . import consumers, fixed_rooms, notify, playback
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
 from .format import ResponseBaseFormat
-from .models import EffectType, ReactionType
+from .models import DEFAULT_FIXED_ROOM_ICON, EffectType, ReactionType
 from .throttle import ACTION_RATES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -90,6 +90,21 @@ def test_effect_names_match_the_stats_page():
     assert set(re.findall(r"^\s+(\w+): \{", meta, flags=re.MULTILINE)) == set(
         EffectType.values
     )
+
+
+def test_room_icons_match_the_shared_list():
+    """常設ルームのアイコンの一覧（``packages/ui``）の既定は backend の既定と同じで、どのキーも保存できる。"""
+    icons = (REPO_ROOT / "packages/ui/src/roomIcons.tsx").read_text()
+    (default,) = re.findall(r'DEFAULT_ROOM_ICON = "(\w+)";', icons)
+    (listed,) = re.findall(
+        r"ROOM_ICONS: Record<string, IconType> = \{(.*?)\n\};", icons, flags=re.DOTALL
+    )
+    keys = re.findall(r"^\s+(\w+),", listed, flags=re.MULTILINE)
+
+    assert default == DEFAULT_FIXED_ROOM_ICON
+    assert default in keys
+    assert len(keys) == len(set(keys)) > 1
+    assert all(fixed_rooms.clean_icon(key) == key for key in keys)
 
 
 def _ts_number(source: str, name: str) -> float:

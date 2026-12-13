@@ -4,10 +4,10 @@ import {
   Link as LinkIcon,
   LogOut,
   PanelRight,
-  Pin,
   Puzzle,
   RefreshCw,
   SlidersHorizontal,
+  Sofa,
   SquarePlus,
   type LucideIcon,
 } from "lucide-react";
@@ -103,10 +103,10 @@ export const DOC_CHAPTERS = [
   },
   {
     slug: "fixed-room",
-    ...titled("固定ルーム"),
+    ...titled("常設ルーム"),
     description:
-      "いつも同じ URL で集まれる固定ルームの作り方、作品の読み込み、続きから見る、オーナーの管理。",
-    icon: Pin,
+      "いつも同じ URL で集まれる常設ルームの作り方、作品の読み込み、続きから見る、オーナーの管理。",
+    icon: Sofa,
     color: "cracker",
   },
   {

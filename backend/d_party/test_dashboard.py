@@ -5,6 +5,7 @@ import tomllib
 
 import pytest
 from django.contrib.auth.models import User
+from django.db import DatabaseError
 from django.urls import reverse
 from django.utils import timezone
 
@@ -13,9 +14,10 @@ from d_party.dashboard import (
     dashboard_callback,
     environment_callback,
 )
-from streamer import presence
+from streamer import fixed_rooms, presence
 from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter, react
-from streamer.models import ANIME_STORE, DailyReactionStat, Room
+from streamer.fixed_rooms import Episode
+from streamer.models import ANIME_STORE, DailyReactionStat, FixedRoom, Room
 
 
 @pytest.mark.parametrize(
@@ -129,7 +131,7 @@ def test_dashboard_cards_count_every_service_with_a_breakdown():
     cards = {card["title"]: card for card in context["dp_cards"]}
     assert cards["アクティブなルーム"]["value"] == 2
     assert cards["アクティブなルーム"]["description"] == (
-        "現在 alive な視聴ルーム（dアニメストア 1 · DMM TV 1）"
+        "現在 alive な視聴ルーム（dアニメストア 1 · DMM TV 1 · うち常設ルーム 0）"
     )
     assert cards["接続中ユーザー"]["value"] == 3
     assert cards["接続中ユーザー"]["description"] == (
@@ -138,6 +140,44 @@ def test_dashboard_cards_count_every_service_with_a_breakdown():
     assert cards["本日作成ルーム"]["value"] == 3
     assert cards["本日作成ルーム"]["description"] == (
         "論理削除済みを含む本日の作成数（dアニメストア 1 · DMM TV 2）"
+    )
+
+
+@pytest.mark.django_db
+def test_dashboard_counts_the_sessions_of_fixed_rooms():
+    owner = fixed_rooms.hash_owner_key("k" * 43)
+    assert owner is not None
+    live = fixed_rooms.create(owner, "金曜アニメ会")
+    fixed_rooms.load(live.code, "", Episode(ANIME_STORE, {"part_id": "1"}, "", 0))
+    closed = fixed_rooms.create(owner, "家族用")
+    _, room, _ = fixed_rooms.load(
+        closed.code, "", Episode(ANIME_STORE, {"part_id": "2"}, "", 0)
+    )
+    room.delete()
+    AnimeRoomFactory()
+
+    context = dashboard_callback(None, {})
+
+    (card,) = [c for c in context["dp_cards"] if c["title"] == "アクティブなルーム"]
+    assert card["value"] == 2
+    assert card["description"] == (
+        "現在 alive な視聴ルーム（dアニメストア 2 · DMM TV 0 · うち常設ルーム 1）"
+    )
+
+
+@pytest.mark.django_db
+def test_dashboard_opens_before_the_fixed_room_table_exists(monkeypatch):
+    def missing(*args, **kwargs):
+        raise DatabaseError("relation does not exist")
+
+    monkeypatch.setattr(FixedRoom.objects, "filter", missing)
+    AnimeRoomFactory()
+
+    context = dashboard_callback(None, {})
+
+    (card,) = [c for c in context["dp_cards"] if c["title"] == "アクティブなルーム"]
+    assert (
+        card["description"] == "現在 alive な視聴ルーム（dアニメストア 1 · DMM TV 0）"
     )
 
 
@@ -152,6 +192,7 @@ def test_admin_index_renders_the_dashboard(client):
     content = response.content.decode()
     assert "アクティブなルーム" in content
     assert "累計リアクション" in content
+    assert reverse("admin:streamer_fixedroom_changelist") in content
 
 
 def test_app_version_matches_pyproject(settings):

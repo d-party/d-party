@@ -22,7 +22,7 @@ const DESCRIPTIONS: Record<TabValue, string> = {
   settings:
     "表示名とアイコン、サービスごとの有効化、同時視聴とプレイヤーの設定です。変更はその場で保存されます。",
   fixed:
-    "いつも同じ URL で集まれる固定ルームを作り、管理します。作品は動画のページのサイドバーから読み込みます。",
+    "いつも同じ URL で集まれる常設ルームを作り、管理します。作品は動画のページのサイドバーから読み込みます。",
   reaction: "プレイヤーが送れるリアクションを管理します。",
   stats: "このブラウザでの利用状況から算出する統計情報です。",
   info: "d-party の関連リンクです。",
@@ -37,7 +37,7 @@ const CONTAINER = "mx-auto w-full max-w-5xl px-6";
 export interface OptionsAppProps {
   /** 配信中のアナウンスの取得（Storybook で差し替える）。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
-  /** 固定ルームの API（Storybook で差し替える）。 */
+  /** 常設ルームの API（Storybook で差し替える）。 */
   fixedRoomsApi?: FixedRoomsApi;
 }
 

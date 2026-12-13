@@ -1,8 +1,10 @@
 "use client";
 
-import { Download, LoaderCircle, Pin, Play, RotateCw } from "lucide-react";
+import { Download, LoaderCircle, Play, RotateCw } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
+
+import { RoomIcon } from "@d-party/ui/room-icons";
 
 import { phrases } from "@/components/ui/phrases";
 import {
@@ -24,7 +26,7 @@ import { LobbyNotice, LobbyStage, ROOM_NOT_FOUND } from "./LobbyNotice";
 import { LobbyView } from "./LobbyView";
 import styles from "./FixedRoom.module.css";
 
-/** 待っている間に、固定ルームの状態を読み直す間隔。 */
+/** 待っている間に、常設ルームの状態を読み直す間隔。 */
 const POLL_INTERVAL_MS = 3000;
 /**
  * この回数読んでも拡張機能の目印（`data-extension-version`）が無ければ、拡張機能が無い（か、
@@ -62,7 +64,7 @@ function serviceName(service: string): string {
 }
 
 /**
- * 固定ルームのロビー（`/room?code=<12 文字>`）。
+ * 常設ルームのロビー（`/room?code=<12 文字>`）。
  *
  * - 集まりが続いていれば（`live`）、ふつうのロビー（`LobbyView`）に任せる（拡張機能を確かめて
  *   再生ページへ移る）。拡張機能との契約の要素は、ここで描いたものを使い続ける。
@@ -128,7 +130,7 @@ export function FixedRoomLobby({
     body = (
       <LobbyNotice
         state="notfound"
-        title={phrases("固定ルームの", "状態を", "取得できませんでした")}
+        title={phrases("常設ルームの", "状態を", "取得できませんでした")}
         text={phrases("時間を", "おいて", "もう一度", "開いてください。")}
         actions={
           <button
@@ -181,11 +183,15 @@ function Waiting({
 
   return (
     <div className={styles.card}>
-      <p className={styles.kicker}>
-        <Pin aria-hidden="true" strokeWidth={2.2} />
-        固定ルーム
-      </p>
-      <h1 className={styles.name}>{room.name}</h1>
+      <div className={styles.title}>
+        <span className={styles.icon} aria-hidden="true">
+          <RoomIcon iconKey={room.icon} />
+        </span>
+        <div className={styles.titleText}>
+          <p className={styles.kicker}>常設ルーム</p>
+          <h1 className={styles.name}>{room.name}</h1>
+        </div>
+      </div>
       <p className={styles.pill} data-state={idle ? "idle" : "empty"}>
         <span className={styles.dot} aria-hidden="true" />
         {idle ? "いまは誰もいません" : "何も再生していません"}
@@ -231,7 +237,7 @@ function Waiting({
             </p>
           )}
           <p className={styles.fine}>
-            別の作品を見るときは、その話のページのサイドバーで「固定ルームに読み込む」を押します。だれかが先に始めたら、このページは自動で移ります。
+            別の作品を見るときは、その話のページのサイドバーで「常設ルームに読み込む」を押します。だれかが先に始めたら、このページは自動で移ります。
           </p>
         </>
       ) : (
@@ -246,7 +252,7 @@ function Waiting({
             </li>
             <li>
               <span className="num">2</span>
-              サイドバーの「固定ルームに読み込む」を押す
+              サイドバーの「常設ルームに読み込む」を押す
             </li>
             <li>
               <span className="num">3</span>「{room.name}」を選んで読み込む

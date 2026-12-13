@@ -1,6 +1,6 @@
 /*
- * 固定ルームのロビー（何も読み込まれていない · 誰もいない間）。ロビーの舞台（Lobby.module.css の `.lobby`）の
- * 中に、1 枚のカードを置く。固定ルームの印は琥珀色（拡張機能の「固定ルームに読み込む」と同じ）。
+ * 常設ルームのロビー（何も読み込まれていない · 誰もいない間）。ロビーの舞台（Lobby.module.css の `.lobby`）の
+ * 中に、1 枚のカードを置く。常設ルームの印は琥珀色（拡張機能の「常設ルームに読み込む」と同じ）。
  */
 .card {
   --pin: #ffb454;
@@ -24,9 +24,33 @@
   letter-spacing: 0.08em;
   color: var(--pin);
 }
-.kicker svg {
-  width: 15px;
-  height: 15px;
+
+/* アイコン（オーナーが選んだもの）と、名前。 */
+.title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.titleText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: clamp(56px, 12vw, 68px);
+  aspect-ratio: 1;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--pin) 15%, transparent);
+  color: var(--pin);
+}
+.icon svg {
+  width: 44%;
+  height: 44%;
 }
 
 .name {

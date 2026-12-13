@@ -1,13 +1,14 @@
 {
   "name": "@d-party/ui",
   "version": "3.7.3",
-  "description": "d-party の extension と frontend で共有する shadcn/ui プリミティブ",
+  "description": "d-party の extension と frontend で共有する shadcn/ui プリミティブと、常設ルームのアイコン",
   "private": true,
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./service-colors.css": "./src/service-colors.css"
+    "./service-colors.css": "./src/service-colors.css",
+    "./room-icons": "./src/roomIcons.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -24,6 +25,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.88.0",
+    "react-icons": "^5.7.0",
     "tailwind-merge": "^3.7.3"
   },
   "peerDependencies": {

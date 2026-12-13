@@ -47,9 +47,9 @@ export interface SidebarProps {
   service?: StreamingService;
   /** 配信中のアナウンスの取得。省略するとアナウンスを出さない。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
-  /** 固定ルームの一覧の取得と作成。省略すると「固定ルームに読み込む」を出さない。 */
+  /** 常設ルームの一覧の取得と作成。省略すると「常設ルームに読み込む」を出さない。 */
   fixedRooms?: FixedRoomSource;
-  /** 「固定ルームに読み込む」で選んだ固定ルームへ、今の話を読み込む。 */
+  /** 「常設ルームに読み込む」で選んだ常設ルームへ、今の話を読み込む。 */
   onLoadFixedRoom?: (option: FixedRoomOption) => void;
 }
 

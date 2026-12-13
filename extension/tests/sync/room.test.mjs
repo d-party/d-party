@@ -691,7 +691,7 @@ test("入室する前は、リアクション · エフェクトを出さず送�
   assert.equal(world.server.received.length, 0);
 });
 
-test("固定ルームに別の作品が読み込まれたら、知らせてから新しい集まりへ移る", async (t) => {
+test("常設ルームに別の作品が読み込まれたら、知らせてから新しい集まりへ移る", async (t) => {
   const { world, guests } = await room(t, { guests: 1 });
   const [guest] = guests;
 
@@ -722,7 +722,7 @@ test("固定ルームに別の作品が読み込まれたら、知らせてか�
   ]);
 });
 
-test("固定ルームに読み込めなければ、作成画面へ戻して接続の失敗とは言わない", async (t) => {
+test("常設ルームに読み込めなければ、作成画面へ戻して接続の失敗とは言わない", async (t) => {
   const world = new World(t);
   const host = world.client("host", { player: { time: 30 } });
   const sent = [];
@@ -751,13 +751,13 @@ test("固定ルームに読み込めなければ、作成画面へ戻して接�
   assert.equal(host.session.inRoom, false);
   assert.equal(host.resets, 1);
   assert.ok(
-    host.notices.some((n) => n.startsWith("固定ルームに読み込めませんでした")),
+    host.notices.some((n) => n.startsWith("常設ルームに読み込めませんでした")),
   );
   assert.ok(!host.notices.includes("サーバーへの接続に失敗しました"));
 });
 
-test("ふつうのルームでは、共有パネルに固定ルームを出さない", async (t) => {
+test("ふつうのルームでは、共有パネルに常設ルームを出さない", async (t) => {
   const { host } = await room(t, { guests: 0 });
-  // 偽のサーバーは固定ルームを知らない（ふつうのルーム）。
+  // 偽のサーバーは常設ルームを知らない（ふつうのルーム）。
   assert.equal(host.fixedRoom, null);
 });

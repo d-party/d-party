@@ -53,7 +53,7 @@ const POPUP_MAX_HEIGHT = "max-h-[600px]";
 export interface PopupAppProps {
   /** 配信中のアナウンスの取得（Storybook で差し替える）。 */
   loadAnnouncements?: () => Promise<Announcement[]>;
-  /** 固定ルームの API（Storybook で差し替える）。 */
+  /** 常設ルームの API（Storybook で差し替える）。 */
   fixedRoomsApi?: FixedRoomsApi;
 }
 

@@ -1,7 +1,8 @@
-import { Check, Copy, Pin, Timer } from "lucide-react";
+import { Check, Copy, Timer } from "lucide-react";
 import { FaEnvelope, FaFacebookF, FaXTwitter } from "react-icons/fa6";
 import { SiLine } from "react-icons/si";
 
+import { RoomIconTile } from "@/components/RoomIconTile";
 import { Button } from "@/components/ui/button";
 import { useTransientFlag } from "@/components/useTransientFlag";
 import type { StreamingService } from "@/domain/settings";
@@ -104,14 +105,22 @@ export function SharePanel({
   return (
     <div className="flex h-full flex-col justify-center gap-5 px-1">
       {state.fixedRoom ? (
-        <div className="flex flex-col gap-1">
-          <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-              <Pin className="size-3" aria-hidden />
-              固定ルーム
-            </span>
-            <span className="truncate">{state.fixedRoom.name}</span>
-          </p>
+        <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <RoomIconTile
+              iconKey={state.fixedRoom.icon}
+              className="size-9"
+              iconClassName="size-[18px]"
+            />
+            <p className="flex min-w-0 flex-col">
+              <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                常設ルーム
+              </span>
+              <span className="truncate text-sm font-semibold">
+                {state.fixedRoom.name}
+              </span>
+            </p>
+          </div>
           <p className="text-xs text-muted-foreground">
             このリンクは、作品を替えてもずっと同じです
           </p>

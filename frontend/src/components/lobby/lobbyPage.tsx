@@ -73,7 +73,7 @@ export async function lobbyMetadata(
 type OgImages = { url: string; alt: string; type: string }[];
 
 /**
- * 固定ルームのロビーのタイトル · 説明 · OGP。固定ルームの名前を出す（作品は替わるので出さない。SNS に
+ * 常設ルームのロビーのタイトル · 説明 · OGP。常設ルームの名前を出す（作品は替わるので出さない。SNS に
  * 残ったカードと食い違わないように）。名前は誰でも決められる文字なので、画像では描ける字に切る
  * （`roomImageResponse`）。
  */
@@ -85,9 +85,9 @@ async function fixedRoomMetadata(
   const name = fixed?.name.trim() ?? "";
   const pageTitle = name
     ? `「${name}」で一緒に視聴`
-    : "固定ルームに参加して同時視聴";
+    : "常設ルームに参加して同時視聴";
   const description = name
-    ? `固定ルーム「${name}」。dアニメストア・DMM TV の動画を、リンクを開いて友だちと同時視聴しよう。`
+    ? `常設ルーム「${name}」。dアニメストア・DMM TV の動画を、リンクを開いて友だちと同時視聴しよう。`
     : "dアニメストア・DMM TV の動画を、リンクを開いて友だちと同時視聴しよう。";
   return {
     title: pageTitle,

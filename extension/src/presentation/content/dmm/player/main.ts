@@ -117,7 +117,7 @@ const {
 const notifier = new ReactNotifier(sidebarStore);
 
 /**
- * サイドバーの「ルームを作成」と「固定ルームに読み込む」（`fixedRoom`）。ボタンはメンテナンス中 ·
+ * サイドバーの「ルームを作成」と「常設ルームに読み込む」（`fixedRoom`）。ボタンはメンテナンス中 ·
  * 拡張機能が古い間は無効にしているが、ヘルスチェック · バージョン確認の応答より先に押されることが
  * あるので、結果を待ってからここでも確かめる（待つのは確認の途中に押されたときだけで、上限は 5 秒。
  * 待つ間はボタンを無効にする）。
@@ -157,7 +157,7 @@ const session: RoomSession = new RoomSession({
   settings: contentSettingsProvider,
   stats: chromeStatsRecorder(),
   shareLinkFor: roomUrl,
-  // 固定ルームの集まりが移った（別の作品が読み込まれた）。サービスが変わることもあるので読み込み直す。
+  // 常設ルームの集まりが移った（別の作品が読み込まれた）。サービスが変わることもあるので読み込み直す。
   moveTo: (move) => window.location.assign(joinUrlFor(move)),
 });
 

@@ -68,22 +68,23 @@ def create_room(service: Service, *, part_id: str, title: str) -> Room:
 def load_fixed_room(
     code: str, owner_key: str, episode: fixed_rooms.Episode
 ) -> tuple[FixedRoomRef, Room, Room | None]:
-    """固定ルームに作品を読み込む（新しい集まりを作って結び付ける）。
+    """常設ルームに作品を読み込む（新しい集まりを作って結び付ける）。
 
-    ``(固定ルーム, 新しい集まり, 続いていた前の集まり)``。読み込めなければ
+    ``(常設ルーム, 新しい集まり, 続いていた前の集まり)``。読み込めなければ
     ``fixed_rooms.LoadRefusedError``。作った人は、続けて ``add_user(is_host=True)`` で入れる。
     """
     fixed, room, previous = fixed_rooms.load(code, owner_key, episode)
-    return FixedRoomRef(code=fixed.code, name=fixed.name), room, previous
+    ref = FixedRoomRef(code=fixed.code, name=fixed.name, icon=fixed.icon)
+    return ref, room, previous
 
 
 @database_sync_to_async
 def fixed_room_of(room: Room) -> FixedRoomRef | None:
-    """``room`` を今の集まりにしている固定ルーム。無い · 引けない（migrate の前）なら ``None``。"""
+    """``room`` を今の集まりにしている常設ルーム。無い · 引けない（migrate の前）なら ``None``。"""
     try:
         fixed = (
             fixed_rooms.FixedRoom.objects.filter(session_id=room.room_id)
-            .values("code", "name")
+            .values("code", "name", "icon")
             .first()
         )
     except DatabaseError:
@@ -312,7 +313,7 @@ def close_room_now(room_id: object) -> bool:
                     locked.room_id, presence.count_entries(room_id)
                 ),
             )
-            # 固定ルームの集まりなら、閉じる時点の話と位置をしおりに書く。
+            # 常設ルームの集まりなら、閉じる時点の話と位置をしおりに書く。
             _guarded(
                 service,
                 room_id,
@@ -331,7 +332,7 @@ def _guarded(
 ) -> None:
     """ルームを閉じる · 話を移すのに付いてくる書き込み（``write``）をする。
 
-    ルームで数えた分（エフェクト · 延べ人数）を DB へ移す · 固定ルームのしおりを書く、など。
+    ルームで数えた分（エフェクト · 延べ人数）を DB へ移す · 常設ルームのしおりを書く、など。
     書けなくてもルームの処理は続ける（その分は捨てて ``event`` で記録する）。本番の migrate は
     新しい Pod が動き出した後に走る（Helm の post-upgrade hook）ので、書く先のテーブル
     （``DailyEffectStat`` · ``RoomEntryStat`` · ``FixedRoom``）がまだ無い間にも閉じるルームはある

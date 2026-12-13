@@ -260,20 +260,20 @@ export function NightCafeArt({
   );
 }
 
-/** 固定ルーム（読み込み先の一覧 · ポップアップの「固定ルーム」）。マニュアルと同じ架空の名前。 */
+/** 常設ルーム（読み込み先の一覧 · ポップアップの「常設ルーム」）。マニュアルと同じ架空の名前。 */
 export const MANUAL_FIXED_ROOMS = SAMPLE_FIXED_ROOMS;
 
-/** サイドバーの「固定ルームに読み込む」の見本の口（backend を呼ばない）。 */
+/** サイドバーの「常設ルームに読み込む」の見本の口（backend を呼ばない）。 */
 export const MANUAL_FIXED_ROOM_SOURCE: FixedRoomSource = {
   load: () => Promise.resolve(MANUAL_FIXED_ROOMS),
   create: () => Promise.resolve({ ok: false, reason: "failed" }),
 };
 
-/** ポップアップの「固定ルーム」の見本の口（backend を呼ばない）。 */
+/** ポップアップの「常設ルーム」の見本の口（backend を呼ばない）。 */
 export const MANUAL_FIXED_ROOMS_API: FixedRoomsApi = {
   load: () => Promise.resolve(MANUAL_FIXED_ROOMS),
   create: () => Promise.resolve({ ok: false, reason: "failed" }),
-  rename: () => Promise.resolve(true),
+  edit: () => Promise.resolve(true),
   setOwnerOnly: () => Promise.resolve(true),
   clearBookmark: () => Promise.resolve(true),
   clearHistory: () => Promise.resolve(true),
