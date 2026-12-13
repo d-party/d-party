@@ -192,9 +192,6 @@ export function CreatePanel({
             >
               <Sofa aria-hidden /> 常設ルームに読み込む
             </Button>
-            <p className="text-center text-[11px] text-muted-foreground">
-              いつも同じ URL のルームで、この話を見ます
-            </p>
           </div>
         )}
       </div>
