@@ -7,6 +7,7 @@ import datetime
 import logging
 import secrets
 import threading
+import uuid
 
 import pytest
 import redis
@@ -21,6 +22,7 @@ from . import closing, fixed_rooms, presence, repository
 from .consumers import DmmPartyConsumer
 from .factories import AnimeRoomFactory, enter
 from .fixed_rooms import Episode
+from .format import RoomMoved, RoomSend, User
 from .models import ANIME_STORE, DMM_TV, FixedRoom, FixedRoomHistory, Room
 from .playback import Playback
 from .testing import (
@@ -309,6 +311,54 @@ async def test_a_first_session_closed_before_its_loader_enters_tells_the_loader(
     loader = await connect()
 
     assert await _load(loader, fixed.code) == {
+        "action": "server_message",
+        "message_type": "room_deleted",
+    }
+    await loader.disconnect()
+
+
+@ws
+async def test_a_loader_follows_a_second_load_that_closed_its_session_first(
+    monkeypatch,
+):
+    """読み込んだ人が入り終える前に、ほかの人の読み込みがその集まりを前の集まりとして移して閉じたら、積まれていた
+    ``room_moved`` が ``room_deleted`` より先に届く（知らせが追い越して、移る先を捨てさせない）。"""
+    fixed = await database_sync_to_async(_fixed)()
+    room_exists = repository.room_exists
+    layer = get_channel_layer()
+
+    async def moved_before_the_check(room):
+        # 2 人目の読み込みが、この集まりを前の集まりとして移し（``room_moved``）、閉じた。
+        moved = RoomMoved(
+            service="anime-store",
+            part_id="2",
+            room_id=uuid.uuid4(),
+            title="第2話",
+            user=User(user_id=uuid.uuid4(), user_name="mio"),
+        )
+        await layer.group_send(
+            str(room.room_id),
+            RoomSend(response=moved, sender_channel_name="").model_dump(mode="json"),
+        )
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return await room_exists(room)
+
+    monkeypatch.setattr(repository, "room_exists", moved_before_the_check)
+    loader = await connect()
+
+    await loader.send_json_to(
+        {
+            "action": "create",
+            "user_name": "host",
+            "part_id": "1",
+            "option": PLAYING,
+            "fixed_code": fixed.code,
+            "request_id": 1,
+        }
+    )
+
+    assert (await loader.receive_json_from())["action"] == "room_moved"
+    assert await loader.receive_json_from() == {
         "action": "server_message",
         "message_type": "room_deleted",
     }

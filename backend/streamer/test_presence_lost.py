@@ -486,3 +486,40 @@ class TestMissedNotice:
 
         assert await spectator.receive_json_from() == ROOM_DELETED
         await disconnect(spectator, *party.members)
+
+    async def test_a_member_coming_back_is_told_directly_if_the_notice_cannot_be_queued(
+        self, monkeypatch
+    ):
+        """切断から戻る join は、入室の応答を返すまで ``ping`` を送らない（次に気付く機会が無い）。知らせを積めなかったら、
+        直接 ``room_deleted`` を返す。"""
+        party = await room_with_guests()
+        await party.guests[0].disconnect(code=SERVER_RESTART)
+        resume_user = repository.resume_user
+
+        async def resume_then_close(room, token, conn):
+            resumed = await resume_user(room, token, conn)
+            await database_sync_to_async(repository.close_room_now)(room.room_id)
+            return resumed
+
+        layer = get_channel_layer()
+        send = layer.send
+
+        async def send_except_notices(channel, message):
+            if message.get("type") == "room_send":
+                raise ConnectionError("channel layer is down")
+            return await send(channel, message)
+
+        monkeypatch.setattr(repository, "resume_user", resume_then_close)
+        monkeypatch.setattr(layer, "send", send_except_notices)
+        back = await connect()
+
+        await send_action(
+            back,
+            "join",
+            room_id=party.room_id,
+            user_name="guest",
+            resume_token=party.joined[0]["resume_token"],
+        )
+
+        assert await back.receive_json_from() == ROOM_DELETED
+        await disconnect(back, party.host)
