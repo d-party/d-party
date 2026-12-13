@@ -1,4 +1,4 @@
-"""管理画面のログイン試行のロック（django-axes）と、そのクライアント IP のテスト。"""
+"""管理画面のログイン試行のロック（django-axes）と、そのクライアント IP（WebSocket の接続元も）のテスト。"""
 
 import logging
 
@@ -6,7 +6,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, override_settings
 
-from .client_ip import client_ip
+from .client_ip import client_ip, client_key_from_headers
 
 LOGIN_URL = "/admin/login/"
 PASSWORD = "correct-horse-battery-staple"  # noqa: S105
@@ -34,6 +34,30 @@ def test_client_ip_prefers_a_valid_cf_connecting_ip(meta, expected):
     request = RequestFactory().get("/", REMOTE_ADDR="10.1.2.3", **meta)
 
     assert client_ip(request) == expected
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ([(b"cf-connecting-ip", b"203.0.113.7")], "203.0.113.7"),
+        # ASGI の名前は小文字だが、大文字で来ても読む。
+        ([(b"CF-Connecting-IP", b" 203.0.113.7 ")], "203.0.113.7"),
+        # IPv6 は /56 でまとめる（ロックと同じ単位）。
+        ([(b"cf-connecting-ip", b"2001:db8:0:ff:abcd::9")], "2001:db8::"),
+        ([(b"cf-connecting-ip", b"::ffff:203.0.113.7")], "203.0.113.7"),
+        (
+            [(b"host", b"d-party.net"), (b"cf-connecting-ip", b"198.51.100.1")],
+            "198.51.100.1",
+        ),
+        # 読めない · 無いなら数えない（nginx の Pod の IP に戻ると、全員が 1 つの接続元に見える）。
+        ([(b"cf-connecting-ip", b"not-an-ip")], None),
+        ([(b"cf-connecting-ip", b"")], None),
+        ([(b"host", b"d-party.net")], None),
+        ([], None),
+    ],
+)
+def test_the_websocket_client_key_comes_only_from_cf_connecting_ip(headers, expected):
+    assert client_key_from_headers(headers) == expected
 
 
 @pytest.mark.parametrize(("debug", "warned"), [(False, True), (True, False)])

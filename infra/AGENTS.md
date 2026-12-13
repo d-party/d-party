@@ -48,7 +48,10 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
     1 秒に 2 本 · burst 30（`limit_req`）。
   - REST API（`/api/`）: 1 秒に 20 回 · burst 50。
   - 超えたら 429。管理画面は django-axes が見るので nginx では絞らない。
-- キーは `CF-Connecting-IP`（Cloudflare が上書きするので訪問者は偽れない）。ヘッダーが無いリクエストは
+- キーは `CF-Connecting-IP`（Cloudflare が上書きするので訪問者は偽れない）。IPv6 は /56 でまとめる（backend の
+  `d_party/client_ip.py` と同じ単位。1 契約者が /56〜/48 を持つので、アドレスごとに数えると、その中でアドレスを
+  替えるだけで上限を逃れられる）。まとめるのは `map` の正規表現で、先頭の 3 グループと 4 つ目の上位 8 bit を取る。
+  2 つ目より前を「::」で省いた形と IPv4 はアドレスのまま数える。ヘッダーが無いリクエストは
   キーが空になり数えない（クラスタ内の Pod · dev）。経路の設定ミスで全員が cloudflared の IP に
   見えても、全員を一緒に止めないため。代わりに、Cloudflare を通らずに nginx へ届く経路を作ると上限が
   効かない（`backend/AGENTS.md` の django-axes と同じ前提）。

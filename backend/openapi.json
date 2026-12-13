@@ -501,7 +501,7 @@
         "/api/v1/fixed-rooms/{code}/codes": {
             "post": {
                 "operationId": "fixedRoomCodeCreate",
-                "description": "The codes (share URLs) of a fixed room. Issuing a new one retires the old one.",
+                "description": "The codes (share URLs) of a fixed room.\n\nIssuing a new one retires the old one and ends the live session, if any (its bookmark stays, so\nthe new URL can continue from it).",
                 "parameters": [
                     {
                         "in": "header",

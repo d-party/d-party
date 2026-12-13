@@ -7,19 +7,22 @@ import datetime
 import logging
 import secrets
 import threading
+import uuid
 
 import pytest
 import redis
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
+from channels.layers import get_channel_layer
 from django.core.management import call_command
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
-from . import fixed_rooms, presence, repository
+from . import closing, fixed_rooms, presence, repository
 from .consumers import DmmPartyConsumer
 from .factories import AnimeRoomFactory, enter
 from .fixed_rooms import Episode
+from .format import RoomMoved, RoomSend, User
 from .models import ANIME_STORE, DMM_TV, FixedRoom, FixedRoomHistory, Room
 from .playback import Playback
 from .testing import (
@@ -247,6 +250,263 @@ async def test_loading_into_a_fixed_room_starts_a_session_with_its_url(caplog):
     assert joined["fixed_room"] == created["fixed_room"]
     await host.disconnect()
     await guest.disconnect()
+
+
+@ws
+async def test_a_new_url_ends_the_session_so_its_room_id_tells_nothing(caplog):
+    """URL を再発行すると集まりを閉じる。集まりの ``room_id`` を控えていた人は入り直せず、新しいコードを受け取れない。
+
+    いた人へは ``room_deleted`` が届く（``room_closed`` の ``reason`` は ``fixed_room_rotated``）。しおりには閉じた時点の
+    話が残る。
+    """
+    caplog.set_level(logging.INFO, logger="streamer.closing")
+    fixed = await database_sync_to_async(_fixed)()
+    host = await connect()
+    created = await _load(host, fixed.code)
+
+    rotated = await database_sync_to_async(closing.rotate_fixed_room)(fixed)
+
+    assert rotated.code != fixed.code
+    assert (await recv_until(host, "server_message"))["message_type"] == "room_deleted"
+    assert not await is_alive(created["room_id"])
+    assert rotated.session is None
+    assert rotated.bookmark_meta == {"part_id": "1"}
+    # 読み込みのときの位置（95 秒）ではなく、閉じた時点の位置から少し戻した所（再生中なので、少し進んでいる）。
+    assert rotated.bookmark_position == pytest.approx(
+        95.0 - fixed_rooms.RESUME_REWIND_SECONDS, abs=2
+    )
+    (record,) = events(caplog, "room_closed", logger="streamer.closing")
+    assert log_fields(record)["reason"] == "fixed_room_rotated"
+    stranger = await connect()
+    await stranger.send_json_to(
+        {
+            "action": "join",
+            "room_id": created["room_id"],
+            "user_name": "stranger",
+            "request_id": 1,
+        }
+    )
+    assert await stranger.receive_json_from() == {
+        "action": "server_message",
+        "message_type": "failed_join",
+    }
+    await host.disconnect()
+    await stranger.disconnect()
+
+
+@ws
+async def test_a_first_session_closed_before_its_loader_enters_tells_the_loader(
+    monkeypatch,
+):
+    """前の集まりが無い読み込みでも、読み込んだ人が入り終える前に閉じられたら ``room_deleted`` を返す。"""
+    fixed = await database_sync_to_async(_fixed)()
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    loader = await connect()
+
+    assert await _load(loader, fixed.code) == {
+        "action": "server_message",
+        "message_type": "room_deleted",
+    }
+    await loader.disconnect()
+
+
+@ws
+async def test_a_loader_follows_a_second_load_that_closed_its_session_first(
+    monkeypatch,
+):
+    """読み込んだ人が入り終える前に、ほかの人の読み込みがその集まりを前の集まりとして移して閉じたら、積まれていた
+    ``room_moved`` が ``room_deleted`` より先に届く（知らせが追い越して、移る先を捨てさせない）。"""
+    fixed = await database_sync_to_async(_fixed)()
+    room_exists = repository.room_exists
+    layer = get_channel_layer()
+
+    async def moved_before_the_check(room):
+        # 2 人目の読み込みが、この集まりを前の集まりとして移し（``room_moved``）、閉じた。
+        moved = RoomMoved(
+            service="anime-store",
+            part_id="2",
+            room_id=uuid.uuid4(),
+            title="第2話",
+            user=User(user_id=uuid.uuid4(), user_name="mio"),
+        )
+        await layer.group_send(
+            str(room.room_id),
+            RoomSend(response=moved, sender_channel_name="").model_dump(mode="json"),
+        )
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return await room_exists(room)
+
+    monkeypatch.setattr(repository, "room_exists", moved_before_the_check)
+    loader = await connect()
+
+    await loader.send_json_to(
+        {
+            "action": "create",
+            "user_name": "host",
+            "part_id": "1",
+            "option": PLAYING,
+            "fixed_code": fixed.code,
+            "request_id": 1,
+        }
+    )
+
+    assert (await loader.receive_json_from())["action"] == "room_moved"
+    assert await loader.receive_json_from() == {
+        "action": "server_message",
+        "message_type": "room_deleted",
+    }
+    await loader.disconnect()
+
+
+@ws
+async def test_a_loader_is_told_directly_before_it_is_answered(monkeypatch):
+    """入室の応答（create）をまだ返していない拡張機能は ``ping`` を送らないので、次に気付く機会が無い。チャンネル
+    レイヤに知らせを積めなくても、直接 ``room_deleted`` を返す（作成中のまま止めない）。"""
+    fixed = await database_sync_to_async(_fixed)()
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    layer = get_channel_layer()
+    send = layer.send
+
+    async def send_except_notices(channel, message):
+        if message.get("type") == "room_send":
+            raise ConnectionError("channel layer is down")
+        return await send(channel, message)
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    monkeypatch.setattr(layer, "send", send_except_notices)
+    loader = await connect()
+
+    assert await _load(loader, fixed.code) == {
+        "action": "server_message",
+        "message_type": "room_deleted",
+    }
+    await loader.disconnect()
+
+
+@ws
+async def test_a_session_closed_before_its_loader_enters_ends_both_sessions(
+    monkeypatch,
+):
+    """読み込んだ集まりが、読み込んだ人が入り終える前に閉じられたら（URL の再発行が重なった）、読み込んだ人へは
+    ``room_deleted`` を返す（想定外の例外で切らない）。前の集まりは移す先が無いので、移さずに閉じる。"""
+    fixed = await database_sync_to_async(_fixed)()
+    first_host = await connect()
+    first = await _load(first_host, fixed.code)
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        # 再発行が、新しい集まりを閉じた（読み込んだ人はまだ入っていない）。
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    loader = await connect()
+
+    second = await _load(loader, fixed.code)
+
+    assert second == {"action": "server_message", "message_type": "room_deleted"}
+    deleted = await recv_until(first_host, "server_message")
+    assert deleted["message_type"] == "room_deleted"
+    assert not await is_alive(first["room_id"])
+    await loader.disconnect()
+    await first_host.disconnect()
+
+
+@ws
+async def test_a_session_closed_while_its_loader_finishes_entering_ends_both_sessions(
+    monkeypatch,
+):
+    """入った直後の確かめの後で閉じられても（再生状態を始める所で気付く）、読み込んだ人へは ``room_deleted`` を返し、
+    前の集まりは移さずに閉じる（想定外の例外で切らない）。"""
+    fixed = await database_sync_to_async(_fixed)()
+    first_host = await connect()
+    first = await _load(first_host, fixed.code)
+    load_fixed_room = repository.load_fixed_room
+
+    async def load_then_rotated(*args, **kwargs):
+        ref, room, previous = await load_fixed_room(*args, **kwargs)
+        await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return ref, room, previous
+
+    async def still_there(room):
+        # 入った直後の確かめは通った（その後で閉じられた）ことにする。
+        return True
+
+    monkeypatch.setattr(repository, "load_fixed_room", load_then_rotated)
+    monkeypatch.setattr(repository, "room_exists", still_there)
+    loader = await connect()
+
+    second = await _load(loader, fixed.code)
+
+    assert second == {"action": "server_message", "message_type": "room_deleted"}
+    deleted = await recv_until(first_host, "server_message")
+    assert deleted["message_type"] == "room_deleted"
+    assert not await is_alive(first["room_id"])
+    await loader.disconnect()
+    await first_host.disconnect()
+
+
+@ws
+async def test_members_are_not_moved_to_a_session_closed_just_before_the_move(
+    monkeypatch,
+):
+    """前の集まりの人を移す直前にも確かめる。新しい集まりが再生状態を始めた後で閉じられていたら、``room_moved`` は
+    送らず、前の集まりは移さずに閉じる（閉じた集まりへ移ると failed_join になる）。読み込んだ人には ``room_deleted``。"""
+    fixed = await database_sync_to_async(_fixed)()
+    first_host = await connect()
+    first = await _load(first_host, fixed.code)
+    apply_operation = repository.apply_operation
+
+    async def apply_then_rotated(room, *args, **kwargs):
+        applied = await apply_operation(room, *args, **kwargs)
+        if str(room.room_id) != first["room_id"]:
+            # 新しい集まりが再生状態を始めた直後に、URL の再発行が閉じた。
+            await database_sync_to_async(repository.close_room_now)(room.room_id)
+        return applied
+
+    monkeypatch.setattr(repository, "apply_operation", apply_then_rotated)
+    loader = await connect()
+
+    # ``_load`` は応答の後に届いたものを読み捨てるので、ここでは自分で送って受け取る。
+    await loader.send_json_to(
+        {
+            "action": "create",
+            "user_name": "host",
+            "part_id": "2",
+            "option": {**PLAYING, "part_id": "2"},
+            "fixed_code": fixed.code,
+            "request_id": 1,
+        }
+    )
+
+    assert (await recv_until(loader, "create"))["fixed_room"]["code"] == fixed.code
+    assert (await recv_until(loader, "server_message"))[
+        "message_type"
+    ] == "room_deleted"
+    received = []
+    while (message := await first_host.receive_json_from())[
+        "action"
+    ] != "server_message":
+        received.append(message)
+    assert message["message_type"] == "room_deleted"
+    assert "room_moved" not in [m["action"] for m in received]
+    assert not await is_alive(first["room_id"])
+    await loader.disconnect()
+    await first_host.disconnect()
 
 
 @ws
@@ -861,3 +1121,248 @@ def test_dmm_sessions_keep_their_service():
 
     assert room.service == "dmm_tv"
     assert room.part_id == "s/c"
+
+
+@pytest.mark.django_db(transaction=True)
+class TestUrlReissueWithALiveSession:
+    """URL の再発行で続いていた集まりを閉じる手順（``closing.rotate_fixed_room``）。
+
+    先に常設ルームの側（コード · 結び付き · しおり）を書き終え、それからルームをふつうに閉じる。
+    """
+
+    def test_the_session_is_unbound_before_it_is_closed(self, monkeypatch):
+        """閉じ始める時点で、集まりはもう結び付いておらず（新しいコードを引けない）、しおりには集まりの今の話と
+        位置（から少し戻した所）が書いてある。"""
+        fixed = _fixed()
+        room = _session(fixed)
+        # 読み込んだ後、集まりは次の話の 100 秒で止まっている（読み込みのときのしおりとは違う）。
+        presence.start_playback(
+            room.room_id,
+            Playback(
+                rev=2,
+                part_id="2",
+                time=100.0,
+                paused=True,
+                rate=1.0,
+                at=presence.server_time(),
+                title="第2話",
+            ),
+        )
+        seen: dict[str, object] = {}
+        close_and_notify = closing.close_and_notify
+
+        def observe(room_id, **fields):
+            stored = FixedRoom.objects.get(pk=fixed.pk)
+            seen.update(
+                ref=fixed_rooms.ref_of_session(room_id),
+                code=stored.code,
+                bookmark=(
+                    stored.bookmark_meta,
+                    stored.bookmark_title,
+                    stored.bookmark_position,
+                ),
+            )
+            return close_and_notify(room_id, **fields)
+
+        monkeypatch.setattr(closing, "close_and_notify", observe)
+
+        rotated = closing.rotate_fixed_room(fixed)
+
+        assert rotated.code != fixed.code
+        assert seen == {
+            "ref": None,
+            "code": rotated.code,
+            "bookmark": (
+                {"part_id": "2"},
+                "第2話",
+                100.0 - fixed_rooms.RESUME_REWIND_SECONDS,
+            ),
+        }
+        assert not Room.objects.alive().filter(pk=room.pk).exists()
+
+    def test_a_session_bound_while_waiting_for_the_lock_is_closed_too(self):
+        """読み込み · 「続きから」が常設ルームの行を持っている間に再発行が待ったら、その処理が結び付けた新しい
+        集まりを閉じる（見落とすと、新しい集まりの入室の応答から新しいコードが漏れる）。"""
+        fixed = _fixed()
+        _session(fixed)
+        locked, release = threading.Event(), threading.Event()
+
+        def bind_a_new_session():
+            # 読み込み（``fixed_rooms.load``）と同じく、行のロックを持ったまま新しい集まりを作って結び付ける。
+            with transaction.atomic():
+                row = FixedRoom.objects.select_for_update().get(pk=fixed.pk)
+                locked.set()
+                release.wait(10)
+                room = AnimeRoomFactory(part_id="3")
+                presence.open_room(room.room_id, "3")
+                row.session = room
+                row.save(update_fields=["session"])
+                return room.room_id
+
+        results: dict[str, object] = {}
+        threads = [in_thread(bind_a_new_session, results, "bound")]
+        try:
+            assert locked.wait(10)
+            threads.append(
+                in_thread(
+                    lambda: (
+                        closing.rotate_fixed_room(
+                            FixedRoom.objects.get(pk=fixed.pk)
+                        ).code
+                    ),
+                    results,
+                    "code",
+                )
+            )
+            wait_until_blocked(threads[1])
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(10)
+
+        assert not any(thread.is_alive() for thread in threads)
+        stored = FixedRoom.objects.get(pk=fixed.pk)
+        assert (stored.code, stored.session_id) == (results["code"], None)
+        assert not Room.objects.alive().filter(pk=results["bound"]).exists()
+
+    def test_a_failure_to_close_still_returns_the_new_url(self, monkeypatch, caplog):
+        """集まりを閉じるのに失敗しても（DB · Redis の一時的な失敗）、URL はもう変わっているので新しいコードを返し、
+        失敗は記録する。外れた集まりからは新しいコードを引けない。"""
+        fixed = _fixed()
+        room = _session(fixed)
+
+        def failing_close(room_id, **fields):
+            raise DatabaseError("connection lost")
+
+        monkeypatch.setattr(closing, "close_and_notify", failing_close)
+
+        rotated = closing.rotate_fixed_room(fixed)
+
+        assert rotated.code != fixed.code
+        assert rotated.session_id is None
+        assert fixed_rooms.ref_of_session(room.room_id) is None
+        (record,) = events(caplog, "room_close_failed", logger="streamer.closing")
+        assert record.levelname == "ERROR"
+
+    def test_it_does_not_hold_the_fixed_room_while_waiting_for_the_room(self):
+        """ルームの行を握った処理（ルームを閉じる · 話を移す。ルーム → 常設ルームの順にロックする）がいても、
+        常設ルームの側は先に書き終える（常設ルームを握ったままルームを待たないので、逆の順で待ち合わない）。"""
+        fixed = _fixed()
+        room = _session(fixed)
+        locked, release = threading.Event(), threading.Event()
+
+        def hold_the_room():
+            # ルームを閉じる処理と同じく、先にルームの行を握る。
+            with transaction.atomic():
+                list(Room.objects.select_for_update().filter(pk=room.pk).values("pk"))
+                locked.set()
+                release.wait(10)
+
+        results: dict[str, object] = {}
+        threads = [in_thread(hold_the_room, results, "holder")]
+        try:
+            assert locked.wait(10)
+            threads.append(
+                in_thread(
+                    lambda: (
+                        closing.rotate_fixed_room(
+                            FixedRoom.objects.get(pk=fixed.pk)
+                        ).code
+                    ),
+                    results,
+                    "code",
+                )
+            )
+            wait_until_blocked(threads[1])
+            # 再発行はルームを閉じる所で待っている。常設ルームの側はもう書き終えている（コミット済み）。
+            stored = FixedRoom.objects.values("code", "session_id").get(pk=fixed.pk)
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(10)
+
+        assert not any(thread.is_alive() for thread in threads)
+        assert stored == {"code": results["code"], "session_id": None}
+        assert stored["code"] != fixed.code
+        assert not Room.objects.alive().filter(pk=room.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_deleting_closes_a_session_bound_while_waiting_for_the_lock():
+    """読み込み · 「続きから」が常設ルームの行を持っている間に削除が待ったら、その処理が結び付けた新しい集まりを
+    閉じる（見落とすと、常設ルームが消えたことを知らないまま見続ける人が残る）。"""
+    fixed = _fixed()
+    _session(fixed)
+    locked, release = threading.Event(), threading.Event()
+
+    def bind_a_new_session():
+        with transaction.atomic():
+            row = FixedRoom.objects.select_for_update().get(pk=fixed.pk)
+            locked.set()
+            release.wait(10)
+            room = AnimeRoomFactory(part_id="3")
+            presence.open_room(room.room_id, "3")
+            row.session = room
+            row.save(update_fields=["session"])
+            return room.room_id
+
+    results: dict[str, object] = {}
+    threads = [in_thread(bind_a_new_session, results, "bound")]
+    try:
+        assert locked.wait(10)
+        threads.append(
+            in_thread(
+                lambda: closing.delete_fixed_room(FixedRoom.objects.get(pk=fixed.pk)),
+                results,
+                "deleted",
+            )
+        )
+        wait_until_blocked(threads[1])
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(10)
+
+    assert not any(thread.is_alive() for thread in threads)
+    assert not FixedRoom.objects.filter(pk=fixed.pk).exists()
+    assert not Room.objects.alive().filter(pk=results["bound"]).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_deleting_a_fixed_room_already_gone_does_nothing(monkeypatch, caplog):
+    """もう消えた常設ルームの削除（管理画面とオーナーの削除が重なった）は、手元の古い行が覚えている集まりを閉じに
+    行かない · 削除を記録し直さない（行をロックして読み直し、無ければ何もしない）。"""
+    caplog.set_level(logging.INFO, logger="streamer.fixed_rooms")
+    fixed = _fixed()
+    room = _session(fixed)
+    # 古い行（続いている集まりを覚えている）を持ったまま、ほかの処理が行を消した。
+    stale = FixedRoom.objects.select_related("session").get(pk=fixed.pk)
+    FixedRoom.objects.filter(pk=fixed.pk).delete()
+    closed = []
+    monkeypatch.setattr(
+        closing, "close_and_notify", lambda *args, **kwargs: closed.append(args)
+    )
+
+    closing.delete_fixed_room(stale)
+
+    assert closed == []
+    assert Room.objects.alive().filter(pk=room.pk).exists()
+    assert events(caplog, "fixed_room_deleted", logger="streamer.fixed_rooms") == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_failure_to_close_the_deleted_session_is_only_logged(monkeypatch, caplog):
+    """常設ルームを消した後、集まりを閉じるのに失敗しても（DB · Redis の一時的な失敗）、削除は失敗にしない（記録だけ）。"""
+    fixed = _fixed()
+    _session(fixed)
+
+    def failing_close(room_id, **fields):
+        raise DatabaseError("connection lost")
+
+    monkeypatch.setattr(closing, "close_and_notify", failing_close)
+
+    closing.delete_fixed_room(FixedRoom.objects.get(pk=fixed.pk))
+
+    assert not FixedRoom.objects.filter(pk=fixed.pk).exists()
+    (record,) = events(caplog, "room_close_failed", logger="streamer.closing")
+    assert record.levelname == "ERROR"

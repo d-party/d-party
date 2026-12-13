@@ -552,8 +552,14 @@ class UserAdd(ResponseBaseFormat):
 class ServerMessage(ResponseBaseFormat):
     action: str = "server_message"
     # ``failed_load``: 常設ルームに読み込めなかった（常設ルームが無い · オーナーだけが読み込める）。
+    # ``failed_create``: 接続元が作れるルームの数を超えた（``consumers.ROOM_CREATION_LIMIT``）。続けて 1008 で閉じる。
     message_type: Literal[
-        "failed_join", "failed_spectate", "failed_load", "host_change", "room_deleted"
+        "failed_join",
+        "failed_spectate",
+        "failed_load",
+        "failed_create",
+        "host_change",
+        "room_deleted",
     ]
 
 

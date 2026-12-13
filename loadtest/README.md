@@ -97,3 +97,13 @@ LOADTEST_SCENARIO=ws_timer.js LOADTEST_ROOM_SIZE=4 \
   （nginx は frontend の healthy を待つ。frontend を避けたい場合は `TARGET` を django 直叩きにする）。
 - `OriginValidator` は dev（`DEBUG=1`）では全 Origin 許可。本番相当の検証時は `D_ANIME_STORE_DOMAIN` の
   Origin ヘッダ付与が必要になる点に注意。
+- backend は接続とルームの数に上限を持つ（`backend/streamer/consumers.py` の頭の定数。env では変えられない）。
+  - 1 worker の接続は `MAX_CONNECTIONS_PER_WORKER`（500）まで。dev は 1 プロセスなので、スタック全体で 500 接続が
+    上限になる。超えた分はハンドシェイクが 403 で断られ、`ws_errors` と `room_setup_success` に出る。
+  - 1 ルームは `MAX_ROOM_MEMBERS`（200）人まで。超えた `join` には `failed_join` が返り、`waitFor(join)` の
+    タイムアウトとして見える（`LOADTEST_ROOM_SIZE` は 200 以下にする）。
+  - ルームにいない接続は `IDLE_TIMEOUT_SECONDS`（30 秒）で閉じられる。つないだらすぐに `create` / `join` /
+    `spectate` を送る。
+  - `CF-Connecting-IP` を付けた接続は、接続元ごとにルームの作成が 1 時間に `ROOM_CREATION_LIMIT`（30）回まで。
+    k6 は付けないので数えられない（nginx の訪問者ごとの上限も同じ）。
+  - これを超える規模を測るときは、試験の間だけ定数を上げる（上限そのものを測ることにならないように）。

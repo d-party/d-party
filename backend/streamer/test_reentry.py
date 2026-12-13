@@ -74,10 +74,16 @@ class TestReentry:
         await send_action(
             entered, second, request_id=5, **_entering(second, other_room_id)
         )
-        await send_action(sender, "reaction", reaction_type="smile")
+        # 再生の操作は観覧の接続にも届く（リアクションは観覧へ渡さない）。
+        await send_action(
+            sender,
+            "video_operation",
+            operation="seek",
+            option={**CREATE_OPTION, "time": 50.0},
+        )
 
         # 入室の応答（create · join · spectate）は返らず、次に届くのは元のルームの配信。
         # 接続はメッセージを 1 つずつ処理するので、応答するなら配信より先に届く。
-        assert (await entered.receive_json_from())["action"] == "reaction"
+        assert (await entered.receive_json_from())["action"] == "video_operation"
         assert await _counts() == before
         await disconnect(host, guest, entered, other_host)

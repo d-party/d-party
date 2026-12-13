@@ -306,27 +306,52 @@ class TestChannelEnvelopes:
         閉じた後にだけ届く状況は WebSocket 越しには作れないので、consumer を直に呼ぶ。ほかの条件では
         送る状態（送り主は別 · この接続がホスト）にしておき、止めているのが閉じたことだけだと確かめる。
         """
-        consumer = AnimePartyConsumer()
-        consumer.channel_name = "self"
-        consumer._user = SimpleNamespace(user_id=uuid.uuid4(), is_host=True)
-        sent = []
+        consumer, sent = _consumer_in_a_room(monkeypatch)
 
-        async def record(self, content, close=False):
-            sent.append(content)
-
-        async def refresh(*args, **kwargs):
-            return None
-
-        monkeypatch.setattr(AnimePartyConsumer, "send_json", record)
-        monkeypatch.setattr(consumers.repository, "refresh", refresh)
-        message = {
-            "response": {"action": "room_setting"},
-            "sender_channel_name": "other",
-        }
-
-        await getattr(consumer, handler)(message)
+        await getattr(consumer, handler)(_ROOM_MESSAGE)
         assert len(sent) == 1, "閉じる前は送る（前提の確認）"
 
         consumer._closing = True
-        await getattr(consumer, handler)(message)
+        await getattr(consumer, handler)(_ROOM_MESSAGE)
         assert len(sent) == 1
+
+    @pytest.mark.parametrize("handler", ["room_send", "setting_send", "group_send"])
+    async def test_nothing_is_sent_outside_a_room(self, handler, monkeypatch):
+        """ルームから外れた接続（``_detach`` · 退室の後始末の後）へ、外れる前に積まれていた配信は送らない。"""
+        consumer, sent = _consumer_in_a_room(monkeypatch)
+
+        await getattr(consumer, handler)(_ROOM_MESSAGE)
+        assert len(sent) == 1, "ルームにいる間は送る（前提の確認）"
+
+        consumer._room = None
+        await getattr(consumer, handler)(_ROOM_MESSAGE)
+        assert len(sent) == 1
+
+
+# ほかの条件では送る配信（送り主は別の接続 · 設定は観覧へも渡さないが、在室者には送る）。
+_ROOM_MESSAGE = {
+    "response": {"action": "room_setting"},
+    "sender_channel_name": "other",
+}
+
+
+def _consumer_in_a_room(monkeypatch) -> tuple[AnimePartyConsumer, list]:
+    """WebSocket を張らずに、ルームにいる在室者（ホスト）の状態にした consumer と、送った内容の記録。
+
+    閉じた後 · ルームから外れた後にだけ届く状況は WebSocket 越しには作れないので、consumer を直に呼ぶ。
+    """
+    consumer = AnimePartyConsumer()
+    consumer.channel_name = "self"
+    consumer._room = SimpleNamespace(room_id=uuid.uuid4())
+    consumer._user = SimpleNamespace(user_id=uuid.uuid4(), is_host=True)
+    sent: list = []
+
+    async def record(self, content, close=False):
+        sent.append(content)
+
+    async def refresh(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(AnimePartyConsumer, "send_json", record)
+    monkeypatch.setattr(consumers.repository, "refresh", refresh)
+    return consumer, sent

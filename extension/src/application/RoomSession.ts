@@ -79,6 +79,8 @@ const FOLLOW_FAILED =
   "参加者が別の話へ移りましたが、この画面では自動で移れませんでした。同じ話を開くと同期が続きます";
 const LOAD_FAILED =
   "常設ルームに読み込めませんでした（常設ルームが削除された · オーナーだけが読み込める設定です）";
+const CREATE_LIMITED =
+  "ルームを作った回数が多すぎます。しばらく時間をおいてから作成してください";
 /**
  * サーバーがこの code で閉じたら入り直さない。1008 は送った内容を受け付けなかった（入り直しても
  * 繰り返す）、4001 は同じ参加者の別の接続に取って代わられた。
@@ -796,8 +798,10 @@ export class RoomSession {
           this.handleRoomDeleted();
         } else if (message.message_type === "failed_load") {
           this.handleLoadFailed();
+        } else if (message.message_type === "failed_create") {
+          this.handleCreateLimited();
         } else if (message.message_type === "failed_join") {
-          // 戻ろうとしたルームがもう無い。サーバが続けて接続を閉じるが、入り直さない。
+          // 入ろうとした · 戻ろうとしたルームがもう無いか、満員。サーバが続けて接続を閉じるが、入り直さない。
           this.cancelReconnect();
           this.joined = false;
           notifier.alert("ルームに参加できませんでした");
@@ -965,6 +969,23 @@ export class RoomSession {
       direction: "system",
       icon: "error",
       label: LOAD_FAILED,
+    });
+    sidebar.resetToCreate();
+    sidebar.setConnectionStatus("idle");
+  }
+
+  /**
+   * 接続元が作れるルームの数を超えた（backend の `ROOM_CREATION_LIMIT`）。サーバーは続けて 1008 で閉じる。
+   * 接続の失敗とは言わずに、作成画面へ戻す。
+   */
+  private handleCreateLimited(): void {
+    const { notifier, sidebar } = this.deps;
+    this.closeQuietly();
+    notifier.alert(CREATE_LIMITED);
+    sidebar.addHistory({
+      direction: "system",
+      icon: "error",
+      label: CREATE_LIMITED,
     });
     sidebar.resetToCreate();
     sidebar.setConnectionStatus("idle");

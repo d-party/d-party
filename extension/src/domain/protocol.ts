@@ -278,12 +278,14 @@ export interface ServerMessageEvent {
   action: "server_message";
   /**
    * `failed_spectate` はタイマー画面（frontend）にだけ届く。`failed_load` は常設ルームに
-   * 読み込めなかった（常設ルームが無い · オーナーだけが読み込める）。
+   * 読み込めなかった（常設ルームが無い · オーナーだけが読み込める）。`failed_create` は接続元が
+   * 1 時間に作れるルームの数を超えた（続けて 1008 で閉じる）。`failed_join` はルームが無い · 満員。
    */
   message_type:
     | "failed_join"
     | "failed_spectate"
     | "failed_load"
+    | "failed_create"
     | "host_change"
     | "room_deleted";
 }

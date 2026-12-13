@@ -123,6 +123,26 @@ def add_user(
     room: Room, *, user_name: str, user_icon: str, conn: str, is_host: bool = False
 ) -> Member:
     """接続 ``conn`` を入室させ、入室数に数える。"""
+    return _add_user(room, user_name, user_icon, conn, is_host=is_host)
+
+
+@database_sync_to_async
+def add_user_unless_full(
+    room: Room, *, user_name: str, user_icon: str, conn: str, limit: int
+) -> Member | None:
+    """``add_user`` と同じく入室させる。在室者（離席中の人も数える）が ``limit`` 人いれば入れずに ``None``。
+
+    数えてから入れるまでを DB 用の 1 本のスレッドで行うので、同じ worker の入室とは重ならない
+    （別の worker と同時に入った分だけ、わずかに超えうる）。
+    """
+    if presence.count_members(room.room_id) >= limit:
+        return None
+    return _add_user(room, user_name, user_icon, conn)
+
+
+def _add_user(
+    room: Room, user_name: str, user_icon: str, conn: str, *, is_host: bool = False
+) -> Member:
     user_id = uuid.uuid4()
     member = Member(
         room_id=room.room_id,
@@ -156,6 +176,17 @@ def forget_entries(room: Room) -> None:
 def restore_fixed_session(room: Room, previous: Room) -> None:
     """常設ルームの読み込みで作った ``room`` に読み込んだ人が入れなかった。前の集まりへ結び付け直す。"""
     fixed_rooms.restore_session(room, previous)
+
+
+@_redis_only
+def take_room_creation(client_key: str | None, limit: int, window_seconds: int) -> bool:
+    """接続元 ``client_key`` がルームを作るのを 1 回数え、``window_seconds`` の間に ``limit`` 回までなら ``True``。
+
+    接続元が分からない（``CF-Connecting-IP`` が無い。クラスタ内 · dev）なら数えずに ``True``。
+    """
+    if client_key is None:
+        return True
+    return presence.take_creation(client_key, limit, window_seconds)
 
 
 @_redis_only
@@ -244,6 +275,12 @@ def read_playback(room: Room) -> tuple[Playback | None, int]:
     return presence.read_playback(room.room_id)
 
 
+@_redis_only
+def read_live_playback(room: Room) -> tuple[Playback | None, int]:
+    """``read_playback`` と同じ。ルームが閉じていたら（在室情報が無い）``presence.RoomLostError``。"""
+    return presence.read_playback(room.room_id, alive_required=True)
+
+
 @database_sync_to_async
 def follow_part(room: Room) -> None:
     """ルームの行の話（``Room.meta``。新しく入る人が飛ぶ先）を、今の再生状態の話に合わせる。
@@ -282,6 +319,12 @@ def list_users(room: Room) -> list[User]:
 def remove_user(room: Room, user: Member, conn: str) -> int | None:
     """退室させ、残った在室人数を返す。接続が再接続に取って代わられていたら ``None``。"""
     return presence.remove_member(room.room_id, user.user_id, conn)
+
+
+@_redis_only
+def room_exists(room: Room) -> bool:
+    """ルームの在室情報がまだある（閉じていない · Redis から消えていない）か。"""
+    return presence.room_exists(room.room_id)
 
 
 @_redis_only

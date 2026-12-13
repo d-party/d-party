@@ -221,7 +221,7 @@ export default function FixedRoomPage(): React.JSX.Element {
             {
               term: "URL を再発行",
               description:
-                "新しい URL にします。前の URL は使えなくなります。URL が広まりすぎたときに使います。",
+                "新しい URL にします。前の URL は使えなくなり、見ている人がいれば退室になります（しおりは残るので、新しい URL から続きを見られます）。URL が広まりすぎたときに使います。",
             },
             {
               term: "削除",

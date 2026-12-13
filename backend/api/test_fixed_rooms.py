@@ -357,6 +357,36 @@ def test_issuing_a_new_code_gives_a_new_url_and_retires_the_old_one():
     assert _client().get(f"{BASE}/{new_code}").status_code == 200
 
 
+def test_issuing_a_new_code_ends_the_live_session(monkeypatch):
+    """続いていた集まりは閉じて知らせる。しおりは残り、新しいコードの「続きから」で再開できる。
+
+    集まりを続けると、その ``room_id`` を控えていた人が入り直し、入室の応答で新しいコードを受け取れる。
+    応答は閉じた後の常設ルーム（誰もいない · しおりあり）。
+    """
+    notified = []
+    monkeypatch.setattr(
+        closing,
+        "notify_room_deleted",
+        lambda room_id, *, service: notified.append(str(room_id)),
+    )
+    key = _key()
+    code = _create(key)["code"]
+    room = _load(code)
+    enter(room, is_host=True)
+
+    response = _client(key).post(f"{BASE}/{code}/codes")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["state"], body["members"]) == ("idle", 0)
+    assert body["bookmark"]["title"] == "第1話"
+    assert not Room.objects.alive().filter(pk=room.pk).exists()
+    assert not presence.room_exists(room.room_id)
+    assert notified == [str(room.room_id)]
+    assert FixedRoom.objects.get(code=body["code"]).session is None
+    assert _client().post(f"{BASE}/{body['code']}/session").status_code == 201
+
+
 @pytest.mark.parametrize(
     ("method", "path", "expected"),
     [
@@ -381,7 +411,9 @@ def test_paths_are_resources_and_methods_are_the_operations(method, path, expect
     assert response.status_code == expected
 
 
-def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
+def test_deleting_closes_the_session_and_forgets_everything(
+    monkeypatch, django_capture_on_commit_callbacks
+):
     notified = []
     monkeypatch.setattr(
         closing,
@@ -393,7 +425,9 @@ def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
     room = _load(code)
 
     assert _client(_key()).delete(f"{BASE}/{code}").status_code == 403
-    response = _client(key).delete(f"{BASE}/{code}")
+    # 集まりを閉じるのは、常設ルームを消したことがコミットされた後。
+    with django_capture_on_commit_callbacks(execute=True):
+        response = _client(key).delete(f"{BASE}/{code}")
 
     assert response.status_code == 204
     assert not FixedRoom.objects.filter(code=code).exists()

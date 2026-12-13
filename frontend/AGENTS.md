@@ -185,7 +185,9 @@ client が `use()` で読む。
 ## タイマー画面（`?timer=true`）
 
 拡張機能を持たない人向け。backend の `spectate` で WS につなぎ、既存の `video_operation`
-ブロードキャストから再生位置を計算する（こちらからは送らない）。初期タイトルはルームの取得 API、
+ブロードキャストから再生位置を計算する（こちらからは送らない）。観覧へ届くのは `spectate` の応答 · `video_operation`
+（操作した人の `user` は付かない）· `server_message`（`room_deleted`）だけ（backend が絞る。入退室 · 一覧 · リアクションは
+届かない）。ほかのものを読むようにするなら、backend の `consumers._spectator_view` も変える。初期タイトルはルームの取得 API、
 以降は `video_operation.title`。`spectate` の応答の `option` で、最初の操作を待たずに今の位置を出す。
 話を移す操作（`next` / `prev` など。一覧は backend の `NAV_HINTS` と契約テストで突き合わせる）は、
 押した人の値のまま配られるので読まない。`useSearchParams` を使うのでページを `Suspense` で包む。

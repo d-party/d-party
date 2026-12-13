@@ -51,7 +51,16 @@ def test_actions_without_a_rate_are_not_limited():
 
     assert throttle_.allow("reaction")
     assert not throttle_.allow("reaction")
-    assert all(throttle_.allow("delete_room") for _ in range(100))
+    assert all(throttle_.allow("join") for _ in range(100))
+
+
+def test_deleting_a_room_is_limited():
+    """``delete_room`` は DB のトランザクションになるので、連打させない（拡張機能は 1 回しか送らない）。"""
+    throttle_ = ActionThrottle(clock=FakeClock())
+
+    allowed = [throttle_.allow("delete_room") for _ in range(10)]
+
+    assert allowed.count(True) == throttle.ACTION_RATES["delete_room"].burst
 
 
 def test_every_rate_lets_the_extension_heartbeat_through():

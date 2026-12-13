@@ -19,9 +19,12 @@ class Rate:
     per_second: float
 
 
-# action ごとの上限。ここに無い action（create / join / leave / delete_room など、
-# 1 接続で 1 回しか意味を持たないもの）は制限しない。
+# action ごとの上限。ここに無い action（create / join / leave など、1 接続で 1 回しか意味を
+# 持たないもの）は制限しない。
 ACTION_RATES: dict[str, Rate] = {
+    # ルームの行をロックする DB のトランザクションになる。拡張機能は 1 回しか送らない（ホストが
+    # 「ルームを削除」を押したとき）。
+    "delete_room": Rate(burst=3, per_second=0.2),
     # シーク中は seeked が続けて出る。ハートビート（5 秒ごと）を足しても余る。
     "video_operation": Rate(burst=20, per_second=5),
     "operation_notification": Rate(burst=20, per_second=5),

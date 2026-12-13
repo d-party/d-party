@@ -32,7 +32,12 @@ from django.db import connection
 
 from d_party.logs import JsonFormatter
 
-from .consumers import AnimePartyConsumer, BasePartyConsumer, DmmPartyConsumer
+from .consumers import (
+    ActionRejectedError,
+    AnimePartyConsumer,
+    BasePartyConsumer,
+    DmmPartyConsumer,
+)
 from .factories import CREATE_OPTION
 from .models import Room
 
@@ -57,12 +62,27 @@ _LOG_LINE_KEYS = frozenset(
 
 async def connect(
     consumer: type[BasePartyConsumer] = AnimePartyConsumer,
+    *,
+    client_ip: str | None = None,
 ) -> WebsocketCommunicator:
-    """``consumer`` のサービスのパスへ接続する（受け付けられたことまで確かめる）。"""
-    communicator = WebsocketCommunicator(consumer.as_asgi(), PATHS[consumer])
+    """``consumer`` のサービスのパスへ接続する（受け付けられたことまで確かめる）。
+
+    ``client_ip`` を渡すと、Cloudflare を通った接続と同じく ``CF-Connecting-IP`` を付ける。
+    """
+    communicator = communicator_for(consumer, client_ip=client_ip)
     connected, _ = await communicator.connect()
     assert connected
     return communicator
+
+
+def communicator_for(
+    consumer: type[BasePartyConsumer] = AnimePartyConsumer,
+    *,
+    client_ip: str | None = None,
+) -> WebsocketCommunicator:
+    """``consumer`` のサービスのパスへの、まだ接続していない ``WebsocketCommunicator``（断られるのを確かめる用）。"""
+    headers = [] if client_ip is None else [(b"cf-connecting-ip", client_ip.encode())]
+    return WebsocketCommunicator(consumer.as_asgi(), PATHS[consumer], headers=headers)
 
 
 async def disconnect(*communicators: WebsocketCommunicator) -> None:
@@ -235,6 +255,23 @@ async def settled(communicator: WebsocketCommunicator) -> None:
     await send_action(communicator, "user_list", request_id=99)
     assert (await communicator.receive_json_from())["action"] == "user_list"
     assert await communicator.receive_nothing()
+
+
+async def received_before_a_rejection(
+    communicator: WebsocketCommunicator,
+) -> list[dict]:
+    """知らない action を送り、その答え（405）より前にこの接続へ届いたものを返す。
+
+    ``round_trip`` の ``user_list`` は在室者にしか答えないが、知らない action には、入室していない ·
+    閉じたルームから外れた接続も答える。答えが返れば、それより前に送ったものの処理は終わっている。
+    """
+    await send_action(communicator, "no_such_action", request_id=98)
+    messages = []
+    while (message := await communicator.receive_json_from()).get(
+        "response_status"
+    ) != ActionRejectedError.status_code:
+        messages.append(message)
+    return messages
 
 
 async def received_before(

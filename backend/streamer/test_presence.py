@@ -609,6 +609,60 @@ class TestReactionCounts:
         assert presence.reaction_counts(other) == {}
         assert presence.effect_counts(other) == {}
 
+    @pytest.mark.parametrize(
+        "count",
+        [
+            pytest.param(
+                lambda room_id: presence.count_reaction(room_id, DAY, "S"),
+                id="reaction",
+            ),
+            pytest.param(
+                lambda room_id: presence.count_effect(room_id, DAY, "fireworks"),
+                id="effect",
+            ),
+        ],
+    )
+    def test_a_closed_room_is_not_counted(self, count):
+        """閉じたルーム · 無いルームの数は足さず、キーも作らない。
+
+        閉じたルームのキーは誰も消さない（72 時間残る）ので、作り直させると、閉じたルームへ送り続けるだけで
+        Redis を埋められる。
+        """
+        closed, unknown = _room(), uuid.uuid4()
+        presence.close_room(closed)
+
+        for room_id in (closed, unknown):
+            count(room_id)
+
+            assert _room_keys(room_id) == {}
+
+
+class TestRoomCreations:
+    """接続元ごとのルームを作った回数。最初の 1 回から窓の長さだけ数え、窓が過ぎたら数え直す。"""
+
+    def test_creations_are_counted_per_client_up_to_the_limit(self):
+        """上限までは通し、超えた分は断る（断った分も数える）。接続元どうしは混ざらない。"""
+        taken = [presence.take_creation("203.0.113.7", 2, 60) for _ in range(4)]
+
+        assert taken == [True, True, False, False]
+        assert presence.take_creation("198.51.100.1", 2, 60) is True
+
+    def test_the_count_lasts_for_the_window_from_the_first_creation(self):
+        """期限は最初に数えたときに 1 度だけ付ける（数えるたびに延ばすと、作り続ける限り数え直されない）。"""
+        client = presence._client()
+        presence.take_creation("203.0.113.7", 2, 60)
+        client.expire(presence._creations("203.0.113.7"), 30)
+
+        presence.take_creation("203.0.113.7", 2, 60)
+
+        assert 0 < client.ttl(presence._creations("203.0.113.7")) <= 30
+
+    def test_a_new_window_starts_over(self):
+        presence.take_creation("203.0.113.7", 1, 60)
+        presence._client().delete(presence._creations("203.0.113.7"))
+
+        assert presence.take_creation("203.0.113.7", 1, 60) is True
+
 
 class TestExpiry:
     """どのキーにも期限を付け、閉じ損ねたルームのキーが Redis に残り続けないようにする。"""
@@ -651,14 +705,6 @@ class TestExpiry:
             pytest.param(lambda room_id: presence.set_part_id(room_id, "2"), id="part"),
             pytest.param(
                 lambda room_id: presence.add_member(_member(room_id)), id="member"
-            ),
-            pytest.param(
-                lambda room_id: presence.count_reaction(room_id, DAY, "S"),
-                id="reaction",
-            ),
-            pytest.param(
-                lambda room_id: presence.count_effect(room_id, DAY, "fireworks"),
-                id="effect",
             ),
         ],
     )

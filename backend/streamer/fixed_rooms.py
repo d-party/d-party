@@ -283,7 +283,10 @@ def clear_bookmark(fixed: FixedRoom) -> None:
 
 
 def rotate(fixed: FixedRoom) -> FixedRoom:
-    """URL（コード）を再発行する。前の URL では入れなくなる（続いている集まりの人はそのまま）。"""
+    """URL（コード）を再発行する。前の URL では入れなくなる。
+
+    続いている集まりは閉じない。閉じるのは呼び出し側（``closing.rotate_fixed_room``）。
+    """
 
     def assign() -> FixedRoom:
         fixed.code = new_fixed_room_code()
