@@ -315,6 +315,11 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
     書き込みは手元の値を先に変え（`set`）、拒まれたら `reload` で保存されている値へ戻す。
   - 取得は `use()` で待ち、呼ぶ側を `<Suspense>` で包む（アナウンス）。Promise は描画のたびに
     作らない（`load` ごとに 1 度だけ取る）。Context は `use(Context)` で読み、`<Context value>` で渡す。
+- コピーできたことは、緑のチェックと「コピーしました」で知らせる（`components/CopyFeedback.tsx`。`useCopy` · `CopiedLabel` ·
+  読み上げの `CopiedAnnouncement`）。押すとツールチップが閉じるので、ツールチップの文言を替えるだけにしない。
+  アイコンだけのボタン（常設ルームの一覧）は、ボタンの上に緑の吹き出しを出し（Radix の `Tooltip` を開いたままにする）、
+  URL の欄（サイドバーの共有パネル）は欄の中を替える。出るときの小さな弾みは `theme.css` の `animate-pop-in`
+  （`motion-safe:` で付け、動きを減らす設定では出さない）。
 - 共有パネルの「タイマーのみの URL」は共有リンクに `timer=true` を足したもの（`/room?code=<code>&timer=true`）。
   タイマー画面は dアニメストアのルームにしか無い。共有リンクからはサービスが分からないので、DMM TV では
   `mountSidebar` に `service: "dmm-tv"` を渡し、共有の文言もそこから決める（`SharePanel` の `SHARE_SERVICES`）。

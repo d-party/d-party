@@ -20,11 +20,16 @@ import {
   FixedRoomNameRow,
   useFixedRoomCreateForm,
 } from "@/components/FixedRoomCreateFields";
+import {
+  COPIED_TOOLTIP_CLASS,
+  CopiedAnnouncement,
+  CopiedLabel,
+  useCopy,
+} from "@/components/CopyFeedback";
 import { FixedRoomSummary } from "@/components/FixedRoomSummary";
 import { IconPicker } from "@/components/IconPicker";
 import { RoomIconTile } from "@/components/RoomIconTile";
 import { Button } from "@/components/ui/button";
-import { useTransientFlag } from "@/components/useTransientFlag";
 import {
   FIXED_ROOM_CREATE_ERRORS,
   FIXED_ROOM_NAME_ERROR,
@@ -46,7 +51,14 @@ import {
   updateFixedRoom,
 } from "@/infrastructure/api/fixedRooms";
 import { forgetFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
-import { Switch, cn } from "@d-party/ui";
+import {
+  Switch,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  cn,
+} from "@d-party/ui";
 import { Loader } from "@d-party/ui/loader";
 import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
 
@@ -104,43 +116,46 @@ export function FixedRoomsPanel({
   const reload = (): void => startReload(() => setRooms(api.load()));
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* 一覧が長くてもスクロールせずに押せるよう、上に置く。 */}
-      {layout === "popup" && <OpenInSettingsTab />}
-      <Suspense
-        fallback={
-          // サイドバー · 公開サイトのロビーと同じ読み込み中の表示（文言は出さず、読み上げだけ）。ポップアップは
-          // 狭いので半分（80px）にし、小さい表示向けの姿（線が太い `md`）で描く。
+    // アイコンだけのボタン（URL のコピー · 編集 · 一覧から外す）は、何をするかをツールチップで出す。
+    <TooltipProvider delayDuration={300}>
+      <div className="flex flex-col gap-4">
+        {/* 一覧が長くてもスクロールせずに押せるよう、上に置く。 */}
+        {layout === "popup" && <OpenInSettingsTab />}
+        <Suspense
+          fallback={
+            // サイドバー · 公開サイトのロビーと同じ読み込み中の表示（文言は出さず、読み上げだけ）。ポップアップは
+            // 狭いので半分（80px）にし、小さい表示向けの姿（線が太い `md`）で描く。
+            <div
+              className={cn(
+                "flex items-center justify-center",
+                layout === "popup" ? "py-8 [--dpl-art-size:80px]" : "py-10",
+              )}
+            >
+              <Loader
+                size={layout === "popup" ? "md" : "lg"}
+                label="常設ルームを読み込んでいます"
+              />
+            </div>
+          }
+        >
           <div
+            aria-busy={reloading}
             className={cn(
-              "flex items-center justify-center",
-              layout === "popup" ? "py-8 [--dpl-art-size:80px]" : "py-10",
+              "flex flex-col gap-4 transition-opacity",
+              reloading && "opacity-60",
             )}
           >
-            <Loader
-              size={layout === "popup" ? "md" : "lg"}
-              label="常設ルームを読み込んでいます"
+            <Rooms
+              rooms={rooms}
+              api={api}
+              layout={layout}
+              reloading={reloading}
+              onChanged={reload}
             />
           </div>
-        }
-      >
-        <div
-          aria-busy={reloading}
-          className={cn(
-            "flex flex-col gap-4 transition-opacity",
-            reloading && "opacity-60",
-          )}
-        >
-          <Rooms
-            rooms={rooms}
-            api={api}
-            layout={layout}
-            reloading={reloading}
-            onChanged={reload}
-          />
-        </div>
-      </Suspense>
-    </div>
+        </Suspense>
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -536,33 +551,61 @@ function IconButton({
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-7 shrink-0"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 shrink-0"
+          aria-label={label}
+          onClick={onClick}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent collisionPadding={8}>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
+/**
+ * URL をコピーする。コピーできたら、ボタンの上に緑の「コピーしました」を出す（マウスが離れていても
+ * 出す。ボタンのアイコンもチェックに変わる）。
+ */
 function CopyUrlButton({ code }: { code: string }): React.JSX.Element {
-  const [copied, flagCopied] = useTransientFlag(1200);
-  const url = roomUrl(code);
+  const { copied, copy } = useCopy(roomUrl(code));
+  // マウスを乗せている · フォーカスしている間。押すと Radix が閉じるので、コピーできた間は別に開いておく。
+  const [hovered, setHovered] = useState(false);
   return (
-    <IconButton
-      label={copied ? "コピーしました" : "URL をコピー"}
-      onClick={() =>
-        void navigator.clipboard
-          .writeText(url)
-          .then(flagCopied, () => undefined)
-      }
-    >
-      {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-    </IconButton>
+    <>
+      <Tooltip open={copied || hovered} onOpenChange={setHovered}>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              "size-7 shrink-0",
+              copied && "text-emerald-400 hover:text-emerald-400",
+            )}
+            aria-label="URL をコピー"
+            onClick={copy}
+          >
+            {copied ? (
+              <Check className="motion-safe:animate-pop-in" aria-hidden />
+            ) : (
+              <Copy aria-hidden />
+            )}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent
+          collisionPadding={8}
+          className={copied ? COPIED_TOOLTIP_CLASS : undefined}
+        >
+          {copied ? <CopiedLabel /> : "URL をコピー"}
+        </TooltipContent>
+      </Tooltip>
+      <CopiedAnnouncement copied={copied} />
+    </>
   );
 }
 
