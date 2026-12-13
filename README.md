@@ -15,7 +15,7 @@
 | api/fixed\_room\_views.py                               |      170 |        0 |       50 |        0 |    100% |           |
 | api/serializers.py                                      |       86 |        0 |        0 |        0 |    100% |           |
 | api/urls.py                                             |        3 |        0 |        0 |        0 |    100% |           |
-| api/views.py                                            |      253 |        0 |       38 |        0 |    100% |           |
+| api/views.py                                            |      247 |        0 |       36 |        0 |    100% |           |
 | d\_party/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | d\_party/asgi.py                                        |       34 |        0 |        8 |        0 |    100% |           |
 | d\_party/client\_ip.py                                  |       24 |        0 |        8 |        0 |    100% |           |
@@ -50,7 +50,7 @@
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **3043** |    **1** |  **564** |    **1** | **99%** |           |
+| **TOTAL**                                               | **3037** |    **1** |  **562** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
