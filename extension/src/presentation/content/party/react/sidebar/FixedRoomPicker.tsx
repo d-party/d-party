@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  CircleQuestionMark,
   Clapperboard,
   LoaderCircle,
   Lock,
@@ -21,7 +22,7 @@ import {
   cleanFixedRoomName,
   replacesWatchers,
 } from "@/domain/fixedRooms";
-import { cn } from "@d-party/ui";
+import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@d-party/ui";
 import { Loader } from "@d-party/ui/loader";
 import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
 
@@ -81,6 +82,23 @@ export function FixedRoomPicker({
           <ArrowLeft className="size-4" aria-hidden />
         </button>
         <p className="text-sm font-semibold">常設ルームに読み込む</p>
+        {/* 説明は ? に重ねたときだけ出す（一覧の上に文を置かない）。 */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="常設ルームとは"
+              className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <CircleQuestionMark className="size-4" aria-hidden />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="max-w-64 leading-relaxed">
+            いつも同じ URL
+            で集まれるルームに、この話を読み込みます。作品を替えても URL
+            は変わりません。
+          </TooltipContent>
+        </Tooltip>
       </div>
       <Suspense
         fallback={
@@ -161,11 +179,6 @@ function PickerBody({
 
   return (
     <>
-      {/* 説明は一覧と一緒に出す（取っている間は読み込み中の表示だけにする）。 */}
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        いつも同じ URL で集まれるルームに、この話を読み込みます。作品を替えても
-        URL は変わりません。
-      </p>
       {options.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs leading-relaxed text-muted-foreground">
           常設ルームはまだありません。作るか、ほかの人の常設ルームの URL
