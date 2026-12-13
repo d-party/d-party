@@ -479,6 +479,50 @@ def test_a_failing_bookmark_write_does_not_stop_the_room_from_closing(
     assert failed.levelno == logging.ERROR
 
 
+@ws
+async def test_a_failing_fixed_room_lookup_does_not_stop_people_from_joining(
+    monkeypatch, caplog
+):
+    """本番の migrate は新しい Pod の後に走る。常設ルームの表がまだ無くても、ふつうのルームには入れる。"""
+    room = await database_sync_to_async(AnimeRoomFactory)()
+
+    def broken(room_id):
+        raise DatabaseError("no such table")
+
+    monkeypatch.setattr(fixed_rooms, "ref_of_session", broken)
+
+    assert await repository.fixed_room_of(room) is None
+    (failed,) = [
+        r
+        for r in caplog.records
+        if r.__dict__.get("event") == "fixed_room_lookup_failed"
+    ]
+    assert failed.room_id == str(room.room_id)
+
+
+@pytest.mark.django_db
+def test_the_cron_runs_before_the_fixed_room_table_exists(monkeypatch, caplog):
+    expired = AnimeRoomFactory()
+    Room.objects.filter(pk=expired.pk).update(
+        created_at=timezone.now() - datetime.timedelta(hours=25)
+    )
+
+    def broken():
+        raise DatabaseError("no such table")
+
+    monkeypatch.setattr(fixed_rooms, "session_ids", broken)
+
+    call_command("close_expired_rooms")
+
+    # 常設ルームの集まりを調べられなくても、寿命の切れたルームは閉じる。
+    assert not Room.objects.alive().filter(pk=expired.pk).exists()
+    assert [
+        r.levelno
+        for r in caplog.records
+        if r.__dict__.get("event") == "fixed_room_lookup_failed"
+    ] == [logging.ERROR]
+
+
 # --- 続きから ------------------------------------------------------------------------
 
 

@@ -205,9 +205,13 @@ def test_resume_starts_one_session_and_returns_it_again():
     first = _client().post(f"{BASE}/{code}/session")
     second = _client().post(f"{BASE}/{code}/session")
 
-    # 作ったら 201、続いていれば 200 で同じ集まり。
+    # 作ったら 201（始めた集まりの場所つき）、続いていれば 200 で同じ集まり。
     assert (first.status_code, second.status_code) == (201, 200)
     assert first.json() == second.json()
+    location = first["Location"]
+    assert location == f"/api/v1/rooms/{first.json()['room_id']}"
+    assert _client().get(location).json()["room_id"] == first.json()["room_id"]
+    assert "Location" not in second
     assert first.json()["code"] == code
     assert "party=join" in first.json()["redirect_url"]
     state, _ = presence.read_playback(first.json()["room_id"])
@@ -290,20 +294,20 @@ def test_clearing_the_bookmark_empties_the_room_but_keeps_its_history():
     code = _create(key)["code"]
     repository.close_room_now(_load(code).room_id)
 
+    # しおりは属性ではないので、PATCH では外せない（知らない項目として無視する）。
+    patched = _client(key).patch(
+        f"{BASE}/{code}", {"clear_bookmark": True}, format="json"
+    )
+    assert (patched.status_code, patched.json()["state"]) == (200, "idle")
+    assert patched.json()["bookmark"] is not None
     assert _client(_key()).delete(f"{BASE}/{code}/bookmark").status_code == 403
+
     response = _client(key).delete(f"{BASE}/{code}/bookmark")
 
     assert response.status_code == 204
     detail = _client().get(f"{BASE}/{code}").json()
     assert (detail["state"], detail["bookmark"]) == ("empty", None)
     assert len(detail["history"]) == 1
-    # しおりは属性ではないので、PATCH では外せない（知らない項目として無視する）。
-    assert (
-        _client(key)
-        .patch(f"{BASE}/{code}", {"clear_bookmark": True}, format="json")
-        .json()
-        == _client(key).get(BASE).json()["data"][0]
-    )
 
 
 def test_clearing_the_history_keeps_the_bookmark():
@@ -334,23 +338,27 @@ def test_issuing_a_new_code_gives_a_new_url_and_retires_the_old_one():
 
 
 @pytest.mark.parametrize(
-    ("method", "path"),
+    ("method", "path", "expected"),
     [
-        ("get", "/owned"),
-        ("post", "/{code}/rotate"),
-        ("get", "/{code}/codes"),
-        ("get", "/{code}/bookmark"),
-        ("put", "/{code}"),
+        # 一覧の絞り込みをパスにしたもの · 動詞のパスは無い（``owned`` はコードの形でないので、無い常設ルーム）。
+        ("get", "/owned", 404),
+        ("post", "/{code}/rotate", 404),
+        # リソースに無いメソッド。
+        ("get", "/{code}/codes", 405),
+        ("get", "/{code}/bookmark", 405),
+        ("get", "/{code}/history", 405),
+        ("get", "/{code}/session", 405),
+        ("put", "/{code}", 405),
+        ("delete", "", 405),
     ],
 )
-def test_paths_are_resources_and_methods_are_the_operations(method, path):
-    """動詞のパス · 一覧の絞り込みをパスにしたものは無い。リソースに無いメソッドは 405。"""
+def test_paths_are_resources_and_methods_are_the_operations(method, path, expected):
     key = _key()
     code = _create(key)["code"]
 
     response = getattr(_client(key), method)(BASE + path.format(code=code))
 
-    assert response.status_code in (404, 405)
+    assert response.status_code == expected
 
 
 def test_deleting_closes_the_session_and_forgets_everything(monkeypatch):
@@ -386,3 +394,34 @@ def test_writes_are_throttled_per_client(monkeypatch):
     assert statuses == [201, 201, 429]
     # 読むのは数えない。
     assert _client(key).get(BASE).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("patch", ""),
+        ("delete", ""),
+        ("post", "/codes"),
+        ("delete", "/bookmark"),
+        ("delete", "/history"),
+    ],
+)
+def test_every_owner_write_is_throttled(monkeypatch, method, path):
+    key = _key()
+    code = _create(key)["code"]
+    # 作るのと同じ上限で数える（もう 1 回使ってある）。
+    monkeypatch.setattr(fixed_room_views.FixedRoomWriteThrottle, "rate", "1/hour")
+
+    response = getattr(_client(key), method)(f"{BASE}/{code}{path}")
+
+    assert response.status_code == 429
+
+
+def test_continuing_is_throttled_on_its_own(monkeypatch):
+    monkeypatch.setattr(fixed_room_views.FixedRoomSessionThrottle, "rate", "1/hour")
+    code = _create(_key())["code"]
+
+    statuses = [_client().post(f"{BASE}/{code}/session").status_code for _ in range(2)]
+
+    # 1 回目は数に入る（何も読み込まれていないので 409）。2 回目は止める。
+    assert statuses == [409, 429]

@@ -20,6 +20,7 @@ import {
   D_ANIME_STORE_URL,
   DMM_TV_URL,
   LOBBY_SERVICE_NAME,
+  type LobbyService,
 } from "@/lib/links";
 
 import { ExtensionField, readExtensionField } from "./extension";
@@ -60,6 +61,11 @@ function formatPosition(seconds: number): string {
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** サービスの名前。知らないサービス（backend が先に増えた）は、届いた値のまま出す。 */
+function serviceName(service: LobbyService): string {
+  return LOBBY_SERVICE_NAME[service] ?? service;
 }
 
 /** 続いている集まり（`live` のとき、状態と一緒に届く）。無ければ null。 */
@@ -127,7 +133,8 @@ export function FixedRoomLobby({
         // 読めなかったら、前の状態のまま次の周を待つ。
         if (next.status !== "error") {
           setLoad(next);
-          setSession(sessionOf(next));
+          // 入る先がもう決まっていれば（行き違いで「続きから見る」が先に返った）、古い応答で消さない。
+          setSession((current) => current ?? sessionOf(next));
         }
       }
       schedule();
@@ -140,15 +147,9 @@ export function FixedRoomLobby({
   }, [code, live, missing]);
 
   // タイマー画面は、続いている集まりのものだけ（ふつうのロビーと同じ形で出す）。待っている間に
-  // 集まりが始まったら、そのルームで描き直す。
+  // 集まりが始まったら、そのルームを渡す（作り直さない。拡張機能が書いた目印を消さないため）。
   if (searchParams.get("timer") === "true") {
-    return (
-      <LobbyView
-        key={session?.room_id ?? "waiting"}
-        link={link}
-        initialRoom={session ?? undefined}
-      />
-    );
+    return <LobbyView link={link} initialRoom={session ?? undefined} />;
   }
 
   let body: React.ReactNode;
@@ -239,7 +240,7 @@ function Waiting({
             </span>
             <span className={styles.markMeta}>
               <span className="num">{formatPosition(bookmark.position)}</span>{" "}
-              から · {LOBBY_SERVICE_NAME[bookmark.service]} ·{" "}
+              から · {serviceName(bookmark.service)} ·{" "}
               {formatTime(bookmark.bookmarked_at)}
             </span>
           </div>
@@ -336,7 +337,7 @@ function Waiting({
                   {entry.title || "（題名なし）"}
                 </span>
                 <span className={styles.historyService}>
-                  {LOBBY_SERVICE_NAME[entry.service]}
+                  {serviceName(entry.service)}
                 </span>
               </li>
             ))}

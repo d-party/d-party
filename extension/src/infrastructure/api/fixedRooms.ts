@@ -46,6 +46,9 @@ const ownerHeaders = (key: string): RequestInit => ({
   headers: { [OWNER_KEY_HEADER]: key },
 });
 
+/** 一覧を待つ上限。応答の無い backend で、一覧の読み込みを終わらないままにしない（取れなかった、にする）。 */
+const LIST_TIMEOUT_MS = 10_000;
+
 function toOption(
   room: FixedRoom,
   owned: boolean,
@@ -87,10 +90,11 @@ export async function fetchFixedRoomOptions(): Promise<
     ]);
     const visitedAt = new Map(visited.map((row) => [row.code, row.at]));
     // 一覧は 1 つのリソース。コードを渡さなければ鍵のオーナーのもの、渡せばそのコードのもの。
+    const signal = AbortSignal.timeout(LIST_TIMEOUT_MS);
     const [owned, looked] = await Promise.all([
-      key ? fixedRoomList(undefined, ownerHeaders(key)) : null,
+      key ? fixedRoomList(undefined, { ...ownerHeaders(key), signal }) : null,
       visited.length > 0
-        ? fixedRoomList({ code: visited.map((row) => row.code) })
+        ? fixedRoomList({ code: visited.map((row) => row.code) }, { signal })
         : null,
     ]);
     if (owned && owned.status !== 200) return null;

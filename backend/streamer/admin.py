@@ -12,7 +12,7 @@ from django_otp_webauthn.models import WebAuthnCredential
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
-from . import closing, presence
+from . import closing, fixed_rooms, presence
 from .models import FixedRoom, FixedRoomHistory, Room, RoomEntryStat
 
 logger = logging.getLogger(__name__)
@@ -192,10 +192,8 @@ class FixedRoomAdmin(ModelAdmin):
     @admin.display(description=_("in room"))
     def in_room(self, obj):
         """今の集まりの在室人数。集まりが無い（閉じた）なら空欄。"""
-        room = obj.session
-        if room is None or room.is_dead():
-            return None
-        return presence.count_members(room.room_id)
+        current = fixed_rooms.status(obj)
+        return current.members if current.session else None
 
 
 # auth の User / Group を unfold のフォームで登録し直す。

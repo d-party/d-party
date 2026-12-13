@@ -58,7 +58,7 @@ export function FixedRoomPicker({
     select: null as string | null,
   }));
   // 取り直している間は、今の一覧を出したままにする（読み込み中の表示に戻さない）。
-  const [, startReload] = useTransition();
+  const [reloading, startReload] = useTransition();
   const reload = (select: string | null = null): void =>
     startReload(() =>
       setRequest((previous) => ({
@@ -111,6 +111,7 @@ export function FixedRoomPicker({
           options={request.options}
           initialSelect={request.select}
           create={source.create}
+          reloading={reloading}
           onReload={reload}
           {...props}
         />
@@ -123,6 +124,7 @@ function PickerBody({
   options: promise,
   initialSelect,
   create,
+  reloading,
   onReload,
   onLoad,
   episodeTitle,
@@ -132,6 +134,8 @@ function PickerBody({
   options: Promise<FixedRoomOption[] | null>;
   initialSelect: string | null;
   create: FixedRoomSource["create"];
+  /** 一覧を取り直している間（今の一覧を出したまま）。重ねて取り直させない。 */
+  reloading: boolean;
   onReload: (select?: string | null) => void;
 }): React.JSX.Element {
   const options = use(promise);
@@ -147,8 +151,15 @@ function PickerBody({
         <p className="text-xs text-muted-foreground">
           常設ルームの一覧を取得できませんでした。
         </p>
-        <Button variant="outline" size="sm" onClick={() => onReload()}>
-          <RefreshCw aria-hidden /> もう一度
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={reloading}
+          aria-busy={reloading}
+          onClick={() => onReload()}
+        >
+          <RefreshCw className={cn(reloading && "animate-spin")} aria-hidden />
+          もう一度
         </Button>
       </div>
     );
@@ -334,6 +345,8 @@ function CreateFixedRoomForm({
           variant="ghost"
           size="sm"
           className="flex-1"
+          // 送っている間は閉じさせない（閉じた後に返った失敗が、次に開いたときに出る）。
+          disabled={form.busy}
           onClick={() => {
             setOpen(false);
             form.reset();

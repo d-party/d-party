@@ -414,7 +414,11 @@ class FixedRoomSessionAPI(APIView):
         if resumed is None:
             return _message(_NOT_FOUND, status.HTTP_404_NOT_FOUND)
         room, created = resumed
+        if not created:
+            return Response(room_data(room, code=code))
         return Response(
             room_data(room, code=code),
-            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+            status=status.HTTP_201_CREATED,
+            # 始めた集まりは、ふつうのルームとして引ける。
+            headers={"Location": f"/api/v1/rooms/{room.room_id}"},
         )

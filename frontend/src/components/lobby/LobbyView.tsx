@@ -85,7 +85,8 @@ export interface LobbyViewProps {
   fieldRef?: React.RefObject<HTMLDivElement | null>;
   /**
    * 呼ぶ側がもう引いてあるルーム（常設ルームのロビーは、状態と一緒に続いている集まりを受け取る）。
-   * 渡すと、ここでは引き直さない。
+   * 渡すと、ここでは引き直さない。後から渡してもよい（待っている間に集まりが始まった）。作り直さずに
+   * そのルームへ進むので、拡張機能との契約の要素は同じものを使い続ける。
    */
   initialRoom?: Room;
 }
@@ -114,11 +115,11 @@ export function LobbyView({
   // 確認ページから、対応した版が入っていると分かって戻ってきた。もう確認ページへは送らない。
   const probed = searchParams.get("probed") === "1";
 
-  const [room, setRoom] = useState<RoomState>(
-    initialRoom
-      ? { status: "found", room: initialRoom }
-      : { status: "loading" },
-  );
+  const [resolved, setResolved] = useState<RoomState>({ status: "loading" });
+  // 呼ぶ側が渡したルームがあれば、それを使う（自分で引いた結果より優先する）。
+  const room: RoomState = initialRoom
+    ? { status: "found", room: initialRoom }
+    : resolved;
   const [extension, setExtension] = useState<Extension>("pending");
   // 判定の文言をしばらく見せてから選択肢に切り替える。
   const [noticeShown, setNoticeShown] = useState(false);
@@ -145,10 +146,10 @@ export function LobbyView({
   useEffect(() => {
     if (initialRoom) return;
     let cancelled = false;
-    void resolveRoom(link).then((resolved) => {
+    void resolveRoom(link).then((result) => {
       if (cancelled) return;
-      setRoom(
-        resolved ? { status: "found", room: resolved } : { status: "missing" },
+      setResolved(
+        result ? { status: "found", room: result } : { status: "missing" },
       );
     });
     return () => {

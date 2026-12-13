@@ -144,7 +144,13 @@ export function FixedRoomsPanel({
             reloading && "opacity-60",
           )}
         >
-          <Rooms rooms={rooms} api={api} layout={layout} onChanged={reload} />
+          <Rooms
+            rooms={rooms}
+            api={api}
+            layout={layout}
+            reloading={reloading}
+            onChanged={reload}
+          />
         </div>
       </Suspense>
     </div>
@@ -155,11 +161,14 @@ function Rooms({
   rooms: promise,
   api,
   layout,
+  reloading,
   onChanged,
 }: {
   rooms: Promise<FixedRoomOption[] | null>;
   api: FixedRoomsApi;
   layout: PanelLayout;
+  /** 取り直している間。重ねて取り直させない。 */
+  reloading: boolean;
   onChanged: () => void;
 }): React.JSX.Element {
   const rooms = use(promise);
@@ -169,8 +178,14 @@ function Rooms({
         <p className="text-xs text-muted-foreground">
           常設ルームを取得できませんでした。
         </p>
-        <Button variant="outline" size="sm" onClick={onChanged}>
-          <RefreshCw aria-hidden /> もう一度
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={reloading}
+          onClick={onChanged}
+        >
+          <RefreshCw className={cn(reloading && "animate-spin")} aria-hidden />
+          もう一度
         </Button>
       </div>
     );
@@ -376,7 +391,8 @@ function OwnedRoom({
   const run = async (action: () => Promise<boolean>): Promise<boolean> => {
     setBusy(true);
     setFailed(false);
-    const ok = await action();
+    // 操作の口は失敗を値で返すが、例外でも送信中のまま残さない。
+    const ok = await action().catch(() => false);
     setBusy(false);
     setConfirm(null);
     if (ok) onChanged();
