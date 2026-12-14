@@ -61,7 +61,6 @@ export function AverageChart({
   radius,
   /** 1 本ずつ伸び始めを遅らせる秒数。 */
   stagger,
-  delay = 0,
 }: {
   id: string;
   heading: string;
@@ -71,7 +70,6 @@ export function AverageChart({
   fill: number;
   radius: number;
   stagger: number;
-  delay?: number;
 }): React.JSX.Element {
   const [hot, setHot] = useState<Hot | null>(null);
   const n = bars.length;
@@ -210,5 +208,5 @@ export function AverageChart({
   );
   // 読み込み中の枠は、サーバーが送ったまま hydrate されないことがある（Suspense の fallback）。
   // スクリプトを待って現れる Reveal に入れると見えないままになるので、そのまま出す。
-  return loading ? <div>{card}</div> : <Reveal delay={delay}>{card}</Reveal>;
+  return loading ? <div>{card}</div> : <Reveal>{card}</Reveal>;
 }
