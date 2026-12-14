@@ -2,11 +2,12 @@
 
 Semantics the streamer relies on:
 
-* ``Model.objects.alive()`` / ``.dead()`` filter by the ``deleted_at`` flag.
+* ``Model.objects.alive()`` filters out the rows with the ``deleted_at`` flag.
 * ``instance.delete()`` performs a *logical* delete (sets ``deleted_at``)
   while ``instance.delete(hard=True)`` performs a real delete.
 * ``queryset.delete()`` / ``queryset.delete(hard=True)`` mirror the same
-  semantics at the queryset level.
+  semantics at the queryset level, and ``queryset.revive()`` clears the flag
+  (the admin's revive action).
 """
 
 from __future__ import annotations
@@ -26,9 +27,6 @@ class LogicalDeletionQuerySet(models.QuerySet):
 
     def alive(self):
         return self.filter(**{DELETE_FLAG_FIELD: None})
-
-    def dead(self):
-        return self.exclude(**{DELETE_FLAG_FIELD: None})
 
     def revive(self):
         return self.update(**{DELETE_FLAG_FIELD: None})
@@ -61,10 +59,6 @@ class LogicalDeletionMixin(models.Model):
         self.deleted_at = now()
         self.save(using=using, update_fields=[DELETE_FLAG_FIELD])
         return (1, {self._meta.label: 1})
-
-    def revive(self, using=None):
-        self.deleted_at = None
-        self.save(using=using, update_fields=[DELETE_FLAG_FIELD])
 
     def is_dead(self) -> bool:
         return self.deleted_at is not None

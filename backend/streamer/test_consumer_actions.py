@@ -34,6 +34,7 @@ from .factories import (
     pending_effects,
     pending_reactions,
     react,
+    reaction_stats,
     stored_room,
 )
 from .format import (
@@ -526,7 +527,7 @@ class TestRoomGracePeriod:
 
         assert not await is_alive(room.room_id)
         assert pending_reactions(room) == 0
-        stat = await database_sync_to_async(ANIME_STORE.reaction_stats.get)()
+        stat = await database_sync_to_async(reaction_stats(ANIME_STORE).get)()
         assert (stat.reaction_type, stat.count) == ("S", 1)
 
     async def test_room_someone_came_back_to_is_kept(self):
@@ -866,7 +867,7 @@ class TestReactionsAndEffects:
 @database_sync_to_async
 def _reaction_stats() -> list[tuple[str, int]]:
     """dアニメストアのリアクションの統計（種別と件数）。"""
-    return list(ANIME_STORE.reaction_stats.values_list("reaction_type", "count"))
+    return list(reaction_stats(ANIME_STORE).values_list("reaction_type", "count"))
 
 
 class TestDeleteRoom:

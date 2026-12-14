@@ -13,7 +13,14 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from . import presence
-from .factories import AnimeRoomFactory, DmmRoomFactory, enter, pending_reactions, react
+from .factories import (
+    AnimeRoomFactory,
+    DmmRoomFactory,
+    enter,
+    pending_reactions,
+    react,
+    reaction_stats,
+)
 from .models import (
     ANIME_STORE,
     DMM_TV,
@@ -69,13 +76,15 @@ def test_folds_reactions_of_stale_rooms():
     react(room, "S")
     react(room, "S")
     _set_updated_at(room, stale)
-    before = sum(ANIME_STORE.reaction_stats.values_list("count", flat=True))
+    before = sum(reaction_stats(ANIME_STORE).values_list("count", flat=True))
 
     call_command("close_active_sessions")
 
     assert Room.objects.alive().filter(pk=room.pk).exists() is False
     assert pending_reactions(room) == 0
-    assert sum(ANIME_STORE.reaction_stats.values_list("count", flat=True)) == before + 2
+    assert (
+        sum(reaction_stats(ANIME_STORE).values_list("count", flat=True)) == before + 2
+    )
 
 
 @pytest.mark.django_db
@@ -110,9 +119,9 @@ def test_folds_reactions_of_stale_dmm_rooms_into_dmm_stats():
 
     assert Room.objects.alive().filter(pk=room.pk).exists() is False
     assert pending_reactions(room) == 0
-    assert DMM_TV.reaction_stats.get(reaction_type="S").count == 2
+    assert reaction_stats(DMM_TV).get(reaction_type="S").count == 2
     # dアニメストアの集計には混ぜない。
-    assert ANIME_STORE.reaction_stats.exists() is False
+    assert reaction_stats(ANIME_STORE).exists() is False
 
 
 @pytest.mark.django_db

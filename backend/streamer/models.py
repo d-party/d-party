@@ -325,14 +325,6 @@ class Service:
         return Room.objects.filter(service=self.key)
 
     @property
-    def reaction_stats(self):
-        return DailyReactionStat.objects.filter(service=self.key)
-
-    @property
-    def effect_stats(self):
-        return DailyEffectStat.objects.filter(service=self.key)
-
-    @property
     def entry_stats(self):
         return HourlyEntryStat.objects.filter(service=self.key)
 

@@ -281,4 +281,4 @@ def test_revive_action_reopens_the_selected_rooms(admin_client):
     _run_action(admin_client, "revive", [selected])
 
     assert list(Room.objects.alive()) == [selected]
-    assert list(Room.objects.dead()) == [other]
+    assert Room.objects.get(pk=other.pk).is_dead()
