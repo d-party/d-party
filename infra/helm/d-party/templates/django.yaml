@@ -72,8 +72,8 @@ spec:
           env:
             {{- include "d-party.connectionEnv" . | nindent 12 }}
             - name: GUNICORN_CMD_ARGS
+              # 制御ソケットは gunicorn.conf.py の control_socket_disable で切っている。
               value: >-
-                --no-control-socket
                 --graceful-timeout {{ .Values.django.gunicornGracefulTimeout }}
                 --timeout {{ .Values.django.gunicornGracefulTimeout }}
                 {{- if gt (int .Values.django.gunicornWorkers) 0 }}
