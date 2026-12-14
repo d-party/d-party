@@ -74,19 +74,22 @@ MALFORMED_FRAMES = {
 }
 
 
-def test_a_recursion_error_from_json_is_an_unreadable_frame(monkeypatch):
-    """json の ``RecursionError`` も読めないフレームにする。
+class TestFrameContent:
+    """フレームを action のメッセージとして読む（``consumers._frame_content``）。"""
 
-    スタックの小さい環境では、上限の内の閉じない深い入れ子で起きる（起きるかは環境による）ので、
-    ここでは json に出させて確かめる。
-    """
+    def test_a_recursion_error_from_json_is_an_unreadable_frame(self, monkeypatch):
+        """json の ``RecursionError`` も読めないフレームにする。
 
-    def overflow(text):
-        raise RecursionError("Stack overflow while decoding a JSON array")
+        スタックの小さい環境では、上限の内の閉じない深い入れ子で起きる（起きるかは環境による）ので、
+        ここでは json に出させて確かめる。
+        """
 
-    monkeypatch.setattr(consumers, "json", SimpleNamespace(loads=overflow))
+        def overflow(text):
+            raise RecursionError("Stack overflow while decoding a JSON array")
 
-    assert consumers._frame_content('{"action": "user_list"}') is None
+        monkeypatch.setattr(consumers, "json", SimpleNamespace(loads=overflow))
+
+        assert consumers._frame_content('{"action": "user_list"}') is None
 
 
 class TestMalformedFrames:
