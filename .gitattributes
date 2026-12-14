@@ -2,6 +2,4 @@
 * text=auto eol=lf
 *.sh text eol=lf
 *.png binary
-*.jpg binary
-*.svg text eol=lf
 *.woff2 binary
