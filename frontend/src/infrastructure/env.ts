@@ -37,13 +37,14 @@ export const API_BASE_URL = (
 export const WEBSOCKET_ENDPOINT = `${backend.ws}/anime-store/party/`;
 
 /**
- * `metadataBase` 用の絶対 URL（SSR では window.location が無い）。k3s では実行時の
- * `SITE_URL` で、それ以外は `NEXT_PUBLIC_SITE_URL` で上書きする。
+ * `metadataBase` · robots.txt · sitemap.xml 用の絶対 URL（SSR では window.location が無い）。
+ * k3s では実行時の `SITE_URL`（helm の `config.SITE_URL`）で上書きする。
+ *
+ * 実行時の値が効くのは、表示のたびに描くページ（トップ · 統計 · ロビー）だけ。ビルド時に描く
+ * ページ（利用マニュアル · Q&A · プライバシーポリシー · 寄付）と robots.txt · sitemap.xml は、
+ * ビルド時の値（既定の https://d-party.net）で固まる。
  */
-export const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  process.env.SITE_URL ??
-  "https://d-party.net";
+export const SITE_URL = process.env.SITE_URL ?? "https://d-party.net";
 
 /** このビルドの版（`package.json` の `version`）。`next.config.ts` がビルド時に埋め込む。 */
 export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "";
