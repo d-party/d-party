@@ -6,7 +6,7 @@
 # migrate（PostSync）を止めない。実体は運用リポジトリに置き、本番の値は valuesObject で与える。
 #
 # 前提:  本体の d-party Application が同じ namespace に入っていること。R2 のバケットと、
-#        Secret d-party-backup（S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY · BACKUP_CRYPT_PASSWORD）を
+#        Secret d-party-backup（S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY）を
 #        先に用意すること（infra/README.md §3.8）。
 # 適用:  kubectl apply -n argocd -f infra/argocd/application-backup.example.yaml
 # ─────────────────────────────────────────────────────────────────────────────

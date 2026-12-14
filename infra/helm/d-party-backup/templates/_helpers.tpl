@@ -39,7 +39,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- fail "s3.bucket が要る" -}}
 {{- end -}}
 {{- if not .Values.existingSecret -}}
-{{- fail "existingSecret が要る（S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY · BACKUP_CRYPT_PASSWORD を持つ Secret）" -}}
+{{- fail "existingSecret が要る（S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY を持つ Secret）" -}}
 {{- end -}}
 {{- end -}}
 
@@ -84,7 +84,7 @@ tolerations:
       key: {{ .Values.postgres.passwordSecret.key }}
 {{- end -}}
 
-{{/* rclone のイメージで動かすコンテナ（upload · fetch）の env。鍵と crypt のパスワードは existingSecret から。 */}}
+{{/* rclone のイメージで動かすコンテナ（upload · fetch）の env。鍵は existingSecret から。 */}}
 {{- define "d-party-backup.rcloneEnv" -}}
 - name: BACKUP_WORK_DIR
   value: /work
@@ -102,7 +102,7 @@ tolerations:
   value: {{ .Values.s3.bucket | quote }}
 - name: BACKUP_S3_PREFIX
   value: {{ .Values.s3.prefix | quote }}
-{{- range list "S3_ACCESS_KEY_ID" "S3_SECRET_ACCESS_KEY" "BACKUP_CRYPT_PASSWORD" }}
+{{- range list "S3_ACCESS_KEY_ID" "S3_SECRET_ACCESS_KEY" }}
 - name: {{ . }}
   valueFrom:
     secretKeyRef:

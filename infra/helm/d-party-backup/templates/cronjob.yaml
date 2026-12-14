@@ -1,11 +1,11 @@
 {{- include "d-party-backup.validate" . -}}
-# 毎日 postgres を pg_dump -Fc で取り、rclone の crypt で暗号化して S3 互換のストレージ（本番は
-# Cloudflare R2）へ送る。本番の postgres の PV はノードの local-path にあるので、ノードの外にある
+# 毎日 postgres を pg_dump -Fc で取り、rclone で S3 互換のストレージ（本番は Cloudflare R2）へ送る。
+# dump は暗号化しない。本番の postgres の PV はノードの local-path にあるので、ノードの外にある
 # コピーはこれだけ。準備と戻す手順は infra/README.md の §3.8。
 #
 # スクリプトは files/（compose の backup profile が同じファイルをマウントする）。initContainer
 # （postgres のイメージ）が dump.sh で emptyDir に dump を書き、コンテナ（rclone のイメージ）が
-# upload.sh で暗号化して送る。どちらも root では動かさない。
+# upload.sh で送る。どちらも root では動かさない。
 apiVersion: v1
 kind: ConfigMap
 metadata:

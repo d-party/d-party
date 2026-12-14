@@ -4,8 +4,9 @@
 #   infra/scripts/backup-restore-test.sh
 #
 # compose の backup profile（本番の CronJob と同じスクリプト · 同じ uid）で、
-#   テスト用の DB を migrate して行を入れる → dump → 暗号化して rustfs へ → 取り出して別の DB へ戻す
+#   テスト用の DB を migrate して行を入れる → dump → rustfs へ → 取り出して別の DB へ戻す
 # の順に回し、元の DB と戻した DB の全テーブルの行数（と中身のハッシュ · シーケンス · スキーマ）を比べる。
+# dump は暗号化しないので、管理画面のセッション（django_session）の中身だけは入らないこと、
 # 空でない DB へは戻さないこと（上書きの拒否）も確かめる。
 #
 # 開発用の DB（d_party）と rustfs の既定の置き場には触れない。テスト用の DB と、rustfs に作る
@@ -37,7 +38,7 @@ psql_() {
     psql "$@"
 }
 
-# rclone のコンテナで、lib.sh が組む remote（store: · enc:）を使って rclone を回す。
+# rclone のコンテナで、lib.sh が組む remote（store:）を使って rclone を回す。
 rclone_() {
   "${compose[@]}" run --rm --no-deps -T -e BACKUP_S3_PREFIX="$prefix" --entrypoint sh backup-init \
     -c '. /backup/lib.sh && use_rclone && rclone "$@"' rclone "$@"
@@ -95,6 +96,9 @@ SELECT format(E'ルーム %s\n改行と\tタブと ''引用符''', i),
        decode(md5(i::text), 'hex')
 FROM generate_series(1, 2000) AS i;
 INSERT INTO backup_test (body, meta, data) VALUES (NULL, NULL, NULL), ('', '{}', '\x');
+-- dump に入れない行（管理画面のセッション）。
+INSERT INTO django_session (session_key, session_data, expire_date)
+VALUES ('backup-test-session', 'backup-test', now() + interval '1 day');
 SQL
 
 step "バックアップ（backup-init → backup-dump → backup-upload）"
@@ -102,17 +106,15 @@ step "バックアップ（backup-init → backup-dump → backup-upload）"
 "${compose[@]}" run --rm --no-deps -T -e POSTGRES_DB="$src_db" backup-dump
 "${compose[@]}" run --rm --no-deps -T -e BACKUP_S3_PREFIX="$prefix" backup-upload
 
-step "保存先に暗号化されて置かれていること"
-mapfile -t names < <(rclone_ lsf --files-only enc:)
+step "保存先に dump が置かれていること"
+mapfile -t names < <(rclone_ lsf --files-only "store:d-party-backup/$prefix")
 [ "${#names[@]}" -eq 1 ] || fail "テスト用の prefix に dump が 1 つではない: ${names[*]:-なし}"
 name=${names[0]}
 [[ $name =~ ^${src_db}-[0-9]{8}T[0-9]{6}Z\.dump$ ]] || fail "dump のファイル名の形ではない: $name"
-raw=$(rclone_ lsf --files-only "store:d-party-backup/$prefix")
-[ "$raw" = "$name.bin" ] || fail "保存先の名前が $name.bin ではない: $raw"
-# crypt のファイルは「RCLONE\0\0」で始まる（pg_dump -Fc の「PGDMP」ではない）。
-magic=$(rclone_ cat --count 6 "store:d-party-backup/$prefix/$name.bin")
-[ "$magic" = RCLONE ] || fail "保存先の中身が rclone の crypt の形ではない（先頭: $magic）"
-echo "$name → $prefix/$name.bin（crypt）"
+# pg_dump -Fc のファイルは「PGDMP」で始まる（鍵が無くても pg_restore でそのまま読める形）。
+magic=$(rclone_ cat --count 5 "store:d-party-backup/$prefix/$name")
+[ "$magic" = PGDMP ] || fail "保存先の中身が pg_dump -Fc の形ではない（先頭: $magic）"
+echo "$name → $prefix/$name"
 
 step "取り出して（latest）別の DB（$dst_db）へ戻す"
 "${compose[@]}" run --rm --no-deps -T -e POSTGRES_DB="$src_db" -e BACKUP_S3_PREFIX="$prefix" \
@@ -144,12 +146,17 @@ schema() {
 }
 src_snapshot=$(snapshot "$src_db")
 dst_snapshot=$(snapshot "$dst_db")
+# 管理画面のセッションだけは、テーブルはあるが中身を戻さない（dump.sh が dump に入れない）。
+grep -q '^public.django_session rows=1 ' <<<"$src_snapshot" || fail "元の DB にテスト用のセッションが無い"
+grep -q '^public.django_session rows=0 ' <<<"$dst_snapshot" || fail "セッションの中身が dump に入っている"
+src_snapshot=$(grep -v '^public.django_session ' <<<"$src_snapshot")
+dst_snapshot=$(grep -v '^public.django_session ' <<<"$dst_snapshot")
 diff <(echo "$src_snapshot") <(echo "$dst_snapshot") || fail "行数か中身かシーケンスが違う"
 diff <(schema "$src_db") <(schema "$dst_db") || fail "スキーマが違う"
 tables=$(grep -c ' rows=' <<<"$src_snapshot")
 rows=$(grep -o ' rows=[0-9]*' <<<"$src_snapshot" | awk -F= '{ n += $2 } END { print n }')
 grep -q '^public.backup_test rows=2002 ' <<<"$dst_snapshot" || fail "テスト用の行が戻っていない"
-echo "一致: $tables テーブル · $rows 行 · シーケンス · スキーマ"
+echo "一致: $tables テーブル · $rows 行 · シーケンス · スキーマ（django_session は中身なし）"
 
 step "空でない DB へは戻さないこと（ファイル名で取り出す経路も通す）"
 "${compose[@]}" run --rm --no-deps -T -e POSTGRES_DB="$src_db" -e BACKUP_S3_PREFIX="$prefix" \

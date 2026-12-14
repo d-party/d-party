@@ -7,7 +7,7 @@
 # 名前は generateName なので、apply ではなく create で作る。Job 自身には app.kubernetes.io/instance を
 # 付けない（Argo CD がラベルで追跡しているとき、chart に無いものとして prune しないように）。
 #
-# initContainer（rclone のイメージ）が fetch.sh で取り出して復号し、コンテナ（postgres のイメージ）が
+# initContainer（rclone のイメージ）が fetch.sh で取り出し、コンテナ（postgres のイメージ）が
 # restore.sh で戻す。戻す先にテーブルなどがあれば restore.sh が止める（上書きしない）。
 apiVersion: batch/v1
 kind: Job

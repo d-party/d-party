@@ -56,7 +56,7 @@ Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`�
 | uv | `(cd backend && uv lock --check)` が通る | `backend docker` |
 | GitHub Actions | [investigation.md](investigation.md) §5。使っている入力が新しい `action.yml` に残っている | `repo` と PR の CI |
 | Redis · nginx | compose · helm · ワークフローを同じ版にする。設定の非互換をリリースノートで確かめる | `compose nginx infra backend` |
-| rclone · rustfs | rclone は compose と helm を同じ版にする。リリースノートで s3（provider `Cloudflare` · `Other`）と crypt の変更を確かめる | `compose backup infra` |
+| rclone · rustfs | rclone は compose と helm を同じ版にする。リリースノートで s3（provider `Cloudflare` · `Other`）の変更を確かめる | `compose backup infra` |
 | OS の世代（bookworm · alpine） | Dockerfile の `apt-get` / `apk` のパッケージ名が残っている | `docker` と PR の Build |
 | PostgreSQL の major | **上げない。** データの移行が要る。期限と手順の要否を報告する | — |
 

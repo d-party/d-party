@@ -244,7 +244,7 @@ gate_compose() {
 }
 
 # ── バックアップ ─────────────────────────────────────────────────────────────
-# compose の backup profile（本番の CronJob と同じスクリプト）で dump → 暗号化して rustfs へ →
+# compose の backup profile（本番の CronJob と同じスクリプト）で dump → rustfs へ →
 # 別の DB へ戻す → 全テーブルを比べる。起動した postgres · rustfs はスクリプトが止める。
 gate_backup() {
   if ! have docker; then

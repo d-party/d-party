@@ -2,8 +2,8 @@ x-env_file: &env_file ./.env.global
 
 # ── backup profile（docker compose --profile backup ...）──────────────────────
 # 本番の CronJob（infra/helm/d-party-backup）と同じスクリプト（その files/）を、本番と同じ uid で回す。
-# 保存先は R2 の代わりに rustfs。鍵と crypt のパスワードは .env.dev（compose.override.yml が渡す）。
-#   # dump → 暗号化して rustfs へ
+# 保存先は R2 の代わりに rustfs。鍵は .env.dev（compose.override.yml が渡す）。
+#   # dump → rustfs へ
 #   docker compose --profile backup up --exit-code-from backup-upload backup-upload
 #   # 取り出して d_party_restore へ戻す（BACKUP_RESTORE_FILE=<ファイル名> · RESTORE_DATABASE=<DB> で指せる）
 #   docker compose --profile backup up --exit-code-from backup-restore backup-restore
@@ -159,7 +159,7 @@ services:
         condition: service_healthy
       backup-init:
         condition: service_completed_successfully
-  # 暗号化して送る（upload.sh）。本番のコンテナと同じく、rclone のイメージを uid 65532 で動かす。
+  # 送る（upload.sh）。本番のコンテナと同じく、rclone のイメージを uid 65532 で動かす。
   backup-upload:
     image: rclone/rclone:1.76.1
     profiles: ["backup"]
@@ -175,7 +175,7 @@ services:
     depends_on:
       backup-dump:
         condition: service_completed_successfully
-  # 取り出して復号する（fetch.sh）。BACKUP_RESTORE_FILE で dump のファイル名を指せる（既定は最新）。
+  # 取り出す（fetch.sh）。BACKUP_RESTORE_FILE で dump のファイル名を指せる（既定は最新）。
   # 値はシェルの環境変数から取る（BACKUP_RESTORE_FILE=... docker compose ... up ...）。
   backup-fetch:
     image: rclone/rclone:1.76.1

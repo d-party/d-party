@@ -333,14 +333,14 @@ migrate は PostSync の hook なので、**同期のどこかが失敗すると
 ### 3.8 バックアップ（R2）
 
 本番の postgres の PV は Pi 5 の local-path にあり、ノードの外にあるコピーはこのバックアップだけになる。
-CronJob `d-party-backup` が毎日 4:30（JST）に `pg_dump -Fc` を取り、rclone の crypt で暗号化してから
-Cloudflare R2 へ送る。失うのは最大で 1 日分（WAL アーカイブは扱わない）。
+CronJob `d-party-backup` が毎日 4:30（JST）に `pg_dump -Fc` を取り、rclone で Cloudflare R2 へ送る。
+失うのは最大で 1 日分（WAL アーカイブは扱わない）。
 
 ```
 Application d-party-backup（chart: infra/helm/d-party-backup。本体の d-party とは別）
   CronJob d-party-backup（毎日 4:30 JST · 非 root）
     initContainer dump    postgres:19（本体と同じ版）  pg_dump -Fc → emptyDir /work/d_party-<UTC>.dump
-    container     upload  rclone/rclone                crypt で暗号化 → R2 <bucket>/d-party/postgres/d_party-<UTC>.dump.bin
+    container     upload  rclone/rclone                → R2 <bucket>/d-party/postgres/d_party-<UTC>.dump
   NetworkPolicy d-party-backup   本体の postgres への ingress に backup · restore の Pod を足す
 ```
 
@@ -352,11 +352,18 @@ Application d-party-backup（chart: infra/helm/d-party-backup。本体の d-part
   それでも駄目なら Job が Pod ごと 3 回まで（`backoffLimit`）。
 - 処理は `helm/d-party-backup/files/` のスクリプト（`dump.sh` · `upload.sh` · 戻すときの `fetch.sh` ·
   `restore.sh`）。compose の backup profile（R2 の代わりに rustfs）が同じファイルを使い、
-  Backup / CI が「dump → 暗号化して送る → 取り出して戻す → 全テーブルの行数が一致」を毎回確かめる。
+  Backup / CI が「dump → 送る → 取り出して戻す → 全テーブルの行数が一致」を毎回確かめる。
   Infra / CI は、本体の chart との約束（postgres の Service 名 · ポート · Pod のラベル · パスワードの Secret ·
   イメージ）がずれていないことも確かめる（`infra/scripts/backup-chart-test.sh`）。
-- 暗号化するのは中身だけで、名前はそのまま（日付で一覧でき、ライフサイクルルールが効く）。
-  R2 での名前は `<名前>.bin`。日時は UTC。
+- **dump は暗号化しない。** 通信は TLS で、保存時の暗号化は R2 がする。自前の鍵を持つと、なくしたときに
+  バックアップを全部戻せなくなるので、持たない。DB に利用者の個人情報はほぼ無い（集計 · お知らせ · 常設ルーム。
+  オーナーの鍵は SHA-256 だけ）。R2 のトークンかアカウントが漏れると読まれるのは、管理者のパスワードの
+  ハッシュと、管理画面へのログイン試行の記録（django-axes の IP · ユーザー名）。
+  - 管理画面のセッション（`django_session`）の中身だけは dump に入れない（`dump.sh` の
+    `--exclude-table-data`）。漏れると、有効期限までそのまま管理画面に入れるため。戻した後は
+    ログインし直す。
+  - DB に機微なものを足すときは、同じように dump から外すか、暗号化を入れ直す。
+- R2 での名前は `d_party-<UTC の日時>.dump`（日付で一覧でき、ライフサイクルルールが効く）。
 - 本番だけの値（endpoint · bucket · Secret）は chart に書かず、Application の `valuesObject` と手で作る
   Secret で渡す。どれかが空なら render が止まる。
 
@@ -377,27 +384,21 @@ Cloudflare のダッシュボードの R2 で行う。
    ロックはライフサイクルルールより強いので、30 日のルールとぶつからない（ロックを短くしておく）。
    ロックのルールがある間はバケットを空にできない。
 
-#### 暗号化のパスワードと Secret
+#### Secret
 
-**パスワードをなくすとバックアップは戻せない**（R2 にあるのは暗号文だけ）。クラスタの外
-（パスワードマネージャーなど）に、R2 のアカウント ID · バケット名と一緒に先に預けてから使う。
-クラスタが丸ごと失われたときに戻すには、このパスワードと、そのバケットを読めるトークンがあればよい。
+R2 のトークンを Secret `d-party-backup` に入れる。クラスタが丸ごと失われたときに戻すには、R2 の
+アカウント ID · バケット名と、そのバケットを読めるトークン（作り直してよい）があればよい。
 
 ```bash
-# パスワードを作ってパスワードマネージャーに預ける（例: openssl rand -base64 32）。
 # 引数に書くとシェルの履歴に残るので、read で受ける。
-read -rs CRYPT_PASSWORD; read -r S3_ACCESS_KEY_ID; read -rs S3_SECRET_ACCESS_KEY
-
-# Secret には rclone obscure を通した値を入れる（rclone の設定の形。暗号ではなく、rclone reveal で戻せる）。
-# 実行ごとに違う文字列になるが、どれも同じパスワードを表す。
+read -r S3_ACCESS_KEY_ID; read -rs S3_SECRET_ACCESS_KEY
 kubectl -n d-party create secret generic d-party-backup \
   --from-literal=S3_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" \
-  --from-literal=S3_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" \
-  --from-literal=BACKUP_CRYPT_PASSWORD="$(printf '%s' "$CRYPT_PASSWORD" | docker run --rm -i rclone/rclone:1.76.1 obscure -)"
-unset CRYPT_PASSWORD S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
+  --from-literal=S3_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY"
+unset S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
 ```
 
-`d-party-secret` を SealedSecrets / SOPS で管理しているなら、同じ方法で作ってよい（キーは上の 3 つ）。
+`d-party-secret` を SealedSecrets / SOPS で管理しているなら、同じ方法で作ってよい（キーは上の 2 つ）。
 
 #### 本番で有効にする
 
@@ -429,7 +430,7 @@ kubectl -n d-party logs job/backup-manual --all-containers --prefix
 kubectl -n d-party delete job backup-manual
 ```
 
-R2 のバケットに `d-party/postgres/d_party-<UTC の日時>.dump.bin` ができていれば終わり。その後の回は
+R2 のバケットに `d-party/postgres/d_party-<UTC の日時>.dump` ができていれば終わり。その後の回は
 `kubectl -n argocd get application d-party-backup`（失敗した回があれば Degraded）、
 `kubectl -n d-party get cronjob d-party-backup`（LAST SCHEDULE）と `kubectl -n d-party get jobs` で見る。
 dump.sh は postgres に届くまで最長 60 秒待つ（k3s の NetworkPolicy は、起動したばかりの Pod の通信を
@@ -438,12 +439,12 @@ dump.sh は postgres に届くまで最長 60 秒待つ（k3s の NetworkPolicy 
 #### R2 から戻す
 
 戻す Job（`helm/d-party-backup/templates/restore-job.yaml`）は、`d-party-backup` の Application の values の
-まま `helm template` で描いて作る。initContainer が R2 から取り出して復号し（`fetch.sh`）、postgres の
+まま `helm template` で描いて作る。initContainer が R2 から取り出し（`fetch.sh`）、postgres の
 イメージが **別の DB `d_party_restore`** へ戻す（`restore.sh`）。戻した後に DB の名前を入れ替えるので、
 今の DB は `d_party_old` として残り、切り戻せる。戻す先にテーブルなどがあれば restore.sh は止まる（上書きしない）。
 
 **ノードごと失ったとき**は、先にクラスタと Argo CD を作り直し（運用リポジトリ）、`d-party-secret` と
-`d-party-backup`（パスワードマネージャーから。トークンは作り直してよい）を作って、`d-party` と
+`d-party-backup`（トークンは作り直してよい）を作って、`d-party` と
 `d-party-backup` を同期する。空の `d_party` に migrate がスキーマを作った状態から、下の手順で同じように戻す
 （入れ替えで退く `d_party_old` は空なので消してよい）。
 
@@ -464,8 +465,7 @@ dump.sh は postgres に届くまで最長 60 秒待つ（k3s の NetworkPolicy 
    helm template d-party-backup infra/helm/d-party-backup -n d-party -f d-party-backup-values.json \
      --set restore.enabled=true \
      --show-only templates/restore-job.yaml | kubectl -n d-party create -f -
-   # 最新ではない日を戻すなら: --set restore.file=d_party-20261213T193000Z.dump
-   # （R2 の名前から .bin を外したもの）
+   # 最新ではない日を戻すなら: --set restore.file=d_party-20261213T193000Z.dump（R2 での名前）
    kubectl -n d-party get jobs -l app.kubernetes.io/component=postgres-restore
    kubectl -n d-party logs -f job/<作られた Job の名前> --all-containers --prefix
    ```
@@ -495,19 +495,19 @@ dump.sh は postgres に届くまで最長 60 秒待つ（k3s の NetworkPolicy 
 
 **切り戻し**（4 より前）: 3 の入れ替えを逆に当てる（`d_party` → `d_party_restore`、`d_party_old` → `d_party`）。
 
-**クラスタを使わずに取り出す**（クラスタが無いとき · パスワードが合っているかの確かめ）: 同じ `fetch.sh` を
-rclone のイメージで手元から回すと、`<置き場>` に復号した dump ができる。中身は平文なので、使い終わったら消す。
+**クラスタを使わずに取り出す**（クラスタが無いとき · トークンで読めることの確かめ）: 同じ `fetch.sh` を
+rclone のイメージで手元から回すと、`<置き場>` に dump ができる。使い終わったら消す。
+R2 のダッシュボードからダウンロードしても同じファイルが取れる。
 戻すのは §3.6 の 5 の `pg_restore`（`kubectl exec -i ... < <置き場>/d_party-<UTC>.dump`）と同じ。
 
 ```bash
-read -r S3_ACCESS_KEY_ID; read -rs S3_SECRET_ACCESS_KEY; read -rs CRYPT_PASSWORD
-BACKUP_CRYPT_PASSWORD=$(printf '%s' "$CRYPT_PASSWORD" | docker run --rm -i rclone/rclone:1.76.1 obscure -)
-export S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY BACKUP_CRYPT_PASSWORD
+read -r S3_ACCESS_KEY_ID; read -rs S3_SECRET_ACCESS_KEY
+export S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
 docker run --rm -v "$PWD/infra/helm/d-party-backup/files:/backup:ro" -v "<置き場>:/work" \
   -e BACKUP_WORK_DIR=/work -e POSTGRES_DB=d_party -e BACKUP_RESTORE_FILE=latest \
   -e BACKUP_S3_PROVIDER=Cloudflare -e BACKUP_S3_ENDPOINT=https://<アカウント ID>.r2.cloudflarestorage.com \
   -e BACKUP_S3_REGION=auto -e BACKUP_S3_BUCKET=d-party-backup -e BACKUP_S3_PREFIX=d-party/postgres \
-  -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY -e BACKUP_CRYPT_PASSWORD \
+  -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY \
   --entrypoint sh rclone/rclone:1.76.1 /backup/fetch.sh
 ```
 

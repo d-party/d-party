@@ -15,7 +15,10 @@
 #   BACKUP_S3_PROVIDER     rclone の S3 の provider（R2 は Cloudflare、rustfs は Other）
 #   BACKUP_S3_ENDPOINT · BACKUP_S3_REGION · BACKUP_S3_BUCKET · BACKUP_S3_PREFIX
 #   S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY
-#   BACKUP_CRYPT_PASSWORD  rclone の crypt のパスワード（rclone obscure を通した値）
+#
+# dump は暗号化せずに送る（通信は TLS、保存時の暗号化は保存先に任せる）。鍵をなくして戻せなくなる
+# ことのほうを避けている。代わりに、漏れるとそのまま使えるもの（管理画面のセッション）は dump に
+# 入れない（dump.sh）。
 
 set -eu
 
@@ -95,11 +98,11 @@ psql_q() {
 }
 
 # rclone の remote を環境変数（RCLONE_CONFIG_<名前>_<キー>）で組む。設定ファイルは使わない。
-#   store: 保存先の S3 互換ストレージ
-#   enc:   store:<bucket>/<prefix> の上の crypt。スクリプトはこちらだけを読み書きする
+#   store:   保存先の S3 互換ストレージ
+#   $REMOTE  dump の置き場（store:<bucket>/<prefix>）。スクリプトはここだけを読み書きする
 use_rclone() {
   require BACKUP_S3_PROVIDER BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET \
-    S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY BACKUP_CRYPT_PASSWORD
+    S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
   _prefix=${BACKUP_S3_PREFIX:-}
   _prefix=${_prefix#/}
   _prefix=${_prefix%/}
@@ -123,17 +126,11 @@ use_rclone() {
   # 作ったりしない（バケットはユーザーが作る）。
   export RCLONE_CONFIG_STORE_NO_CHECK_BUCKET=true
 
-  # 中身だけを暗号化し、名前はそのままにする（日付で一覧でき、ライフサイクルルールも効く）。
-  # 保存先での名前は <ファイル名>.bin になる。
-  export RCLONE_CONFIG_ENC_TYPE=crypt
-  export RCLONE_CONFIG_ENC_REMOTE="store:$BACKUP_S3_BUCKET${_prefix:+/$_prefix}"
-  export RCLONE_CONFIG_ENC_PASSWORD="$BACKUP_CRYPT_PASSWORD"
-  export RCLONE_CONFIG_ENC_FILENAME_ENCRYPTION=off
-  export RCLONE_CONFIG_ENC_DIRECTORY_NAME_ENCRYPTION=false
+  REMOTE="store:$BACKUP_S3_BUCKET${_prefix:+/$_prefix}"
 }
 
-# remote_size NAME : enc: にある NAME の、復号した後のバイト数。無ければ空。
+# remote_size NAME : $REMOTE にある NAME のバイト数。無ければ空。
 # rclone lsl は、無いファイルを指しても 0 で終わる（何も出さない）。
 remote_size() {
-  rclone lsl "enc:$1" | awk 'NR == 1 { print $1 }'
+  rclone lsl "$REMOTE/$1" | awk 'NR == 1 { print $1 }'
 }

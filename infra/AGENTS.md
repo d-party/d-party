@@ -33,7 +33,10 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
 - イメージは GHCR だけから取る（`Release` ワークフローが版のタグで push し、argocd-image-updater が書き換える）。
   クラスタ内のローカルレジストリと BuildKit の Job は廃止した（認証なしで LAN に開いていた。`platform/README.md`）。
   戻すなら、認証 · 30500 を LAN から閉じるファイアウォール · 削除の無効化 · 変わらないタグで配ることを先に用意する。
-- postgres は毎日 `pg_dump -Fc` を rclone の crypt で暗号化して Cloudflare R2 へ送る（README §3.8）。chart は
+- postgres は毎日 `pg_dump -Fc` を rclone で Cloudflare R2 へ送る（README §3.8）。dump は暗号化しない
+  （鍵をなくして戻せなくなることを避ける。利用者の個人情報は DB にほぼ無い）。代わりに、漏れるとそのまま
+  使える管理画面のセッション（`django_session`）の中身は dump に入れない。DB に機微なものを足すなら、
+  dump から外すか、暗号化を入れ直す。chart は
   本体と分けた `helm/d-party-backup` で、Argo CD の Application も分ける（R2 はたまに失敗する。失敗で Degraded に
   なっても本体の同期 · migrate を止めない）。本体の chart にはバックアップのものを入れない。本体の postgres
   の Service · Pod のラベル · Secret · イメージを既定の値で指すので、本体を変えたら合わせる

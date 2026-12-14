@@ -1,6 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # d-party-backup Helm values。本体の chart（infra/helm/d-party）が作る postgres を、毎日
-# pg_dump -Fc で取り、rclone の crypt で暗号化して S3 互換のストレージ（本番は Cloudflare R2）へ送る。
+# pg_dump -Fc で取り、rclone で S3 互換のストレージ（本番は Cloudflare R2）へ送る。dump は暗号化しない
+# （保存時の暗号化は保存先に任せる。管理画面のセッションの中身は dump に入れない）。
 #
 # 本体とは別の Argo CD Application で入れる（infra/argocd/application-backup.example.yaml）。
 # バックアップが失敗すると CronJob が Degraded になるが、本体の同期 · ヘルス · migrate には響かない。
@@ -64,11 +65,10 @@ s3:
   region: auto
   # 本番だけ。バケットはユーザーが作る（スクリプトはバケットを作らない）。
   bucket: ""
-  # バケットの中の置き場。保存先の名前は <prefix>/<DB 名>-<UTC の日時>.dump.bin になる。
+  # バケットの中の置き場。保存先の名前は <prefix>/<DB 名>-<UTC の日時>.dump になる。
   prefix: d-party/postgres
 
-# 本番だけ。S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY · BACKUP_CRYPT_PASSWORD（rclone obscure を
-# 通した値）を持つ Secret。chart は作らない（手で作る）。
+# 本番だけ。S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY を持つ Secret。chart は作らない（手で作る）。
 existingSecret: ""
 
 rclone:
