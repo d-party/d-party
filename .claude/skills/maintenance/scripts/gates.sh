@@ -15,7 +15,8 @@
 #   backup    バックアップから戻せること（infra/scripts/backup-restore-test.sh。Backup / CI と同じ）
 #   nginx     compose.yml の nginx イメージで nginx.conf とテンプレートを nginx -t にかける
 #   infra     helm lint · helm template（本体とバックアップの chart）
-#   repo      actionlint · shellcheck · yamllint · gitleaks（コミット済みの履歴だけを見る。CI と同じ）
+#   repo      actionlint · shellcheck · yamllint · zizmor（GH_TOKEN が無ければ、GitHub の API に当てる検査は
+#             省く）· gitleaks（コミット済みの履歴だけを見る。CI と同じ）
 #   docker    backend / frontend のイメージをビルドする（数分かかる）
 #
 # 1 つ落ちても残りは回す（何が落ちるかを 1 回で知るため）。失敗があれば終了コード 1。
@@ -359,10 +360,23 @@ gitleaks_history() {
     git "$ROOT" --config "$ROOT/.gitleaks.toml" --log-opts=HEAD --redact --verbose --no-banner
 }
 
+# 版は Repo / CI の ZIZMOR_IMAGE を読む（ピンは 1 か所）。設定はルートの zizmor.yml。
+# GH_TOKEN を export してあればコンテナへ渡し、CI と同じく GitHub の API に当てる検査（固定した SHA の
+# 実在 · コメントの版との一致 · 既知の脆弱性）も回る。無ければ手元のファイルだけで分かる検査になる
+# （gh の個人のトークンは、ここからは渡さない）。
+zizmor_audit() {
+  local image
+  image=$(grep -oE 'ghcr\.io/zizmorcore/zizmor:[^ "]+' .github/workflows/repo-ci.yml | head -n1)
+  [ -n "$image" ] || { echo "repo-ci.yml に ZIZMOR_IMAGE が無い" >&2; return 1; }
+  docker run --rm --user "$(id -u):$(id -g)" -e GH_TOKEN -e HOME=/tmp -v "$ROOT:$ROOT:ro" -w "$ROOT" \
+    "$image" --no-progress --color never .
+}
+
 gate_repo() {
   if have actionlint; then step "repo: actionlint" . actionlint; else skip "repo: actionlint" "actionlint が無い"; fi
   if have shellcheck; then step "repo: shellcheck" . shellcheck_all; else skip "repo: shellcheck" "shellcheck が無い"; fi
   if have yamllint; then step "repo: yamllint" . yamllint_all; else skip "repo: yamllint" "yamllint が無い"; fi
+  if have docker; then step "repo: zizmor" . zizmor_audit; else skip "repo: zizmor" "docker が無い"; fi
   if have docker; then step "repo: gitleaks" . gitleaks_history; else skip "repo: gitleaks" "docker が無い"; fi
 }
 

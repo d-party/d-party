@@ -151,7 +151,7 @@ PR でマージする。backend・frontend・拡張機能にまたがる変更�
    運用の手順書（`infra/` · `infra/argocd/` · `infra/platform/` · `loadtest/` の `README.md`）は例外で、
    その場に README として置いてよい。
 3. バージョンは全パッケージで揃える。`Release` ワークフローが一括で書き換えるので手で上げない。
-4. ルートから走るツールの設定はルートに置く（`.yamllint` · `.dockleignore` · `.pre-commit-config.yaml` · `.gitleaks.toml`）。
+4. ルートから走るツールの設定はルートに置く（`.yamllint` · `.dockleignore` · `.pre-commit-config.yaml` · `.gitleaks.toml` · `zizmor.yml`）。
 
 ## ローカルで CI を再現する
 

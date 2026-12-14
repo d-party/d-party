@@ -1,0 +1,9 @@
+# zizmor の設定（Repo / CI の zizmor と gates.sh repo が読む）。
+# 指摘は直すのが原則。基準を変える · 指摘を外すときは、何をなぜそうするかをここに書く。
+
+rules:
+  # Dependabot の cooldown は 1 日（pnpm の minimumReleaseAge と揃えている。ルートの AGENTS.md）。
+  # zizmor の既定は 7 日なので、基準をこちらに合わせる。1 日より短くしたら指摘される。
+  dependabot-cooldown:
+    config:
+      days: 1

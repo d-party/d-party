@@ -1,4 +1,5 @@
-# パッケージを問わない lint（ワークフロー・シェル・YAML）· 秘密の混入（gitleaks）· CodeQL。
+# パッケージを問わない lint（ワークフロー・シェル・YAML）· ワークフローの安全性（zizmor）·
+# 秘密の混入（gitleaks）· CodeQL。
 name: Repo / CI
 
 on:
@@ -27,11 +28,11 @@ jobs:
       checks: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       # reviewdog の fail_level は既定 none（指摘があっても成功扱い）なので明示する。
-      - uses: reviewdog/action-actionlint@v1
+      - uses: reviewdog/action-actionlint@63472f129a96809089d4399247e62e489ab2d3ec  # v1.85.1
         with:
           fail_level: any
 
@@ -42,12 +43,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Run ShellCheck
         # ブランチ（master）ではなくリリースタグを参照する。
-        uses: ludeeus/action-shellcheck@2.0.0
+        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38  # 2.0.0
 
   yamllint:
     name: yamllint
@@ -56,11 +57,37 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: yaml-lint
-        uses: ibiqlik/action-yamllint@v3
+        uses: ibiqlik/action-yamllint@2576378a8e339169678f9939646ee3ee325e845c  # v3.1.1
+
+  # ワークフローの安全性（SHA で固定していない uses · run への ${{ }} の展開 · 過剰な権限など）。
+  # 設定と、外している指摘の理由はルートの zizmor.yml。
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # gitleaks と同じく、版を固定したイメージを直接動かす。
+      # Dependabot はこの版を見ない（maintenance skill の pins.sh が拾う）。gates.sh もここを読む。
+      ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:1.33.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # GH_TOKEN があると、GitHub の API に当てる検査（固定した SHA がその action のリポジトリに
+      # 実在するか · コメントの版と合っているか · 既知の脆弱性のある版か）も回る。読み取りだけ。
+      # 指摘が 1 件でもあれば、重さを問わず失敗する。
+      - name: Audit the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e GH_TOKEN -e HOME=/tmp -v "$PWD:/repo:ro" -w /repo \
+            "$ZIZMOR_IMAGE" --no-progress --color always .
 
   # 鍵やトークンがコミットされていないか。許した値（秘密ではないと確かめたもの）は .gitleaks.toml。
   gitleaks:
@@ -74,7 +101,7 @@ jobs:
       # Dependabot はこの版を見ない（maintenance skill の pins.sh が拾う）。gates.sh もここを読む。
       GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           # 差分だけでなく履歴を全部見る（数秒で終わる）。
@@ -107,12 +134,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           languages: ${{ matrix.language }}
           # python も javascript-typescript もビルドの要らない言語。ソースから直接取り込む。
@@ -122,6 +149,6 @@ jobs:
 
       # 省くとワークフロー名の "/" で id が壊れ、アップロードに失敗する。
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"

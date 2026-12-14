@@ -38,6 +38,13 @@ major() { grep -oE '[0-9]+' <<<"$1" | head -n1; }
 minor() { grep -oE '[0-9]+\.[0-9]+' <<<"$1" | head -n1; }
 first() { head -n1; }
 
+# ワークフローの uses を「owner/repo[/path]@版」で出す。SHA で固定した行（uses: x@<40 桁>  # v1.2.3）は、
+# コメントの版に読み替える。
+action_refs() {
+  grep -rhoE 'uses: *[^ ]+( +# *[^ ]+)?' .github/workflows |
+    sed -E 's/uses: *//; s/@[0-9a-f]{40} +# */@/; s/ +#.*$//'
+}
+
 # 「repository: <name>」の次に来る「tag:」を拾う（helm の values。既定は本体の chart）。
 helm_tag() { # helm_tag <name> [values.yaml]
   awk -v name="$1" '
@@ -168,7 +175,15 @@ collect() {
   pin actions ".github/workflows matrix runner" "$(workflow_values runner)" ""
   while read -r count action; do
     pin actions "uses x$count" "$action" ""
-  done < <(grep -rhoE 'uses: *[^ ]+' .github/workflows | sed -E 's/uses: *//' | sort | uniq -c | sort -k2)
+  done < <(action_refs | sort | uniq -c | sort -k2)
+  # SHA で固定していない uses（Repo / CI の zizmor も落とす）。
+  v=$(grep -rhoE 'uses: *[^ ]+' .github/workflows | sed -E 's/uses: *//' |
+    grep -vE '^\./|@[0-9a-f]{40}$' | sort -u | paste -sd ' ')
+  pin actions "uses（SHA で固定していない）" "$v" ""
+
+  # ── zizmor（Repo / CI。gates.sh も同じ行を読む。Dependabot は見ていない）──
+  v=$(grep -oE 'ghcr\.io/zizmorcore/zizmor:[^ "]+' .github/workflows/repo-ci.yml | first)
+  pin zizmor ".github/workflows/repo-ci.yml ZIZMOR_IMAGE" "$v" ""
 }
 
 cmd_list() {
@@ -241,7 +256,12 @@ cmd_latest() {
   printf '\n== gitleaks（いま: %s）\n  最新 %s\n' "${cur:-?}" \
     "$(gh api repos/gitleaks/gitleaks/releases/latest -q .tag_name 2>/dev/null || echo '?')"
 
-  printf '\n== GitHub Actions（使っている参照 → 上流の最新タグ）\n'
+  cur=""
+  for i in "${!P_GROUP[@]}"; do [ "${P_GROUP[$i]}" = zizmor ] && cur=${P_VALUE[$i]##*:}; done
+  printf '\n== zizmor（いま: %s）\n  最新 %s\n' "${cur:-?}" \
+    "$(gh api repos/zizmorcore/zizmor/releases/latest -q .tag_name 2>/dev/null || echo '?')"
+
+  printf '\n== GitHub Actions（使っている版 → 上流の最新タグ）\n'
   local ref repo used newest mark
   while read -r ref; do
     used=${ref##*@}
@@ -250,8 +270,8 @@ cmd_latest() {
     mark=" "
     [ -n "$newest" ] && [ "$(major "$used")" != "$(major "$newest")" ] && mark="⚠"
     printf '  %s %-52s 最新 %s\n' "$mark" "$ref" "${newest:-?}"
-  done < <(grep -rhoE 'uses: *[^ ]+' .github/workflows | sed -E 's/uses: *//' | grep -v '^\./' | sort -u)
-  echo "  ⚠ は major が違う。major タグ（@v7 など）は動くので、同じ major の中の更新は PR を経ずに入る。"
+  done < <(action_refs | grep -v '^\./' | sort -u)
+  echo "  ⚠ は major が違う。uses は SHA で固定しているので、同じ major の中の更新も Dependabot の PR で入る。"
 
   printf '\n== pre-commit\n'
   for i in "${!P_GROUP[@]}"; do
