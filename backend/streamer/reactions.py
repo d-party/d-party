@@ -72,9 +72,9 @@ def reaction_counts_by_type(since: datetime.date | None = None) -> Counter[str]:
     return _counts_by_type(DailyReactionStat, "reaction_type", since)
 
 
-def effect_counts_by_type(since: datetime.date | None = None) -> Counter[str]:
+def effect_counts_by_type(since: datetime.date) -> Counter[str]:
     """全サービスを合算した、種類（例 ``"fireworks"``）ごとのエフェクト数。
 
-    ``since`` 以降、省略時は全期間。終わったルームの分だけを数える。
+    ``since`` 以降。終わったルームの分だけを数える（全期間はリアクションの管理画面だけが使う）。
     """
     return _counts_by_type(DailyEffectStat, "effect_type", since)
