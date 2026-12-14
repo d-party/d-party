@@ -182,7 +182,7 @@ class TestReads:
         ("since", "expected"),
         [
             (
-                None,
+                datetime.date(2026, 11, 1),
                 [
                     {"day": datetime.date(2026, 11, 25), "count": 3},
                     {"day": datetime.date(2026, 11, 27), "count": 1},
@@ -193,7 +193,7 @@ class TestReads:
                 [{"day": datetime.date(2026, 11, 27), "count": 1}],
             ),
         ],
-        ids=["all_days", "since"],
+        ids=["all", "since"],
     )
     def test_per_day_merges_services_in_date_order(self, since, expected):
         """日ごとの入室数を日付順に返し、入室の無い日は含めない。"""
@@ -202,12 +202,12 @@ class TestReads:
     @pytest.mark.parametrize(
         ("since", "expected"),
         [
-            (None, 4),
+            (datetime.date(2026, 11, 1), 4),
             (datetime.date(2026, 11, 26), 1),
             (datetime.date(2026, 11, 27), 1),
             (datetime.date(2026, 11, 28), 0),
         ],
-        ids=["all_days", "since_a_day_without_entries", "since_the_day", "after"],
+        ids=["all", "since_a_day_without_entries", "since_the_day", "after"],
     )
     def test_total(self, since, expected):
         """入室数の合計。``since`` の日の分は含め、入室が無ければ 0。"""

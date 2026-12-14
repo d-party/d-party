@@ -10,6 +10,7 @@
 """
 
 import asyncio
+import datetime
 import json
 import logging
 
@@ -233,7 +234,8 @@ class TestResume:
         caplog.set_level(logging.INFO)
         party = await room_with_guests(consumer=consumer)
         host_user, guest = party.created["user"], party.guests[0]
-        entries = await database_sync_to_async(entries_total)()
+        # 入室数は全期間で数える。
+        entries = await database_sync_to_async(entries_total)(datetime.date.min)
 
         await party.host.disconnect(code=SERVER_RESTART)
 
@@ -256,7 +258,7 @@ class TestResume:
         assert [user["user_name"] for user in rest[0]["user_list"]] == ["host", "guest"]
         # room_setting は戻る処理の最後の応答なので、ここまでに配るものがあれば届いている。
         assert await drain(guest) == []
-        assert await database_sync_to_async(entries_total)() == entries
+        assert await database_sync_to_async(entries_total)(datetime.date.min) == entries
         assert [r.user_id for r in events(caplog, "user_resumed")] == [
             host_user["user_id"]
         ]
