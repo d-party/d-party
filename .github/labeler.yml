@@ -1,5 +1,9 @@
 # Repo / Badge（repo-badge.yml）の設定。PR が触ったパスから、対象のラベルを付ける。
-# パスは各 CI の paths フィルタに合わせる（packages/ は frontend と extension の両方が使う）。
+# パスは各領域の CI（<領域> / CI · Build）の paths フィルタに合わせる。ただし次は除く。
+# - ワークフロー自身と CI のスクリプト（.github/）
+# - Backend / CI が契約テストのために読む、ほかの領域のファイル（extension/src の .ts など）。
+#   それぞれの領域のラベルだけを付ける
+# packages/ と workspace の設定は frontend と extension の両方の CI が使う。
 Backend:
   - changed-files:
       - any-glob-to-any-file:
@@ -10,12 +14,24 @@ Frontend:
       - any-glob-to-any-file:
           - "frontend/**"
           - "packages/**"
+          - "backend/openapi.json"
+          - "package.json"
+          - "pnpm-lock.yaml"
+          - "pnpm-workspace.yaml"
+          - "turbo.json"
 
 Extension:
   - changed-files:
       - any-glob-to-any-file:
           - "extension/**"
           - "packages/**"
+          - "backend/openapi.json"
+          # 再生状態の規則の入出力例。拡張機能のテストも読む。
+          - "backend/streamer/testdata/**"
+          - "package.json"
+          - "pnpm-lock.yaml"
+          - "pnpm-workspace.yaml"
+          - "turbo.json"
 
 Infra:
   - changed-files:
