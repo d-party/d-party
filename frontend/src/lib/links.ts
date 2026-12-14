@@ -63,10 +63,7 @@ export function roomOgImagePath(code: string): string {
   return `${ROOM_PATH}/og-image?${new URLSearchParams({ code }).toString()}`;
 }
 
-export function lobbyPath(
-  roomId: string,
-  service: LobbyService = "anime-store",
-): string {
+export function lobbyPath(roomId: string, service: LobbyService): string {
   return `/${service}/lobby/${roomId}`;
 }
 
