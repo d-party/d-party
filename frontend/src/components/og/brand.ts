@@ -10,5 +10,5 @@ export const COLORS = {
   muted: "#a1a1a1", // --muted-foreground
 } as const;
 
-/** The logo with its baked `#cc0033` fill swapped for the theme red. */
-export const LOGO_RED = logoUrl.replace("%23cc0033", "%23fb2c36");
+/** The logo as a data URL, filled with the theme red (`COLORS.primary`). */
+export const LOGO_RED = logoUrl;

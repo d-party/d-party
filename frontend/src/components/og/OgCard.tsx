@@ -7,7 +7,6 @@ export interface OgCardProps {
   headline: string;
   /** Optional muted line under the headline (episode, tagline, …). */
   sub?: string;
-  badge?: string;
   /** Px. Use a smaller size for long headlines. */
   headlineSize?: number;
 }
@@ -21,7 +20,6 @@ export function OgCard({
   eyebrow,
   headline,
   sub,
-  badge = "WATCH PARTY",
   headlineSize = 76,
 }: OgCardProps): React.JSX.Element {
   return (
@@ -89,7 +87,7 @@ export function OgCard({
             fontWeight: 700,
           }}
         >
-          {badge}
+          WATCH PARTY
         </div>
       </div>
 
