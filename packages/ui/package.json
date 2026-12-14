@@ -1,6 +1,6 @@
 {
   "name": "@d-party/ui",
-  "version": "3.8.1",
+  "version": "3.8.2",
   "description": "d-party の extension と frontend で共有する shadcn/ui プリミティブと、常設ルームのアイコン · 読み込み中の表示",
   "private": true,
   "type": "module",
