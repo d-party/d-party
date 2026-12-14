@@ -22,6 +22,7 @@ SKILL.md §1 の `pins.sh`（どこに何が書いてあるか。食い違いは
 | rclone（バックアップ） | `compose.yml` | `infra/helm/d-party-backup/values.yaml` の `rclone.image.tag` |
 | rustfs（開発で R2 の代わり） | `compose.yml` | なし |
 | pre-commit のフック | なし | `.pre-commit-config.yaml` の `rev`（`pre-commit autoupdate`） |
+| devcontainer のベースイメージ | なし | `.devcontainer/Dockerfile` の `FROM`（`ubuntuXX.XX` の形のタグ） |
 
 `pins.sh` の `floating`（`latest` 指定）· `infra`（migrate の Job の `busybox` など、
 Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`）は、PR を経ずに中身が変わる。CI が理由なく落ち始めたら、まずここを疑う。

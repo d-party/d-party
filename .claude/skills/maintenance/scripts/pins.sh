@@ -78,8 +78,7 @@ collect() {
   pin python "backend/pyproject.toml [tool.mypy] python_version" "$v" "$(minor "$v")"
   v=$(devcontainer_feature "features/python:")
   pin python ".devcontainer/devcontainer.json" "$v" "$(minor "$v")"
-  v=$(workflow_values python-version)
-  pin python ".github/workflows python-version" "$v" "$(minor "$v")"
+  # ワークフローは python-version を書かない。setup-uv が backend/.python-version から決める。
 
   # ── uv ──
   v=$(grep -oE 'astral-sh/uv:[^ ]+' backend/Dockerfile | first)
@@ -156,9 +155,9 @@ collect() {
     pin pre-commit ".pre-commit-config.yaml" "$line" ""
   done < <(awk '$1 == "-" && $2 == "repo:" { repo = $3 } $1 == "rev:" { print repo "@" $2 }' .pre-commit-config.yaml)
 
-  # ── devcontainer ──
-  v=$(grep -oE '"image": *"[^"]+"' .devcontainer/devcontainer.json | cut -d'"' -f4)
-  pin devcontainer ".devcontainer/devcontainer.json image" "$v" ""
+  # ── devcontainer のベースイメージ（Dependabot は見ていない）──
+  v=$(grep -oE '^FROM [^ ]+' .devcontainer/Dockerfile | sed 's/^FROM //' | first)
+  pin devcontainer ".devcontainer/Dockerfile" "$v" ""
 
   # ── GitHub Actions ──
   pin actions ".github/workflows runs-on" "$(workflow_values runs-on)" ""
