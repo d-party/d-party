@@ -13,13 +13,24 @@
 | `infra-ci.yml` | `Infra / CI` | helm lint · helm template · バックアップの chart（値が欠けたら止まる · 本体の chart との約束。`infra/scripts/backup-chart-test.sh`）· 本番の nginx.conf の `nginx -t` | `infra/**` |
 | `backup-ci.yml` | `Backup / CI` | バックアップから戻せること（compose の backup profile · rustfs。`infra/scripts/backup-restore-test.sh`） | `infra/helm/d-party-backup/files/**` · `infra/scripts/backup-restore-test.sh` · `backend/**`（migrate に使う）· `compose.yml` · `compose.override.yml` · `.env.global` · `.env.dev` |
 | `nginx-ci.yml` | `WebServer / CI` | dev の nginx の `nginx -t`（compose と同じく `nginx/` を丸ごと載せ、`nginx.conf` · `mime.types` · テンプレートをまとめて検査） | `nginx/**` |
-| `repo-ci.yml` | `Repo / CI` | actionlint · shellcheck · yamllint · gitleaks（チェックアウトしたコミットから辿れる履歴の全体）· CodeQL | 全体 |
+| `repo-ci.yml` | `Repo / CI` | actionlint · shellcheck · yamllint · zizmor（ワークフローの安全性）· gitleaks（チェックアウトしたコミットから辿れる履歴の全体）· CodeQL | 全体 |
 | `repo-badge.yml` | `Repo / Badge` | PR が触ったパスからラベル `Backend` `Frontend` `Extension` `Infra` を付け外しする（対応表は `labeler.yml`） | PR 全体 |
 | `storybook-deploy.yml` | `Storybook / Deploy` | 両 Storybook を GitHub Pages の `/extension/` `/frontend/` へ | main のみ |
 | `release.yml` | `Release` | 統一リリース | 手動 |
 
 - `name` は `<Scope> / <Kind>`。`CI` は lint・型・テスト、`Build` は出荷物が組み上がって動くか。
 - actionlint は reviewdog の `fail_level: any` で、指摘があれば失敗させる（既定の `none` は成功扱いになる）。
+- `uses:` はコミット SHA で固定し、版をコメントに書く（`uses: actions/checkout@<40 桁の SHA>  # v7.0.1`）。
+  タグ（`@v7`）は後から別のコミットへ付け替えられる。Dependabot は SHA とコメントをまとめて上げる。
+  action を足すときは、リリースのタグが指すコミットを `git ls-remote --tags https://github.com/<owner>/<repo>`
+  で引く（注釈付きタグは `^{}` の行がコミット）。
+- zizmor は `ZIZMOR_IMAGE` の版のイメージを `docker run` し、指摘が 1 件でもあれば重さを問わず失敗させる。
+  SHA で固定していない `uses` · `run` への `${{ }}` の展開 · 過剰な権限などを見て、`GH_TOKEN` があれば
+  GitHub の API にも当てる（固定した SHA がその action のリポジトリに実在するか · コメントの版と合っているか ·
+  既知の脆弱性のある版か）。指摘は直すのが原則。基準を変えるときはルートの `zizmor.yml` に、その場で外すときは
+  `# zizmor: ignore[<規則>]` のコメントに、理由を添えて書く。
+- `run:` の中に `${{ }}` を書かない。値は `env:` で渡してシェルの変数として読む（式の展開はシェルが
+  解釈する前に起きるので、値にコマンドを混ぜられる）。
 - gitleaks は gitleaks-action（組織のリポジトリだとライセンスキーが要る）を使わず、`GITLEAKS_IMAGE` の版の
   イメージを `docker run` する。秘密ではないと確かめた値は、ルートの `.gitleaks.toml` に値そのものを足して許す
   （ファイルやルールごとは外さない）。本物の鍵が引っかかったら、許す前に鍵を失効させる。
