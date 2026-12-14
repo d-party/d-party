@@ -1,6 +1,6 @@
 # ランタイムと道具の版
 
-Python · Node · pnpm · uv · GitHub Actions · PostgreSQL / Redis / nginx の版を保守する。
+Python · Node · pnpm · uv · GitHub Actions · PostgreSQL / Redis / nginx · gitleaks の版を保守する。
 Dependabot は 1 か所しか書き換えない（または見ていない）ので、**同じものを指す残りの箇所を
 揃える**のと、**Dependabot が見ていない版を拾う**のがここでの仕事。
 
@@ -19,6 +19,7 @@ SKILL.md §1 の `pins.sh`（どこに何が書いてあるか。食い違いは
 | GitHub Actions | `uses:` | `runs-on` · ジョブの `services` のイメージ · `env` に書いたイメージ |
 | PostgreSQL · Redis · nginx | `compose.yml` | `infra/helm/d-party/values.yaml` · PostgreSQL は `infra/helm/d-party-backup/values.yaml`（pg_dump）も · ワークフローの `services` · `nginx-ci.yml` の `NGINX_IMAGE` |
 | k6 | `compose.loadtest.yml` | devcontainer |
+| gitleaks | なし | `.github/workflows/repo-ci.yml` の `GITLEAKS_IMAGE`（`gates.sh` もこの行を読む） |
 | rclone（バックアップ） | `compose.yml` | `infra/helm/d-party-backup/values.yaml` の `rclone.image.tag` |
 | rustfs（開発で R2 の代わり） | `compose.yml` | なし |
 | pre-commit のフック | なし | `.pre-commit-config.yaml` の `rev`（`pre-commit autoupdate`） |
@@ -34,7 +35,7 @@ Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`�
 | ⚠（同じものを指すピンが食い違う） | 揃える PR を出す。わざと分けているなら理由を確かめて報告に書く |
 | Dependabot の PR が 1 か所だけ上げた | 残りの箇所を**同じ PR に**足す（SKILL.md §2） |
 | 同じ系統の新しい版がある（Python 3.15.x · Node 26.x） | PR は要らない。リリースのビルドで入る（§4） |
-| pnpm · pre-commit など、Dependabot が見ていない版が古い | PR を出す（§3） |
+| pnpm · pre-commit · gitleaks など、Dependabot が見ていない版が古い | PR を出す（§3） |
 | Actions の major が古いのに Dependabot の PR が無い | 閉じられた PR か ignore を探し、理由が無ければ PR を出す |
 | 新しい系統がある（Python 3.x → 3.y · Node · pnpm の major など） | §3 の条件を満たせば上げる。満たさなければ報告に条件を書く |
 | サポート期限まで 6 か月を切った | 上げる。条件を満たせないなら、止まってユーザーに知らせる |
@@ -57,6 +58,7 @@ Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`�
 | uv | `(cd backend && uv lock --check)` が通る | `backend docker` |
 | GitHub Actions | [investigation.md](investigation.md) §5。使っている入力が新しい `action.yml` に残っている | `repo` と PR の CI |
 | Redis · nginx | compose · helm · ワークフローを同じ版にする。設定の非互換をリリースノートで確かめる | `compose nginx infra backend` |
+| gitleaks | リリースノートで既定のルールの追加 · 変更を確かめる。新しいルールが履歴に当たったら、値を確かめてから `.gitleaks.toml` に足す（本物の鍵なら止まってユーザーに知らせる） | `repo` と PR の CI |
 | rclone · rustfs | rclone は compose と helm を同じ版にする。リリースノートで s3（provider `Cloudflare` · `Other`）の変更を確かめる | `compose backup infra` |
 | OS の世代（bookworm · alpine） | Dockerfile の `apt-get` / `apk` のパッケージ名が残っている | `docker` と PR の Build |
 | PostgreSQL の major | **上げない。** データの移行が要る。期限と手順の要否を報告する | — |

@@ -1,4 +1,4 @@
-# パッケージを問わない lint（ワークフロー・シェル・YAML）と CodeQL。
+# パッケージを問わない lint（ワークフロー・シェル・YAML）· 秘密の混入（gitleaks）· CodeQL。
 name: Repo / CI
 
 on:
@@ -61,6 +61,31 @@ jobs:
           persist-credentials: false
       - name: yaml-lint
         uses: ibiqlik/action-yamllint@v3
+
+  # 鍵やトークンがコミットされていないか。許した値（秘密ではないと確かめたもの）は .gitleaks.toml。
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # gitleaks-action は組織のリポジトリだとライセンスキーが要るので、本体のイメージを直接動かす。
+      # Dependabot はこの版を見ない（maintenance skill の pins.sh が拾う）。gates.sh もここを読む。
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # 差分だけでなく履歴を全部見る（数秒で終わる）。
+          fetch-depth: 0
+      # 見るのはチェックアウトしたコミットから辿れる履歴（PR では main とその PR のコミット）。
+      # 既定の --all だとカバレッジのデータのブランチまで読み、数分かかる。
+      # --redact でログに値を出さない。--user は git が所有者の違うリポジトリを拒むのを避けるため。
+      - name: Scan the git history
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" "$GITLEAKS_IMAGE" \
+            git /repo --config /repo/.gitleaks.toml --log-opts=HEAD --redact --verbose --no-banner
 
   analyze:
     name: Analyze (${{ matrix.language }})

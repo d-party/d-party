@@ -15,7 +15,7 @@
 #   backup    バックアップから戻せること（infra/scripts/backup-restore-test.sh。Backup / CI と同じ）
 #   nginx     compose.yml の nginx イメージで nginx.conf とテンプレートを nginx -t にかける
 #   infra     helm lint · helm template（本体とバックアップの chart）
-#   repo      actionlint · shellcheck · yamllint
+#   repo      actionlint · shellcheck · yamllint · gitleaks（コミット済みの履歴だけを見る。CI と同じ）
 #   docker    backend / frontend のイメージをビルドする（数分かかる）
 #
 # 1 つ落ちても残りは回す（何が落ちるかを 1 回で知るため）。失敗があれば終了コード 1。
@@ -346,10 +346,24 @@ yamllint_all() {
   yamllint "${files[@]}"
 }
 
+# 版は Repo / CI の GITLEAKS_IMAGE を読む（ピンは 1 か所）。worktree では .git がファイルで、
+# 本体の .git が作業ツリーの外にあるので、両方を同じパスで載せる。
+gitleaks_history() {
+  local image common mounts
+  image=$(grep -oE 'ghcr\.io/gitleaks/gitleaks:[^ "]+' .github/workflows/repo-ci.yml | head -n1)
+  [ -n "$image" ] || { echo "repo-ci.yml に GITLEAKS_IMAGE が無い" >&2; return 1; }
+  common=$(git rev-parse --path-format=absolute --git-common-dir) || return 1
+  mounts=(-v "$ROOT:$ROOT:ro")
+  case "$common" in "$ROOT"/*) ;; *) mounts+=(-v "$common:$common:ro") ;; esac
+  docker run --rm --user "$(id -u):$(id -g)" "${mounts[@]}" "$image" \
+    git "$ROOT" --config "$ROOT/.gitleaks.toml" --log-opts=HEAD --redact --verbose --no-banner
+}
+
 gate_repo() {
   if have actionlint; then step "repo: actionlint" . actionlint; else skip "repo: actionlint" "actionlint が無い"; fi
   if have shellcheck; then step "repo: shellcheck" . shellcheck_all; else skip "repo: shellcheck" "shellcheck が無い"; fi
   if have yamllint; then step "repo: yamllint" . yamllint_all; else skip "repo: yamllint" "yamllint が無い"; fi
+  if have docker; then step "repo: gitleaks" . gitleaks_history; else skip "repo: gitleaks" "docker が無い"; fi
 }
 
 # ── イメージのビルド ─────────────────────────────────────────────────────────

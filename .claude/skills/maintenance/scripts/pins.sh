@@ -139,6 +139,10 @@ collect() {
   v=$(devcontainer_feature "features/k6:")
   pin k6 ".devcontainer/devcontainer.json" "$v" "$(major "$v")"
 
+  # ── gitleaks（Repo / CI。gates.sh も同じ行を読む。Dependabot は見ていない）──
+  v=$(grep -oE 'ghcr\.io/gitleaks/gitleaks:[^ "]+' .github/workflows/repo-ci.yml | first)
+  pin gitleaks ".github/workflows/repo-ci.yml GITLEAKS_IMAGE" "$v" ""
+
   # ── 浮いている指定（タグが動くので、更新が PR を経ずに入る）──
   while IFS= read -r line; do
     pin floating "${line%%:*}" "$(grep -oE '[^ "]+[:@]latest|"[A-Za-z]+": *"latest"' <<<"$line" | tr -d '"' | paste -sd ' ')" ""
@@ -232,6 +236,10 @@ cmd_latest() {
   printf '  最新 %s\n' "$(gh api repos/astral-sh/uv/releases/latest -q .tag_name 2>/dev/null || echo '?')"
 
   printf '\n== k6\n  最新 %s\n' "$(gh api repos/grafana/k6/releases/latest -q .tag_name 2>/dev/null || echo '?')"
+
+  for i in "${!P_GROUP[@]}"; do [ "${P_GROUP[$i]}" = gitleaks ] && cur=${P_VALUE[$i]##*:}; done
+  printf '\n== gitleaks（いま: %s）\n  最新 %s\n' "${cur:-?}" \
+    "$(gh api repos/gitleaks/gitleaks/releases/latest -q .tag_name 2>/dev/null || echo '?')"
 
   printf '\n== GitHub Actions（使っている参照 → 上流の最新タグ）\n'
   local ref repo used newest mark
