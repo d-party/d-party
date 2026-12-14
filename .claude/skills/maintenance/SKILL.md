@@ -248,7 +248,7 @@ run の id は `<W>/release-run` に置く。監視は `release` の §3 のと�
 `gh run watch` を起動して通知を待つ（前景だと Bash の上限を超える）。完了確認に足すこと:
 
 - タグの親が確かめた commit である（`git rev-parse '<タグ>^'` が `<W>/verified-sha` と同じ）
-- `extension` ジョブで Chrome Web Store への upload と publish が成功している
+- `extension-publish` ジョブ（ビルドは前段の `extension-build`）で、Chrome Web Store への upload と publish が成功している
 - 数分後に本番が応答する。応答しなければすぐユーザーに知らせる。新しい版に入れ替わったこと
   まではここから確かめられないので、報告にそう書く
 

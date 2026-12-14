@@ -158,7 +158,7 @@ gh release view "$TAG" -R d-party/d-party --json body -q .body | grep -c -e '^##
 ```
 
 編集で `--latest` やタグには触れない（`gh release edit` に `--notes-file` 以外を渡さない）。
-追記は version ジョブが Release を作った後ならいつでもできる（images / extension の完了を待つ間でもよい）。
+追記は version ジョブが Release を作った後ならいつでもできる（images · manifest · extension-build · extension-publish の完了を待つ間でもよい）。
 
 ## 6. 失敗したとき
 
@@ -167,7 +167,7 @@ gh release view "$TAG" -R d-party/d-party --json body -q .body | grep -c -e '^##
     `ghcr.io/d-party/frontend` の
     **Package settings → Manage Actions access → Add repository** で
     `d-party/d-party` に **Write** を付ける（1 回だけの手作業）。
-- **version ジョブは成功したが images / extension が落ちた**
+- **version ジョブは成功したが images · manifest · extension-build · extension-publish のどれかが落ちた**
   → タグと Release はすでに存在する。原因が一時的なもの（ランナー・レジストリ・
     ストアの障害）なら、その run を **Re-run failed jobs** で再実行する（version ジョブは
     再実行されず、同じタグで続きが走る）。`gh run rerun <id> -R d-party/d-party --failed`
