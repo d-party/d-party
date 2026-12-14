@@ -13,6 +13,8 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "turbo.json"
+      # イメージはリポジトリのルートをコンテキストにして組むので、ルートの .dockerignore が効く。
+      - ".dockerignore"
       - ".github/workflows/frontend-build.yml"
   pull_request:
     paths:
@@ -23,6 +25,8 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "turbo.json"
+      # イメージはリポジトリのルートをコンテキストにして組むので、ルートの .dockerignore が効く。
+      - ".dockerignore"
       - ".github/workflows/frontend-build.yml"
   workflow_dispatch:
 
