@@ -41,6 +41,16 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: d-party
+  # postgres の StatefulSet: API サーバが volumeClaimTemplates に補完するフィールドを差分に
+  # 数えない。無いと恒久的に OutOfSync になる（infra/argocd/README.md）。redis は VCT を持たない。
+  ignoreDifferences:
+    - group: apps
+      kind: StatefulSet
+      jqPathExpressions:
+        - .spec.volumeClaimTemplates[]?.apiVersion
+        - .spec.volumeClaimTemplates[]?.kind
+        - .spec.volumeClaimTemplates[]?.status
+        - .spec.volumeClaimTemplates[]?.spec.volumeMode
   syncPolicy:
     automated:
       prune: true
