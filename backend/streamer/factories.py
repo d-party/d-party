@@ -1,3 +1,4 @@
+import json
 import uuid
 
 import factory
@@ -59,6 +60,17 @@ def enter(
     )
     presence.add_member(member)
     return member
+
+
+def leave_room(room_id: object, user_id: object) -> int | None:
+    """``user_id`` を、今つながっている接続のまま退室させ、残った在室人数を返す。
+
+    もう在室していなければ ``None``。接続を張らずに入れた参加者や、接続を持ったまま在室情報から
+    消したい参加者に使う（``presence.remove_member`` は今の接続を渡したときだけ退室させる）。
+    """
+    profile = presence._client().hget(presence._members(room_id), str(user_id))
+    conn = json.loads(str(profile)).get("conn", "") if profile is not None else ""
+    return presence.remove_member(room_id, user_id, conn)
 
 
 @database_sync_to_async

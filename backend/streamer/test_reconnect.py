@@ -28,7 +28,7 @@ from .consumers import (
     sweep_away,
 )
 from .entries import entries_total
-from .factories import CREATE_OPTION, stored_room
+from .factories import CREATE_OPTION, leave_room, stored_room
 from .models import Room
 from .testing import (
     EACH_SERVICE,
@@ -479,7 +479,7 @@ class TestHostOnEntry:
         caplog.set_level(logging.INFO)
         party = await room_with_guests()
         guest = party.guests[0]
-        presence.remove_member(party.room_id, party.created["user"]["user_id"])
+        leave_room(party.room_id, party.created["user"]["user_id"])
 
         late = await connect()
         late_joined = await join(late, party.room_id, user_name="late")

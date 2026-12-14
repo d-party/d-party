@@ -14,6 +14,7 @@ import pytest
 import redis
 
 from . import presence
+from .factories import leave_room
 from .management.commands.close_expired_rooms import DEFAULT_MAX_AGE_HOURS
 from .playback import Outcome, Playback, Status
 from .presence import ROOM_TTL_SECONDS as ROOM_TTL
@@ -177,12 +178,12 @@ class TestMembers:
         presence.add_member(first)
         presence.add_member(second)
 
-        assert presence.remove_member(room_id, first.user_id) == 1
+        assert leave_room(room_id, first.user_id) == 1
         assert [user["user_id"] for user in presence.list_members(room_id)] == [
             str(second.user_id)
         ]
-        assert presence.remove_member(room_id, second.user_id) == 0
-        assert presence.remove_member(room_id, second.user_id) is None
+        assert leave_room(room_id, second.user_id) == 0
+        assert leave_room(room_id, second.user_id) is None
 
     def test_a_member_who_left_while_listing_is_skipped(self):
         """一覧を読む間に退室した人（順序にだけ残っている）は載せない。"""
@@ -211,7 +212,7 @@ class TestMembers:
         room_id = _room()
         host = _enter(room_id, "host", is_host=True)
         guest = _enter(room_id, "guest", conn="conn-2")
-        presence.remove_member(room_id, guest.user_id)
+        leave_room(room_id, guest.user_id)
         assert presence.mark_away(room_id, host.user_id, "conn-1", DEADLINE)
         assert presence.resume(room_id, host.token, "conn-9") is not None
 
@@ -232,7 +233,7 @@ class TestHost:
         )
         for member in (host, second, third):
             presence.add_member(member)
-        presence.remove_member(room_id, host.user_id)
+        leave_room(room_id, host.user_id)
 
         assert presence.promote_next_host(room_id) == second.user_id
         assert presence.state(room_id, second.user_id)[0] is True
@@ -256,7 +257,7 @@ class TestHost:
             if not interrupted:
                 interrupted.append(1)
                 # 別の接続が、選ばれた人を退室させる。
-                presence.remove_member(room_id, leaving.user_id)
+                leave_room(room_id, leaving.user_id)
             return original(self)
 
         monkeypatch.setattr(pipeline_class, "multi", multi)
@@ -271,7 +272,7 @@ class TestHost:
         away = _enter(room_id, "away", conn="conn-2")
         present = _enter(room_id, "present", conn="conn-3")
         presence.mark_away(room_id, away.user_id, "conn-2", DEADLINE)
-        presence.remove_member(room_id, host.user_id)
+        leave_room(room_id, host.user_id)
 
         assert presence.promote_next_host(room_id) == present.user_id
 
@@ -285,8 +286,8 @@ class TestHost:
         host = _enter(room_id, is_host=True)
         guest = _enter(room_id)
         assert presence.ensure_host(room_id) is None
-        presence.remove_member(room_id, host.user_id)
-        presence.remove_member(room_id, guest.user_id)
+        leave_room(room_id, host.user_id)
+        leave_room(room_id, guest.user_id)
         assert presence.ensure_host(room_id) is None
 
         back = _enter(room_id)
@@ -313,7 +314,7 @@ class TestHost:
         room_id = _room()
         host = _enter(room_id, is_host=True)
         oldest = _enter(room_id)
-        presence.remove_member(room_id, host.user_id)
+        leave_room(room_id, host.user_id)
 
         _enter(room_id)
 
@@ -364,9 +365,9 @@ class TestAway:
         assert presence.remove_member(room_id, member.user_id, "conn-1") == 0
 
     def test_a_member_written_before_reconnecting_existed_cannot_be_resumed(self):
-        """前の版が書いた在室者（token も conn も無い）は、戻せず · 離席にもならず、退室はできる。
+        """前の版が書いた在室者（token も conn も無い）は、戻せず · 離席にもならず、接続の退室でも消えない。
 
-        Pod の入れ替え中は、前の版が書いた在室者が混ざる。
+        Pod の入れ替え中は、前の版が書いた在室者が混ざる。その人はルームが閉じるか、キーの期限で消える。
         """
         room_id = _room()
         member = _enter(room_id)
@@ -379,13 +380,13 @@ class TestAway:
         assert presence.resume(room_id, f"{member.user_id}.x", "conn") is None
         assert presence.mark_away(room_id, member.user_id, "conn", 0) is False
         assert presence.remove_member(room_id, member.user_id, "conn") is None
-        assert presence.remove_member(room_id, member.user_id) == 0
+        assert presence.remove_member(room_id, member.user_id, "") is None
 
     def test_a_member_who_already_left_is_not_made_away(self):
         """退室した後に届いた切断では、離席の印を付けない（掃除が幽霊を退室させない）。"""
         room_id = _room()
         member = _enter(room_id)
-        presence.remove_member(room_id, member.user_id)
+        leave_room(room_id, member.user_id)
 
         assert presence.mark_away(room_id, member.user_id, "conn-1", DEADLINE) is False
         assert presence.expired_away(float("inf")) == []

@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 
 from . import closing, fixed_rooms, presence, repository
-from .factories import AnimeRoomFactory, DmmRoomFactory, enter
+from .factories import AnimeRoomFactory, DmmRoomFactory, enter, leave_room
 from .fixed_rooms import Episode
 from .models import ANIME_STORE, FixedRoom, FixedRoomHistory, Room, RoomEntryStat
 
@@ -198,7 +198,7 @@ def test_room_code_is_read_only(admin_client):
 def test_room_changelist_shows_closed_rooms_and_people_counts(admin_client):
     room = AnimeRoomFactory(title="生きているルーム")
     enter(room)
-    presence.remove_member(room.room_id, enter(room).user_id)
+    leave_room(room.room_id, enter(room).user_id)
     closed = AnimeRoomFactory(title="終了したルーム", open=False)
     closed.delete()
 
@@ -221,7 +221,7 @@ def test_room_changelist_shows_how_many_entered(
     """延べ人数は、続いているルームは在室情報（Redis）から、閉じたルームは DB から引く。"""
     room = AnimeRoomFactory()
     enter(room, is_host=True)
-    presence.remove_member(room.room_id, enter(room).user_id)
+    leave_room(room.room_id, enter(room).user_id)
     closed = AnimeRoomFactory()
     for _ in range(3):
         enter(closed)
