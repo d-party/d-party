@@ -67,7 +67,8 @@ updates:
     commit-message:
       prefix: "chore(deps)"
 
-  # ── docker compose のイメージ（nginx / postgres / redis / k6）─────
+  # ── docker compose のイメージ（nginx / postgres / redis / k6 / rclone / rustfs）─────
+  # helm の values（nginx · postgres · redis · rclone）は見ないので、maintenance skill の pins.sh で揃える。
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:

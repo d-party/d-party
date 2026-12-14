@@ -11,7 +11,8 @@
 #             build · build-storybook · license（extension + frontend + packages/ui）
 #   bundle    拡張機能の本番バンドル（build:prod と manifest の参照先）
 #   smoke     frontend を起動して実際にページを叩く（web と同じ実行で回す。ビルドが無ければ FAIL）
-#   compose   docker compose config（dev · loadtest）
+#   compose   docker compose config（dev · loadtest · backup）
+#   backup    バックアップから戻せること（infra/scripts/backup-restore-test.sh。Backup / CI と同じ）
 #   nginx     compose.yml の nginx イメージでテンプレートを nginx -t にかける
 #   infra     helm lint · helm template
 #   repo      actionlint · shellcheck · yamllint
@@ -33,7 +34,7 @@ LOG_DIR=${GATES_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/gates.XXXXXX")}
 mkdir -p "$LOG_DIR"
 LOG_DIR=$(cd "$LOG_DIR" && pwd) || exit 2 # 検査は cd した先で走るので、絶対パスにする
 
-ALL_SECTIONS=(backend web bundle smoke compose nginx infra repo docker)
+ALL_SECTIONS=(backend web bundle smoke compose backup nginx infra repo docker)
 NAMES=()
 STATUSES=()
 SECONDS_TAKEN=()
@@ -239,6 +240,18 @@ gate_compose() {
   step "compose: dev" . docker compose config -q
   step "compose: loadtest" . docker compose -f compose.yml -f compose.override.yml \
     -f compose.loadtest.yml --profile loadtest config -q
+  step "compose: backup" . docker compose --profile backup config -q
+}
+
+# ── バックアップ ─────────────────────────────────────────────────────────────
+# compose の backup profile（本番の CronJob と同じスクリプト）で dump → 暗号化して rustfs へ →
+# 別の DB へ戻す → 全テーブルを比べる。起動した postgres · rustfs はスクリプトが止める。
+gate_backup() {
+  if ! have docker; then
+    skip "backup: backup → restore" "docker が無い"
+    return
+  fi
+  step "backup: backup → restore" . infra/scripts/backup-restore-test.sh
 }
 
 # ── nginx ────────────────────────────────────────────────────────────────────
@@ -289,6 +302,38 @@ helm_template_prod() {
     --set secret.existingSecret=d-party-secret >/dev/null
 }
 
+# バックアップ（postgres-backup CronJob）は既定で出さない。
+helm_template_backup_off() {
+  if helm template d-party infra/helm/d-party \
+    --set secret.existingSecret=d-party-secret | grep -q postgres-backup; then
+    echo "既定で backup のリソースが出ている"
+    return 1
+  fi
+}
+
+HELM_BACKUP=(--set secret.existingSecret=d-party-secret --set backup.enabled=true
+  --set backup.s3.endpoint=https://account.r2.cloudflarestorage.com
+  --set backup.s3.bucket=d-party-backup --set backup.existingSecret=d-party-backup)
+
+# 有効にしたとき、本番の値（endpoint · bucket · Secret）が 1 つでも空なら render を止める。
+helm_template_backup_rejected() {
+  local key
+  for key in backup.s3.endpoint backup.s3.bucket backup.existingSecret; do
+    if helm template d-party infra/helm/d-party "${HELM_BACKUP[@]}" --set "$key=" >/dev/null 2>&1; then
+      echo "$key が空でも render できてしまう"
+      return 1
+    fi
+  done
+}
+
+# 値が揃えば CronJob と、手で戻す Job が組める。
+helm_template_backup_on() {
+  helm template d-party infra/helm/d-party "${HELM_BACKUP[@]}" \
+    --show-only templates/postgres-backup-cronjob.yaml >/dev/null &&
+    helm template d-party infra/helm/d-party "${HELM_BACKUP[@]}" --set backup.restore.enabled=true \
+      --show-only templates/postgres-restore-job.yaml >/dev/null
+}
+
 gate_infra() {
   if ! have helm; then
     skip "infra: helm" "helm が無い"
@@ -298,6 +343,9 @@ gate_infra() {
   step "infra: helm template (chart-generated secret)" . helm_template_generated_secret
   step "infra: helm template (no secret is rejected)" . helm_template_no_secret_rejected
   step "infra: helm template (existingSecret + domain)" . helm_template_prod
+  step "infra: helm template (backup is off by default)" . helm_template_backup_off
+  step "infra: helm template (backup without required values is rejected)" . helm_template_backup_rejected
+  step "infra: helm template (backup enabled)" . helm_template_backup_on
   if have docker; then
     step "infra: nginx -t (production config)" . infra/scripts/nginx-conf-test.sh
     step "infra: nginx -t (production config, maintenance)" . infra/scripts/nginx-conf-test.sh --set nginx.maintenance.enabled=true
@@ -359,6 +407,7 @@ for section in "${SECTIONS[@]}"; do
     bundle) gate_bundle ;;
     smoke) gate_smoke ;;
     compose) gate_compose ;;
+    backup) gate_backup ;;
     nginx) gate_nginx ;;
     infra) gate_infra ;;
     repo) gate_repo ;;

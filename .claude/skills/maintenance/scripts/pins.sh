@@ -123,6 +123,14 @@ collect() {
     done < <(grep -rHoE "(image|[A-Z_]*IMAGE): *['\"]?$name:[0-9][^ \"']*" .github/workflows | sort -u)
   done
 
+  # ── rclone（バックアップ。compose と helm で同じイメージ）· rustfs（compose だけ。R2 の代わり）──
+  v=$(grep -oE 'image: rclone/rclone:[^ ]+' compose.yml | sed 's/^image: //' | first)
+  pin rclone "compose.yml" "$v" "${v#*:}"
+  v=$(helm_tag rclone/rclone)
+  pin rclone "infra/helm/d-party/values.yaml" "$v" "$v"
+  v=$(grep -oE 'image: rustfs/rustfs:[^ ]+' compose.yml | sed 's/^image: //' | first)
+  pin rustfs "compose.yml" "$v" ""
+
   # ── k6 ──
   v=$(grep -oE 'image: grafana/k6:[^ ]+' compose.loadtest.yml | sed 's/^image: //' | first)
   pin k6 "compose.loadtest.yml" "$v" "$(major "${v#*:}")"

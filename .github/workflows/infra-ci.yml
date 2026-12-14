@@ -50,6 +50,34 @@ jobs:
           helm template d-party infra/helm/d-party \
             --set config.MY_DOMAIN=d-party.example \
             --set secret.existingSecret=d-party-secret > /dev/null
+      # バックアップ（postgres-backup CronJob）は既定で出さない。ほかの環境に影響を出さないため。
+      - name: helm template (backup is off by default)
+        run: |
+          if helm template d-party infra/helm/d-party \
+            --set secret.existingSecret=d-party-secret | grep -q postgres-backup; then
+            echo "既定で backup のリソースが出ている"; exit 1
+          fi
+      # 有効にしたとき、本番の値（endpoint · bucket · Secret）が 1 つでも空なら render を止める。
+      - name: helm template (backup without required values is rejected)
+        run: |
+          backup=(--set secret.existingSecret=d-party-secret --set backup.enabled=true
+            --set backup.s3.endpoint=https://account.r2.cloudflarestorage.com
+            --set backup.s3.bucket=d-party-backup --set backup.existingSecret=d-party-backup)
+          for key in backup.s3.endpoint backup.s3.bucket backup.existingSecret; do
+            if helm template d-party infra/helm/d-party "${backup[@]}" --set "$key=" > /dev/null 2>&1; then
+              echo "$key が空でも render できてしまう"; exit 1
+            fi
+          done
+      # 値が揃えば CronJob と、手で戻す Job（README §3.8）が組める。
+      - name: helm template (backup enabled)
+        run: |
+          backup=(--set secret.existingSecret=d-party-secret --set backup.enabled=true
+            --set backup.s3.endpoint=https://account.r2.cloudflarestorage.com
+            --set backup.s3.bucket=d-party-backup --set backup.existingSecret=d-party-backup)
+          helm template d-party infra/helm/d-party "${backup[@]}" \
+            --show-only templates/postgres-backup-cronjob.yaml > /dev/null
+          helm template d-party infra/helm/d-party "${backup[@]}" --set backup.restore.enabled=true \
+            --show-only templates/postgres-restore-job.yaml > /dev/null
       # 本番の nginx.conf（ConfigMap）を nginx -t にかける。dev の設定は nginx-ci.yml が見る。
       - name: nginx -t (production config)
         run: infra/scripts/nginx-conf-test.sh

@@ -22,7 +22,7 @@ description: Run d-party's interactive maintenance cycle - merge the open Depend
 
 | スクリプト | 用途 |
 | --- | --- |
-| `gates.sh [区分...]` | CI と同じ検査を回し、表を出す。区分は `backend web bundle smoke compose nginx infra repo docker` |
+| `gates.sh [区分...]` | CI と同じ検査を回し、表を出す。区分は `backend web bundle smoke compose backup nginx infra repo docker` |
 | `depdiff.sh lock\|npm\|pypi` | ロックファイルの解決結果の差 · 公開された配布物同士の差 |
 | `pins.sh [latest]` | ランタイムと道具の版がどこに書いてあるか · 上流の最新とサポート期限 |
 
@@ -116,7 +116,7 @@ git log --no-merges --format='%h %s' "${LATEST}..origin/main" | grep -v ' chore:
 | uv の更新 | `backend`（イメージに入るものなら `docker` も） |
 | npm の更新 | `web bundle smoke`（frontend のイメージに入るものなら `docker` も） |
 | Dockerfile | `docker` |
-| compose のイメージ | `compose nginx backend` |
+| compose のイメージ | `compose nginx backend backup` |
 | ワークフロー | `repo` |
 | helm | `infra` |
 

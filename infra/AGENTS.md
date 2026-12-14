@@ -5,7 +5,8 @@ Raspberry Pi (arm64) の k3s クラスタへ Helm でデプロイし、Argo CD �
 
 ```
 helm/d-party/   d-party の Helm chart（nginx · django · frontend · postgres · redis · migrate hook
-                · close-expired-rooms CronJob · networkpolicy · priorityclass · ingress（任意））
+                · close-expired-rooms CronJob · postgres-backup CronJob（任意）· networkpolicy · priorityclass
+                · ingress（任意））
 platform/       クラスタの立ち上げ手順（ノード OS · k3s · 共有 PriorityClass。d-party 専用ではない）
 cloudflare/     オリジン到達不能時にメンテナンスページを返す Cloudflare Worker（手動で wrangler deploy）
 argocd/         Argo CD Application の雛形（実体は運用リポジトリ）
@@ -31,6 +32,9 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
 - イメージは GHCR だけから取る（`Release` ワークフローが版のタグで push し、argocd-image-updater が書き換える）。
   クラスタ内のローカルレジストリと BuildKit の Job は廃止した（認証なしで LAN に開いていた。`platform/README.md`）。
   戻すなら、認証 · 30500 を LAN から閉じるファイアウォール · 削除の無効化 · 変わらないタグで配ることを先に用意する。
+- postgres は毎日 `pg_dump -Fc` を rclone の crypt で暗号化して Cloudflare R2 へ送る（`backup.enabled`。既定 OFF で、
+  有効にするのは本番の Application だけ。README §3.8）。スクリプトは `helm/d-party/files/backup/` の 1 か所で、
+  CronJob（ConfigMap）と compose の backup profile（R2 の代わりに rustfs）が同じファイルを使う。
 - `SECRET_KEY` / `POSTGRES_PASSWORD` は values に書かず `secret.existingSecret` で渡す。
   `config.MY_DOMAIN` は 1 ドメインのみ。
 - backend イメージは compose と同じものを使い、gunicorn の設定は env で上書きする。

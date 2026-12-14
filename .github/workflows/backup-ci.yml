@@ -1,0 +1,47 @@
+# PostgreSQL のバックアップから戻せることを確かめる（compose の backup profile と、R2 の代わりの rustfs）。
+# スクリプト（infra/helm/d-party/files/backup/）は本番の CronJob と同じもの。chart の検査は Infra / CI。
+name: Backup / CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/helm/d-party/files/backup/**"
+      - "infra/scripts/backup-restore-test.sh"
+      - "compose.yml"
+      - "compose.override.yml"
+      - ".env.global"
+      - ".env.dev"
+      - ".github/workflows/backup-ci.yml"
+  pull_request:
+    paths:
+      - "infra/helm/d-party/files/backup/**"
+      - "infra/scripts/backup-restore-test.sh"
+      - "compose.yml"
+      - "compose.override.yml"
+      - ".env.global"
+      - ".env.dev"
+      - ".github/workflows/backup-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  restore:
+    name: Backup → restore (compose + rustfs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # テスト用の DB を migrate → dump → 暗号化して rustfs へ → 別の DB へ戻す → 全テーブルの行数を比べる。
+      - name: backup → restore
+        run: infra/scripts/backup-restore-test.sh
