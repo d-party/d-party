@@ -281,7 +281,8 @@ DB が小さい（数十 MB）うちは、`pg_upgrade` より dump / restore の
    ```
 
 6. テーブルごとの行数を dump と比べ、`manage.py migrate --check` が通ることを確かめる。
-7. 自動同期を戻す（`application.yaml` の `syncPolicy` を当て直す）。django の replicas は
+7. 自動同期を戻す（運用リポジトリの Application（雛形は `infra/argocd/application.example.yaml`）の
+   `syncPolicy` を当て直す）。django の replicas は
    chart の値に戻り、PostSync の migrate は空振りで終わる。CronJob の `suspend` は chart が
    持たない欄なので server-side apply では戻らない。手で戻す:
    `kubectl -n d-party patch cronjob d-party-close-expired-rooms -p '{"spec":{"suspend":false}}'`

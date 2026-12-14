@@ -28,8 +28,9 @@ backend / frontend を release
 
 - 「release のタイミング」= GHCR に新しい semver イメージが出た時。image-updater がポーリングで
   検出するため、git への追加コミットは不要。
-- chart 既定の `image.tag: v0.0.0` はプレースホルダ。Application 側の `valuesObject`（初期 = 現行版）と
-  image-updater が書き込む helm パラメータが常に上書きするため、`v0.0.0` が実体に出ることはない。
+- chart 既定の `image.tag: v0.0.0` はプレースホルダ。運用リポジトリの Application の `valuesObject` に
+  初期のタグ（= 現行版）を書き、以後は image-updater が書き込む helm パラメータが上書きする。雛形には
+  タグを書いていないので、そのまま使うと image-updater が書き込むまで `v0.0.0`（存在しないタグ）が描かれる。
 
 ## 構成（クラスタに導入済み・in-cluster）
 
@@ -46,10 +47,11 @@ Application（`valuesObject` の `config.MY_DOMAIN`）と cloudflared の ingres
 ## Application のポイント（`application.example.yaml`）
 
 - `source`: `https://github.com/d-party/d-party` の `infra/helm/d-party`（main 追従）。
-- `helm.valuesObject`: `config.MY_DOMAIN` / `secret.existingSecret: d-party-secret` /
-  初期の `django.image.tag` · `frontend.image.tag`（= 現行版。以後 image-updater が上書き）。
+- `helm.valuesObject`: `config.MY_DOMAIN` / `secret.existingSecret: d-party-secret`。初期の
+  `django.image.tag` · `frontend.image.tag`（= 現行版。以後 image-updater が上書き）は、雛形では
+  コメントにしてある。運用リポジトリの Application で現行版を書く。
 - `syncPolicy.automated`: `prune: true` / `selfHeal: true`。`ServerSideApply=true`。
-- `ignoreDifferences`: postgres の StatefulSet の `volumeClaimTemplates` の補完フィールドを無視（下記参照）。
+- `ignoreDifferences`: StatefulSet の `volumeClaimTemplates` の補完フィールドを無視（下記参照）。
 - image-updater 注釈: `image-list` に backend/frontend、`update-strategy: semver`、
   `*.helm.image-tag` で書き戻し先を指定。
 
@@ -61,8 +63,9 @@ Application（`valuesObject` の `config.MY_DOMAIN`）と cloudflared の ingres
   （argocd-server トークン不要・Application CR を直接読み書き）で運用する。
 - **postgres StatefulSet が恒久 OutOfSync**: API サーバが `volumeClaimTemplates` に
   `apiVersion` / `kind` / `status` / `spec.volumeMode` を補完するため、Argo CD が差分を誤検出する
-  （`kubectl diff` / `argocd app diff` では空）。redis は emptyDir（VCT なし）なので無関係。
-  `ignoreDifferences` で補完フィールドのみ無視する（`application.example.yaml` に入れてある）。
+  （`kubectl diff` / `argocd app diff` では空）。redis も `redis.persistence.enabled` なら VCT を持つ
+  （既定は emptyDir で VCT なし）。`ignoreDifferences` は StatefulSet の名前を絞らず、補完フィールドのみ
+  無視する（`application.example.yaml` に入れてある）。
 - **既存 Helm リリースからの adopt**: Helm 管理だった稼働リソースを Argo CD が ServerSideApply で
   adopt。初回 sync で Deployment 3 種は新 Pod にローリング（一回限り・無停止）。postgres/redis は
   再作成されず継続。

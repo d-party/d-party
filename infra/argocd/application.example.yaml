@@ -36,13 +36,21 @@ spec:
       valuesObject:
         config:
           MY_DOMAIN: d-party.example
+        # 初期のタグは現行版を書く（以後は image-updater が上書きする）。書かないと、image-updater が
+        # 書き込むまで chart 既定の v0.0.0（存在しないタグ）が描かれる。
+        # django:
+        #   image:
+        #     tag: vX.Y.Z
+        # frontend:
+        #   image:
+        #     tag: vX.Y.Z
         secret:
           existingSecret: d-party-secret
   destination:
     server: https://kubernetes.default.svc
     namespace: d-party
-  # postgres の StatefulSet: API サーバが volumeClaimTemplates に補完するフィールドを差分に
-  # 数えない。無いと恒久的に OutOfSync になる（infra/argocd/README.md）。redis は VCT を持たない。
+  # StatefulSet の volumeClaimTemplates（postgres。redis も persistence.enabled なら）で、API サーバが
+  # 補完するフィールドを差分に数えない。無いと恒久的に OutOfSync になる（infra/argocd/README.md）。
   ignoreDifferences:
     - group: apps
       kind: StatefulSet
