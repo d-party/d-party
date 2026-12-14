@@ -9,6 +9,7 @@ action の無いメッセージは、エラーを返すだけで切らない。
 長さの上限は ``test_input_limits.py`` が受け持つ。
 """
 
+import json
 import logging
 import uuid
 from types import SimpleNamespace
@@ -61,6 +62,8 @@ MALFORMED_FRAMES = {
     # Python の json は 4300 桁を超える整数を ValueError にする。
     "huge_integer": {"text": "1" * 5000},
     "unterminated_nesting": {"text": "[" * 50_000},
+    # 閉じない入れ子が深すぎると、json は ValueError ではなく RecursionError を出す。
+    "too_deep_nesting": {"text": "[" * MAX_FRAME_LENGTH},
     "one_over_the_limit": {"text": _padded(MAX_FRAME_LENGTH + 1)},
     # ハンドラへ ``**content`` で展開すると、引数の束縛で TypeError になる。
     "self_key": {"text": '{"action": "user_list", "self": 1}'},
@@ -70,6 +73,12 @@ MALFORMED_FRAMES = {
     "null_action": {"text": '{"action": null}'},
     "binary": {"bytes": b"\x00\x01"},
 }
+
+
+def test_too_deep_nesting_is_a_recursion_error_for_json():
+    """``too_deep_nesting`` は json が ``RecursionError`` を出す深さで、読めないフレームの except のその型を通る。"""
+    with pytest.raises(RecursionError):
+        json.loads(MALFORMED_FRAMES["too_deep_nesting"]["text"])
 
 
 class TestMalformedFrames:

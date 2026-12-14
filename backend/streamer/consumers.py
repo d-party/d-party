@@ -153,8 +153,8 @@ def _frame_content(text_data: str | None) -> dict | None:
         return None
     try:
         content = json.loads(text_data)
-    # JSONDecodeError と整数の桁数の上限は ValueError。RecursionError は念のため
-    # （上の文字数では json の C 実装は再帰の上限に届かない）。
+    # JSONDecodeError と整数の桁数の上限は ValueError。閉じない深い入れ子は上の文字数の内でも
+    # json の C 実装がスタックの上限に届き、RecursionError になる（8 MiB で "[" が 5 万個ほど）。
     except ValueError, RecursionError:
         return None
     if not isinstance(content, dict) or "self" in content:
