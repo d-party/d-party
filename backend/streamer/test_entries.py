@@ -23,7 +23,15 @@ from .entries import (
     entries_total,
     record_entry,
 )
-from .factories import AnimeRoomFactory, enter, is_in_room, react, send_effect
+from .factories import (
+    AnimeRoomFactory,
+    effect_stats,
+    enter,
+    is_in_room,
+    react,
+    reaction_stats,
+    send_effect,
+)
 from .models import ANIME_STORE, DMM_TV, HourlyEntryStat, Room, RoomEntryStat
 from .testing import (
     SERVER_RESTART,
@@ -373,8 +381,8 @@ class TestRoomEntries:
             assert repository.close_room_now(room.room_id) is True
 
         assert not Room.objects.alive().filter(pk=room.pk).exists()
-        assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
-        assert ANIME_STORE.effect_stats.get(effect_type="fireworks").count == 1
+        assert reaction_stats(ANIME_STORE).get(reaction_type="S").count == 1
+        assert effect_stats(ANIME_STORE).get(effect_type="fireworks").count == 1
         assert presence.count_entries(room.room_id) == 0
         (record,) = caplog.records
         assert record.event == "entry_fold_failed"

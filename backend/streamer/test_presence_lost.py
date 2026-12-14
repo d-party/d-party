@@ -17,7 +17,7 @@ from channels.db import database_sync_to_async
 from channels.layers import get_channel_layer
 
 from . import consumers, presence, repository
-from .factories import anyone_in_any_room, stored_room
+from .factories import anyone_in_any_room, reaction_stats, stored_room
 from .format import HostSend, RoomMoved, RoomSend, ServerMessage
 from .models import ANIME_STORE
 from .testing import (
@@ -80,7 +80,7 @@ class TestNoticedByAConnection:
             assert await communicator.receive_json_from() == ROOM_DELETED
         assert not await is_alive(party.room_id)
         count = await database_sync_to_async(
-            lambda: ANIME_STORE.reaction_stats.get(reaction_type="S").count
+            lambda: reaction_stats(ANIME_STORE).get(reaction_type="S").count
         )()
         assert count == 1
         assert _closed(caplog) == [_lost(party.room_id)]

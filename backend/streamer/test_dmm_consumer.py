@@ -14,7 +14,7 @@ from channels.db import database_sync_to_async
 
 from . import routing
 from .consumers import AnimePartyConsumer, DmmPartyConsumer
-from .factories import CREATE_OPTION, stored_room
+from .factories import CREATE_OPTION, effect_stats, reaction_stats, stored_room
 from .models import (
     ANIME_STORE,
     DMM_PART_ID_MAX_LENGTH,
@@ -221,14 +221,14 @@ def _counts() -> dict[str, tuple[int, int]]:
     return {
         service.key: (
             sum(
-                service.reaction_stats.filter(reaction_type="F").values_list(
-                    "count", flat=True
-                )
+                reaction_stats(service)
+                .filter(reaction_type="F")
+                .values_list("count", flat=True)
             ),
             sum(
-                service.effect_stats.filter(effect_type="fireworks").values_list(
-                    "count", flat=True
-                )
+                effect_stats(service)
+                .filter(effect_type="fireworks")
+                .values_list("count", flat=True)
             ),
         )
         for service in SERVICE_OF.values()

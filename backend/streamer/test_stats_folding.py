@@ -13,9 +13,11 @@ from . import repository
 from .factories import (
     AnimeRoomFactory,
     DmmRoomFactory,
+    effect_stats,
     pending_effects,
     pending_reactions,
     react,
+    reaction_stats,
     send_effect,
 )
 from .models import ANIME_STORE, DMM_TV, DailyReactionStat, Room
@@ -38,9 +40,9 @@ def test_closing_a_room_adds_its_reactions_per_day_and_type():
     assert repository.close_room_now(room.room_id) is True
 
     assert pending_reactions(room) == 0
-    assert ANIME_STORE.reaction_stats.get(date=yesterday, reaction_type="S").count == 2
-    assert ANIME_STORE.reaction_stats.get(date=yesterday, reaction_type="F").count == 1
-    assert ANIME_STORE.reaction_stats.get(date=today, reaction_type="S").count == 1
+    assert reaction_stats(ANIME_STORE).get(date=yesterday, reaction_type="S").count == 2
+    assert reaction_stats(ANIME_STORE).get(date=yesterday, reaction_type="F").count == 1
+    assert reaction_stats(ANIME_STORE).get(date=today, reaction_type="S").count == 1
 
 
 def test_reactions_of_several_rooms_accumulate():
@@ -52,7 +54,7 @@ def test_reactions_of_several_rooms_accumulate():
             react(room, "TU", day)
         repository.close_room_now(room.room_id)
 
-    assert ANIME_STORE.reaction_stats.get(date=day, reaction_type="TU").count == 3
+    assert reaction_stats(ANIME_STORE).get(date=day, reaction_type="TU").count == 3
 
 
 def test_reactions_of_a_dmm_room_go_to_the_dmm_stats():
@@ -65,8 +67,8 @@ def test_reactions_of_a_dmm_room_go_to_the_dmm_stats():
     repository.close_room_now(room.room_id)
 
     assert pending_reactions(room) == 0
-    assert DMM_TV.reaction_stats.get(date=day, reaction_type="S").count == 2
-    assert not ANIME_STORE.reaction_stats.exists()
+    assert reaction_stats(DMM_TV).get(date=day, reaction_type="S").count == 2
+    assert not reaction_stats(ANIME_STORE).exists()
 
 
 def test_a_room_closed_twice_is_counted_once():
@@ -78,7 +80,7 @@ def test_a_room_closed_twice_is_counted_once():
 
     assert repository.close_room_now(room.room_id) is False
 
-    assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
+    assert reaction_stats(ANIME_STORE).get(reaction_type="S").count == 1
     assert pending_reactions(room) == 0
 
 
@@ -128,7 +130,7 @@ class TestClosingAtOnce:
         assert not any(thread.is_alive() for thread in threads)
 
         assert results == {"first": True, "second": False}
-        assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
+        assert reaction_stats(ANIME_STORE).get(reaction_type="S").count == 1
         assert pending_reactions(room) == 0
 
 
@@ -147,11 +149,11 @@ def test_a_failed_close_keeps_the_counts_for_the_next_try(monkeypatch):
         with pytest.raises(RuntimeError):
             repository.close_room_now(room.room_id)
 
-    assert not ANIME_STORE.reaction_stats.exists()
+    assert not reaction_stats(ANIME_STORE).exists()
     assert pending_reactions(room) == 1
 
     assert repository.close_room_now(room.room_id) is True
-    assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
+    assert reaction_stats(ANIME_STORE).get(reaction_type="S").count == 1
 
 
 def test_the_first_count_of_a_slot_survives_a_concurrent_create(monkeypatch):
@@ -172,7 +174,7 @@ def test_the_first_count_of_a_slot_survives_a_concurrent_create(monkeypatch):
 
     add_reaction_counts(ANIME_STORE, {(day, "S"): 2})
 
-    assert ANIME_STORE.reaction_stats.get(date=day, reaction_type="S").count == 6
+    assert reaction_stats(ANIME_STORE).get(date=day, reaction_type="S").count == 6
 
 
 def test_closing_a_room_adds_its_effects_per_day_and_type():
@@ -189,12 +191,13 @@ def test_closing_a_room_adds_its_effects_per_day_and_type():
 
     assert pending_effects(room) == 0
     assert (
-        ANIME_STORE.effect_stats.get(date=yesterday, effect_type="fireworks").count == 2
+        effect_stats(ANIME_STORE).get(date=yesterday, effect_type="fireworks").count
+        == 2
     )
-    assert ANIME_STORE.effect_stats.get(date=today, effect_type="clap").count == 1
+    assert effect_stats(ANIME_STORE).get(date=today, effect_type="clap").count == 1
     # リアクションの集計とは混ざらない。
-    assert ANIME_STORE.reaction_stats.get(date=today, reaction_type="S").count == 1
-    assert ANIME_STORE.effect_stats.count() == 2
+    assert reaction_stats(ANIME_STORE).get(date=today, reaction_type="S").count == 1
+    assert effect_stats(ANIME_STORE).count() == 2
 
 
 def test_effects_of_a_dmm_room_go_to_the_dmm_stats():
@@ -206,8 +209,8 @@ def test_effects_of_a_dmm_room_go_to_the_dmm_stats():
         send_effect(service_room, effect_type, day)
         repository.close_room_now(service_room.room_id)
 
-    assert DMM_TV.effect_stats.get(date=day, effect_type="party").count == 1
-    assert ANIME_STORE.effect_stats.get(date=day, effect_type="party").count == 1
+    assert effect_stats(DMM_TV).get(date=day, effect_type="party").count == 1
+    assert effect_stats(ANIME_STORE).get(date=day, effect_type="party").count == 1
 
 
 def test_a_room_closed_twice_counts_its_effects_once():
@@ -219,7 +222,7 @@ def test_a_room_closed_twice_counts_its_effects_once():
 
     assert repository.close_room_now(room.room_id) is False
 
-    assert ANIME_STORE.effect_stats.get(effect_type="missile").count == 1
+    assert effect_stats(ANIME_STORE).get(effect_type="missile").count == 1
     assert pending_effects(room) == 0
 
 
@@ -234,7 +237,7 @@ def test_a_room_closes_even_if_its_effects_cannot_be_folded(monkeypatch, caplog)
 
     def fail(service, counts):
         # 実際と同じく、失敗した文でトランザクションを壊す。
-        ANIME_STORE.effect_stats.raw("SELECT * FROM no_such_table")[0]
+        effect_stats(ANIME_STORE).raw("SELECT * FROM no_such_table")[0]
 
     monkeypatch.setattr(repository, "add_effect_counts", fail)
 
@@ -242,7 +245,7 @@ def test_a_room_closes_even_if_its_effects_cannot_be_folded(monkeypatch, caplog)
         assert repository.close_room_now(room.room_id) is True
 
     assert not Room.objects.alive().filter(pk=room.pk).exists()
-    assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 1
+    assert reaction_stats(ANIME_STORE).get(reaction_type="S").count == 1
     assert pending_effects(room) == 0
     (record,) = caplog.records
     assert record.event == "effect_fold_failed"

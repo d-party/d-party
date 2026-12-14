@@ -34,23 +34,12 @@ def test_instance_delete_hard_removes_the_row():
     assert not Room.objects.filter(pk=room.pk).exists()
 
 
-def test_instance_revive():
-    room = AnimeRoomFactory()
-    room.delete()
-
-    room.revive()
-
-    assert room.is_alive()
-    assert Room.objects.alive().filter(pk=room.pk).exists()
-
-
-def test_alive_and_dead_split_the_rows():
+def test_alive_leaves_out_the_deleted_rows():
     alive = AnimeRoomFactory()
     dead = AnimeRoomFactory()
     dead.delete()
 
     assert list(Room.objects.alive()) == [alive]
-    assert list(Room.objects.dead()) == [dead]
     # 既定のマネージャは絞り込まない（管理画面と累計の統計が全行を見る）。
     assert Room.objects.count() == 2
 
@@ -83,4 +72,4 @@ def test_queryset_revive():
     assert Room.objects.filter(pk=room.pk).revive() == 1
 
     assert list(Room.objects.alive()) == [room]
-    assert list(Room.objects.dead()) == [still_dead]
+    assert Room.objects.get(pk=still_dead.pk).is_dead()

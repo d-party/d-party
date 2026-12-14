@@ -16,6 +16,7 @@ from streamer.factories import (
     DmmRoomFactory,
     enter,
     react,
+    reaction_stats,
     send_effect,
 )
 from streamer.models import (
@@ -397,7 +398,7 @@ class TestStatsCache(APITestCase):
         first = self.client.get(self.endpoint, {"days": "30"})
         assert first.data["data"]["count"] == 3
 
-        ANIME_STORE.reaction_stats.filter(date=today, reaction_type="S").update(
+        reaction_stats(ANIME_STORE).filter(date=today, reaction_type="S").update(
             count=99
         )
         second = self.client.get(self.endpoint, {"days": "30"})

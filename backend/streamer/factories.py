@@ -5,7 +5,15 @@ from channels.db import database_sync_to_async
 from django.utils import timezone
 
 from . import presence
-from .models import ANIME_STORE, DEFAULT_USER_ICON, DMM_TV, Room
+from .models import (
+    ANIME_STORE,
+    DEFAULT_USER_ICON,
+    DMM_TV,
+    DailyEffectStat,
+    DailyReactionStat,
+    Room,
+    Service,
+)
 from .presence import Member
 
 # ``create`` に付ける、作った人のプレイヤーの状態（ルームのタイムラインはここから始まる）。
@@ -110,6 +118,16 @@ def pending_reactions(room_id: object) -> int:
 def send_effect(room: Room, effect_type: str = "fireworks", day=None) -> None:
     """``room`` で ``effect_type`` が送られたことにする（まだ統計には入らない）。"""
     presence.count_effect(room.room_id, day or timezone.localdate(), effect_type)
+
+
+def reaction_stats(service: Service):
+    """``service`` の日ごとのリアクションの集計（``DailyReactionStat``）の行。"""
+    return DailyReactionStat.objects.filter(service=service.key)
+
+
+def effect_stats(service: Service):
+    """``service`` の日ごとのエフェクトの集計（``DailyEffectStat``）の行。"""
+    return DailyEffectStat.objects.filter(service=service.key)
 
 
 def pending_effects(room_id: object) -> int:

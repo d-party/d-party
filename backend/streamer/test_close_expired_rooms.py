@@ -15,7 +15,14 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from . import presence
-from .factories import AnimeRoomFactory, DmmRoomFactory, enter, pending_reactions, react
+from .factories import (
+    AnimeRoomFactory,
+    DmmRoomFactory,
+    enter,
+    pending_reactions,
+    react,
+    reaction_stats,
+)
 from .models import (
     ANIME_STORE,
     DMM_TV,
@@ -93,7 +100,7 @@ def test_folds_reactions_of_closed_rooms():
     call_command("close_expired_rooms")
 
     assert pending_reactions(expired) == 0
-    assert ANIME_STORE.reaction_stats.get(reaction_type="S").count == 2
+    assert reaction_stats(ANIME_STORE).get(reaction_type="S").count == 2
     assert pending_reactions(young) == 1
 
 
@@ -213,10 +220,10 @@ def test_folds_reactions_of_closed_dmm_rooms_into_dmm_stats():
     call_command("close_expired_rooms")
 
     assert pending_reactions(expired) == 0
-    assert DMM_TV.reaction_stats.get(reaction_type="S").count == 1
-    assert DMM_TV.reaction_stats.get(reaction_type="C").count == 1
+    assert reaction_stats(DMM_TV).get(reaction_type="S").count == 1
+    assert reaction_stats(DMM_TV).get(reaction_type="C").count == 1
     # dアニメストアの集計には混ぜない。
-    assert ANIME_STORE.reaction_stats.exists() is False
+    assert reaction_stats(ANIME_STORE).exists() is False
 
 
 @pytest.mark.django_db
@@ -282,5 +289,6 @@ def test_closed_rooms_are_kept_however_old():
 
     call_command("close_expired_rooms")
 
-    assert Room.objects.dead().filter(pk__in=[old.pk, recent.pk]).count() == 2
+    kept = Room.objects.filter(pk__in=[old.pk, recent.pk])
+    assert [room.is_dead() for room in kept] == [True, True]
     assert RoomEntryStat.objects.filter(room_id=old.pk).count() == 1
