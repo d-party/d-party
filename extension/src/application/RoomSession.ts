@@ -840,9 +840,8 @@ export class RoomSession {
         });
         break;
       case "sync_response":
-        // サーバーが持つ再生状態の答え（`rev` が手元より新しければ当たる）。前の版の backend は、
-        // 旧版のホストの答え（`state` が無い）も中継してくることがある（デプロイの途中だけ）。
-        if (message.state) this.engine.remoteState(message.state);
+        // サーバーが持つ再生状態の答え（`rev` が手元より新しければ当たる）。状態の無いルームでは返らない。
+        this.engine.remoteState(message.state);
         break;
       case "operation_notification":
         this.notifyOperation(
