@@ -176,7 +176,7 @@ CHANNEL_LAYERS = {
     }
 }
 
-# 在室情報（streamer/presence.py。参加者・ホスト・再生中の話）。DB 2 を使う。
+# 在室情報と再生状態（streamer/presence.py。参加者・ホスト・タイムライン）。DB 2 を使う。
 # 消えてよい値ではないので、Redis に maxmemory を付けるなら noeviction のままにする。
 PRESENCE_REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/2"
 
