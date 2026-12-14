@@ -44,8 +44,7 @@ services:
     image: node:26-alpine
     # ロックファイルがルートにあるので、リポジトリ全体をマウントする。
     working_dir: /app/frontend
-    env_file:
-      - ./.env.dev
+    # 接続先（NEXT_PUBLIC_*）は next dev が frontend/.env.development から読む。
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
     volumes:

@@ -81,7 +81,7 @@ compose.yml            nginx · django · frontend · postgres · redis（backup
 compose.override.yml   dev（既定。frontend は pnpm dev）
 compose.loadtest.yml   k6（loadtest profile）
 .env.global            全サービス共通の env
-.env.dev               開発環境の env（DEBUG / MY_DOMAIN / NEXT_PUBLIC_*）
+.env.dev               開発環境の env（DEBUG / MY_DOMAIN / backup profile の開発用の鍵）
 nginx/                 nginx の設定
 postgres/              dev の PostgreSQL のデータ置き場（data19/。git には入れない）
 ```
