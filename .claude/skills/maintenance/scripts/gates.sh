@@ -267,7 +267,7 @@ nginx_test() {
   cp -R "$ROOT/nginx/." "$dir/"
   rm -f "$dir"/conf.d/*.conf # dev のスタックが展開した古い conf.d/ は使わない
   docker run --rm \
-    -e MY_DOMAIN=localhost -e DJANGO_UPSTREAM=127.0.0.1:8000 -e FRONTEND_UPSTREAM=127.0.0.1:3000 \
+    -e DJANGO_UPSTREAM=127.0.0.1:8000 -e FRONTEND_UPSTREAM=127.0.0.1:3000 \
     -v "$dir:/etc/nginx" \
     "$image" nginx -t
   rc=$?

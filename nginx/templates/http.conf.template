@@ -1,4 +1,4 @@
-# envsubst で ${MY_DOMAIN} ${DJANGO_UPSTREAM} ${FRONTEND_UPSTREAM} を埋める（.env.global / .env.dev）。
+# envsubst で ${DJANGO_UPSTREAM} ${FRONTEND_UPSTREAM} を埋める（.env.global）。
 # 訪問者ごとの上限（WebSocket の同時接続数と張り直しの頻度、REST API の頻度）。キーは Cloudflare が
 # 付ける CF-Connecting-IP（nginx へは cloudflared とクラスタ内からしか届かない前提。backend の
 # d_party/client_ip.py と同じ）。ヘッダーが無いリクエスト（クラスタ内 · dev）はキーが空になり、
@@ -8,7 +8,7 @@
 # アドレスごとに数えると、その中でアドレスを替えるだけで上限を逃れられる。/56 は先頭の 3 グループと
 # 4 つ目のグループの上位 8 bit（4 つ目が 3〜4 桁なら下 2 桁を落とす · 1〜2 桁か省略なら 0）。
 # 先頭の 2 グループの後が「::」なら、3 · 4 つ目は 0。それより前で省いた形と IPv4 はそのまま数える。
-# envsubst が埋めるのは定義された env の名前（${MY_DOMAIN} など）だけ。ここで使う変数の名前は env と重ねない。
+# envsubst が埋めるのは定義された env の名前（${DJANGO_UPSTREAM} など）だけ。ここで使う変数の名前は env と重ねない。
 map $http_cf_connecting_ip $client_key {
     default $http_cf_connecting_ip;
     ""      "";
@@ -30,8 +30,8 @@ upstream frontend_server {
 }
 
 server {
+    # server はこれ 1 つ（default）なので、どのホスト名もここで受ける。server_name は置かない。
     listen 80 default;
-    server_name ${MY_DOMAIN} www.${MY_DOMAIN};
 
     keepalive_timeout 10;
 

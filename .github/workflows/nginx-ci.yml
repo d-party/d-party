@@ -20,10 +20,9 @@ concurrency:
 permissions:
   contents: read
 
-# テンプレートが参照する env（compose では .env.global / .env.dev が渡す）。entrypoint の envsubst は
+# テンプレートが参照する env（compose では .env.global が渡す）。entrypoint の envsubst は
 # 定義された env だけを置き換えるので、$host などの nginx の変数は残る。
 env:
-  MY_DOMAIN: localhost
   DJANGO_UPSTREAM: 127.0.0.1:8000
   FRONTEND_UPSTREAM: 127.0.0.1:3000
   # CVE-2026-123007（nginx2shell）の修正版以上に固定する。
@@ -42,7 +41,7 @@ jobs:
       - name: Validate nginx.conf and the template (as compose mounts them)
         run: |
           docker run --rm \
-            -e MY_DOMAIN -e DJANGO_UPSTREAM -e FRONTEND_UPSTREAM \
+            -e DJANGO_UPSTREAM -e FRONTEND_UPSTREAM \
             -v "$PWD/nginx:/etc/nginx" \
             "$NGINX_IMAGE" nginx -t
           # conf.d/ に書けないと entrypoint は展開を黙って飛ばし、nginx.conf だけで通ってしまう。
