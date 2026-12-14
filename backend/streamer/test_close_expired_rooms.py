@@ -14,11 +14,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
 
-from api.views import MAX_STATS_DAYS
-
 from . import presence
 from .factories import AnimeRoomFactory, DmmRoomFactory, enter, pending_reactions, react
-from .management.commands import close_expired_rooms
 from .models import (
     ANIME_STORE,
     DMM_TV,
@@ -278,49 +275,12 @@ def _closed_room(age: datetime.timedelta) -> Room:
 
 
 @pytest.mark.django_db
-class TestPurgingOldRooms:
-    """閉じてから長くたったルームの行は消す（作り続けられても、表が際限なく増えないように）。
+def test_closed_rooms_are_kept_however_old():
+    """閉じたルームの行は、どれだけ古くても消さない（延べ人数の行も残る）。"""
+    old = _closed_room(datetime.timedelta(days=5 * 365))
+    recent = _closed_room(datetime.timedelta(days=1))
 
-    公開の統計は作成日で 1 年さかのぼってルームを数えるので、それより新しい行は消さない。
-    """
+    call_command("close_expired_rooms")
 
-    def test_the_rows_are_kept_longer_than_the_statistics_look_back(self):
-        """残す日数は、統計がさかのぼる日数（``MAX_STATS_DAYS``）より長い。"""
-        assert close_expired_rooms.ROOM_RETENTION_DAYS > MAX_STATS_DAYS
-
-    def test_only_old_closed_rooms_are_deleted(self, caplog):
-        """残す日数より前に作られた、閉じたルームだけを消す（延べ人数の行も一緒に消える）。"""
-        retention = datetime.timedelta(days=close_expired_rooms.ROOM_RETENTION_DAYS)
-        old = _closed_room(retention + datetime.timedelta(days=1))
-        recent = _closed_room(retention - datetime.timedelta(days=1))
-        alive = _make_room(datetime.timedelta(hours=1))
-
-        call_command("close_expired_rooms")
-
-        assert not Room.objects.filter(pk=old.pk).exists()
-        assert not RoomEntryStat.objects.filter(room_id=old.pk).exists()
-        assert Room.objects.filter(pk=recent.pk).exists()
-        assert _is_alive(alive)
-        (record,) = events(caplog, "closed_rooms_purged", LOGGERS)
-        assert (record.rooms, record.days) == (
-            1,
-            close_expired_rooms.ROOM_RETENTION_DAYS,
-        )
-
-    def test_a_run_deletes_a_bounded_number_of_rows(self, monkeypatch):
-        """1 回の実行で消すのは ``PURGE_BATCH_SIZE`` × ``PURGE_MAX_BATCHES`` 行まで。残りは次の実行で消す。"""
-        monkeypatch.setattr(close_expired_rooms, "PURGE_BATCH_SIZE", 2)
-        monkeypatch.setattr(close_expired_rooms, "PURGE_MAX_BATCHES", 2)
-        age = datetime.timedelta(days=close_expired_rooms.ROOM_RETENTION_DAYS + 1)
-        for _ in range(5):
-            _closed_room(age)
-
-        call_command("close_expired_rooms")
-        assert Room.objects.count() == 1
-        call_command("close_expired_rooms")
-        assert Room.objects.count() == 0
-
-    def test_nothing_to_delete_logs_nothing(self, caplog):
-        call_command("close_expired_rooms")
-
-        assert events(caplog, "closed_rooms_purged", LOGGERS) == []
+    assert Room.objects.dead().filter(pk__in=[old.pk, recent.pk]).count() == 2
+    assert RoomEntryStat.objects.filter(room_id=old.pk).count() == 1

@@ -98,8 +98,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   グループにいて、片方の版にしか無い型が届く。Channels の既定では接続が後始末なしに落ちるので、
   `BasePartyConsumer.dispatch` で捨てる）· `connection_refused`（WARNING · `limit`。worker の接続の上限で断った。
   1 分に 1 回まで）· `idle_connection_closed`（ルームにいないまま時間がたった接続を閉じた）· `create_limited`
-  （WARNING。接続元のルームを作る回数の上限で断った。接続元は出さない）· 管理コマンドの `closed_rooms_purged`
-  （`rooms` · `days`。古い閉じたルームの行を消した）。載せるのは
+  （WARNING。接続元のルームを作る回数の上限で断った。接続元は出さない）。載せるのは
   `service`（`Service.key`。`anime_store` / `dmm_tv`）· `room_id` · `user_id`（UUID）と
   件数だけ。`video_operation` · `reaction` · `sync_*` · `operation_notification` は
   1 ルーム N 人で増幅するので記録しない。
@@ -248,7 +247,7 @@ Helm が Service 名 `<release>-django` を渡す）。
     WebSocket に載る `part_id`（文字列）との変換は `Service.to_meta` / `to_part_id` だけが行う。サービスを
     足すときは `ServiceKey` と `Service` を足し、列は増やさない。
   - 続いているルームだけの部分索引（`room_alive_created`。`created_at` · `deleted_at IS NULL`）を持つ。閉じたルームの行は
-    統計のために 1 年以上残る（下の「ルームの寿命」）ので、続いているルームを数える · 探す問い合わせが閉じた行を全部
+    消さずに残し続ける（下の「ルームの寿命」）ので、続いているルームを数える · 探す問い合わせが閉じた行を全部
     読まないようにする。migration 0017 は `AddIndexConcurrently`（作る間もルームの行の書き込みを止めない）。
   - 主キーは UUID（`room_id`）のまま。WebSocket · 在室情報 · ログはこれで引く。`code` は共有 URL
     （`/room?code=`）を短くするための値で、`secrets` で作る base62 の 11 文字（約 65 bit）。UNIQUE 制約で
@@ -499,10 +498,8 @@ Helm が Service 名 `<release>-django` を渡す）。
   在室情報が消えたルーム（作成から 5 分以内は除く）も同じ run で閉じる（`reason` は `presence_lost`）。起動時ではなく
   cron で走らせる（k3s では Helm の CronJob）。閉じたルームは 1 件ずつ `room_closed`（`reason` は
   `expired`）、最後に件数を `expired_rooms_closed` で記録し、配信の失敗は `room_notify_failed`（ERROR）。
-  同じ run で、作成から `ROOM_RETENTION_DAYS`（400 日）を超えた閉じたルームの行を物理削除する（延べ人数の
-  `RoomEntryStat` も消え、常設ルームの `session` は外れる）。公開の統計は作成日で 1 年（`api/views.py` の
-  `MAX_STATS_DAYS`）さかのぼってルームを数えるので、それより長く残す（`test_close_expired_rooms.py` が比べる）。
-  1 回の run で消すのは `PURGE_BATCH_SIZE` × `PURGE_MAX_BATCHES` 行まで（残りは次の run）。消したら `closed_rooms_purged`。
+  閉じたルームの行は消さない（論理削除のまま残し続ける。古くなっても物理削除しない。延べ人数の
+  `RoomEntryStat` も残る）。続いているルームを探す問い合わせは、部分索引 `room_alive_created` で閉じた行を読まない。
 - **管理画面のパスキー**: django-otp-webauthn。パスワードのログインも残している。
   - URL は `/admin/passkey/`。nginx が Django へ流すのは `/admin/` 配下だけなので外へ出さない。
     `urls.py` では `admin.site.urls` より前に置く。
