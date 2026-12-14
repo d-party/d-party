@@ -59,6 +59,17 @@ if not DEBUG:
     # プロトコル）が https のときだけ引き継ぎ、それ以外は自分の $scheme で上書きする。
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# ``manage.py check --deploy`` の指摘のうち、Django の外で決まるもの。Backend / Build が本番の設定
+# （``DEBUG=0``）で警告も落とすので、足すときは、何がその役目を担っているかをここに書く。
+SILENCED_SYSTEM_CHECKS = [
+    # SECURE_HSTS_SECONDS。Django では付けない。HSTS はブラウザに残って取り消せないので、入れるなら
+    # サイト全体（Next.js のページも）に掛かるエッジ（Cloudflare）で決める。いまはどこでも付けていない。
+    "security.W004",
+    # SECURE_SSL_REDIRECT。http → https の転送は Cloudflare のエッジがする。Django に届くのは
+    # クラスタ内の HTTP（nginx · frontend の SSR · probe）で、ここで転送すると内部の呼び出しが壊れる。
+    "security.W008",
+]
+
 
 INSTALLED_APPS = [
     # django.contrib.admin より前に置く。

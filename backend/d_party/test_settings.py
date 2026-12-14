@@ -43,6 +43,8 @@ def test_production_hardening(load_settings):
     assert loaded["SESSION_COOKIE_SECURE"] is True
     assert loaded["CSRF_COOKIE_SECURE"] is True
     assert loaded["SECURE_PROXY_SSL_HEADER"] == ("HTTP_X_FORWARDED_PROTO", "https")
+    # check --deploy で黙らせているのは、エッジ（Cloudflare）で決める HSTS と https への転送だけ。
+    assert loaded["SILENCED_SYSTEM_CHECKS"] == ["security.W004", "security.W008"]
     # axes（ログイン試行のロック）は既定で有効。ユーザー名だけでロックすると、誰でも
     # スタッフを締め出せるので、IP との組で数える。
     assert "AXES_ENABLED" not in loaded
