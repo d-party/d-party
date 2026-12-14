@@ -1,0 +1,17 @@
+# gitleaks の設定（Repo / CI の gitleaks と gates.sh repo が読む）。
+# 既定のルールはそのまま使い、秘密ではないと確かめた値だけを許す。
+#
+# 許すのは値そのもの（regexTarget の既定は secret）。ファイルやルールごと外すと、同じ場所に
+# 本物の鍵を書いたときに素通りする。足すときは、値が何で、なぜ秘密ではないかを書く。
+# 本物の鍵が見つかったら、ここに足す前に鍵を失効させる（履歴からは消えない）。
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 6455 の Sec-WebSocket-Key の見本（\"the sample nonce\" の base64）。dev.sh が WebSocket の upgrade を確かめるのに送る"
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+[[allowlists]]
+description = "履歴にだけ残る .env.dev の BACKUP_CRYPT_PASSWORD。開発用の「d-party-dev-crypt」を rclone obscure に通したもの（rclone reveal で戻る）。暗号化は 1fd65be3 で外した"
+regexes = ['''^8BGYdJjcz0PQT8a7X8jtfE11EQf8r8MwEjDIyDT52Gou$''']
