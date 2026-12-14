@@ -13,8 +13,9 @@ import {
 // disk. The JP glyph set covers anime titles; characters outside it are dropped
 // by `ogSafeTitle`, so the OG images never make a request-time fetch to Google
 // Fonts. `public/` is copied into the standalone runtime image, so
-// `process.cwd()` resolves correctly in dev, `next start`, and the Docker
-// container alike.
+// `process.cwd()` resolves correctly in dev, `next build` (the static OG
+// images), and the standalone `server.js` in the Docker container (it chdirs
+// to its own directory) alike.
 const FONT_DIR = join(process.cwd(), "public", "fonts");
 
 interface OgFont {
