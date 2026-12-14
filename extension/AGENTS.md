@@ -353,6 +353,8 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
 
 ## ビルドと読み込み
 
+`extension/` で走らせる（ルートからは `pnpm --filter d-party-chrome-extension run <script>`）。
+
 ```bash
 pnpm build          # localhost（http / ws）向け → dist/
 pnpm build:prod     # d-party.net（https / wss）向け。manifest から localhost の権限を除く
