@@ -26,7 +26,7 @@ streamer/       同時視聴のコア
   repository.py   consumer が await で呼ぶ永続化（ルームと設定は PostgreSQL、在室者は presence.py）
   playback.py     再生状態（タイムライン）の規則。届いた操作を今の状態へ当てた結果を決める純粋な関数（I/O を持たない）
   testdata/       playback.py の入出力例（`playback_cases.json`）。拡張機能のテスト（偽のサーバー）も同じ例で確かめる
-  presence.py     在室情報（参加者 · ホスト · 再生中の話）· 再生状態 · ルームごとのリアクション数 · エフェクト数。Redis（DB 2）にだけ持つ
+  presence.py     在室情報（参加者 · ホスト）· 再生状態 · ルームごとのリアクション数 · エフェクト数。Redis（DB 2）にだけ持つ
   throttle.py     action ごとの流量の上限（接続ごとのトークンバケット）
   reactions.py    リアクションとエフェクトの集計（ルーム終了時に DailyReactionStat · DailyEffectStat へ加算 · 全サービス合算の種別ごとの累計）
   entries.py      入室数の集計（入室のたびに HourlyEntryStat へ加算 · 全サービス合算の読み出し ·
@@ -219,7 +219,7 @@ Helm が Service 名 `<release>-django` を渡す）。
   choices にしていないので、種類を足しても migration は要らない。
   Redis が再起動すると、続いていたルームの分は統計に入らない。以前の 1 件ずつのテーブル
   （`streamer_animereaction` / `streamer_dmmreaction`）は migration 0010 で集計へ足してから消した。
-- **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホスト · 再生中の話は Redis にだけ持ち、
+- **在室情報（`presence.py`）**: 参加者（表示名 · アイコン）· ホストは Redis にだけ持ち、
   PostgreSQL には書かない（残るのはルームの行 · ルーム設定 · 統計の集計）。以前の参加ユーザーの
   テーブル（`streamer_animeuser` / `streamer_dmmuser`）は migration 0009 で消した。
   - キーはルームごとに `dparty:room:<room_id>:meta` / `:members`（再接続トークンと今の接続も持つ）/ `:order` /

@@ -130,9 +130,8 @@ class TestCreateRoom:
         assert stored.title == "作品"
         assert is_room_code(stored.code)
         assert load_setting(stored) == RoomSetting()
-        # 在室情報（Redis）にもルームが在り、再生中の話はその話。
+        # 在室情報（Redis）にもルームが在る。
         assert presence.room_exists(room.room_id)
-        assert presence.state(room.room_id, user_id="")[1] == part_id
 
 
 class TestRoomCode:

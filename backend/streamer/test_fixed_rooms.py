@@ -1194,7 +1194,7 @@ class TestUrlReissueWithALiveSession:
                 locked.set()
                 release.wait(10)
                 room = AnimeRoomFactory(part_id="3")
-                presence.open_room(room.room_id, "3")
+                presence.open_room(room.room_id)
                 row.session = room
                 row.save(update_fields=["session"])
                 return room.room_id
@@ -1301,7 +1301,7 @@ def test_deleting_closes_a_session_bound_while_waiting_for_the_lock():
             locked.set()
             release.wait(10)
             room = AnimeRoomFactory(part_id="3")
-            presence.open_room(room.room_id, "3")
+            presence.open_room(room.room_id)
             row.session = room
             row.save(update_fields=["session"])
             return room.room_id

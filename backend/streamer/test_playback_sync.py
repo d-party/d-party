@@ -605,7 +605,6 @@ class TestEpisodeChange:
 
         assert result["state"]["part_id"] == after
         assert await _stored_part_id(party.room_id) == after
-        assert presence.state(party.room_id, "nobody")[1] == after
         await party.close()
 
     async def test_a_late_move_from_the_previous_episode_does_not_pull_the_room_back(
@@ -680,7 +679,6 @@ class TestEpisodeChange:
         await repository.follow_part(room)
 
         assert await _stored_part_id(party.room_id) == "3"
-        assert presence.state(room.room_id, "nobody")[1] == "3"
         await party.close()
 
     async def test_the_stored_episode_is_left_alone_while_there_is_no_timeline(self):

@@ -240,7 +240,7 @@ class TestResume:
         await party.host.disconnect(code=SERVER_RESTART)
 
         assert await drain(guest) == []
-        assert presence.state(party.room_id, host_user["user_id"])[0] is True
+        assert presence.is_host(party.room_id, host_user["user_id"]) is True
 
         back = await connect(consumer)
         resumed = await join(
@@ -431,7 +431,7 @@ class TestHostOnEntry:
         late_joined = await join(late, party.room_id, user_name="late")
 
         assert late_joined["user"]["is_host"] is False
-        assert presence.state(party.room_id, party.created["user"]["user_id"])[0]
+        assert presence.is_host(party.room_id, party.created["user"]["user_id"])
         assert events(caplog, "host_changed") == []
         assert _server_messages(await drain(guest)) == []
 
@@ -439,7 +439,7 @@ class TestHostOnEntry:
 
         assert _server_messages(await drain(guest)) == [HOST_CHANGE]
         assert _server_messages(await drain(late)) == []
-        assert presence.state(party.room_id, party.joined[0]["user"]["user_id"])[0]
+        assert presence.is_host(party.room_id, party.joined[0]["user"]["user_id"])
         await disconnect(guest, late)
 
     async def test_whoever_enters_a_room_left_without_a_host_becomes_the_host(
@@ -485,7 +485,7 @@ class TestHostOnEntry:
         late_joined = await join(late, party.room_id, user_name="late")
 
         assert late_joined["user"]["is_host"] is False
-        assert presence.state(party.room_id, party.joined[0]["user"]["user_id"])[0]
+        assert presence.is_host(party.room_id, party.joined[0]["user"]["user_id"])
         assert _server_messages(await drain(guest)) == [HOST_CHANGE]
         assert _server_messages(await drain(late)) == []
         # 抜けた（ことにした）元のホストの接続へも届かない。

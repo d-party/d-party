@@ -40,7 +40,7 @@ class _RoomFactory(factory.django.DjangoModelFactory):
     @factory.post_generation
     def open(obj: Room, create, extracted, **kwargs):  # noqa: A003, N805 - factory_boy の流儀
         if create and extracted is not False:
-            presence.open_room(obj.room_id, obj.part_id)
+            presence.open_room(obj.room_id)
 
 
 def enter(

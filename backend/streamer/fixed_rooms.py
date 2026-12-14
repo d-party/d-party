@@ -334,7 +334,7 @@ def load(
         previous = live_session(fixed)
         part_id = episode.service.to_part_id(episode.meta)
         room = insert_room(episode.service, part_id, episode.title)
-        presence.open_room(room.room_id, part_id)
+        presence.open_room(room.room_id)
         _start(fixed, room, episode)
     return fixed, room, previous
 
@@ -360,7 +360,7 @@ def resume(code: object) -> tuple[Room, bool] | None:
             raise NothingToResumeError
         part_id = service.to_part_id(fixed.bookmark_meta)
         room = insert_room(service, part_id, fixed.bookmark_title)
-        presence.open_room(room.room_id, part_id)
+        presence.open_room(room.room_id)
         now_ms = presence.server_time()
         presence.start_playback(
             room.room_id,
