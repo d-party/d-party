@@ -26,10 +26,6 @@ export class ChromeStorageSettingsRepository {
         stored[STORAGE_KEYS.autoAnotherTab],
         DEFAULT_SETTINGS.autoAnotherTab,
       ),
-      autoUserNameDecision: bool(
-        stored[STORAGE_KEYS.autoUserNameDecision],
-        DEFAULT_SETTINGS.autoUserNameDecision,
-      ),
       enablePictureInPicture: bool(
         stored[STORAGE_KEYS.enablePictureInPicture],
         DEFAULT_SETTINGS.enablePictureInPicture,
