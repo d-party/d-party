@@ -22,7 +22,6 @@
   "permissions": ["storage", "scripting"],
   "host_permissions": [
     "https://animestore.docomo.ne.jp/*",
-    "https://anime.dmkt-sp.jp/*",
     "https://tv.dmm.com/*",
     "https://d-party.net/*",
     "https://d-party.u-not.app/*",
@@ -30,21 +29,14 @@
   ],
   "content_scripts": [
     {
-      "matches": [
-        "https://animestore.docomo.ne.jp/animestore/sc_d_pc?*",
-        "https://anime.dmkt-sp.jp/animestore/sc_d_pc?*"
-      ],
+      "matches": ["https://animestore.docomo.ne.jp/animestore/sc_d_pc?*"],
       "js": ["js/content-party.js"],
       "css": ["css/player.css", "css/style.css"]
     },
     {
-      "matches": [
-        "https://animestore.docomo.ne.jp/animestore/*",
-        "https://anime.dmkt-sp.jp/animestore/*"
-      ],
+      "matches": ["https://animestore.docomo.ne.jp/animestore/*"],
       "exclude_matches": [
-        "https://animestore.docomo.ne.jp/animestore/sc_d_pc?*",
-        "https://anime.dmkt-sp.jp/animestore/sc_d_pc?*"
+        "https://animestore.docomo.ne.jp/animestore/sc_d_pc?*"
       ],
       "js": ["js/content-store.js"],
       "css": ["css/style.css"]
@@ -61,8 +53,7 @@
         "https://d-party.u-not.app/room?*",
         "http://localhost/room?*"
       ],
-      "js": ["js/content-version.js"],
-      "css": ["css/style.css"]
+      "js": ["js/content-version.js"]
     },
     {
       "matches": ["https://tv.dmm.com/*"],
@@ -73,10 +64,7 @@
   "web_accessible_resources": [
     {
       "resources": ["js/sidebar-style.css"],
-      "matches": [
-        "https://animestore.docomo.ne.jp/*",
-        "https://anime.dmkt-sp.jp/*"
-      ]
+      "matches": ["https://animestore.docomo.ne.jp/*"]
     },
     {
       "resources": ["js/sidebar-style.css"],

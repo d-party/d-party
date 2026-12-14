@@ -152,14 +152,14 @@ Only code packaged with the extension is executed; no remote code is fetched or 
 ### ホスト権限
 
 ```text
-・animestore.docomo.ne.jp / anime.dmkt-sp.jp：dアニメストアのページに同時視聴のボタン・サイドバー・リアクションを表示し、プレイヤーの再生状態の取得と操作（再生・一時停止・シーク・再生速度）を行うため。
+・animestore.docomo.ne.jp：dアニメストアのページに同時視聴のボタン・サイドバー・リアクションを表示し、プレイヤーの再生状態の取得と操作（再生・一時停止・シーク・再生速度）を行うため。
 ・tv.dmm.com：DMM TV のページに同時視聴のボタン・サイドバー・リアクションを表示し、プレイヤーの再生状態の取得と操作を行うため。
 ・d-party.net：招待リンク（ロビーページ）で拡張機能の有無とバージョンを確認し、正しいプレイヤーへ案内するため。
 ・d-party.u-not.app：今後予定しているサイトの移転先です。移転後のロビーページで、同じバージョン確認を行うため。
 ```
 
 ```text
-- animestore.docomo.ne.jp / anime.dmkt-sp.jp: to show the watch-party button, sidebar and reactions on d Anime Store pages, and to read and control the player's playback state (play, pause, seek, playback rate).
+- animestore.docomo.ne.jp: to show the watch-party button, sidebar and reactions on d Anime Store pages, and to read and control the player's playback state (play, pause, seek, playback rate).
 - tv.dmm.com: to show the watch-party button, sidebar and reactions on DMM TV pages, and to read and control the player's playback state.
 - d-party.net: on invite links (lobby pages), to check that the extension is installed and which version it is, and to send the user to the right player.
 - d-party.u-not.app: the planned new domain of the site; the lobby pages there will run the same version check after the move.
