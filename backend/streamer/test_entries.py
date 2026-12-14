@@ -28,6 +28,7 @@ from .factories import (
     effect_stats,
     enter,
     is_in_room,
+    leave_room,
     react,
     reaction_stats,
     send_effect,
@@ -326,7 +327,7 @@ class TestRoomEntries:
         """閉じたルームの延べ人数は DB に残る。退室した人も数える。"""
         room = AnimeRoomFactory()
         enter(room, is_host=True)
-        presence.remove_member(room.room_id, enter(room).user_id)
+        leave_room(room.room_id, enter(room).user_id)
 
         assert repository.close_room_now(room.room_id) is True
 

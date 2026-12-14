@@ -14,8 +14,14 @@ from d_party.dashboard import (
     dashboard_callback,
     environment_callback,
 )
-from streamer import fixed_rooms, presence
-from streamer.factories import AnimeRoomFactory, DmmRoomFactory, enter, react
+from streamer import fixed_rooms
+from streamer.factories import (
+    AnimeRoomFactory,
+    DmmRoomFactory,
+    enter,
+    leave_room,
+    react,
+)
 from streamer.fixed_rooms import Episode
 from streamer.models import ANIME_STORE, DailyReactionStat, FixedRoom, Room
 
@@ -89,7 +95,7 @@ def test_dashboard_cards_count_alive_rooms_and_users():
     room = AnimeRoomFactory()
     enter(room)
     left = enter(room)
-    presence.remove_member(room.room_id, left.user_id)
+    leave_room(room.room_id, left.user_id)
     AnimeRoomFactory().delete()
     yesterday = AnimeRoomFactory()
     Room.objects.filter(pk=yesterday.pk).update(
@@ -123,7 +129,7 @@ def test_dashboard_cards_count_every_service_with_a_breakdown():
     enter(dmm_room)
     enter(dmm_room)
     left = enter(dmm_room)
-    presence.remove_member(dmm_room.room_id, left.user_id)
+    leave_room(dmm_room.room_id, left.user_id)
     DmmRoomFactory().delete()
 
     context = dashboard_callback(None, {})

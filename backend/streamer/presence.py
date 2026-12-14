@@ -232,22 +232,17 @@ def list_members(room_id: object) -> list[dict]:
 
 
 def _is_current(
-    pipe: redis.client.Pipeline, members: str, user_id: str, conn: str | None
+    pipe: redis.client.Pipeline, members: str, user_id: str, conn: str
 ) -> bool:
-    """``user_id`` が在室していて、今の接続が ``conn`` か（``conn`` が ``None`` なら接続は問わない）。"""
+    """``user_id`` が在室していて、今の接続が ``conn`` か。"""
     profile = pipe.hget(members, user_id)
-    return profile is not None and (
-        conn is None or json.loads(str(profile)).get("conn") == conn
-    )
+    return profile is not None and json.loads(str(profile)).get("conn") == conn
 
 
-def remove_member(
-    room_id: object, user_id: object, conn: str | None = None
-) -> int | None:
-    """退室させ、残った在室人数を返す。
+def remove_member(room_id: object, user_id: object, conn: str) -> int | None:
+    """``conn`` が今の接続なら退室させ、残った在室人数を返す。
 
-    ``conn`` を渡すと、その接続が今の接続のときだけ退室させる。再接続に取って代わられた
-    古い接続の後始末なら何もせず ``None``。
+    再接続に取って代わられた古い接続の後始末なら、何もせず ``None``。
     """
     _, members, order = _keys(room_id)
     user_id = str(user_id)

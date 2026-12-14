@@ -31,6 +31,7 @@ from .factories import (
     anyone_in_any_room,
     enter,
     is_in_any_room,
+    leave_room,
     pending_effects,
     pending_reactions,
     react,
@@ -170,7 +171,7 @@ def _hand_over_quietly(party: Party) -> None:
     別の接続（別のワーカー）の委譲に選ばれ、``host_change`` がまだ届いていない接続を作る。
     選ばれたゲストの接続の手元の ``is_host`` は ``False`` のまま。
     """
-    presence.remove_member(party.room_id, party.created["user"]["user_id"])
+    leave_room(party.room_id, party.created["user"]["user_id"])
     promoted = presence.promote_next_host(party.room_id)
     assert str(promoted) == party.joined[0]["user"]["user_id"]
 
