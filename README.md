@@ -43,14 +43,14 @@
 | streamer/models.py                                      |      135 |        0 |        0 |        0 |    100% |           |
 | streamer/notify.py                                      |       11 |        0 |        0 |        0 |    100% |           |
 | streamer/playback.py                                    |      135 |        0 |       46 |        0 |    100% |           |
-| streamer/presence.py                                    |      270 |        0 |       48 |        0 |    100% |           |
+| streamer/presence.py                                    |      264 |        0 |       48 |        0 |    100% |           |
 | streamer/reactions.py                                   |       33 |        0 |        8 |        0 |    100% |           |
-| streamer/repository.py                                  |      196 |        0 |       18 |        0 |    100% |           |
+| streamer/repository.py                                  |      194 |        0 |       18 |        0 |    100% |           |
 | streamer/routing.py                                     |        3 |        0 |        0 |        0 |    100% |           |
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **3212** |    **1** |  **612** |    **1** | **99%** |           |
+| **TOTAL**                                               | **3204** |    **1** |  **612** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
