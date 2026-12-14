@@ -6,7 +6,8 @@ import sys
 
 
 def main():
-    # env はコンテナに渡されたもの（compose の env_file / k8s の env）だけを読む。
+    # env はプロセスの環境変数だけを読む（ファイルは読まない）。compose の env_file · k8s の env ·
+    # CI / gates.sh の export が与える。
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "d_party.settings")
     try:
         from django.core.management import execute_from_command_line
