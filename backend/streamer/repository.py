@@ -1,6 +1,6 @@
 """ルーム・参加者・設定の保存。consumer（イベントループ）から ``await`` で呼ぶ。
 
-ルームの行（ルーム設定もこの行の列）・統計は PostgreSQL、在室情報（参加者・ホスト・再生中の話）は
+ルームの行（ルーム設定もこの行の列）・統計は PostgreSQL、在室情報（参加者・ホスト）と再生状態は
 Redis（``presence.py``）に持つ。再生操作のたびに読むのは Redis だけにする。
 
 PostgreSQL に触る関数は ``database_sync_to_async``（DB 用の 1 本のスレッド）、Redis にしか
@@ -68,7 +68,7 @@ def create_room(service: Service, *, part_id: str, title: str) -> Room:
     """ルームを作る（設定は既定値）。作った人は、続けて ``add_user(is_host=True)`` で入れる。"""
     room = insert_room(service, part_id, title)
     # ここで落ちると在室情報の無いルームが残るが、close_expired_rooms が閉じる。
-    presence.open_room(room.room_id, part_id)
+    presence.open_room(room.room_id)
     return room
 
 
@@ -228,13 +228,12 @@ def find_alive_room(room_id: str) -> Room | None:
 
 
 @_redis_only
-def refresh(user: Member) -> str:
-    """他の接続が変えうる値を読み直す。ホストかどうかを ``user`` へ入れ、再生中の話を返す。
+def refresh(user: Member) -> None:
+    """他の接続が変えうる値（ホストかどうか）を読み直して ``user`` へ入れる。
 
     在室情報が消えていたら ``presence.RoomLostError``。
     """
-    user.is_host, part_id = presence.state(user.room_id, user.user_id)
-    return part_id
+    user.is_host = presence.is_host(user.room_id, user.user_id)
 
 
 @_redis_only
@@ -298,7 +297,6 @@ def follow_part(room: Room) -> None:
         room.meta = service_of(room).to_meta(state.part_id)
         # 接続ごとに持つ古い行で他のカラムを上書きしない。
         room.save(update_fields=["meta", "updated_at"])
-        presence.set_part_id(room.room_id, state.part_id)
         _guarded(
             service_of(room),
             room.room_id,

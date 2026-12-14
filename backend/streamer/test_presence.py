@@ -41,7 +41,7 @@ def _member(room_id, name="user", *, is_host=False) -> Member:
 def _room() -> uuid.UUID:
     """開いた（目印のある）空のルーム。"""
     room_id = uuid.uuid4()
-    presence.open_room(room_id, "1")
+    presence.open_room(room_id)
     return room_id
 
 
@@ -89,22 +89,21 @@ class TestRoom:
         room_id = uuid.uuid4()
         assert presence.room_exists(room_id) is False
 
-        presence.open_room(room_id, "1")
+        presence.open_room(room_id)
         assert presence.room_exists(room_id) is True
 
         presence.close_room(room_id)
         assert presence.room_exists(room_id) is False
 
-    def test_state_of_a_room_that_is_not_here_raises(self):
+    def test_reading_the_host_of_a_room_that_is_not_here_raises(self):
         """目印の無いルームを読むと ``RoomLostError``（Redis の再起動で消えた · もう閉じた）。"""
         with pytest.raises(RoomLostError):
-            presence.state(uuid.uuid4(), uuid.uuid4())
+            presence.is_host(uuid.uuid4(), uuid.uuid4())
 
     def test_closing_a_room_removes_everything_of_the_room(self):
         """閉じると、在室者 · 再生状態 · 数えていたリアクションとエフェクトまで、ルームのキーを残さない。"""
         room_id = _room()
         presence.add_member(_member(room_id, is_host=True))
-        presence.set_part_id(room_id, "2")
         presence.count_reaction(room_id, DAY, "S")
         presence.count_effect(room_id, DAY, "fireworks")
         _apply(room_id, _playing())
@@ -159,16 +158,15 @@ class TestMembers:
 
         assert set(listed) == {"user_id", "user_name", "user_icon", "is_host"}
 
-    def test_state_tells_the_host_and_the_part_being_played(self):
-        """``state`` は、その人がホストかと、再生中の話を返す。"""
+    def test_is_host_tells_whether_the_member_is_the_host(self):
+        """``is_host`` は、その人がホストかを返す。"""
         room_id = _room()
         host, guest = _member(room_id, is_host=True), _member(room_id)
         presence.add_member(host)
         presence.add_member(guest)
-        presence.set_part_id(room_id, "2")
 
-        assert presence.state(room_id, host.user_id) == (True, "2")
-        assert presence.state(room_id, guest.user_id) == (False, "2")
+        assert presence.is_host(room_id, host.user_id) is True
+        assert presence.is_host(room_id, guest.user_id) is False
 
     def test_removing_a_member_reports_who_is_left(self):
         """退室は残った人数を返し、もういない人の退室は ``None``（後始末を 2 回しない）。"""
@@ -235,8 +233,8 @@ class TestHost:
         presence.remove_member(room_id, host.user_id)
 
         assert presence.promote_next_host(room_id) == second.user_id
-        assert presence.state(room_id, second.user_id)[0] is True
-        assert presence.state(room_id, third.user_id)[0] is False
+        assert presence.is_host(room_id, second.user_id) is True
+        assert presence.is_host(room_id, third.user_id) is False
 
     def test_nobody_is_promoted_in_an_empty_room(self):
         """誰もいなければ委譲しない。"""
@@ -262,7 +260,7 @@ class TestHost:
         monkeypatch.setattr(pipeline_class, "multi", multi)
 
         assert presence.promote_next_host(room_id) == staying.user_id
-        assert presence.state(room_id, staying.user_id)[0] is True
+        assert presence.is_host(room_id, staying.user_id) is True
 
     def test_the_host_goes_to_someone_present_before_someone_away(self):
         """離席していない人を、先に入った離席者より優先する。全員が離席なら最も早く入った人。"""
@@ -295,7 +293,7 @@ class TestHost:
         _enter(room_id)
 
         assert presence.ensure_host(room_id) is None
-        assert presence.state(room_id, back.user_id)[0] is True
+        assert presence.is_host(room_id, back.user_id) is True
 
     def test_an_away_host_stays_the_host_for_those_who_enter(self):
         """ホストが離席している間に入った人はホストにならない（委譲は猶予が切れたとき）。"""
@@ -305,8 +303,8 @@ class TestHost:
         late = _enter(room_id, "late", conn="conn-2")
 
         assert presence.ensure_host(room_id) is None
-        assert presence.state(room_id, host.user_id)[0] is True
-        assert presence.state(room_id, late.user_id)[0] is False
+        assert presence.is_host(room_id, host.user_id) is True
+        assert presence.is_host(room_id, late.user_id) is False
 
     def test_entering_before_the_host_is_handed_over_picks_the_same_host(self):
         """ホストが抜けてから委譲されるまでの間に入った人ではなく、委譲と同じ人を選ぶ。"""
@@ -682,7 +680,6 @@ class TestExpiry:
         room_id = _room()
         host = _member(room_id, is_host=True)
         presence.add_member(host, "conn-1")
-        presence.set_part_id(room_id, "2")
         presence.count_reaction(room_id, DAY, "S")
         presence.count_effect(room_id, DAY, "fireworks")
         start(room_id, _playing())
@@ -699,21 +696,12 @@ class TestExpiry:
         """期限は、ルームの寿命（作成から 24 時間 · 毎時の cron で閉じる）より長い。"""
         assert ROOM_TTL > (DEFAULT_MAX_AGE_HOURS + 1) * 60 * 60
 
-    @pytest.mark.parametrize(
-        "write",
-        [
-            pytest.param(lambda room_id: presence.set_part_id(room_id, "2"), id="part"),
-            pytest.param(
-                lambda room_id: presence.add_member(_member(room_id)), id="member"
-            ),
-        ],
-    )
-    def test_a_write_after_closing_does_not_leave_a_key_forever(self, write):
-        """閉じた後に届いた書き込みで作り直されたキーにも期限があり、ルームは戻らない。"""
+    def test_a_write_after_closing_does_not_leave_a_key_forever(self):
+        """閉じた後に届いた入室で作り直されたキーにも期限があり、ルームは戻らない。"""
         room_id = _room()
         presence.close_room(room_id)
 
-        write(room_id)
+        presence.add_member(_member(room_id))
 
         keys = _room_keys(room_id)
         assert keys

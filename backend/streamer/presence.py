@@ -1,11 +1,11 @@
-"""在室情報（参加者・ホスト・再生中の話）。接続が続く間だけの値なので Redis に持つ。
+"""在室情報（参加者・ホスト）と再生状態。接続が続く間だけの値なので Redis に持つ。
 
 PostgreSQL に残るのはルームの行・ルーム設定・統計の集計だけで、参加者の名前はここ
 （メモリ上）にしか置かない。ルームごとに 6 つのキーを持つ。
 
 * ``…:meta``    hash。``alive``（ルームがここに在る目印）· ``host``（ホストの user_id）·
-  ``part_id``（再生中の話）· ``seq``（入室順の採番。新しい参加者が入るたびに進み、再接続では
-  進まないので、ルームに入った延べ人数でもある。ルームが終わるときに ``entries.py`` へ移す）
+  ``seq``（入室順の採番。新しい参加者が入るたびに進み、再接続では進まないので、ルームに
+  入った延べ人数でもある。ルームが終わるときに ``entries.py`` へ移す）
 * ``…:members`` hash。user_id → ``{"user_name", "user_icon", "token", "conn"}`` の JSON。
   ``token`` は本人にだけ渡す再接続用の秘密値、``conn`` は今つながっている接続（channel 名）
 * ``…:order``   sorted set。user_id を入室順に並べる
@@ -114,11 +114,11 @@ def _keys(room_id: object) -> tuple[str, str, str]:
     return _meta(room_id), _members(room_id), _order(room_id)
 
 
-def open_room(room_id: object, part_id: str) -> None:
+def open_room(room_id: object) -> None:
     """ルームをここに在るものとして印を付ける。"""
     meta = _meta(room_id)
     with _client().pipeline() as pipe:
-        pipe.hset(meta, mapping={"alive": "1", "part_id": part_id})
+        pipe.hset(meta, "alive", "1")
         pipe.expire(meta, ROOM_TTL_SECONDS)
         pipe.execute()
 
@@ -184,21 +184,12 @@ def add_member(member: Member, conn: str = "") -> None:
         pipe.execute()
 
 
-def state(room_id: object, user_id: object) -> tuple[bool, str]:
-    """``(user_id がホストか, 再生中の話)``。ルームがここに無ければ ``RoomLostError``。"""
-    alive, host, part_id = _client().hmget(_meta(room_id), "alive", "host", "part_id")
+def is_host(room_id: object, user_id: object) -> bool:
+    """``user_id`` がホストか。ルームがここに無ければ ``RoomLostError``。"""
+    alive, host = _client().hmget(_meta(room_id), "alive", "host")
     if alive is None:
         raise RoomLostError(str(room_id))
-    return host == str(user_id), str(part_id or "")
-
-
-def set_part_id(room_id: object, part_id: str) -> None:
-    meta = _meta(room_id)
-    with _client().pipeline() as pipe:
-        pipe.hset(meta, "part_id", part_id)
-        # 閉じた後に届いた書き込みでキーが作り直されても、期限で消えるようにする。
-        pipe.expire(meta, ROOM_TTL_SECONDS)
-        pipe.execute()
+    return host == str(user_id)
 
 
 def list_members(room_id: object) -> list[dict]:
