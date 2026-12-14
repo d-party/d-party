@@ -120,6 +120,12 @@ def send_effect(room: Room, effect_type: str = "fireworks", day=None) -> None:
     presence.count_effect(room.room_id, day or timezone.localdate(), effect_type)
 
 
+def pending_effects(room_id: object) -> int:
+    """``room_id``（ルームの行でもよい）で数えている、まだ統計に入っていないエフェクトの数。"""
+    room_id = getattr(room_id, "room_id", room_id)
+    return sum(presence.effect_counts(room_id).values())
+
+
 def reaction_stats(service: Service):
     """``service`` の日ごとのリアクションの集計（``DailyReactionStat``）の行。"""
     return DailyReactionStat.objects.filter(service=service.key)
@@ -128,9 +134,3 @@ def reaction_stats(service: Service):
 def effect_stats(service: Service):
     """``service`` の日ごとのエフェクトの集計（``DailyEffectStat``）の行。"""
     return DailyEffectStat.objects.filter(service=service.key)
-
-
-def pending_effects(room_id: object) -> int:
-    """``room_id``（ルームの行でもよい）で数えている、まだ統計に入っていないエフェクトの数。"""
-    room_id = getattr(room_id, "room_id", room_id)
-    return sum(presence.effect_counts(room_id).values())
