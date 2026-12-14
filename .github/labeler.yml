@@ -8,6 +8,8 @@ Backend:
   - changed-files:
       - any-glob-to-any-file:
           - "backend/**"
+          # Backend / Build の dockle が読む。
+          - ".dockleignore"
 
 Frontend:
   - changed-files:
@@ -19,6 +21,8 @@ Frontend:
           - "pnpm-lock.yaml"
           - "pnpm-workspace.yaml"
           - "turbo.json"
+          # Frontend / Build のイメージはルートをコンテキストにして組む。
+          - ".dockerignore"
 
 Extension:
   - changed-files:
