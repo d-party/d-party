@@ -6,20 +6,14 @@ import { LOGO_PATH } from "./logo-data";
  * 名前の文字「d-party」は、マークの横に 1 色（白）で書く。ハイフンだけを赤くしたり、`span` で
  * 包んだりしない（ヘッダー · フッター · トップの看板で同じ）。
  *
- * - 文字と並べるときは飾りなので、`title` を渡さない（読み上げない）。
- * - マークだけで名前を伝えるときは `title="d-party"`（`role="img"` と名前が付く）。
+ * いつも名前の文字と並べて使うので、飾りとして読み上げない（`aria-hidden`）。マークだけで名前を
+ * 伝える所を作るなら、`role="img"` と `aria-label="d-party"` を付けられるようにする。
  */
-export function Logo({
-  title,
-  ...props
-}: Omit<React.ComponentProps<"svg">, "viewBox" | "children"> & {
-  title?: string;
-}): React.JSX.Element {
-  const a11y = title
-    ? { role: "img", "aria-label": title }
-    : { "aria-hidden": true as const };
+export function Logo(
+  props: Omit<React.ComponentProps<"svg">, "viewBox" | "children">,
+): React.JSX.Element {
   return (
-    <svg viewBox="0 0 1000 1000" {...a11y} {...props}>
+    <svg viewBox="0 0 1000 1000" aria-hidden {...props}>
       <path fill="#fb2c36" fillRule="evenodd" d={LOGO_PATH} />
     </svg>
   );

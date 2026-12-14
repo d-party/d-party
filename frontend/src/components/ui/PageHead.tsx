@@ -1,5 +1,3 @@
-import { cn } from "@d-party/ui";
-
 /**
  * ページの頭（下位ページの最初）: 小見出し · h1 · リード文 · 再生バーの罫。読み込み時に順に下から現れる
  * （`.enter`。CSS だけで動く）。class は `globals.css` の `.page-head` · `.kicker` · `.page-title` ·
@@ -11,30 +9,22 @@ import { cn } from "@d-party/ui";
  * ```
  *
  * - h1 はページに 1 つ。これがそれになる。
- * - `children` はリード文と罫の間に入る（チップの列など）。
- * - 2 段組みの片側など、外側が幅と左右の余白を持つときは `wrap={false}`。
+ * - `.wrap`（最大 1200px · 左右の余白）で包む。
  */
 export function PageHead({
   kicker,
   title,
   lead,
   rule = true,
-  wrap = true,
-  className,
-  children,
 }: {
   kicker: React.ReactNode;
   title: React.ReactNode;
   lead?: React.ReactNode;
   /** 再生バーの罫（左に赤い区間と白い玉）。Q&A では付けない。 */
   rule?: boolean;
-  /** `.wrap`（最大 1200px · 左右の余白）で包む。 */
-  wrap?: boolean;
-  className?: string;
-  children?: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <div className={cn(wrap && "wrap", "page-head", className)}>
+    <div className="wrap page-head">
       <p className="kicker enter" style={{ animationDelay: "0.1s" }}>
         {kicker}
       </p>
@@ -46,7 +36,6 @@ export function PageHead({
           {lead}
         </p>
       )}
-      {children}
       {rule && <PageRule />}
     </div>
   );

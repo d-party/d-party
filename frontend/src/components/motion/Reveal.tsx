@@ -24,7 +24,7 @@ import { inViewport } from "./offscreen";
  * - 動きを減らす設定では、最初から見えている。
  */
 
-type RevealTag = "div" | "li" | "section" | "p" | "aside";
+type RevealTag = "div" | "li" | "section" | "p";
 
 type RevealProps = {
   children: React.ReactNode;

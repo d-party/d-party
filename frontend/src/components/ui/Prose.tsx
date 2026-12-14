@@ -14,6 +14,7 @@ import { cn } from "@d-party/ui";
  * ```
  *
  * 幅を変えるときは `className`（例: `max-w-[720px]`）。`as` で article · section にもできる。
+ * `data-*` の属性はそのまま要素に付く（利用マニュアルの章の `data-read-body`）。
  */
 export function Prose({
   as: Tag = "div",
@@ -24,8 +25,6 @@ export function Prose({
   as?: "div" | "article" | "section";
   className?: string;
   children: React.ReactNode;
-  id?: string;
-  "aria-labelledby"?: string;
 }): React.JSX.Element {
   return (
     <Tag className={cn("prose", className)} {...rest}>
