@@ -61,6 +61,8 @@ MALFORMED_FRAMES = {
     # Python の json は 4300 桁を超える整数を ValueError にする。
     "huge_integer": {"text": "1" * 5000},
     "unterminated_nesting": {"text": "[" * 50_000},
+    # 上限いっぱいの閉じない入れ子。スタックの大きさによって、json は ValueError か RecursionError を出す。
+    "too_deep_nesting": {"text": "[" * MAX_FRAME_LENGTH},
     "one_over_the_limit": {"text": _padded(MAX_FRAME_LENGTH + 1)},
     # ハンドラへ ``**content`` で展開すると、引数の束縛で TypeError になる。
     "self_key": {"text": '{"action": "user_list", "self": 1}'},
@@ -70,6 +72,24 @@ MALFORMED_FRAMES = {
     "null_action": {"text": '{"action": null}'},
     "binary": {"bytes": b"\x00\x01"},
 }
+
+
+class TestFrameContent:
+    """フレームを action のメッセージとして読む（``consumers._frame_content``）。"""
+
+    def test_a_recursion_error_from_json_is_an_unreadable_frame(self, monkeypatch):
+        """json の ``RecursionError`` も読めないフレームにする。
+
+        スタックの小さい環境では、上限の内の閉じない深い入れ子で起きる（起きるかは環境による）ので、
+        ここでは json に出させて確かめる。
+        """
+
+        def overflow(text):
+            raise RecursionError("Stack overflow while decoding a JSON array")
+
+        monkeypatch.setattr(consumers, "json", SimpleNamespace(loads=overflow))
+
+        assert consumers._frame_content('{"action": "user_list"}') is None
 
 
 class TestMalformedFrames:
