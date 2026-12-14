@@ -170,11 +170,12 @@ UI コンポーネントの Storybook を GitHub Pages で公開しています�
 
 ### 環境変数
 
-compose が読む環境変数は次の env ファイルに分けてあります。どちらも開発用の値で、本番（k3s）の
+compose と `next dev` が読む環境変数は次の env ファイルに分けてあります。どれも開発用の値で、本番（k3s）の
 値は Helm の values と Secret が与えます。
 
 | ファイル | 用途 | 主なキー |
 | --- | --- | --- |
 | `.env.global` | 全サービス共通 | `POSTGRES_*` · `*_UPSTREAM` · `TZ` · `D_ANIME_STORE_DOMAIN` |
-| `.env.dev` | 接続先など | `DEBUG=1` · `MY_DOMAIN=localhost` · `NEXT_PUBLIC_*`（http / ws） |
+| `.env.dev` | 開発環境の設定 | `DEBUG=1` · `MY_DOMAIN=localhost` · backup profile の開発用の鍵 |
+| `frontend/.env.development` | `next dev` の接続先 | `NEXT_PUBLIC_*`（http / ws） |
 
