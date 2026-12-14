@@ -302,10 +302,12 @@ helm_template_prod() {
     --set secret.existingSecret=d-party-secret >/dev/null
 }
 
-# バックアップ（postgres-backup CronJob）は既定で出さない。
+# バックアップ（postgres-backup CronJob）は既定で出さない。出力を受けてから grep する
+# （パイプだと、grep -q が先に終わったときの helm の SIGPIPE で見逃す）。
 helm_template_backup_off() {
-  if helm template d-party infra/helm/d-party \
-    --set secret.existingSecret=d-party-secret | grep -q postgres-backup; then
+  local rendered
+  rendered=$(helm template d-party infra/helm/d-party --set secret.existingSecret=d-party-secret) || return 1
+  if grep -q postgres-backup <<<"$rendered"; then
     echo "既定で backup のリソースが出ている"
     return 1
   fi

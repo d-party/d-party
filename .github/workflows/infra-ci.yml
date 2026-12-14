@@ -51,10 +51,11 @@ jobs:
             --set config.MY_DOMAIN=d-party.example \
             --set secret.existingSecret=d-party-secret > /dev/null
       # バックアップ（postgres-backup CronJob）は既定で出さない。ほかの環境に影響を出さないため。
+      # 出力を受けてから grep する（パイプだと、grep -q が先に終わったときの helm の SIGPIPE で見逃す）。
       - name: helm template (backup is off by default)
         run: |
-          if helm template d-party infra/helm/d-party \
-            --set secret.existingSecret=d-party-secret | grep -q postgres-backup; then
+          rendered=$(helm template d-party infra/helm/d-party --set secret.existingSecret=d-party-secret)
+          if grep -q postgres-backup <<<"$rendered"; then
             echo "既定で backup のリソースが出ている"; exit 1
           fi
       # 有効にしたとき、本番の値（endpoint · bucket · Secret）が 1 つでも空なら render を止める。
