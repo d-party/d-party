@@ -50,17 +50,17 @@ def add_room_entries(room_id: uuid.UUID, count: int) -> None:
         RoomEntryStat.objects.create(room_id=room_id, count=count)
 
 
-def entries_per_day(since: datetime.date | None = None) -> list[dict]:
+def entries_per_day(since: datetime.date) -> list[dict]:
     """``[{"day": date, "count": n}, ...]``。全サービスを合算した日ごとの入室数（日付順）。
 
-    ``since`` 以降、省略時は全期間。入室の無い日は含まない。
+    ``since`` の日（その日を含む）以降。入室の無い日は含まない。
     """
     rows = _since(since).values("date").annotate(total=Sum("count")).order_by("date")
     return [{"day": row["date"], "count": row["total"]} for row in rows]
 
 
-def entries_total(since: datetime.date | None = None) -> int:
-    """全サービスを合算した入室数。``since`` 以降、省略時は全期間。"""
+def entries_total(since: datetime.date) -> int:
+    """全サービスを合算した入室数。``since`` の日（その日を含む）以降。"""
     return _since(since).aggregate(total=Sum("count"))["total"] or 0
 
 
@@ -76,6 +76,5 @@ def entries_by_hour(since: datetime.date) -> tuple[Counter[int], datetime.date |
     return counts, rows.aggregate(first=Min("date"))["first"]
 
 
-def _since(since: datetime.date | None):
-    rows = HourlyEntryStat.objects.all()
-    return rows if since is None else rows.filter(date__gte=since)
+def _since(since: datetime.date):
+    return HourlyEntryStat.objects.filter(date__gte=since)

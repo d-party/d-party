@@ -136,20 +136,14 @@ def _rooms_per_day(since: datetime.date) -> list[dict]:
     )
 
 
-def _resample_per_day(
-    rows: list[dict], since: datetime.date | None = None
-) -> list[dict]:
-    """Fill gaps so every calendar day up to today has a count.
-
-    The series starts at ``since`` when given, else at the first row.
-    """
+def _resample_per_day(rows: list[dict], since: datetime.date) -> list[dict]:
+    """Fill gaps so every calendar day from ``since`` up to today has a count."""
     today = timezone.localdate()
     counts = {row["day"]: row["count"] for row in rows}
-    start = since or (rows[0]["day"] if rows else today)
-    span = (max(today, start) - start).days
+    span = (max(today, since) - since).days
     return [
         {"day": day, "count": counts.get(day, 0)}
-        for day in (start + datetime.timedelta(days=n) for n in range(span + 1))
+        for day in (since + datetime.timedelta(days=n) for n in range(span + 1))
     ]
 
 

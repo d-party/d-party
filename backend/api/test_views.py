@@ -338,8 +338,10 @@ def test_paths_per_service_are_gone(client, path):
 
 
 class TestResamplePerDay:
-    def test_without_rows_or_since_returns_today_only(self):
-        assert _resample_per_day([]) == [{"day": timezone.localdate(), "count": 0}]
+    def test_since_today_without_rows_returns_today_only(self):
+        today = timezone.localdate()
+
+        assert _resample_per_day([], today) == [{"day": today, "count": 0}]
 
     def test_since_in_the_future_returns_that_day_only(self):
         tomorrow = timezone.localdate() + datetime.timedelta(days=1)
