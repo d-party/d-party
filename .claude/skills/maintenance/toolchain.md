@@ -21,7 +21,7 @@ SKILL.md §1 の `pins.sh`（どこに何が書いてあるか。食い違いは
 | k6 | `compose.loadtest.yml` | devcontainer |
 | pre-commit のフック | なし | `.pre-commit-config.yaml` の `rev`（`pre-commit autoupdate`） |
 
-`pins.sh` の `floating`（`latest` 指定）· `infra`（`registry:2` · `buildkit:rootless` など、
+`pins.sh` の `floating`（`latest` 指定）· `infra`（migrate の Job の `busybox` など、
 Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`）は、PR を経ずに中身が変わる。CI が理由なく落ち始めたら、まずここを疑う。
 
 ## 2. 何をするか

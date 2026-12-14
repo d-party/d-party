@@ -6,9 +6,8 @@ Raspberry Pi (arm64) の k3s クラスタへ Helm でデプロイし、Argo CD �
 ```
 helm/d-party/   d-party の Helm chart（nginx · django · frontend · postgres · redis · migrate hook
                 · close-expired-rooms CronJob · networkpolicy · priorityclass · ingress（任意））
-platform/       クラスタ共有の基盤（ローカルレジストリと各ノードの registries.yaml）
+platform/       クラスタの立ち上げ手順（ノード OS · k3s · 共有 PriorityClass。d-party 専用ではない）
 cloudflare/     オリジン到達不能時にメンテナンスページを返す Cloudflare Worker（手動で wrangler deploy）
-build/          rootless BuildKit で arm64 ネイティブビルドし、共有レジストリへ push する Job
 argocd/         Argo CD Application の雛形（実体は運用リポジトリ）
 ```
 
@@ -28,7 +27,10 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
   `/var/cache/nginx` · `/tmp` だけ。postgres / redis は公式イメージの uid 999 で直接動かす（root の
   entrypoint が chown して gosu で降りる経路を通らない。既存の PGDATA は uid 999 の所有なのでそのまま開ける）。
   どの Pod も Kubernetes API を使わないので、ServiceAccount のトークンはマウントしない。
-- `platform/` は d-party の持ち物ではない。chart は「既にある共有レジストリ」として参照するだけ。
+- `platform/` は d-party の持ち物ではない（クラスタの立ち上げ手順）。
+- イメージは GHCR だけから取る（`Release` ワークフローが版のタグで push し、argocd-image-updater が書き換える）。
+  クラスタ内のローカルレジストリと BuildKit の Job は廃止した（認証なしで LAN に開いていた。`platform/README.md`）。
+  戻すなら、認証 · 30500 を LAN から閉じるファイアウォール · 削除の無効化 · 変わらないタグで配ることを先に用意する。
 - `SECRET_KEY` / `POSTGRES_PASSWORD` は values に書かず `secret.existingSecret` で渡す。
   `config.MY_DOMAIN` は 1 ドメインのみ。
 - backend イメージは compose と同じものを使い、gunicorn の設定は env で上書きする。

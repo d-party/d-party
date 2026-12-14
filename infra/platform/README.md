@@ -1,42 +1,49 @@
-# infra/platform/ — クラスタ共有基盤（d-party 専用ではない）
+# infra/platform/ — クラスタ共有の基盤（d-party 専用ではない）
 
-ここにあるのは **クラスタに 1 回だけ用意する共有シングルトン**です。d-party 固有では
-なく、**同じ k3s クラスタに同居する他サービスからも共用**されます。
+ここにあるのは、k3s クラスタそのものを立ち上げる手順です。d-party 固有ではなく、**同じ k3s クラスタに
+同居する他サービスにも共通**のものです。
 
-> 🚀 **クラスタをゼロから立ち上げる手順**（ノード OS 準備 → k3s 導入 → ツール →
-> 共有基盤の適用）は [`CLUSTER-BOOTSTRAP.md`](CLUSTER-BOOTSTRAP.md) を参照。初期 2 台 →
-> 後から増強する前提でまとめています。本書（`README.md`）はそのうち**共有レジストリ**の
-> 詳細を担当します。
+> 🚀 **クラスタをゼロから立ち上げる手順**（ノード OS 準備 → k3s 導入 → ツール →（任意で）共有 PriorityClass）は
+> [`CLUSTER-BOOTSTRAP.md`](CLUSTER-BOOTSTRAP.md) を参照。初期 2 台 → 後から増強する前提でまとめています。
 
-| ファイル | 中身 | スコープ |
-|---|---|---|
-| `registry.yaml` | クラスタ内ローカルレジストリ（`registry:2`）＋ `registry` Namespace ＋ NodePort `30500` | クラスタ全体（singleton） |
-| `k3s-registries.yaml` | 各ノードの `/etc/rancher/k3s/registries.yaml`（containerd のミラー設定） | ノード全体（singleton） |
+| ファイル | 中身 |
+|---|---|
+| `CLUSTER-BOOTSTRAP.md` | ノード OS の準備 · k3s の導入 · kubectl / helm · 共有 PriorityClass（任意） |
 
-## なぜ d-party の Helm chart に入れないのか
+## 廃止したもの: クラスタ内ローカルレジストリ
 
-これらは **Namespace 横断・ノードグローバルな資産**で、特定アプリの所有物ではありません。
-d-party の chart（`../helm/d-party`）に同梱すると「d-party を入れないと他サービスが
-ビルド／pull できない」という不健全な依存になります。そのため：
+以前はここに、クラスタ内のローカルレジストリ（`registry.yaml`。`registry:2` · `registry` Namespace ·
+NodePort `30500`）と、各ノードの containerd のミラー設定（`k3s-registries.yaml`）を置いていました。
+`../build/` の BuildKit の Job がクラスタ内でイメージをビルドして、ここへ push する経路です。2026-12 に、
+リポジトリからも本番のクラスタからも取り除きました。
 
-- d-party の **chart はここを所有しない**。`registry.registry.svc.cluster.local:5000` を
-  「既にある共有レジストリ」として **参照するだけ**（`values.*.image.repository`）。
-- ビルド Job（`../build/`）も同様に、この共有レジストリへ **push するだけ**の利用者。
+- 本番はこの経路を使っていませんでした。d-party のイメージは GHCR（`ghcr.io/d-party/{backend,frontend}`。
+  `Release` ワークフローが版のタグで push する）から取っています（[`../README.md` §3.2](../README.md)）。
+- レジストリは認証が無く、削除もでき、NodePort が全ノードの LAN 側に開いていました。LAN の機器から誰でも
+  イメージを上書き · 削除でき、push でノードのディスクを埋められました（セキュリティスキャン F1 / F2）。
 
-## 理想形
+戻すときは、少なくとも次を先に用意してください。
 
-将来サービスが増えるなら、この `platform/` 一式は **別の「クラスタ基盤
-（platform / cluster-bootstrap）リポジトリ」へ切り出す**のが望ましいです。本リポジトリには
-「d-party を動かすのに必要な前提」として暫定的に置いてあります。
+- registry の認証（htpasswd など）と TLS。BuildKit の Job と各ノードの `registries.yaml` に認証情報を渡す
+- ノードのファイアウォールで、30500 を LAN から閉じる（Kubernetes では 1 つの NodePort だけを loopback に
+  限れない。`hostIP: 127.0.0.1` の hostPort で出す方法もある）
+- registry の namespace に、push する Job だけを通す NetworkPolicy
+- `REGISTRY_STORAGE_DELETE_ENABLED` は無効にする
+- `latest` + `pullPolicy: Always` で配らない（変わらないタグか digest で配る）
 
-## 適用（クラスタ初期化時に 1 回だけ）
+### 既存のクラスタでの片付け（本番は 2026-12-14 に実施済み）
 
 ```bash
-# 1) 共有レジストリ
-kubectl apply -f infra/platform/registry.yaml
+# registry を使っている workload が無いことを確かめる（何も出なければよい）
+kubectl get pods,jobs,cronjobs,deploy,sts,ds -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}: {..image}{"\n"}{end}' \
+  | grep -E 'registry\.registry|:30500'
 
-# 2) 全ノードに registries.yaml を配置して k3s 再起動
-sudo cp infra/platform/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
-sudo systemctl restart k3s          # server ノード
-sudo systemctl restart k3s-agent    # agent(worker) ノード
+kubectl delete namespace registry
+# local-path の PV は Retain のことがある。残っていれば PV と、ノード上のデータを消す
+kubectl get pv | grep registry/registry-data
+kubectl delete pv <PV の名前>
+sudo rm -rf /var/lib/rancher/k3s/storage/<PV の名前>_registry_registry-data   # PV が載っていたノードで
 ```
+
+各ノードの `/etc/rancher/k3s/registries.yaml` に残るミラー設定は、使われないだけで害はありません。消すなら
+ファイルを消して `k3s`（server）· `k3s-agent`（agent）を再起動します。
