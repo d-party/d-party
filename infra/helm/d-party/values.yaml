@@ -216,66 +216,6 @@ postgres:
     limits:
       memory: 512Mi
 
-# ── PostgreSQL のバックアップ（CronJob。既定 OFF）─────────────────────────────
-# 毎日 pg_dump -Fc を取り、rclone の crypt で暗号化して S3 互換のストレージへ送る（本番は
-# Cloudflare R2）。処理は files/backup/ のスクリプトで、compose の backup profile と同じもの。
-# 「本番だけ」の値は chart に書かず、Argo CD の Application の valuesObject で渡す。
-# 準備 · 有効にする方法 · 戻す手順は infra/README.md の §3.8。
-backup:
-  enabled: false
-  # 毎日 4:30（timeZone の時刻）。利用が少ない時間。
-  schedule: "30 4 * * *"
-  timeZone: Asia/Tokyo
-  # 固まった Job が concurrencyPolicy: Forbid で以後の回を止め続けないようにする。
-  activeDeadlineSeconds: 1800
-  backoffLimit: 1
-  s3:
-    # rclone の S3 の provider。R2 は Cloudflare（compose の rustfs は Other）。
-    provider: Cloudflare
-    # 本番だけ。例 https://<アカウント ID>.r2.cloudflarestorage.com
-    endpoint: ""
-    # R2 は auto。
-    region: auto
-    # 本番だけ。バケットはユーザーが作る（スクリプトはバケットを作らない）。
-    bucket: ""
-    # バケットの中の置き場。保存先の名前は <prefix>/<DB 名>-<UTC の日時>.dump.bin になる。
-    prefix: d-party/postgres
-  # 本番だけ。S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY · BACKUP_CRYPT_PASSWORD（rclone obscure を
-  # 通した値）を持つ Secret。chart は作らない（手で作る）。
-  existingSecret: ""
-  rclone:
-    image:
-      repository: rclone/rclone
-      # compose.yml の rclone と同じ版にする（Dependabot が上げるのは compose だけ）。
-      tag: "1.76.1"
-      pullPolicy: IfNotPresent
-    # 公式イメージは root で動くので、uid を与えて非 root にする。書き込みは emptyDir の
-    # /tmp（HOME · rclone のキャッシュ）と /work（dump）だけ。
-    securityContext:
-      runAsNonRoot: true
-      runAsUser: 65532
-      runAsGroup: 65532
-      allowPrivilegeEscalation: false
-      readOnlyRootFilesystem: true
-      capabilities:
-        drop: ["ALL"]
-  # pg_dump / pg_restore は postgres.image（サーバーと同じメジャー版）と postgres.securityContext
-  # （uid 999）で動かす。resources は dump · upload と、手で戻す Job の fetch · restore に当てる。
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      memory: 256Mi
-  # 手で戻すときの Job（templates/postgres-restore-job.yaml）。Argo CD の values には入れない。
-  # 戻すときだけ helm template --show-only で描き、kubectl create する（README §3.8）。
-  restore:
-    enabled: false
-    # latest（postgres.auth.database の最新の dump）か、ファイル名（例 d_party-20261213T193000Z.dump）。
-    file: latest
-    # 戻す先の DB。空なら <postgres.auth.database>_restore。無ければ作る。空でない DB には戻さない。
-    database: ""
-
 # ── Redis（Channels レイヤ / キャッシュ。公式イメージ + 自前 StatefulSet）────
 redis:
   image:
@@ -332,7 +272,7 @@ priorityClass:
   stateful:
     name: d-party-stateful
     value: 100000
-  # django / frontend / nginx / migrate / close-expired-rooms / postgres-backup 用（低め）。
+  # django / frontend / nginx / migrate / close-expired-rooms 用（低め）。
   app:
     name: d-party-app
     value: 10000

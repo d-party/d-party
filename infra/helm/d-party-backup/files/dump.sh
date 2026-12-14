@@ -1,6 +1,6 @@
 #!/bin/sh
 # postgres を pg_dump -Fc で作業ディレクトリへ書き出す。postgres のイメージで動かす
-# （サーバーと pg_dump のメジャー版を揃えるため、chart は postgres.image をそのまま使う）。
+# （サーバーとメジャー版を揃える。chart の postgres.image は本体の chart の postgres.image と同じにする）。
 #
 #   読む: PGHOST PGPORT POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB BACKUP_WORK_DIR
 #   書く: $BACKUP_WORK_DIR/<POSTGRES_DB>-<UTC の YYYYmmddTHHMMSSZ>.dump

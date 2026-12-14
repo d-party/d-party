@@ -1,5 +1,5 @@
 # PostgreSQL のバックアップから戻せることを確かめる（compose の backup profile と、R2 の代わりの rustfs）。
-# スクリプト（infra/helm/d-party/files/backup/）は本番の CronJob と同じもの。chart の検査は Infra / CI。
+# スクリプト（infra/helm/d-party-backup/files/）は本番の CronJob と同じもの。chart の検査は Infra / CI。
 name: Backup / CI
 
 on:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - "infra/helm/d-party/files/backup/**"
+      - "infra/helm/d-party-backup/files/**"
       - "infra/scripts/backup-restore-test.sh"
       - "compose.yml"
       - "compose.override.yml"
@@ -16,7 +16,7 @@ on:
       - ".github/workflows/backup-ci.yml"
   pull_request:
     paths:
-      - "infra/helm/d-party/files/backup/**"
+      - "infra/helm/d-party-backup/files/**"
       - "infra/scripts/backup-restore-test.sh"
       - "compose.yml"
       - "compose.override.yml"

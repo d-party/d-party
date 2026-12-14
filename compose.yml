@@ -1,7 +1,7 @@
 x-env_file: &env_file ./.env.global
 
 # ── backup profile（docker compose --profile backup ...）──────────────────────
-# 本番の CronJob と同じスクリプト（infra/helm/d-party/files/backup/）を、本番と同じ uid で回す。
+# 本番の CronJob（infra/helm/d-party-backup）と同じスクリプト（その files/）を、本番と同じ uid で回す。
 # 保存先は R2 の代わりに rustfs。鍵と crypt のパスワードは .env.dev（compose.override.yml が渡す）。
 #   # dump → 暗号化して rustfs へ
 #   docker compose --profile backup up --exit-code-from backup-upload backup-upload
@@ -9,7 +9,7 @@ x-env_file: &env_file ./.env.global
 #   docker compose --profile backup up --exit-code-from backup-restore backup-restore
 # run ではなく up を使う。run は対象の依存の完了（service_completed_successfully）を待たない。
 # 戻せることのテストは infra/scripts/backup-restore-test.sh（Backup / CI）。
-x-backup-scripts: &backup_scripts "./infra/helm/d-party/files/backup:/backup:ro"
+x-backup-scripts: &backup_scripts "./infra/helm/d-party-backup/files:/backup:ro"
 x-backup-pg-env: &backup_pg_env
   BACKUP_WORK_DIR: /work
   PGHOST: postgres

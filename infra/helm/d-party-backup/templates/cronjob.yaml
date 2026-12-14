@@ -1,0 +1,85 @@
+{{- include "d-party-backup.validate" . -}}
+# 毎日 postgres を pg_dump -Fc で取り、rclone の crypt で暗号化して S3 互換のストレージ（本番は
+# Cloudflare R2）へ送る。本番の postgres の PV はノードの local-path にあるので、ノードの外にある
+# コピーはこれだけ。準備と戻す手順は infra/README.md の §3.8。
+#
+# スクリプトは files/（compose の backup profile が同じファイルをマウントする）。initContainer
+# （postgres のイメージ）が dump.sh で emptyDir に dump を書き、コンテナ（rclone のイメージ）が
+# upload.sh で暗号化して送る。どちらも root では動かさない。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "d-party-backup.fullname" . }}
+  labels:
+    {{- include "d-party-backup.labels" . | nindent 4 }}
+data:
+  lib.sh: |
+{{ .Files.Get "files/lib.sh" | indent 4 }}
+  dump.sh: |
+{{ .Files.Get "files/dump.sh" | indent 4 }}
+  upload.sh: |
+{{ .Files.Get "files/upload.sh" | indent 4 }}
+  fetch.sh: |
+{{ .Files.Get "files/fetch.sh" | indent 4 }}
+  restore.sh: |
+{{ .Files.Get "files/restore.sh" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "d-party-backup.fullname" . }}
+  labels:
+    {{- include "d-party-backup.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres-backup
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  {{- with .Values.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  # 前回がまだ走っていたら今回は飛ばす。
+  concurrencyPolicy: Forbid
+  # 定刻にノードが止まっていた回は、1 時間以内に戻れば遅れて走らせる（過ぎたら翌日へ回す）。
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.backoffLimit }}
+      # 固まった Job が Forbid で以後の回を止め続けないようにする。
+      activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "d-party-backup.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: postgres-backup
+        spec:
+          {{- include "d-party-backup.podSpec" . | nindent 10 }}
+          initContainers:
+            # サーバーと同じメジャー版の pg_dump を使う。
+            - name: dump
+              image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+              imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+              securityContext:
+                {{- toYaml .Values.postgres.securityContext | nindent 16 }}
+              command: ["sh", "/backup/dump.sh"]
+              env:
+                {{- include "d-party-backup.pgEnv" . | nindent 16 }}
+              volumeMounts:
+                {{- include "d-party-backup.volumeMounts" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.resources | nindent 16 }}
+          containers:
+            - name: upload
+              image: "{{ .Values.rclone.image.repository }}:{{ .Values.rclone.image.tag }}"
+              imagePullPolicy: {{ .Values.rclone.image.pullPolicy }}
+              securityContext:
+                {{- toYaml .Values.rclone.securityContext | nindent 16 }}
+              command: ["sh", "/backup/upload.sh"]
+              env:
+                {{- include "d-party-backup.rcloneEnv" . | nindent 16 }}
+              volumeMounts:
+                {{- include "d-party-backup.volumeMounts" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.resources | nindent 16 }}
+          volumes:
+            {{- include "d-party-backup.volumes" . | nindent 12 }}

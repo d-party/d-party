@@ -17,9 +17,9 @@ SKILL.md §1 の `pins.sh`（どこに何が書いてあるか。食い違いは
 | npm | — | 固定していない。Node のイメージに同梱の版で、corepack を入れるためだけに使う |
 | uv | `backend/Dockerfile` | なし（setup-uv と devcontainer は最新を取る） |
 | GitHub Actions | `uses:` | `runs-on` · ジョブの `services` のイメージ · `env` に書いたイメージ |
-| PostgreSQL · Redis · nginx | `compose.yml` | `infra/helm/d-party/values.yaml` · ワークフローの `services` · `nginx-ci.yml` の `NGINX_IMAGE` |
+| PostgreSQL · Redis · nginx | `compose.yml` | `infra/helm/d-party/values.yaml` · PostgreSQL は `infra/helm/d-party-backup/values.yaml`（pg_dump）も · ワークフローの `services` · `nginx-ci.yml` の `NGINX_IMAGE` |
 | k6 | `compose.loadtest.yml` | devcontainer |
-| rclone（バックアップ） | `compose.yml` | `infra/helm/d-party/values.yaml` の `backup.rclone.image.tag` |
+| rclone（バックアップ） | `compose.yml` | `infra/helm/d-party-backup/values.yaml` の `rclone.image.tag` |
 | rustfs（開発で R2 の代わり） | `compose.yml` | なし |
 | pre-commit のフック | なし | `.pre-commit-config.yaml` の `rev`（`pre-commit autoupdate`） |
 

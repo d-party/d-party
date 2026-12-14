@@ -10,8 +10,8 @@
 | `frontend-build.yml` | `Frontend / Build` | next build · storybook · イメージ build → 起動 → ページ疎通 · ロビーの DOM 契約（両サービスと probe） | 同上 |
 | `extension-ci.yml` | `Extension / CI` | 生成物の drift · typecheck · lint · test（再生の同期。`node --test`）· license-check | `extension/**` `packages/**` `backend/openapi.json` `backend/streamer/testdata/**`（backend と共有する入出力例）+ workspace 設定 |
 | `extension-build.yml` | `Extension / Build` | build:prod（manifest と `chrome.scripting` の参照先の実在確認。`scripts/verify-extension-bundle.mjs`）· zip · storybook | `extension/**` `packages/**` `backend/openapi.json` + workspace 設定 |
-| `infra-ci.yml` | `Infra / CI` | helm lint · helm template（バックアップの CronJob が既定で出ないこと · 値が欠けたら止まること を含む）· 本番の nginx.conf の `nginx -t` | `infra/**` |
-| `backup-ci.yml` | `Backup / CI` | バックアップから戻せること（compose の backup profile · rustfs。`infra/scripts/backup-restore-test.sh`） | `infra/helm/d-party/files/backup/**` · `infra/scripts/backup-restore-test.sh` · `compose.yml` · `compose.override.yml` · `.env.global` · `.env.dev` |
+| `infra-ci.yml` | `Infra / CI` | helm lint · helm template · バックアップの chart（値が欠けたら止まる · 本体の chart との約束。`infra/scripts/backup-chart-test.sh`）· 本番の nginx.conf の `nginx -t` | `infra/**` |
+| `backup-ci.yml` | `Backup / CI` | バックアップから戻せること（compose の backup profile · rustfs。`infra/scripts/backup-restore-test.sh`） | `infra/helm/d-party-backup/files/**` · `infra/scripts/backup-restore-test.sh` · `compose.yml` · `compose.override.yml` · `.env.global` · `.env.dev` |
 | `nginx-ci.yml` | `WebServer / CI` | nginx テンプレートの構文チェック | `nginx/**` |
 | `repo-ci.yml` | `Repo / CI` | actionlint · shellcheck · yamllint · CodeQL | 全体 |
 | `repo-badge.yml` | `Repo / Badge` | PR が触ったパスからラベル `Backend` `Frontend` `Extension` `Infra` を付け外しする（対応表は `labeler.yml`） | PR 全体 |

@@ -1,9 +1,9 @@
 # shellcheck shell=sh
-# files/backup/ のスクリプトが読む共通の関数。
+# バックアップのスクリプト（infra/helm/d-party-backup/files/）が読む共通の関数。
 #
 # スクリプトは 2 つのイメージで動く。pg_dump / pg_restore は postgres のイメージ（Debian の dash）、
 # rclone は公式の rclone のイメージ（Alpine の busybox sh）。どちらでも動くよう POSIX sh で書く。
-# 本番の CronJob（ConfigMap からマウント）と compose の backup profile（そのままマウント）が
+# 本番の CronJob（chart の ConfigMap からマウント）と compose の backup profile（そのままマウント）が
 # 同じファイルを使う。接続先と鍵はすべて環境変数で受け取り、本番（R2）か開発（rustfs）かで
 # 分岐しない。変わるのは値だけ。
 #
@@ -106,6 +106,12 @@ use_rclone() {
 
   # 設定ファイルを探さず、設定はメモリにだけ持つ（書き込める HOME が無くても動く）。
   export RCLONE_CONFIG=/dev/null
+  # R2 はたまに失敗する。1 回の操作（送る · 取り出す · 一覧）を 30 秒おきに 5 回までやり直し、
+  # その中の HTTP の要求は 20 回までやり直す（既定は 3 回 · 間を空けない · 10 回）。
+  # それでも駄目なら Job が Pod ごとやり直す（chart の backoffLimit）。
+  export RCLONE_RETRIES=5
+  export RCLONE_RETRIES_SLEEP=30s
+  export RCLONE_LOW_LEVEL_RETRIES=20
 
   export RCLONE_CONFIG_STORE_TYPE=s3
   export RCLONE_CONFIG_STORE_PROVIDER="$BACKUP_S3_PROVIDER"

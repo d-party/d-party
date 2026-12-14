@@ -14,7 +14,7 @@
 #   compose   docker compose config（dev · loadtest · backup）
 #   backup    バックアップから戻せること（infra/scripts/backup-restore-test.sh。Backup / CI と同じ）
 #   nginx     compose.yml の nginx イメージでテンプレートを nginx -t にかける
-#   infra     helm lint · helm template
+#   infra     helm lint · helm template（本体とバックアップの chart）
 #   repo      actionlint · shellcheck · yamllint
 #   docker    backend / frontend のイメージをビルドする（数分かかる）
 #
@@ -302,40 +302,6 @@ helm_template_prod() {
     --set secret.existingSecret=d-party-secret >/dev/null
 }
 
-# バックアップ（postgres-backup CronJob）は既定で出さない。出力を受けてから grep する
-# （パイプだと、grep -q が先に終わったときの helm の SIGPIPE で見逃す）。
-helm_template_backup_off() {
-  local rendered
-  rendered=$(helm template d-party infra/helm/d-party --set secret.existingSecret=d-party-secret) || return 1
-  if grep -q postgres-backup <<<"$rendered"; then
-    echo "既定で backup のリソースが出ている"
-    return 1
-  fi
-}
-
-HELM_BACKUP=(--set secret.existingSecret=d-party-secret --set backup.enabled=true
-  --set backup.s3.endpoint=https://account.r2.cloudflarestorage.com
-  --set backup.s3.bucket=d-party-backup --set backup.existingSecret=d-party-backup)
-
-# 有効にしたとき、本番の値（endpoint · bucket · Secret）が 1 つでも空なら render を止める。
-helm_template_backup_rejected() {
-  local key
-  for key in backup.s3.endpoint backup.s3.bucket backup.existingSecret; do
-    if helm template d-party infra/helm/d-party "${HELM_BACKUP[@]}" --set "$key=" >/dev/null 2>&1; then
-      echo "$key が空でも render できてしまう"
-      return 1
-    fi
-  done
-}
-
-# 値が揃えば CronJob と、手で戻す Job が組める。
-helm_template_backup_on() {
-  helm template d-party infra/helm/d-party "${HELM_BACKUP[@]}" \
-    --show-only templates/postgres-backup-cronjob.yaml >/dev/null &&
-    helm template d-party infra/helm/d-party "${HELM_BACKUP[@]}" --set backup.restore.enabled=true \
-      --show-only templates/postgres-restore-job.yaml >/dev/null
-}
-
 gate_infra() {
   if ! have helm; then
     skip "infra: helm" "helm が無い"
@@ -345,14 +311,17 @@ gate_infra() {
   step "infra: helm template (chart-generated secret)" . helm_template_generated_secret
   step "infra: helm template (no secret is rejected)" . helm_template_no_secret_rejected
   step "infra: helm template (existingSecret + domain)" . helm_template_prod
-  step "infra: helm template (backup is off by default)" . helm_template_backup_off
-  step "infra: helm template (backup without required values is rejected)" . helm_template_backup_rejected
-  step "infra: helm template (backup enabled)" . helm_template_backup_on
   if have docker; then
     step "infra: nginx -t (production config)" . infra/scripts/nginx-conf-test.sh
     step "infra: nginx -t (production config, maintenance)" . infra/scripts/nginx-conf-test.sh --set nginx.maintenance.enabled=true
   else
     skip "infra: nginx -t (production config)" "docker が無い"
+  fi
+  # yq が無ければ yq のコンテナで読む。
+  if have yq || have docker; then
+    step "infra: backup chart (lint · template · 本体との約束)" . infra/scripts/backup-chart-test.sh
+  else
+    skip "infra: backup chart (lint · template · 本体との約束)" "yq も docker も無い"
   fi
 }
 
