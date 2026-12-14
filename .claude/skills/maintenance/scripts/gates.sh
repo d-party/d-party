@@ -13,7 +13,7 @@
 #   smoke     frontend を起動して実際にページを叩く（web と同じ実行で回す。ビルドが無ければ FAIL）
 #   compose   docker compose config（dev · loadtest · backup）
 #   backup    バックアップから戻せること（infra/scripts/backup-restore-test.sh。Backup / CI と同じ）
-#   nginx     compose.yml の nginx イメージでテンプレートを nginx -t にかける
+#   nginx     compose.yml の nginx イメージで nginx.conf とテンプレートを nginx -t にかける
 #   infra     helm lint · helm template（本体とバックアップの chart）
 #   repo      actionlint · shellcheck · yamllint
 #   docker    backend / frontend のイメージをビルドする（数分かかる）
@@ -256,25 +256,32 @@ gate_backup() {
 
 # ── nginx ────────────────────────────────────────────────────────────────────
 # WebServer / CI はイメージを固定で持つので、compose の nginx を上げる PR は CI では検査されない。
-# ここでは compose が実際に使うイメージでテンプレートを検査する。
+# ここでは compose が実際に使うイメージで、compose と同じく nginx/ を丸ごと /etc/nginx に載せて
+# 検査する（entrypoint がテンプレートを conf.d/ へ展開してから nginx -t）。作業ツリーの conf.d/ に
+# 書かないよう、写しを載せる。
 nginx_test() {
-  local template=$1 image
+  local image dir rc
   image=$(docker compose config --format json | jq -r '.services.nginx.image')
   echo "image: $image"
-  # shellcheck disable=SC2016
-  # コンテナ内の sh に渡す。$MY_DOMAIN などはここで展開しない。
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/gates-nginx.XXXXXX") || return 1
+  cp -R "$ROOT/nginx/." "$dir/"
+  rm -f "$dir"/conf.d/*.conf # dev のスタックが展開した古い conf.d/ は使わない
   docker run --rm \
     -e MY_DOMAIN=localhost -e DJANGO_UPSTREAM=127.0.0.1:8000 -e FRONTEND_UPSTREAM=127.0.0.1:3000 \
-    -v "$ROOT/$template:/etc/nginx/templates/default.conf.template:ro" \
-    -v "$ROOT/nginx/mime.types:/etc/nginx/mime.types:ro" \
-    --entrypoint sh "$image" -c '
-      envsubst "\$MY_DOMAIN \$DJANGO_UPSTREAM \$FRONTEND_UPSTREAM" \
-        < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
-      nginx -t'
+    -v "$dir:/etc/nginx" \
+    "$image" nginx -t
+  rc=$?
+  # conf.d/ に書けないと entrypoint は展開を黙って飛ばし、nginx.conf だけで通ってしまう。
+  if [ "$rc" -eq 0 ] && [ ! -s "$dir/conf.d/http.conf" ]; then
+    echo "conf.d/http.conf が展開されていない" >&2
+    rc=1
+  fi
+  rm -rf "$dir"
+  return "$rc"
 }
 
 gate_nginx() {
-  step "nginx: template" . nginx_test nginx/templates/http.conf.template
+  step "nginx: nginx.conf + template" . nginx_test
 }
 
 # ── infra ────────────────────────────────────────────────────────────────────
