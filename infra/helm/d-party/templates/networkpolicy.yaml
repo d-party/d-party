@@ -30,7 +30,7 @@ spec:
                 values: ["django", "migrate", "close-expired-rooms"]
       ports:
         - protocol: TCP
-          port: {{ .Values.postgres.service.port }}
+          port: {{ include "d-party.postgres.port" . }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -57,5 +57,5 @@ spec:
                 values: ["django", "close-expired-rooms"]
       ports:
         - protocol: TCP
-          port: {{ .Values.redis.service.port }}
+          port: {{ include "d-party.redis.port" . }}
 {{- end -}}

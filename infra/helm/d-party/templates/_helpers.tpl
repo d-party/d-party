@@ -60,14 +60,21 @@ PriorityClass 名を解決する（stateful / app）。name が空なら何も�
 {{- define "d-party.priorityClassName.app" -}}{{ .Values.priorityClass.app.name }}{{- end -}}
 
 {{/*
+postgres · redis の待ち受けポート。Service は headless（clusterIP: None）で、クライアントは Pod の IP へ
+直接つなぐ（port → targetPort の変換が無い）ので、コンテナのポートそのものを使う。values では変えられない。
+*/}}
+{{- define "d-party.postgres.port" -}}5432{{- end -}}
+{{- define "d-party.redis.port" -}}6379{{- end -}}
+
+{{/*
 backend イメージを使うコンテナ（django / migrate / collectstatic）が読む接続先の env。
-ホストはコンポーネント名から、ポート・ユーザー・DB 名は values から導出する。
+ホストはコンポーネント名から、ユーザー・DB 名は values から導出する。
 */}}
 {{- define "d-party.connectionEnv" -}}
 - name: DATABASE_HOST
   value: {{ include "d-party.postgres.fullname" . | quote }}
 - name: DATABASE_PORT
-  value: {{ .Values.postgres.service.port | quote }}
+  value: {{ include "d-party.postgres.port" . | quote }}
 - name: DATABASE_USER
   value: {{ .Values.postgres.auth.username | quote }}
 - name: POSTGRES_DB
@@ -75,7 +82,7 @@ backend イメージを使うコンテナ（django / migrate / collectstatic）�
 - name: REDIS_HOST
   value: {{ include "d-party.redis.fullname" . | quote }}
 - name: REDIS_PORT
-  value: {{ .Values.redis.service.port | quote }}
+  value: {{ include "d-party.redis.port" . | quote }}
 {{- /* frontend の SSR が BACKEND_INTERNAL_ORIGIN で呼ぶ Service 名。ALLOWED_HOSTS に入れる。 */}}
 - name: DJANGO_INTERNAL_HOST
   value: {{ include "d-party.django.fullname" . | quote }}
