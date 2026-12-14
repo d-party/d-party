@@ -27,7 +27,6 @@
 }
 
 .dparty-btn {
-  --dp-brand: oklch(0.637 0.237 25.331);
   --dp-foreground: oklch(0.32 0 0);
   --dp-ring: oklch(0.637 0.237 25.331);
 

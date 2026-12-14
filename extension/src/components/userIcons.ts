@@ -163,5 +163,3 @@ export const USER_ICONS: Record<string, IconType> = {
   FaCheese,
   FaCookie,
 };
-
-export const USER_ICON_KEYS: string[] = Object.keys(USER_ICONS);
