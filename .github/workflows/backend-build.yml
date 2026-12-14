@@ -7,10 +7,14 @@ on:
       - main
     paths:
       - "backend/**"
+      # Dockle は作業ディレクトリ（リポジトリのルート）の .dockleignore を読む。
+      - ".dockleignore"
       - ".github/workflows/backend-build.yml"
   pull_request:
     paths:
       - "backend/**"
+      # Dockle は作業ディレクトリ（リポジトリのルート）の .dockleignore を読む。
+      - ".dockleignore"
       - ".github/workflows/backend-build.yml"
   workflow_dispatch:
 

@@ -9,6 +9,8 @@ on:
     paths:
       - "infra/helm/d-party-backup/files/**"
       - "infra/scripts/backup-restore-test.sh"
+      # テスト用の DB は compose の django（./backend からビルド）で migrate して作る。
+      - "backend/**"
       - "compose.yml"
       - "compose.override.yml"
       - ".env.global"
@@ -18,6 +20,8 @@ on:
     paths:
       - "infra/helm/d-party-backup/files/**"
       - "infra/scripts/backup-restore-test.sh"
+      # テスト用の DB は compose の django（./backend からビルド）で migrate して作る。
+      - "backend/**"
       - "compose.yml"
       - "compose.override.yml"
       - ".env.global"
