@@ -39,7 +39,6 @@ jobs:
     permissions:
       contents: write
     outputs:
-      num: ${{ steps.version.outputs.num }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
@@ -59,23 +58,23 @@ jobs:
           BUMP_TYPE: ${{ inputs.bump_type }}
         run: |
           set -euo pipefail
-          # バージョンの真実はこのリポジトリのタグ 1 本。
+          # バージョンの真実はこのリポジトリのタグ 1 本。タグが無ければ次の版を決められない。
           LATEST=$(git tag --list 'v*.*.*' | sort -V | tail -n1)
           if [ -z "${LATEST}" ]; then
-            VER="2.3.0"
-          else
-            BASE=${LATEST#v}
-            IFS=. read -r MAJOR MINOR PATCH <<< "${BASE}"
-            case "${BUMP_TYPE}" in
-              major) MAJOR=$((MAJOR+1)); MINOR=0; PATCH=0;;
-              minor) MINOR=$((MINOR+1)); PATCH=0;;
-              patch) PATCH=$((PATCH+1));;
-            esac
-            VER="${MAJOR}.${MINOR}.${PATCH}"
+            echo "::error::no v*.*.* tag found; the next version is derived from the latest tag"
+            exit 1
           fi
+          BASE=${LATEST#v}
+          IFS=. read -r MAJOR MINOR PATCH <<< "${BASE}"
+          case "${BUMP_TYPE}" in
+            major) MAJOR=$((MAJOR+1)); MINOR=0; PATCH=0;;
+            minor) MINOR=$((MINOR+1)); PATCH=0;;
+            patch) PATCH=$((PATCH+1));;
+          esac
+          VER="${MAJOR}.${MINOR}.${PATCH}"
           echo "num=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
-          echo "Releasing v${VER} (from ${LATEST:-<none>})"
+          echo "Releasing v${VER} (from ${LATEST})"
 
       - name: Apply the version to every package
         env:
@@ -276,7 +275,7 @@ jobs:
 
   # ── 3. 拡張機能をビルドして Release に添付し、Chrome Web Store へ ─────────
   #
-  # ビルドと公開はジョブを分ける。ビルドは pnpm install / orval / rspack で
+  # ビルドと公開はジョブを分ける。ビルドは pnpm install / rspack で
   # サードパーティのコードを実行するので、Chrome Web Store の secrets と
   # contents: write の GITHUB_TOKEN は、依存パッケージを動かさない publish ジョブにだけ渡す。
   # 同じジョブだと、先のステップが残したプロセスが後のステップの env を読めてしまう。
@@ -305,9 +304,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --filter d-party-chrome-extension...
 
-      - name: Generate the API client
-        run: pnpm --filter d-party-chrome-extension run api:generate
-
+      # API クライアントはコミット済みの生成物を使う（Extension / Build と同じものを組む。
+      # 生成物が openapi.json と揃っていることは Extension / CI が確かめる）。
       - name: Build the extension
         run: pnpm --filter d-party-chrome-extension run build:prod
 
