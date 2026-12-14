@@ -100,11 +100,11 @@ flowchart LR
     NGINX[nginx<br/>Deployment<br/>HTTP ルーティング] -->|/| FE[frontend<br/>Next.js]
     NGINX -->|/api /admin<br/>/anime-store/party WS| DJ[django<br/>ASGI/Channels]
     DJ --> PG[(postgres<br/>StatefulSet)]
-    DJ --> RD[(redis<br/>Channels レイヤ)]
+    DJ --> RD[(redis<br/>Channels レイヤ · 在室情報)]
     NGINX -. initContainer .-> ST[collectstatic→emptyDir]
 ```
 
-- **postgres / redis は公式イメージ（`postgres:19` / `redis:8.10`）+ 自前 StatefulSet**。
+- **postgres / redis は公式イメージ（タグは `values.yaml` の `postgres.image.tag` · `redis.image.tag`）+ 自前 StatefulSet**。
   > Bitnami の Helm chart は採用しません。Bitnami は 2025-08〜09 で公開カタログ
   > (`docker.io/bitnami`) を Legacy 化／削除し、無償の versioned イメージが
   > 廃止されました（出典: bitnami/charts#35164）。公式イメージなら ARM64 提供・
@@ -116,16 +116,20 @@ flowchart LR
 
 ## 2. ローリング更新と WebSocket
 
-同時視聴の WebSocket セッション状態は **Django プロセス内**に保持されます
-（`streamer/consumers.py`。room/user の生死は Redis ではなくプロセスが持つ）。
+同時視聴の在室情報（参加者 · ホスト · 再生中の話）と再生状態は **Redis** に持ちます
+（`streamer/presence.py`。PostgreSQL に残るのはルームの行 · 設定 · 統計だけ）。django の Pod を
+入れ替えても在室情報は消えません（redis の再起動は救えず、進行中のルームは終わります）。
 更新時は「新 Pod を先に Ready にしてから旧 Pod を止める」方式で、新規接続を
 受けられない時間を作りません。
 
-**既存の WebSocket は旧 Pod の停止時に切れます。** uvicorn は SIGTERM を受けると開いている
-WebSocket をすぐに close code `1012`（service restart）で閉じ、各接続の `disconnect` →
-`leave_party` が DB を後始末します。拡張機能は自動で再接続しないので、利用者は
-「サーバーとの通信が終了」の表示のあと、共有リンクからルームに入り直します
-（ルームは DB に残っているので同じ URL で入れる）。
+**既存の WebSocket は旧 Pod の停止時に切れますが、利用者は同じ参加者として戻ります。**
+uvicorn は SIGTERM を受けると開いている WebSocket をすぐに close code `1012`（service restart）で
+閉じます。backend は 1012 で切れた参加者をすぐには退室にせず、60 秒（`AWAY_GRACE_SECONDS`）
+「離席」として残します（人数 · 一覧 · ホストは変わらない）。拡張機能（`RoomSession`）は「再接続中」を
+出して新 Pod へ自動でつなぎ直し、`resume_token` を付けて `join` するので、同じ参加者 · ホスト権限の
+まま復帰します。猶予が切れた離席者は、どのワーカーの掃除のタスクでも通常の退室として片付けます
+（backend の AGENTS.md「離席と再接続」）。自動で再接続しない旧版の拡張機能の利用者は切断になり、
+共有リンクから入り直します（ルームは残っているので同じ URL で入れる）。
 
 ```mermaid
 sequenceDiagram
@@ -141,9 +145,9 @@ sequenceDiagram
     New-->>K8s: Readiness OK
     K8s->>Old: SIGTERM + preStop(sleep)
     Note over Old,NX: preStop 中に Endpoints から除外<br/>→ 新規 WS は New へ
-    Old-->>Cli: WebSocket を 1012 で close（disconnect → leave_party）
-    Note over Cli: 自動再接続はしない
-    Cli->>New: 利用者が共有リンクから入り直す（join）
+    Old-->>Cli: WebSocket を 1012 で close（backend は 60 秒「離席」として残す）
+    Note over Cli: 「再接続中」を出して自動でつなぎ直す
+    Cli->>New: join（resume_token）→ 同じ参加者として復帰
 ```
 
 実装上の効かせどころ（`values.yaml`）:
@@ -157,26 +161,27 @@ sequenceDiagram
 | nginx graceful | preStop `nginx -s quit` + `nginx.terminationGracePeriodSeconds` | 60s |
 | WS 長時間タイムアウト | nginx `proxy_read/send_timeout 3600s` | 有効 |
 
-> **ghost セッションの後始末**：グレースフル更新では旧 Pod の各 WS で `disconnect` が
-> 発火し `leave_party` が DB を後始末します。ハードクラッシュ（OOM / ノード障害 /
-> SIGKILL）では `disconnect` が走らず alive 行が残るため、起動時の
-> `close_active_sessions` が **`updated_at` が 1 日以上前の alive 行だけ**を回収します
-> （`updated_at` は保存時にしか動かないので、「セッションは 1 日以上続かない」ことが前提）。
-> 回収したルームのリアクションは通常の終了と同じく `ReactionStat` へ畳み込みます。旧来の「全 alive 行を削除」設計と異なり
-> **複数レプリカでも他 Pod の生きたセッションを巻き込まない**ので、`replicaCount` を増やしても
-> 安全です（既定は RPi 想定で 1）。リアクションはルーム終了時に `ReactionStat` へ
-> 畳み込みます。
+> **ghost の後始末**：グレースフル更新では、切れた参加者は離席になり、戻らなければ猶予の後に
+> 掃除のタスクが退室にします。ハードクラッシュ（OOM / ノード障害 / SIGKILL）では `disconnect` が
+> 走らないので、切れた在室者は Redis に残り、ルームが閉じるとき（遅くとも 24 時間）に消えます。
+> alive のまま残ったルームの行は、起動時の `close_active_sessions` が **`updated_at` が 1 日以上前の
+> ものだけ**閉じます（`updated_at` は保存時にしか動かないので、「セッションは 1 日以上続かない」ことが
+> 前提）。回収したルームのリアクション · エフェクトは、通常の終了と同じく統計
+> （`DailyReactionStat` · `DailyEffectStat`）へ足します。**複数レプリカでも他 Pod の生きたセッションを
+> 巻き込まない**ので、`replicaCount` を増やしても安全です（既定は RPi 想定で 1）。
 >
 > **ルームの寿命**：閉じられずに残ったルームが統計に数えられ続けないよう、CronJob
 > `<release>-close-expired-rooms` が毎時 `close_expired_rooms` を走らせ、**作成から 24 時間を
-> 超えたルームを在室中でも強制クローズ**します（`room_deleted` を配信）。間隔と閾値は
+> 超えたルームを在室中でも強制クローズ**します（`room_deleted` を配信）。在室情報が消えたルーム
+> （redis の再起動の後など）も同じ run で閉じます。間隔と閾値は
 > `closeExpiredRooms.schedule` / `closeExpiredRooms.maxAgeHours`、止めるなら
 > `closeExpiredRooms.enabled=false`。
 >
-> 完全な水平スケール時の残課題は `consumers.py` の `_pending_room_deletes`（猶予削除を
-> プロセスローカルの dict + asyncio.Task で持つ点）のみ。再参加が別ワーカーに着地すると
-> 旧ワーカーのタイマーを cancel できませんが、削除前に生存ユーザーを DB で確認するため
-> 誤削除には至りません。厳密化するなら猶予を Redis TTL キーへ外出しします（別タスク）。
+> 完全な水平スケール時の残課題は `consumers.py` の `_pending_room_deletes`（全員が抜けたルームの
+> 猶予つきの削除を、プロセスローカルの dict + asyncio.Task で持つ点）のみ。再参加が別ワーカーに
+> 着地すると旧ワーカーのタイマーを cancel できませんが、削除の直前に在室者を Redis で確かめる
+> （`repository.close_room_if_empty`）ため誤削除には至りません。厳密化するなら猶予を Redis の
+> TTL キーへ外出しします（別タスク）。
 
 ---
 
@@ -525,9 +530,9 @@ docker run --rm -v "$PWD/infra/helm/d-party-backup/files:/backup:ro" -v "<置き
 | GitOps/CD | **Argo CD** | CNCF *Graduated*、活発 |
 | イメージ tag 自動更新（任意） | **argocd-image-updater** | argoproj-labs。注釈方式の v0.x 系を使う |
 | 公開／トンネル | **Cloudflare Tunnel (cloudflared)** | Cloudflare 公式、活発 |
-| DB | **postgres:19（公式）** | Docker 公式、ARM64 提供、長期メンテ |
-| キャッシュ/レイヤ | **redis:8.10（公式）** | Docker 公式、ARM64 提供 |
-| リバースプロキシ | **nginx:1.31.9（公式）** | Docker 公式 |
+| DB | **postgres（公式）** | Docker 公式、ARM64 提供、長期メンテ |
+| キャッシュ/レイヤ | **redis（公式）** | Docker 公式、ARM64 提供 |
+| リバースプロキシ | **nginx（公式）** | Docker 公式 |
 | 永続化 | **local-path-provisioner** | k3s 同梱の既定 StorageClass |
 | 機微情報 | **SealedSecrets / SOPS**（運用リポジトリ） | 業界標準。Sealed Secrets は Bitnami の方針変更の影響を受けない |
 
@@ -702,7 +707,8 @@ kubectl -n d-party rollout status  deploy/d-party-django -w
 #  - 旧 Pod の preStop が走り、Endpoints から外れる
 #    kubectl -n d-party get endpoints d-party-django -w
 #  - 新 Pod が Ready になってから旧 Pod が Terminating に入る (maxUnavailable=0)
-#  - soak ログに「closed」（1012）が出る。拡張機能は自動再接続しないので、共有リンクから入り直せるか
+#  - soak ログに「closed」（1012）が出る（この素のクライアントはつなぎ直さない）。拡張機能で
+#    確かめるなら、「再接続中」の後に同じ参加者のまま戻るか（60 秒の離席の猶予の中で）
 #  - rollout 完了まで HTTP/API がエラーを返さない（5xx が混じらない）
 ```
 
@@ -728,7 +734,7 @@ k3d cluster delete d-party
 
 | 事象 | 原因 | 回避 |
 |---|---|---|
-| WS が ~100 秒で切れる | Cloudflare のアイドル切断 | クライアントから `ping_interval=20` 等で送信する（拡張機能は自動再接続しない） |
+| WS が ~100 秒で切れる | Cloudflare のアイドル切断 | クライアントから `ping_interval=20` 等で送信する（拡張機能は切れても自動でつなぎ直す） |
 | URL が毎回変わる | Quick Tunnel の仕様 | 検証専用と割り切る。継続利用は Named Tunnel に切替 |
 | Chrome 拡張の host_permissions に弾かれる | `manifest.json` の match が `d-party.net` 固定 | 検証時のみ `*://*.trycloudflare.com/*` を追記して再ビルド |
 | `502/521` が返る | nginx Pod がまだ Ready でない／Service 名ミス | `kubectl -n d-party get endpoints d-party-nginx` を確認 |
