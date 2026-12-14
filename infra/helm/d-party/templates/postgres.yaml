@@ -45,7 +45,7 @@ spec:
             {{- toYaml .Values.postgres.securityContext | nindent 12 }}
           ports:
             - name: postgres
-              containerPort: 5432
+              containerPort: {{ include "d-party.postgres.port" . }}
           env:
             - name: POSTGRES_DB
               value: {{ .Values.postgres.auth.database | quote }}
@@ -111,5 +111,5 @@ spec:
     app.kubernetes.io/component: postgres
   ports:
     - name: postgres
-      port: {{ .Values.postgres.service.port }}
+      port: {{ include "d-party.postgres.port" . }}
       targetPort: postgres

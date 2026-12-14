@@ -202,8 +202,7 @@ postgres:
   auth:
     database: d_party
     username: d_party
-  service:
-    port: 5432
+  # ポートは 5432 固定（Service は headless。_helpers.tpl の d-party.postgres.port）。
   persistence:
     enabled: true
     # k3s 同梱 local-path-provisioner。別の StorageClass を使う場合は上書き。
@@ -230,8 +229,7 @@ redis:
     allowPrivilegeEscalation: false
     capabilities:
       drop: ["ALL"]
-  service:
-    port: 6379
+  # ポートは 6379 固定（Service は headless。_helpers.tpl の d-party.redis.port）。
   persistence:
     enabled: false
     storageClass: "local-path"

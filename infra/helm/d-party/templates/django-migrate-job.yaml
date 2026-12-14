@@ -62,7 +62,7 @@ spec:
           command:
             - sh
             - -c
-            - 'until nc -z {{ include "d-party.postgres.fullname" . }} {{ .Values.postgres.service.port }}; do echo "waiting for postgres"; sleep 2; done'
+            - 'until nc -z {{ include "d-party.postgres.fullname" . }} {{ include "d-party.postgres.port" . }}; do echo "waiting for postgres"; sleep 2; done'
       containers:
         - name: migrate
           image: "{{ .Values.django.image.repository }}:{{ .Values.django.image.tag }}"
