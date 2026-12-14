@@ -51,7 +51,6 @@ templates/admin/ 管理画面トップ（Unfold ダッシュボード。`d_party
                 · ログイン画面とパスキー一覧への差し込み
 entrypoint.sh   close_active_sessions → devserver（DEBUG=1）/ gunicorn
 conftest.py     テストでは InMemoryChannelLayer と、在室情報用の偽の Redis（fakeredis）を使う
-manage.py       /env_files/*.env があれば読む
 ```
 
 compose・nginx・env はルートが持ち、`backend/` は build context として参照される。

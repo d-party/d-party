@@ -47,8 +47,6 @@ services:
       context: ./backend
     volumes:
       - ./backend/:/usr/src/app/
-      - ./backend/.env.django:/env_files/.env.django
-      - ./.env.global:/env_files/.env.global
     env_file:
       - ./backend/.env.django
       - *env_file
