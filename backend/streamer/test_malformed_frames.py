@@ -9,7 +9,6 @@ action の無いメッセージは、エラーを返すだけで切らない。
 長さの上限は ``test_input_limits.py`` が受け持つ。
 """
 
-import json
 import logging
 import uuid
 from types import SimpleNamespace
@@ -62,7 +61,7 @@ MALFORMED_FRAMES = {
     # Python の json は 4300 桁を超える整数を ValueError にする。
     "huge_integer": {"text": "1" * 5000},
     "unterminated_nesting": {"text": "[" * 50_000},
-    # 閉じない入れ子が深すぎると、json は ValueError ではなく RecursionError を出す。
+    # 上限いっぱいの閉じない入れ子。スタックの大きさによって、json は ValueError か RecursionError を出す。
     "too_deep_nesting": {"text": "[" * MAX_FRAME_LENGTH},
     "one_over_the_limit": {"text": _padded(MAX_FRAME_LENGTH + 1)},
     # ハンドラへ ``**content`` で展開すると、引数の束縛で TypeError になる。
@@ -75,10 +74,19 @@ MALFORMED_FRAMES = {
 }
 
 
-def test_too_deep_nesting_is_a_recursion_error_for_json():
-    """``too_deep_nesting`` は json が ``RecursionError`` を出す深さで、読めないフレームの except のその型を通る。"""
-    with pytest.raises(RecursionError):
-        json.loads(MALFORMED_FRAMES["too_deep_nesting"]["text"])
+def test_a_recursion_error_from_json_is_an_unreadable_frame(monkeypatch):
+    """json の ``RecursionError`` も読めないフレームにする。
+
+    スタックの小さい環境では、上限の内の閉じない深い入れ子で起きる（起きるかは環境による）ので、
+    ここでは json に出させて確かめる。
+    """
+
+    def overflow(text):
+        raise RecursionError("Stack overflow while decoding a JSON array")
+
+    monkeypatch.setattr(consumers, "json", SimpleNamespace(loads=overflow))
+
+    assert consumers._frame_content('{"action": "user_list"}') is None
 
 
 class TestMalformedFrames:
