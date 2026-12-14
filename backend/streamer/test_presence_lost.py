@@ -31,6 +31,7 @@ from .testing import (
     received_before_a_rejection,
     recv_until,
     room_with_guests,
+    round_trip,
     send_action,
 )
 
@@ -71,6 +72,9 @@ class TestNoticedByAConnection:
         host, guest = party.host, party.guests[0]
         await send_action(guest, "reaction", reaction_type="smile")
         await recv_until(host, "reaction")
+        # 配信は数えるより先に出るので、ゲストの接続が数え終えるのを待つ（数えるのはルームの印がある
+        # 間だけ。待たずに在室情報を消すと、数えずに終わることがある）。
+        await round_trip(guest)
         # 在室情報だけが消える（数えていたリアクションは残る）ことは実際には無いが、残っていれば足す。
         presence._client().delete(*presence._keys(party.room_id))
 
