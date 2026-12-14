@@ -60,14 +60,16 @@ type RoomState =
   | { status: "found"; room: Room }
   | { status: "missing" };
 
-/** 確かめている間の文言（文節に分けてある。題にするときは文節で改行する）。 */
-const LOADER_TEXT: Record<Extension, readonly string[]> = {
+/**
+ * 確かめている間の文言（文節に分けてある。題にするときは文節で改行する）。`disabled` は確かめるのを
+ * やめて、無効にしている案内を出すので持たない。
+ */
+const LOADER_TEXT: Record<Exclude<Extension, "disabled">, readonly string[]> = {
   pending: ["ルームに", "接続しています"],
   unmarked: ["ルームに", "接続しています"],
   // ルーム情報の到着を待っている間だけ出る。届いていればすぐ移動する。
   supported: ["ルーム情報を", "取得しています"],
   outdated: ["拡張機能の", "バージョンが", "対応していません"],
-  disabled: ["d-party の", "設定で", "無効になっています"],
   missing: ["拡張機能が", "インストールされていません"],
 };
 
@@ -241,17 +243,15 @@ export function LobbyView({
   const phase =
     room.status === "missing"
       ? "not-found"
-      : extension === "disabled"
-        ? "disabled"
-        : // コードで開くロビーは、ルームが届くまでサービス（タイマーの有無）が分からない。
-          unusable && noticeShown && room.status === "found"
-          ? "choose"
-          : "checking";
+      : // コードで開くロビーは、ルームが届くまでサービス（タイマーの有無）が分からない。
+        unusable && noticeShown && room.status === "found"
+        ? "choose"
+        : "checking";
 
   let notice: LobbyNoticeProps;
   if (phase === "not-found") {
     notice = ROOM_NOT_FOUND;
-  } else if (phase === "disabled") {
+  } else if (extension === "disabled") {
     notice = {
       state: "disabled",
       title: (
