@@ -4,5 +4,7 @@ paths:
   - extension/src
   - frontend/src
   - packages/ui/src
+  # オリジンに届かないときにメンテナンスページを返す Cloudflare Worker（本番で動く）。
+  - infra/cloudflare/maintenance-worker/src
 paths-ignore:
   - "**/src/infrastructure/api/generated"

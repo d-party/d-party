@@ -90,11 +90,10 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
+          # python も javascript-typescript もビルドの要らない言語。ソースから直接取り込む。
+          build-mode: none
           # 解析範囲は言語ごとの設定ファイルで絞る（.github/codeql/）。
           config-file: ${{ matrix.config-file }}
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v4
 
       # 省くとワークフロー名の "/" で id が壊れ、アップロードに失敗する。
       - name: Perform CodeQL Analysis
