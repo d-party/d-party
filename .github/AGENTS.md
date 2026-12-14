@@ -12,7 +12,7 @@
 | `extension-build.yml` | `Extension / Build` | build:prod（manifest と `chrome.scripting` の参照先の実在確認。`scripts/verify-extension-bundle.mjs`）· zip · storybook | `extension/**` `packages/**` `backend/openapi.json` + workspace 設定 |
 | `infra-ci.yml` | `Infra / CI` | helm lint · helm template · バックアップの chart（値が欠けたら止まる · 本体の chart との約束。`infra/scripts/backup-chart-test.sh`）· 本番の nginx.conf の `nginx -t` | `infra/**` |
 | `backup-ci.yml` | `Backup / CI` | バックアップから戻せること（compose の backup profile · rustfs。`infra/scripts/backup-restore-test.sh`） | `infra/helm/d-party-backup/files/**` · `infra/scripts/backup-restore-test.sh` · `compose.yml` · `compose.override.yml` · `.env.global` · `.env.dev` |
-| `nginx-ci.yml` | `WebServer / CI` | nginx テンプレートの構文チェック | `nginx/**` |
+| `nginx-ci.yml` | `WebServer / CI` | dev の nginx の `nginx -t`（compose と同じく `nginx/` を丸ごと載せ、`nginx.conf` · `mime.types` · テンプレートをまとめて検査） | `nginx/**` |
 | `repo-ci.yml` | `Repo / CI` | actionlint · shellcheck · yamllint · CodeQL | 全体 |
 | `repo-badge.yml` | `Repo / Badge` | PR が触ったパスからラベル `Backend` `Frontend` `Extension` `Infra` を付け外しする（対応表は `labeler.yml`） | PR 全体 |
 | `storybook-deploy.yml` | `Storybook / Deploy` | 両 Storybook を GitHub Pages の `/extension/` `/frontend/` へ | main のみ |

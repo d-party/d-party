@@ -1,6 +1,7 @@
 name: WebServer / CI
 
-# テンプレートを envsubst で展開してから nginx -t にかける。
+# compose と同じく nginx/ を丸ごと /etc/nginx に載せ、イメージの entrypoint にテンプレートを
+# conf.d/ へ展開させてから nginx -t にかける（nginx.conf · mime.types · テンプレートをまとめて検査する）。
 on:
   pull_request:
     paths:
@@ -19,7 +20,8 @@ concurrency:
 permissions:
   contents: read
 
-# envsubst で展開する変数は明示する（無指定だと $host 等の nginx 変数まで潰れる）。
+# テンプレートが参照する env（compose では .env.global / .env.dev が渡す）。entrypoint の envsubst は
+# 定義された env だけを置き換えるので、$host などの nginx の変数は残る。
 env:
   MY_DOMAIN: localhost
   DJANGO_UPSTREAM: 127.0.0.1:8000
@@ -36,13 +38,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate the template (templates/http.conf.template)
+      # コマンドが nginx のときだけ entrypoint がテンプレートを展開する（conf.d/ へ書くので rw で載せる）。
+      - name: Validate nginx.conf and the template (as compose mounts them)
         run: |
           docker run --rm \
             -e MY_DOMAIN -e DJANGO_UPSTREAM -e FRONTEND_UPSTREAM \
-            -v "$PWD/nginx/templates/http.conf.template:/etc/nginx/templates/default.conf.template:ro" \
-            -v "$PWD/nginx/mime.types:/etc/nginx/mime.types:ro" \
-            --entrypoint sh "$NGINX_IMAGE" -c '
-              envsubst "\$MY_DOMAIN \$DJANGO_UPSTREAM \$FRONTEND_UPSTREAM" \
-                < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
-              nginx -t'
+            -v "$PWD/nginx:/etc/nginx" \
+            "$NGINX_IMAGE" nginx -t
+          # conf.d/ に書けないと entrypoint は展開を黙って飛ばし、nginx.conf だけで通ってしまう。
+          test -s nginx/conf.d/http.conf
