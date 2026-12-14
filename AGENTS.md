@@ -90,7 +90,6 @@ postgres/              dev の PostgreSQL のデータ置き場（data19/。git 
   ロックファイルがルートにあり、`frontend/` 単体では `--frozen-lockfile` を満たせない。
 - compose は開発用。本番は k3s（`infra/`）で動かす。リポジトリにある `SECRET_KEY` /
   `POSTGRES_PASSWORD` は開発用の値。
-- backend の `manage.py` は `/env_files/*.env` を既存の環境変数を上書きせずに読む。
 
 開発環境は skill `develop`（`.claude/skills/develop/scripts/dev.sh up`）で起動する。pnpm install ·
 compose の起動 · migrate · collectstatic · 拡張機能の watch ビルド · Storybook の起動までを行い、各部が応答することを
