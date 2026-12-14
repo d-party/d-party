@@ -38,7 +38,7 @@
 | streamer/management/\_\_init\_\_.py                     |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/management/commands/\_\_init\_\_.py            |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/management/commands/close\_active\_sessions.py |       20 |        0 |        4 |        0 |    100% |           |
-| streamer/management/commands/close\_expired\_rooms.py   |       51 |        0 |        8 |        0 |    100% |           |
+| streamer/management/commands/close\_expired\_rooms.py   |       35 |        0 |        2 |        0 |    100% |           |
 | streamer/mixins.py                                      |       35 |        0 |        4 |        0 |    100% |           |
 | streamer/models.py                                      |      141 |        0 |        0 |        0 |    100% |           |
 | streamer/notify.py                                      |       11 |        0 |        0 |        0 |    100% |           |
@@ -50,7 +50,7 @@
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **3241** |    **1** |  **618** |    **1** | **99%** |           |
+| **TOTAL**                                               | **3225** |    **1** |  **612** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
