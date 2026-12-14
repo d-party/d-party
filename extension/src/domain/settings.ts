@@ -28,7 +28,6 @@ export interface Settings {
   /** DMM TV のページで d-party を使うか。 */
   enableDmmTv: boolean;
   autoAnotherTab: boolean;
-  autoUserNameDecision: boolean;
   enablePictureInPicture: boolean;
   hideReaction: boolean;
   /** 他の人から届いたエフェクト（画面全体の演出）を出さない。 */
@@ -47,7 +46,6 @@ export const DEFAULT_SETTINGS: Settings = {
   enableAnimeStore: true,
   enableDmmTv: true,
   autoAnotherTab: true,
-  autoUserNameDecision: false,
   enablePictureInPicture: true,
   hideReaction: false,
   hideEffect: false,
@@ -63,7 +61,6 @@ export const STORAGE_KEYS = {
   enableAnimeStore: "enable_anime_store",
   enableDmmTv: "enable_dmm_tv",
   autoAnotherTab: "auto_another_tab",
-  autoUserNameDecision: "auto_user_name_decision",
   enablePictureInPicture: "enable_picture_in_picture",
   hideReaction: "hide_reaction",
   hideEffect: "hide_effect",
