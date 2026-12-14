@@ -36,10 +36,6 @@ services:
     env_file:
       - ./.env.dev
 
-  nginx:
-    env_file:
-      - ./.env.dev
-
   frontend:
     image: node:26-alpine
     # ロックファイルがルートにあるので、リポジトリ全体をマウントする。
