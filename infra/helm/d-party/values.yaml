@@ -11,7 +11,9 @@ config:
   DEBUG: "0"
   # cloudflared が振り分けるホスト名。ALLOWED_HOSTS / CSRF に使われる。
   MY_DOMAIN: "d-party.example"
-  # OGP の絶対 URL（SSR のみ）。未設定なら https://d-party.net。
+  # サイトの絶対 URL（OGP · robots.txt · sitemap.xml）。未設定なら https://d-party.net。
+  # 表示のたびに描くページ（トップ · 統計 · ロビー）と robots.txt · sitemap.xml に効く。ビルド時に描く
+  # ページ（利用マニュアル · Q&A など）の OGP の URL は、既定の https://d-party.net のまま。
   # SITE_URL: "https://d-party.example"
   LANGUAGE_CODE: "ja"
   TIME_ZONE: "Asia/Tokyo"

@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { connection } from "next/server";
 
 import { DOC_CHAPTERS, DOCS_PATH, docPath } from "@/components/docs/chapters";
 import { SITE_URL } from "@/infrastructure/env";
@@ -14,7 +15,9 @@ const PUBLIC_PATHS = [
   "/privacy",
 ];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+/** 実行時の `SITE_URL` を使うため、ビルド時に固めずに表示のたびに描く。 */
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection();
   return PUBLIC_PATHS.map((path) => ({
     url: new URL(path, SITE_URL).toString(),
   }));

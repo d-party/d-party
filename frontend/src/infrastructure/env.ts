@@ -40,9 +40,9 @@ export const WEBSOCKET_ENDPOINT = `${backend.ws}/anime-store/party/`;
  * `metadataBase` · robots.txt · sitemap.xml 用の絶対 URL（SSR では window.location が無い）。
  * k3s では実行時の `SITE_URL`（helm の `config.SITE_URL`）で上書きする。
  *
- * 実行時の値が効くのは、表示のたびに描くページ（トップ · 統計 · ロビー）だけ。ビルド時に描く
- * ページ（利用マニュアル · Q&A · プライバシーポリシー · 寄付）と robots.txt · sitemap.xml は、
- * ビルド時の値（既定の https://d-party.net）で固まる。
+ * 実行時の値が効くのは、表示のたびに描くページ（トップ · 統計 · ロビー）と robots.txt ·
+ * sitemap.xml。ビルド時に描くページ（利用マニュアル · Q&A · プライバシーポリシー · 寄付）の
+ * OGP の URL は、ビルド時の値（既定の https://d-party.net）で固まる。
  */
 export const SITE_URL = process.env.SITE_URL ?? "https://d-party.net";
 
