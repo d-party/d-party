@@ -28,9 +28,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # 共有 UI はソースのまま取り込み、transpilePackages で変換する。
 COPY packages/ui packages/ui
 COPY frontend frontend
-ARG NEXT_PUBLIC_BACKEND_HOST
-ARG NEXT_PUBLIC_BACKEND_PROTOCOL
-ARG NEXT_PUBLIC_WEBSOCKET_PROTOCOL
+# NEXT_PUBLIC_* は焼き込まない。接続先はブラウザの origin から決める（src/infrastructure/env.ts）。
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app/frontend
 RUN pnpm build
