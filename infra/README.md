@@ -12,9 +12,9 @@
   cloudflared は各サービスの `nginx` Service をホスト名で振り分けるため、**同じ端末で
   d-party 以外のサービスも同居**できます（マルチテナント）。cloudflared 本体・ドメイン
   割り当て・Argo CD 本体の導入は **別の「クラスタ運用リポジトリ」**で扱います（後述）。
-- **クラスタ共有の基盤（ローカルレジストリ＋ノードの containerd 設定）は
+- **クラスタそのものの立ち上げ手順（ノード OS · k3s · 共有 PriorityClass）は
   [`platform/`](platform/README.md) に分離**しています。これは d-party 専用ではなく、
-  同居する他サービスからも共用される singleton です（理想は別リポジトリへ切り出し）。
+  同居する他サービスにも共通のものです（理想は別リポジトリへ切り出し）。
 - DB/Redis は **NetworkPolicy で同 release 内からのみ到達可能**にし、stateful には
   **PriorityClass** を当てて、同居サービスのメモリ逼迫時にも DB が evict されにくくします。
 - 更新中も新規接続を受けられるよう **新 Pod を先に Ready にするローリング更新**を前提に組んでいます
@@ -27,12 +27,8 @@ infra/
     Chart.yaml values.yaml
     templates/               nginx · django · frontend · postgres · redis · migrate(hook)
                              · close-expired-rooms(CronJob) · networkpolicy · priorityclass · ingress(任意)
-  platform/                  ← クラスタ共有の基盤（d-party 専用ではない。詳細は platform/README.md）
-    registry.yaml            ← クラスタ内ローカルレジストリ（registry:2）＋ NodePort
-    k3s-registries.yaml      ← ノードの /etc/rancher/k3s/registries.yaml スニペット
-  build/
-    buildkit-backend-job.yaml   ← d-party 固有: backend を共有レジストリへ push する Job
-    buildkit-frontend-job.yaml  ← d-party 固有: frontend を共有レジストリへ push する Job
+  platform/                  ← クラスタの立ち上げ手順（d-party 専用ではない。詳細は platform/README.md）
+    CLUSTER-BOOTSTRAP.md
   argocd/
     application.example.yaml ← CD の入口サンプル（実体は運用リポジトリへ）
   README.md                  ← 本書
@@ -193,63 +189,16 @@ sequenceDiagram
 4. **機微情報**は SealedSecrets か SOPS で暗号化し、`d-party-secret`（`SECRET_KEY` /
    `POSTGRES_PASSWORD` を含む）として用意。
 
-### 3.2 イメージビルド（クラスタ内ビルド + ローカルレジストリ）
+### 3.2 イメージ
 
-chart の既定は GHCR のイメージ（`ghcr.io/d-party/{backend,frontend}`。`Release` ワークフローが
-amd64 / arm64 を push する）です。GHCR を使うならこの節は不要です。
+backend / frontend のイメージは GHCR（`ghcr.io/d-party/{backend,frontend}`）から取ります（chart の既定）。
+`Release` ワークフローが amd64 / arm64 を版のタグ（`v3.8.1` など）で push し、argocd-image-updater が
+values の `tag` を書き換えます（§3.3）。`pullPolicy` は `IfNotPresent` のままにします（タグは変わらないので、
+取り直す必要がない）。
 
-外部レジストリを使わない場合は、backend / frontend イメージを **クラスタ内で ARM64 ネイティブに
-ビルド**し、**クラスタ内ローカルレジストリ**へ push できます（QEMU/クロスビルド不要）。
-
-```mermaid
-flowchart LR
-    subgraph cluster[k3s クラスタ]
-        BK[BuildKit Job<br/>moby/buildkit rootless<br/>arm64 ノード] -->|push HTTP/insecure<br/>cluster DNS| REG[(registry:2<br/>ns: registry)]
-        REG -->|pull NodePort :30500| CRI[containerd<br/>各ノード]
-        CRI --> WL[django / frontend Pod]
-    end
-    GIT[上流 Git リポジトリ<br/>d-party.git#main] -->|Git context| BK
-```
-
-イメージ名は全体で `registry.registry.svc.cluster.local:5000/<name>` に統一します。
-
-- **push 側（クラスタ内）**: BuildKit Job は Pod なので cluster DNS を解決でき、Service の
-  ClusterIP へ直接 push します（HTTP / `registry.insecure=true`）。
-- **pull 側（ノード containerd）**: ノードは cluster DNS を解決できないため、
-  `registries.yaml` で同じイメージ名を NodePort（`http://127.0.0.1:30500`）へミラーします。
-
-#### 手順
-
-```bash
-# 1) 共有レジストリを 1 回だけ用意（クラスタ共有基盤。詳細は infra/platform/README.md）
-kubectl apply -f infra/platform/registry.yaml
-
-# 2) 全ノードに registries.yaml を配置して k3s を再起動（1 回だけ）
-sudo cp infra/platform/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
-sudo systemctl restart k3s          # server ノード
-sudo systemctl restart k3s-agent    # agent(worker) ノード
-
-# 3) イメージをビルド＆push（リリースのたびに実行。新しい Job が毎回作られる）
-kubectl create -f infra/build/buildkit-backend-job.yaml
-kubectl create -f infra/build/buildkit-frontend-job.yaml
-kubectl -n registry get jobs -w
-```
-
-> **frontend の build-arg**: `NEXT_PUBLIC_*` は渡しません（Release ワークフローのイメージと同じ）。
-> nginx が frontend と API を同じ origin で出すので、ブラウザは自分の origin へ接続します
-> （`frontend/src/infrastructure/env.ts`）。焼き込むとその値に固定され、ドメインを変えても追従しません。
-
-> **ノード前提（rootless ビルド）**: rootless BuildKit は user namespace を使います。
-> Ubuntu 24.04 (arm64) では以下をノードで有効化してください。
-> ```bash
-> sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-> sudo sysctl -w user.max_user_namespaces=28633   # 0 の場合のみ
-> ```
-> （恒久化は `/etc/sysctl.d/` に記載）。Raspberry Pi OS では既定で利用可能なことが多いです。
-
-ローカルレジストリのイメージを使うには、`django.image` / `frontend.image` の `repository`
-（`registry.registry.svc.cluster.local:5000/backend` など）・`tag`（`latest`）・
-`pullPolicy`（`Always`）を values で上書きしてください。
+> 以前あった「クラスタ内で BuildKit がビルドし、クラスタ内ローカルレジストリへ push する」経路は廃止しました。
+> レジストリが認証なしで LAN に開いていたためです。経緯と、戻すときに先に用意するものは
+> [`platform/README.md`](platform/README.md)。
 
 ### 3.3 CD（Argo CD / GitOps）
 
@@ -386,8 +335,6 @@ migrate は PostSync の hook なので、**同期のどこかが失敗すると
 | GitOps/CD | **Argo CD** | CNCF *Graduated*、活発 |
 | イメージ tag 自動更新（任意） | **argocd-image-updater** | argoproj-labs。注釈方式の v0.x 系を使う |
 | 公開／トンネル | **Cloudflare Tunnel (cloudflared)** | Cloudflare 公式、活発 |
-| クラスタ内ビルド | **moby/buildkit（rootless）** | Moby/CNCF 系、活発。daemonless で K8s Job 向き |
-| ローカルレジストリ | **registry:2（CNCF Distribution）** | CNCF プロジェクト、ARM64 提供、業界標準 |
 | DB | **postgres:19（公式）** | Docker 公式、ARM64 提供、長期メンテ |
 | キャッシュ/レイヤ | **redis:8.10（公式）** | Docker 公式、ARM64 提供 |
 | リバースプロキシ | **nginx:1.31.9（公式）** | Docker 公式 |

@@ -9,7 +9,7 @@ dアニメストア・DMM TV での「同時視聴」サービスの monorepo。
 | `extension/` | ブラウザ拡張機能 | Manifest V3 · TypeScript · React 19 · rspack · Tailwind CSS v4 |
 | `frontend/` | 公開サイト | Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 |
 | `packages/ui/` | 共有 shadcn/ui プリミティブ | TypeScript · Radix · Tailwind CSS v4 |
-| `infra/` | k3s (Raspberry Pi) デプロイ | Helm · Argo CD · rootless BuildKit |
+| `infra/` | k3s (Raspberry Pi) デプロイ | Helm · Argo CD |
 | `loadtest/` | WebSocket 負荷試験 | k6 |
 | `.github/` | CI / リリース | GitHub Actions |
 

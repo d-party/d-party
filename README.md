@@ -38,7 +38,7 @@ dアニメストア・DMM TV の動画を、離れた友だちと同時視聴す
 | [`extension/`](extension/AGENTS.md) | ブラウザ拡張機能 | Manifest V3 · TypeScript · React · rspack · Tailwind CSS |
 | [`frontend/`](frontend/AGENTS.md) | ユーザー向け公開サイト | Next.js · React · TypeScript · Tailwind CSS |
 | `packages/ui/` | extension と frontend が共有するUIコンポーネント | TypeScript · Radix · Tailwind CSS |
-| [`infra/`](infra/README.md) | k3s (Raspberry Pi) デプロイ | Helm chart · Argo CD · rootless BuildKit |
+| [`infra/`](infra/README.md) | k3s (Raspberry Pi) デプロイ | Helm chart · Argo CD |
 | [`loadtest/`](loadtest/README.md) | WebSocket 負荷試験 | k6 |
 | `nginx/` | リバースプロキシの設定 | docker compose |
 

@@ -11,16 +11,16 @@ Raspberry Pi（arm64）で **k3s クラスタをゼロから立ち上げ**、d-p
 このドキュメントの守備範囲（と、しないこと）:
 
 - ✅ **対象**: クラスタ基盤そのもの（k3s server/agent、ノード OS 設定、kubectl/helm、
-  共有ローカルレジストリ）。これらは d-party 専用ではなく、**同居する全サービスの共通基盤**です。
+  （任意で）共有 PriorityClass）。これらは d-party 専用ではなく、**同居する全サービスの共通基盤**です。
 - ❌ **対象外（=他ドキュメント）**:
   - d-party アプリ本体のデプロイ・グレースフル更新・Argo CD/Cloudflare 検証 →
     [`../README.md`](../README.md)
-  - 共有レジストリ singleton の意図と詳細 → [`README.md`](README.md)
+  - このディレクトリの位置付け（以前あった共有ローカルレジストリを廃止した経緯も） → [`README.md`](README.md)
   - cloudflared 本体・ドメイン割り当て・Argo CD 本体の常駐 → **別の「クラスタ運用リポジトリ」**
     （マルチテナント基盤なので d-party リポジトリの所有物ではない）
 
 > ⚠️ **マルチサービス前提**: このクラスタには d-party 以外のサービスも同居します。
-> 本書で作るもの（k3s・レジストリ・PriorityClass 等）は **クラスタに 1 回だけ**適用する
+> 本書で作るもの（k3s・PriorityClass 等）は **クラスタに 1 回だけ**適用する
 > 共有資産です。サービスごとに作り直さないこと。理想は本書一式を別の platform リポジトリへ
 > 切り出すことです（[`README.md` 「理想形」](README.md) 参照）。
 
@@ -34,8 +34,7 @@ flowchart TB
         P0["OS 書き込み (Imager)<br/>SSH 有効・SSD 起動"]
         P4[git/curl 導入<br/>リポジトリ clone]
         P1[cgroup v2 有効化<br/>cmdline.txt]
-        P3[rootless buildkit 用 sysctl<br/>userns 許可]
-        P0 --> P4 --> P1 --> P3
+        P0 --> P4 --> P1
     end
     subgraph k3s["k3s 導入（初期 2 台 → 増強）"]
         S[rpi-1: k3s server<br/>control-plane]
@@ -49,8 +48,6 @@ flowchart TB
         HE[helm]
     end
     subgraph shared[共有基盤 singleton]
-        REG[registry:2 + NodePort 30500]
-        RY[/etc/rancher/k3s/registries.yaml/]
         PC[共有 PriorityClass 任意]
     end
     prep --> k3s --> tools --> shared
@@ -122,7 +119,7 @@ sudo timedatectl set-timezone Asia/Tokyo
 
 ### 1.3 リポジトリの取得（kubectl apply の元ファイル）
 
-§5 以降で `kubectl apply -f infra/platform/...` を使うため、**そのコマンドを打つマシン**
+d-party のデプロイ（[`../README.md` §3](../README.md)）で chart を使うため、**kubectl / helm を打つマシン**
 （rpi-1 か、手元の開発機）にこのリポジトリを clone しておきます。
 
 ```bash
@@ -156,24 +153,6 @@ cat /sys/fs/cgroup/cgroup.controllers
 ```
 
 > Ubuntu Server (arm64) は cgroup v2 が既定有効なので通常この手順は不要です。
-
-### 2.2 rootless BuildKit 用の userns 許可（ビルドを走らせるノードのみ）
-
-クラスタ内ビルド（[`../build/`](../build)）は **rootless BuildKit** で user namespace を使います。
-ビルド Job をスケジュールするノードで以下を有効化します。
-
-```bash
-# Ubuntu 24.04 (arm64) で必要になりやすい
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-sudo sysctl -w user.max_user_namespaces=28633   # 値が 0 の場合のみ
-
-# 恒久化
-echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/99-buildkit.conf
-echo 'user.max_user_namespaces=28633' | sudo tee -a /etc/sysctl.d/99-buildkit.conf
-```
-
-> Raspberry Pi OS では既定で利用可能なことが多く、不要な場合があります。
-> ビルドをしない（外部レジストリの既製イメージを使う）運用なら 2.2 はスキップ可。
 
 ---
 
@@ -251,9 +230,6 @@ kubectl get nodes -o wide
 
 増強後にやること（任意）:
 
-- 新ノードにも **`registries.yaml` を配置**（[§5.2](#52-各ノードの-containerd-ミラー設定)）。
-  忘れるとそのノードの Pod だけ `ImagePullBackOff` になります。
-- ビルドを新ノードで走らせるなら **userns sysctl**（[§2.2](#22-rootless-buildkit-用の-userns-許可ビルドを走らせるノードのみ)）。
 - 可用性を上げるなら nginx / frontend / django の `replicaCount` を増やし、`podAntiAffinity` で
   ノード分散。
 
@@ -301,33 +277,11 @@ helm version
 
 ここからは **クラスタ全体で共有する singleton** です。意図の詳細は [`README.md`](README.md)。
 
-### 5.1 ローカルレジストリ
+> 以前はここでクラスタ内ローカルレジストリ（`registry:2` + NodePort 30500）と、各ノードの
+> `/etc/rancher/k3s/registries.yaml` を入れていましたが、廃止しました。イメージは GHCR から取ります
+> （[`README.md`](README.md)。認証なしで LAN に開いていたため）。
 
-```bash
-# registry:2 + Namespace(registry) + ClusterIP + NodePort(30500) を作成
-kubectl apply -f infra/platform/registry.yaml
-kubectl -n registry rollout status deploy/registry
-```
-
-### 5.2 各ノードの containerd ミラー設定
-
-各ノードの containerd が `registry.registry.svc.cluster.local:5000/...` を NodePort 経由で
-pull できるようにします。**全ノードに配置 → k3s 再起動**が必要です。
-
-```bash
-# 全ノード（server / agent とも）で実施
-sudo cp infra/platform/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
-
-# server ノード
-sudo systemctl restart k3s
-# agent ノード
-sudo systemctl restart k3s-agent
-```
-
-> 配置漏れのノードがあると、そのノードに乗った Pod だけ `ImagePullBackOff` になります。
-> `kubectl get pods -o wide` で落ちている Pod のノードを特定し、5.2 を再実施してください。
-
-### 5.3 （任意）共有 PriorityClass
+### 5.1 （任意）共有 PriorityClass
 
 複数サービスが同居するクラスタでは、PriorityClass はクラスタ共有が望ましいです。
 共有 PriorityClass を先に作っておき、各 chart はそれを参照する（生成しない）構成にできます。
@@ -372,7 +326,7 @@ helm ... \
 
 | やること | ドキュメント |
 |---|---|
-| backend/frontend をクラスタ内ビルド → 共有レジストリへ push | [`../README.md` §3.2](../README.md) / [`../build/`](../build) |
+| backend/frontend のイメージ（GHCR。`Release` ワークフローが push する） | [`../README.md` §3.2](../README.md) |
 | 機微情報（`SECRET_KEY` / `POSTGRES_PASSWORD`）を Secret 化 | [`../README.md` §3.1](../README.md)（SealedSecrets/SOPS） |
 | helm で d-party をデプロイ | [`../README.md` §3.4](../README.md) |
 | Argo CD で GitOps 化 | [`../README.md` §3.3 / §6](../README.md) |
@@ -387,10 +341,6 @@ helm ... \
 ```bash
 # 全ノード Ready
 kubectl get nodes
-
-# 共有レジストリが Ready / NodePort が開いている
-kubectl -n registry get deploy,svc
-curl -s http://<任意ノードの IP>:30500/v2/ && echo   # {} が返れば OK
 
 # DNS / システム Pod が正常
 kubectl -n kube-system get pods
@@ -407,9 +357,6 @@ kubectl get networkpolicies -A
 |---|---|---|
 | Pod の `limits.memory` が効かない / OOM が暴れる | cgroup memory 無効 | §2.1 を実施し再起動。`cat /sys/fs/cgroup/cgroup.controllers` に `memory` が出るか確認 |
 | agent が `NotReady` のまま | token / server URL 誤り、ファイアウォール | agent で `journalctl -u k3s-agent -f`。6443 への到達と token を確認 |
-| 一部ノードだけ `ImagePullBackOff` | そのノードに `registries.yaml` 未配置 | §5.2 を当該ノードで再実施 → `systemctl restart k3s(-agent)` |
-| `curl :30500/v2/` が繋がらない | registry Pod が未 Ready / NodePort 未作成 | `kubectl -n registry get pods,svc`。`registry.yaml` 再 apply |
-| rootless BuildKit Job が `operation not permitted` | userns 未許可 | §2.2 の sysctl をビルド先ノードで実施・恒久化 |
 | postgres/redis が他 namespace から素通しで届く | NetworkPolicy が無効化されている | k3s 起動オプションに `--disable-network-policy` が無いか確認。chart 側 `networkPolicy.enabled=true` を確認 |
 | microSD ですぐ壊れる / DB が遅い | microSD への書き込み寿命 | USB3 SSD に移行（§1） |
 
@@ -430,9 +377,6 @@ sudo timedatectl set-timezone Asia/Tokyo
 # Raspberry Pi OS のみ: cgroup memory 有効化 → 再起動（Ubuntu は不要）
 sudo sed -i 's/$/ cgroup_enable=memory cgroup_memory=1/' /boot/firmware/cmdline.txt
 sudo reboot
-#  ↑再起動後、ビルドを走らせるノードだけ:
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-sudo sysctl -w user.max_user_namespaces=28633
 
 # ── kubectl を打つマシン（rpi-1 か手元）でリポジトリ取得 ────────
 git clone https://github.com/d-party/d-party.git && cd d-party
@@ -451,15 +395,7 @@ curl -sfL https://get.k3s.io | sh -s - agent
 # ── 手元 or rpi-1 で確認 ───────────────────────────────────────
 kubectl get nodes -o wide        # rpi-1 / rpi-2 が Ready
 
-# ── 共有基盤（クラスタに 1 回） ────────────────────────────────
-kubectl apply -f infra/platform/registry.yaml
-kubectl -n registry rollout status deploy/registry
-#  全ノードで registries.yaml を配置 → k3s 再起動
-sudo cp infra/platform/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
-sudo systemctl restart k3s          # rpi-1
-sudo systemctl restart k3s-agent    # rpi-2
-
-# ── ここまでで基盤完成。d-party のデプロイは ../README.md §3 へ ──
+# ── ここまでで基盤完成（共有 PriorityClass は任意。§5.1）。d-party のデプロイは ../README.md §3 へ ──
 ```
 
 ---
