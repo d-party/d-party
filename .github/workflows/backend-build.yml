@@ -108,6 +108,14 @@ jobs:
           exit-code: 1
           failure-threshold: fatal
 
+      # 本番の設定（DEBUG=0）を Django の system check にかける。警告でも落とす。エッジが担うので
+      # 黙らせているものは settings.py の SILENCED_SYSTEM_CHECKS。ci.env の SECRET_KEY は短い見本の値で、
+      # それ自体が指摘される（security.W009）ので、ここでだけ長い乱数を渡す。
+      - name: Check the deployment settings
+        run: |
+          docker run --rm --network host --env-file ci.env -e SECRET_KEY="$(openssl rand -base64 48)" \
+            backend-django python manage.py check --deploy --fail-level WARNING
+
       - name: Migrate with the image
         run: |
           docker run --rm --network host --env-file ci.env backend-django \

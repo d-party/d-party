@@ -563,7 +563,10 @@ migration はコミット済み。モデルを変えたときだけ `makemigrati
 ## CI
 
 - `Backend / CI`：ruff · pytest（カバレッジは PR にコメントし、`python-coverage-comment-action-data` ブランチへ保存）· mypy · openapi（`openapi.json` が最新か）· license-check
-- `Backend / Build`：hadolint → build → dockle → 実 PostgreSQL / Redis で migrate → 起動 → `/api/v1/health` が 200
+- `Backend / Build`：hadolint → build → dockle → `check --deploy` → 実 PostgreSQL / Redis で migrate → 起動 → `/api/v1/health` が 200
+- `check --deploy` は本番の設定（`DEBUG=0`）で走らせ、警告も落とす（`--fail-level WARNING`）。指摘は設定を直す。
+  Django の外（Cloudflare のエッジ）で決まるものだけを `settings.py` の `SILENCED_SYSTEM_CHECKS` に、何が担うかを
+  添えて足す（いまは https への転送と HSTS。HSTS はまだどこでも付けていない）。
 - linter は ruff に集約する（SAST は `S`、複雑度は `C90`（10）と `PLR09xx`）。taint 解析だけは `Repo / CI` の CodeQL。
 - フォーマットは検査のみで、自動コミットはしない。
 - pre-commit の設定はルートの `.pre-commit-config.yaml`（`files: ^backend/`）。

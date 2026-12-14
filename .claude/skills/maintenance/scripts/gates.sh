@@ -6,7 +6,8 @@
 #   gates.sh backend web      指定した区分だけ
 #
 # 区分:
-#   backend   uv sync · ruff · mypy · makemigrations --check · pytest · license
+#   backend   uv sync · ruff · mypy · makemigrations --check · check --deploy（本番の設定。DEBUG=0）·
+#             pytest · license
 #   web       pnpm install --frozen-lockfile · api:generate の drift · typecheck · lint · test ·
 #             build · build-storybook · license（extension + frontend + packages/ui）
 #   bundle    拡張機能の本番バンドル（build:prod と manifest の参照先）
@@ -107,6 +108,10 @@ gate_backend() {
   step "backend: ruff check" backend uv run ruff check .
   step "backend: mypy" backend uv run mypy .
   step "backend: makemigrations --check" backend uv run python manage.py makemigrations --check --dry-run
+  # Backend / Build と同じ。本番の設定（DEBUG=0）で、警告も落とす。ダミーの SECRET_KEY は短くて
+  # それ自体が指摘されるので、ここでだけ長い乱数にする。
+  step "backend: check --deploy" backend env DEBUG=0 SECRET_KEY="$(openssl rand -base64 48)" \
+    uv run python manage.py check --deploy --fail-level WARNING
   # Backend / CI の openapi ジョブと同じ。生成し直して、コミット済みの openapi.json と比べる。
   step "backend: openapi.json" backend uv run python manage.py spectacular \
     --format openapi-json --file openapi.json --validate --fail-on-warn
