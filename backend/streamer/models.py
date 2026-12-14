@@ -87,9 +87,9 @@ class Room(LogicalDeletionMixin):
 
     class Meta:
         indexes = [
-            # 続いているルームだけの索引。閉じたルームの行は統計のために 1 年以上残る（``close_expired_rooms`` の
-            # ``ROOM_RETENTION_DAYS``）ので、続いているルームを数える · 探す問い合わせ（統計の「接続中」·
-            # 管理画面 · cron の期限切れ）が、閉じた行を全部読まないようにする。
+            # 続いているルームだけの索引。閉じたルームの行は消さずに残し続ける（論理削除だけ）ので、
+            # 続いているルームを数える · 探す問い合わせ（統計の「接続中」· 管理画面 · cron の期限切れ）が、
+            # 閉じた行を全部読まないようにする。
             models.Index(
                 fields=["created_at"],
                 name="room_alive_created",
