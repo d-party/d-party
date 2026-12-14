@@ -123,8 +123,10 @@ jobs:
         run: uv sync --frozen
       - name: check for missing migrations
         run: uv run python manage.py makemigrations --check --dry-run
+      # カバレッジのデータ（.coverage）は coverage ジョブへ渡す。ログには漏れている行だけを出す
+      # （coverage.xml は誰も読まないので出さない）。
       - name: run pytest
-        run: uv run pytest --cov --cov-report=xml
+        run: uv run pytest --cov --cov-report=term-missing:skip-covered
       - name: Store coverage data
         uses: actions/upload-artifact@v7
         with:
