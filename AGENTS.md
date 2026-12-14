@@ -77,7 +77,7 @@ pnpm run api:generate
 ## docker compose（ルート）
 
 ```
-compose.yml            nginx · django · frontend · postgres · redis
+compose.yml            nginx · django · frontend · postgres · redis（backup profile: rustfs とバックアップのスクリプト）
 compose.override.yml   dev（既定。frontend は pnpm dev）
 compose.loadtest.yml   k6（loadtest profile）
 .env.global            全サービス共通の env
@@ -161,7 +161,7 @@ CI と同じ検査は `.claude/skills/maintenance/scripts/gates.sh` がまとめ
 
 ```bash
 .claude/skills/maintenance/scripts/gates.sh               # 全区分（約 15 分）
-.claude/skills/maintenance/scripts/gates.sh backend web   # 区分: backend web bundle smoke compose nginx infra repo docker
+.claude/skills/maintenance/scripts/gates.sh backend web   # 区分: backend web bundle smoke compose backup nginx infra repo docker
 pre-commit run --all-files
 act pull_request -W .github/workflows/frontend-ci.yml     # ワークフローそのものを動かす
 ```

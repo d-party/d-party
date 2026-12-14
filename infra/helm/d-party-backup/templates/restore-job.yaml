@@ -1,0 +1,67 @@
+{{- if .Values.restore.enabled -}}
+{{- include "d-party-backup.validate" . -}}
+# 保存先から dump を取り出して DB へ戻す Job。戻すときだけ手で描いて作る（Application の values には
+# 入れない。手順は infra/README.md の §3.8）:
+#   helm template ... --set restore.enabled=true --show-only templates/restore-job.yaml \
+#     | kubectl -n <namespace> create -f -
+# 名前は generateName なので、apply ではなく create で作る。Job 自身には app.kubernetes.io/instance を
+# 付けない（Argo CD がラベルで追跡しているとき、chart に無いものとして prune しないように）。
+#
+# initContainer（rclone のイメージ）が fetch.sh で取り出し、コンテナ（postgres のイメージ）が
+# restore.sh で戻す。戻す先にテーブルなどがあれば restore.sh が止める（上書きしない）。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: {{ include "d-party-backup.fullname" . }}-restore-
+  labels:
+    {{- include "d-party-backup.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres-restore
+spec:
+  # やり直しは、失敗した理由を見てから手で行う。
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds }}
+  # 終わった Job は 1 日後に消える（ログを読む時間を残す）。
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "d-party-backup.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: postgres-restore
+    spec:
+      {{- include "d-party-backup.podSpec" . | nindent 6 }}
+      initContainers:
+        - name: fetch
+          image: "{{ .Values.rclone.image.repository }}:{{ .Values.rclone.image.tag }}"
+          imagePullPolicy: {{ .Values.rclone.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.rclone.securityContext | nindent 12 }}
+          command: ["sh", "/backup/fetch.sh"]
+          env:
+            {{- include "d-party-backup.rcloneEnv" . | nindent 12 }}
+            # latest のときに探す dump の DB 名。
+            - name: POSTGRES_DB
+              value: {{ .Values.postgres.database | quote }}
+            - name: BACKUP_RESTORE_FILE
+              value: {{ .Values.restore.file | quote }}
+          volumeMounts:
+            {{- include "d-party-backup.volumeMounts" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      containers:
+        - name: restore
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.postgres.securityContext | nindent 12 }}
+          command: ["sh", "/backup/restore.sh"]
+          env:
+            {{- include "d-party-backup.pgEnv" . | nindent 12 }}
+            - name: RESTORE_DATABASE
+              value: {{ .Values.restore.database | default (printf "%s_restore" .Values.postgres.database) | quote }}
+          volumeMounts:
+            {{- include "d-party-backup.volumeMounts" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        {{- include "d-party-backup.volumes" . | nindent 8 }}
+{{- end -}}

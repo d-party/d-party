@@ -1,0 +1,120 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# d-party-backup Helm values。本体の chart（infra/helm/d-party）が作る postgres を、毎日
+# pg_dump -Fc で取り、rclone で S3 互換のストレージ（本番は Cloudflare R2）へ送る。dump は暗号化しない
+# （保存時の暗号化は保存先に任せる。管理画面のセッションの中身は dump に入れない）。
+#
+# 本体とは別の Argo CD Application で入れる（infra/argocd/application-backup.example.yaml）。
+# バックアップが失敗すると CronJob が Degraded になるが、本体の同期 · ヘルス · migrate には響かない。
+# 処理は files/ のスクリプトで、compose の backup profile が同じファイルを使う。
+# 「本番だけ」の値は chart に書かず、Application の valuesObject で渡す。どれかが空なら render を止める。
+# 準備 · 入れ方 · 戻す手順は infra/README.md の §3.8。
+# ─────────────────────────────────────────────────────────────────────────────
+
+nameOverride: ""
+fullnameOverride: ""
+
+# 毎日 4:30（timeZone の時刻）。利用が少ない時間。
+schedule: "30 4 * * *"
+timeZone: Asia/Tokyo
+# R2 はたまに失敗するので、Pod ごとやり直す回数を持たせる（rclone 自身も送るのを何度か
+# やり直す。files/lib.sh）。やり直すたびに dump から取り直す。
+backoffLimit: 3
+# 固まった Job が concurrencyPolicy: Forbid で以後の回を止め続けないようにする（やり直しを含めた上限）。
+activeDeadlineSeconds: 1800
+
+# バックアップする postgres。本体の chart の release（名前 d-party）が作るものを指す。
+# release 名や DB の設定を変えたら、ここも合わせる。
+postgres:
+  # pg_dump / pg_restore を動かすイメージ。サーバーとメジャー版を揃える（本体の chart の
+  # postgres.image と同じにする。maintenance skill の pins.sh が食い違いを出す）。
+  image:
+    repository: postgres
+    tag: "19"
+    pullPolicy: IfNotPresent
+  # 本体の postgres の Service。
+  host: d-party-postgres
+  port: 5432
+  database: d_party
+  username: d_party
+  # POSTGRES_PASSWORD を持つ Secret（本体の chart の secret.existingSecret）。
+  passwordSecret:
+    name: d-party-secret
+    key: POSTGRES_PASSWORD
+  # 本体の postgres の Pod のラベル。NetworkPolicy が postgres を選ぶのに使う。
+  podLabels:
+    app.kubernetes.io/name: d-party
+    app.kubernetes.io/instance: d-party
+    app.kubernetes.io/component: postgres
+  # 公式イメージの postgres ユーザー（uid 999）。書き込みは emptyDir（/work · /tmp）だけ。
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+# 保存先（S3 互換のストレージ）。
+s3:
+  # rclone の S3 の provider。R2 は Cloudflare（compose の rustfs は Other）。
+  provider: Cloudflare
+  # 本番だけ。例 https://<アカウント ID>.r2.cloudflarestorage.com
+  endpoint: ""
+  # R2 は auto。
+  region: auto
+  # 本番だけ。バケットはユーザーが作る（スクリプトはバケットを作らない）。
+  bucket: ""
+  # バケットの中の置き場。保存先の名前は <prefix>/<DB 名>-<UTC の日時>.dump になる。
+  prefix: d-party/postgres
+
+# 本番だけ。S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY を持つ Secret。chart は作らない（手で作る）。
+existingSecret: ""
+
+rclone:
+  image:
+    repository: rclone/rclone
+    # compose.yml の rclone と同じ版にする（Dependabot が上げるのは compose だけ）。
+    tag: "1.76.1"
+    pullPolicy: IfNotPresent
+  # 公式イメージは root で動くので、uid を与えて非 root にする。書き込みは emptyDir の
+  # /tmp（HOME · rclone のキャッシュ）と /work（dump）だけ。
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+# dump · upload と、手で戻す Job の fetch · restore のコンテナに当てる。
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# 本体の chart の NetworkPolicy は、postgres への ingress を本体のコンポーネントだけに絞っている。
+# NetworkPolicy は足し算なので、postgres を選ぶ policy をもう 1 つ作り、backup と restore の Pod を足す。
+# 本体の chart の networkPolicy.enabled と揃える（本体が無効なのにこちらだけ有効にすると、postgres に
+# 届くのが backup と restore だけになる）。
+networkPolicy:
+  enabled: true
+
+# 本体の chart が作る app 用の PriorityClass。空なら付けない。
+priorityClassName: d-party-app
+
+nodeSelector: {}
+tolerations: []
+imagePullSecrets: []
+
+# 手で戻すときの Job（templates/restore-job.yaml）。Application の values には入れない。
+# 戻すときだけ helm template --show-only で描き、kubectl create する（README §3.8）。
+restore:
+  enabled: false
+  # latest（postgres.database の最新の dump）か、ファイル名（例 d_party-20261213T193000Z.dump）。
+  file: latest
+  # 戻す先の DB。空なら <postgres.database>_restore。無ければ作る。空でない DB には戻さない。
+  database: ""

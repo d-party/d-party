@@ -16,6 +16,26 @@ services:
     ports:
       - "127.0.0.1:6379:6379"
 
+  # backup profile。鍵は .env.dev の開発用の値。
+  rustfs:
+    env_file:
+      - ./.env.dev
+    ports:
+      # S3 の API（手元の rclone などから中身を見る）。
+      - "127.0.0.1:9000:9000"
+
+  backup-init:
+    env_file:
+      - ./.env.dev
+
+  backup-upload:
+    env_file:
+      - ./.env.dev
+
+  backup-fetch:
+    env_file:
+      - ./.env.dev
+
   nginx:
     env_file:
       - ./.env.dev

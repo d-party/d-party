@@ -11,9 +11,10 @@
 #             build · build-storybook · license（extension + frontend + packages/ui）
 #   bundle    拡張機能の本番バンドル（build:prod と manifest の参照先）
 #   smoke     frontend を起動して実際にページを叩く（web と同じ実行で回す。ビルドが無ければ FAIL）
-#   compose   docker compose config（dev · loadtest）
+#   compose   docker compose config（dev · loadtest · backup）
+#   backup    バックアップから戻せること（infra/scripts/backup-restore-test.sh。Backup / CI と同じ）
 #   nginx     compose.yml の nginx イメージでテンプレートを nginx -t にかける
-#   infra     helm lint · helm template
+#   infra     helm lint · helm template（本体とバックアップの chart）
 #   repo      actionlint · shellcheck · yamllint
 #   docker    backend / frontend のイメージをビルドする（数分かかる）
 #
@@ -33,7 +34,7 @@ LOG_DIR=${GATES_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/gates.XXXXXX")}
 mkdir -p "$LOG_DIR"
 LOG_DIR=$(cd "$LOG_DIR" && pwd) || exit 2 # 検査は cd した先で走るので、絶対パスにする
 
-ALL_SECTIONS=(backend web bundle smoke compose nginx infra repo docker)
+ALL_SECTIONS=(backend web bundle smoke compose backup nginx infra repo docker)
 NAMES=()
 STATUSES=()
 SECONDS_TAKEN=()
@@ -239,6 +240,18 @@ gate_compose() {
   step "compose: dev" . docker compose config -q
   step "compose: loadtest" . docker compose -f compose.yml -f compose.override.yml \
     -f compose.loadtest.yml --profile loadtest config -q
+  step "compose: backup" . docker compose --profile backup config -q
+}
+
+# ── バックアップ ─────────────────────────────────────────────────────────────
+# compose の backup profile（本番の CronJob と同じスクリプト）で dump → rustfs へ →
+# 別の DB へ戻す → 全テーブルを比べる。起動した postgres · rustfs はスクリプトが止める。
+gate_backup() {
+  if ! have docker; then
+    skip "backup: backup → restore" "docker が無い"
+    return
+  fi
+  step "backup: backup → restore" . infra/scripts/backup-restore-test.sh
 }
 
 # ── nginx ────────────────────────────────────────────────────────────────────
@@ -304,6 +317,12 @@ gate_infra() {
   else
     skip "infra: nginx -t (production config)" "docker が無い"
   fi
+  # yq が無ければ yq のコンテナで読む。
+  if have yq || have docker; then
+    step "infra: backup chart (lint · template · 本体との約束)" . infra/scripts/backup-chart-test.sh
+  else
+    skip "infra: backup chart (lint · template · 本体との約束)" "yq も docker も無い"
+  fi
 }
 
 # ── リポジトリ全体 ───────────────────────────────────────────────────────────
@@ -359,6 +378,7 @@ for section in "${SECTIONS[@]}"; do
     bundle) gate_bundle ;;
     smoke) gate_smoke ;;
     compose) gate_compose ;;
+    backup) gate_backup ;;
     nginx) gate_nginx ;;
     infra) gate_infra ;;
     repo) gate_repo ;;

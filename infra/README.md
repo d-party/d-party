@@ -27,10 +27,13 @@ infra/
     Chart.yaml values.yaml
     templates/               nginx · django · frontend · postgres · redis · migrate(hook)
                              · close-expired-rooms(CronJob) · networkpolicy · priorityclass · ingress(任意)
+  helm/d-party-backup/       ← PostgreSQL のバックアップ（CronJob · 戻す Job · NetworkPolicy）。別の Application で入れる（§3.8）
+    files/                   スクリプト（compose の backup profile と共有）
   platform/                  ← クラスタの立ち上げ手順（d-party 専用ではない。詳細は platform/README.md）
     CLUSTER-BOOTSTRAP.md
   argocd/
     application.example.yaml ← CD の入口サンプル（実体は運用リポジトリへ）
+    application-backup.example.yaml ← バックアップの Application のサンプル（§3.8）
   README.md                  ← 本書
 ```
 
@@ -250,6 +253,8 @@ DB が小さい（数十 MB）うちは、`pg_upgrade` より dump / restore の
 **k3s（Argo CD）**。サービスは数分止まる。`<旧>` / `<新>` は旧版・新版のディレクトリ名。
 
 1. この chart の `postgres.image.tag` と `postgres.dataSubdir` を上げる PR を用意し、CI を通す。
+   バックアップの chart（`helm/d-party-backup`）の `postgres.image.tag` も同じ版にする（pg_dump の版を揃える。
+   揃っていないと Infra / CI が落ちる）。
 2. Argo CD の自動同期を止めてから PR をマージする（そのままだと、空の新しい DB に
    django がつながり、PostSync の migrate が空のスキーマを作ってしまう）:
    `kubectl -n argocd patch application d-party --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'`
@@ -324,6 +329,191 @@ migrate は PostSync の hook なので、**同期のどこかが失敗すると
 3. 同期し直す（Argo CD の UI の Sync か、
    `kubectl -n argocd patch application d-party --type merge -p '{"operation":{"sync":{}}}'`）。
    `Succeeded` · `Healthy` になり、`manage.py migrate --check` が通ることを確かめる。
+
+### 3.8 バックアップ（R2）
+
+本番の postgres の PV は Pi 5 の local-path にあり、ノードの外にあるコピーはこのバックアップだけになる。
+CronJob `d-party-backup` が毎日 4:30（JST）に `pg_dump -Fc` を取り、rclone で Cloudflare R2 へ送る。
+失うのは最大で 1 日分（WAL アーカイブは扱わない）。
+
+```
+Application d-party-backup（chart: infra/helm/d-party-backup。本体の d-party とは別）
+  CronJob d-party-backup（毎日 4:30 JST · 非 root）
+    initContainer dump    postgres:19（本体と同じ版）  pg_dump -Fc → emptyDir /work/d_party-<UTC>.dump
+    container     upload  rclone/rclone                → R2 <bucket>/d-party/postgres/d_party-<UTC>.dump
+  NetworkPolicy d-party-backup   本体の postgres への ingress に backup · restore の Pod を足す
+```
+
+- **本体とは別の chart · 別の Application にしている。** R2 はたまに失敗する。失敗した CronJob は Argo CD で
+  Degraded になるが、それは `d-party-backup` のヘルスにだけ出て、本体の `d-party` の同期 · ヘルス ·
+  PostSync の migrate を止めない（同じ Application だと §3.7 と同じく migrate の手前で同期が止まる）。
+  本体の chart にはバックアップのものは何も無い。
+- 一時的な失敗は中でやり直す。rclone が 1 回の操作を 30 秒おきに 5 回まで（HTTP の要求は 20 回まで）、
+  それでも駄目なら Job が Pod ごと 3 回まで（`backoffLimit`）。
+- 処理は `helm/d-party-backup/files/` のスクリプト（`dump.sh` · `upload.sh` · 戻すときの `fetch.sh` ·
+  `restore.sh`）。compose の backup profile（R2 の代わりに rustfs）が同じファイルを使い、
+  Backup / CI が「dump → 送る → 取り出して戻す → 全テーブルの行数が一致」を毎回確かめる。
+  Infra / CI は、本体の chart との約束（postgres の Service 名 · ポート · Pod のラベル · パスワードの Secret ·
+  イメージ）がずれていないことも確かめる（`infra/scripts/backup-chart-test.sh`）。
+- **dump は暗号化しない。** 通信は TLS で、保存時の暗号化は R2 がする。自前の鍵を持つと、なくしたときに
+  バックアップを全部戻せなくなるので、持たない。DB に利用者の個人情報はほぼ無い（集計 · お知らせ · 常設ルーム。
+  オーナーの鍵は SHA-256 だけ）。R2 のトークンかアカウントが漏れると読まれるのは、管理者のパスワードの
+  ハッシュと、管理画面へのログイン試行の記録（django-axes の IP · ユーザー名）。
+  - 管理画面のセッション（`django_session`）の中身だけは dump に入れない（`dump.sh` の
+    `--exclude-table-data`）。漏れると、有効期限までそのまま管理画面に入れるため。戻した後は
+    ログインし直す。
+  - DB に機微なものを足すときは、同じように dump から外すか、暗号化を入れ直す。
+- R2 での名前は `d_party-<UTC の日時>.dump`（日付で一覧でき、ライフサイクルルールが効く）。
+- 本番だけの値（endpoint · bucket · Secret）は chart に書かず、Application の `valuesObject` と手で作る
+  Secret で渡す。どれかが空なら render が止まる。
+
+#### R2 の準備（ユーザーの手作業）
+
+Cloudflare のダッシュボードの R2 で行う。
+
+1. **バケットを作る**（例 `d-party-backup`）。公開アクセスは無効のまま。
+2. **API トークンを作る**（R2 → Manage API tokens → Create API token）。権限は
+   **Object Read & Write**、対象のバケットは **このバケットだけ**（Specify bucket(s)）。表示される
+   **Access Key ID** · **Secret Access Key** は二度と表示されないので控える。S3 の endpoint は
+   `https://<アカウント ID>.r2.cloudflarestorage.com`（jurisdiction 付きのバケットは `.eu.` などが入る）。
+   トークンはバケットを作れないので、スクリプトはバケットを確かめない（`no_check_bucket`）。
+3. **ライフサイクルルール**（バケットの Settings → Object Lifecycle Rules → Add rule）: prefix
+   `d-party/postgres/`、30 日たったオブジェクトを消す。消えるのは期限からおおむね 24 時間以内。
+4. **バケットロック**（Settings → Bucket lock rules → Add rule）: prefix `d-party/postgres/`、
+   保持は 7 日（Age）。トークンが漏れても、直近 7 日のバックアップは消せも上書きもできない。
+   ロックはライフサイクルルールより強いので、30 日のルールとぶつからない（ロックを短くしておく）。
+   ロックのルールがある間はバケットを空にできない。
+
+#### Secret
+
+R2 のトークンを Secret `d-party-backup` に入れる。クラスタが丸ごと失われたときに戻すには、R2 の
+アカウント ID · バケット名と、そのバケットを読めるトークン（作り直してよい）があればよい。
+
+```bash
+# 引数に書くとシェルの履歴に残るので、read で受ける。
+read -r S3_ACCESS_KEY_ID; read -rs S3_SECRET_ACCESS_KEY
+kubectl -n d-party create secret generic d-party-backup \
+  --from-literal=S3_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" \
+  --from-literal=S3_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY"
+unset S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
+```
+
+`d-party-secret` を SealedSecrets / SOPS で管理しているなら、同じ方法で作ってよい（キーは上の 2 つ）。
+
+#### 本番で有効にする
+
+運用リポジトリに 2 つ目の Application `d-party-backup` を置く。雛形は
+[`argocd/application-backup.example.yaml`](argocd/application-backup.example.yaml)。`valuesObject` に
+本番の値を入れる（provider `Cloudflare` · region `auto` · prefix `d-party/postgres`、接続先の
+`d-party-postgres` とパスワードの `d-party-secret` は chart の既定のまま）:
+
+```yaml
+      valuesObject:
+        s3:
+          endpoint: https://<アカウント ID>.r2.cloudflarestorage.com
+          bucket: d-party-backup
+        existingSecret: d-party-backup
+```
+
+同期すると、CronJob `d-party-backup`、スクリプトの ConfigMap、postgres へ通す NetworkPolicy ができる。
+本体の `d-party` には何も足されない。本体の release 名や `networkPolicy.enabled` を変えているなら、
+`d-party-backup` の values（`postgres.*` · `networkPolicy.enabled`）も合わせる。
+
+#### 手で 1 回走らせて確かめる
+
+```bash
+kubectl -n d-party create job backup-manual --from=cronjob/d-party-backup
+kubectl -n d-party wait --for=condition=complete job/backup-manual --timeout=30m
+kubectl -n d-party logs job/backup-manual --all-containers --prefix
+# dump: d_party-20261213T193000Z.dump (… bytes, … entries)
+# uploaded: d_party-20261213T193000Z.dump
+kubectl -n d-party delete job backup-manual
+```
+
+R2 のバケットに `d-party/postgres/d_party-<UTC の日時>.dump` ができていれば終わり。その後の回は
+`kubectl -n argocd get application d-party-backup`（失敗した回があれば Degraded）、
+`kubectl -n d-party get cronjob d-party-backup`（LAST SCHEDULE）と `kubectl -n d-party get jobs` で見る。
+dump.sh は postgres に届くまで最長 60 秒待つ（k3s の NetworkPolicy は、起動したばかりの Pod の通信を
+許可が反映されるまで数秒拒む）。
+
+#### R2 から戻す
+
+戻す Job（`helm/d-party-backup/templates/restore-job.yaml`）は、`d-party-backup` の Application の values の
+まま `helm template` で描いて作る。initContainer が R2 から取り出し（`fetch.sh`）、postgres の
+イメージが **別の DB `d_party_restore`** へ戻す（`restore.sh`）。戻した後に DB の名前を入れ替えるので、
+今の DB は `d_party_old` として残り、切り戻せる。戻す先にテーブルなどがあれば restore.sh は止まる（上書きしない）。
+
+**ノードごと失ったとき**は、先にクラスタと Argo CD を作り直し（運用リポジトリ）、`d-party-secret` と
+`d-party-backup`（トークンは作り直してよい）を作って、`d-party` と
+`d-party-backup` を同期する。空の `d_party` に migrate がスキーマを作った状態から、下の手順で同じように戻す
+（入れ替えで退く `d_party_old` は空なので消してよい）。
+
+1. 本体の自動同期を止め、書き込みを止める（§3.6 の 2 · 3 と同じ）。バックアップも止める:
+
+   ```bash
+   kubectl -n argocd patch application d-party --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+   kubectl -n argocd patch application d-party-backup --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+   kubectl -n d-party scale deploy/d-party-django --replicas=0
+   kubectl -n d-party patch cronjob d-party-close-expired-rooms -p '{"spec":{"suspend":true}}'
+   kubectl -n d-party patch cronjob d-party-backup -p '{"spec":{"suspend":true}}'
+   ```
+
+2. 戻す Job を作る。この chart（main）を手元に用意して:
+
+   ```bash
+   kubectl -n argocd get application d-party-backup -o jsonpath='{.spec.source.helm.valuesObject}' > d-party-backup-values.json
+   helm template d-party-backup infra/helm/d-party-backup -n d-party -f d-party-backup-values.json \
+     --set restore.enabled=true \
+     --show-only templates/restore-job.yaml | kubectl -n d-party create -f -
+   # 最新ではない日を戻すなら: --set restore.file=d_party-20261213T193000Z.dump（R2 での名前）
+   kubectl -n d-party get jobs -l app.kubernetes.io/component=postgres-restore
+   kubectl -n d-party logs -f job/<作られた Job の名前> --all-containers --prefix
+   ```
+
+   ログの最後に、戻した DB のテーブルごとの行数が出る（統計も取り直し済み）。Job は 1 日後に消える。
+
+3. DB の名前を入れ替える（django を止めているので、`d_party` につないでいるものは無い）:
+
+   ```bash
+   kubectl -n d-party exec d-party-postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+     -c "ALTER DATABASE \"$POSTGRES_DB\" RENAME TO \"${POSTGRES_DB}_old\"" \
+     -c "ALTER DATABASE \"${POSTGRES_DB}_restore\" RENAME TO \"$POSTGRES_DB\""'
+   ```
+
+4. 自動同期を戻す（両方の Application の `syncPolicy` を当て直す）。django の replicas は chart の値に戻り、
+   PostSync の migrate が、dump より新しいマイグレーションがあれば当てる。CronJob の `suspend` は手で戻す
+   （§3.6 の 7 と同じ理由）:
+
+   ```bash
+   kubectl -n d-party patch cronjob d-party-close-expired-rooms -p '{"spec":{"suspend":false}}'
+   kubectl -n d-party patch cronjob d-party-backup -p '{"spec":{"suspend":false}}'
+   kubectl -n d-party exec deploy/d-party-django -- python manage.py migrate --check
+   ```
+
+5. 様子を見てから `d_party_old` を消す:
+   `kubectl -n d-party exec d-party-postgres-0 -- sh -c 'dropdb -U "$POSTGRES_USER" "${POSTGRES_DB}_old"'`
+
+**切り戻し**（4 より前）: 3 の入れ替えを逆に当てる（`d_party` → `d_party_restore`、`d_party_old` → `d_party`）。
+
+**クラスタを使わずに取り出す**（クラスタが無いとき · トークンで読めることの確かめ）: 同じ `fetch.sh` を
+rclone のイメージで手元から回すと、`<置き場>` に dump ができる。使い終わったら消す。
+R2 のダッシュボードからダウンロードしても同じファイルが取れる。
+戻すのは §3.6 の 5 の `pg_restore`（`kubectl exec -i ... < <置き場>/d_party-<UTC>.dump`）と同じ。
+
+```bash
+read -r S3_ACCESS_KEY_ID; read -rs S3_SECRET_ACCESS_KEY
+export S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
+docker run --rm -v "$PWD/infra/helm/d-party-backup/files:/backup:ro" -v "<置き場>:/work" \
+  -e BACKUP_WORK_DIR=/work -e POSTGRES_DB=d_party -e BACKUP_RESTORE_FILE=latest \
+  -e BACKUP_S3_PROVIDER=Cloudflare -e BACKUP_S3_ENDPOINT=https://<アカウント ID>.r2.cloudflarestorage.com \
+  -e BACKUP_S3_REGION=auto -e BACKUP_S3_BUCKET=d-party-backup -e BACKUP_S3_PREFIX=d-party/postgres \
+  -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY \
+  --entrypoint sh rclone/rclone:1.76.1 /backup/fetch.sh
+```
+
+**手元（docker compose）**: `docker compose --profile backup up --exit-code-from backup-upload backup-upload`
+で開発の DB を rustfs へ送り、`... up --exit-code-from backup-restore backup-restore` で `d_party_restore` へ
+戻す（`compose.yml` の冒頭）。戻せることのテストは `infra/scripts/backup-restore-test.sh`。
 
 ---
 

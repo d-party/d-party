@@ -17,8 +17,10 @@ SKILL.md §1 の `pins.sh`（どこに何が書いてあるか。食い違いは
 | npm | — | 固定していない。Node のイメージに同梱の版で、corepack を入れるためだけに使う |
 | uv | `backend/Dockerfile` | なし（setup-uv と devcontainer は最新を取る） |
 | GitHub Actions | `uses:` | `runs-on` · ジョブの `services` のイメージ · `env` に書いたイメージ |
-| PostgreSQL · Redis · nginx | `compose.yml` | `infra/helm/d-party/values.yaml` · ワークフローの `services` · `nginx-ci.yml` の `NGINX_IMAGE` |
+| PostgreSQL · Redis · nginx | `compose.yml` | `infra/helm/d-party/values.yaml` · PostgreSQL は `infra/helm/d-party-backup/values.yaml`（pg_dump）も · ワークフローの `services` · `nginx-ci.yml` の `NGINX_IMAGE` |
 | k6 | `compose.loadtest.yml` | devcontainer |
+| rclone（バックアップ） | `compose.yml` | `infra/helm/d-party-backup/values.yaml` の `rclone.image.tag` |
+| rustfs（開発で R2 の代わり） | `compose.yml` | なし |
 | pre-commit のフック | なし | `.pre-commit-config.yaml` の `rev`（`pre-commit autoupdate`） |
 
 `pins.sh` の `floating`（`latest` 指定）· `infra`（migrate の Job の `busybox` など、
@@ -54,6 +56,7 @@ Dependabot が見ていないイメージ）· Actions の major タグ（`@v7`�
 | uv | `(cd backend && uv lock --check)` が通る | `backend docker` |
 | GitHub Actions | [investigation.md](investigation.md) §5。使っている入力が新しい `action.yml` に残っている | `repo` と PR の CI |
 | Redis · nginx | compose · helm · ワークフローを同じ版にする。設定の非互換をリリースノートで確かめる | `compose nginx infra backend` |
+| rclone · rustfs | rclone は compose と helm を同じ版にする。リリースノートで s3（provider `Cloudflare` · `Other`）の変更を確かめる | `compose backup infra` |
 | OS の世代（bookworm · alpine） | Dockerfile の `apt-get` / `apk` のパッケージ名が残っている | `docker` と PR の Build |
 | PostgreSQL の major | **上げない。** データの移行が要る。期限と手順の要否を報告する | — |
 

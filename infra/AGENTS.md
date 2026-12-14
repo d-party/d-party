@@ -6,6 +6,8 @@ Raspberry Pi (arm64) の k3s クラスタへ Helm でデプロイし、Argo CD �
 ```
 helm/d-party/   d-party の Helm chart（nginx · django · frontend · postgres · redis · migrate hook
                 · close-expired-rooms CronJob · networkpolicy · priorityclass · ingress（任意））
+helm/d-party-backup/  PostgreSQL のバックアップの chart（R2 へ送る CronJob · 手で戻す Job · NetworkPolicy）。
+                別の Application で入れる
 platform/       クラスタの立ち上げ手順（ノード OS · k3s · 共有 PriorityClass。d-party 専用ではない）
 cloudflare/     オリジン到達不能時にメンテナンスページを返す Cloudflare Worker（手動で wrangler deploy）
 argocd/         Argo CD Application の雛形（実体は運用リポジトリ）
@@ -31,6 +33,15 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
 - イメージは GHCR だけから取る（`Release` ワークフローが版のタグで push し、argocd-image-updater が書き換える）。
   クラスタ内のローカルレジストリと BuildKit の Job は廃止した（認証なしで LAN に開いていた。`platform/README.md`）。
   戻すなら、認証 · 30500 を LAN から閉じるファイアウォール · 削除の無効化 · 変わらないタグで配ることを先に用意する。
+- postgres は毎日 `pg_dump -Fc` を rclone で Cloudflare R2 へ送る（README §3.8）。dump は暗号化しない
+  （鍵をなくして戻せなくなることを避ける。利用者の個人情報は DB にほぼ無い）。代わりに、漏れるとそのまま
+  使える管理画面のセッション（`django_session`）の中身は dump に入れない。DB に機微なものを足すなら、
+  dump から外すか、暗号化を入れ直す。chart は
+  本体と分けた `helm/d-party-backup` で、Argo CD の Application も分ける（R2 はたまに失敗する。失敗で Degraded に
+  なっても本体の同期 · migrate を止めない）。本体の chart にはバックアップのものを入れない。本体の postgres
+  の Service · Pod のラベル · Secret · イメージを既定の値で指すので、本体を変えたら合わせる
+  （`infra/scripts/backup-chart-test.sh` が Infra / CI で確かめる）。スクリプトは `helm/d-party-backup/files/` の
+  1 か所で、CronJob（ConfigMap）と compose の backup profile（R2 の代わりに rustfs）が同じファイルを使う。
 - `SECRET_KEY` / `POSTGRES_PASSWORD` は values に書かず `secret.existingSecret` で渡す。
   `config.MY_DOMAIN` は 1 ドメインのみ。
 - backend イメージは compose と同じものを使い、gunicorn の設定は env で上書きする。
@@ -76,6 +87,8 @@ argocd/         Argo CD Application の雛形（実体は運用リポジトリ�
 helm lint infra/helm/d-party --set secret.existingSecret=d-party-secret
 helm template d-party infra/helm/d-party --set secret.existingSecret=d-party-secret | less
 infra/scripts/nginx-conf-test.sh   # 本番の nginx.conf（ConfigMap）を nginx -t にかける（CI と同じ）
+infra/scripts/backup-chart-test.sh # バックアップの chart（lint · 値の欠け · 本体の chart との約束。CI と同じ）
+infra/scripts/backup-restore-test.sh # compose でバックアップ → 戻す → 全テーブルが一致（Backup / CI と同じ）
 
 k3d cluster create d-party --agents 2
 helm upgrade --install d-party infra/helm/d-party -n d-party --create-namespace \

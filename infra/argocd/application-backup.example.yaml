@@ -1,0 +1,49 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Argo CD Application（参照例）— PostgreSQL のバックアップ
+#
+# 本体（application.example.yaml の d-party）とは別の Application にする。バックアップが失敗すると
+# CronJob が Degraded になるが、それはこの Application のヘルスにだけ出て、本体の同期 · ヘルス ·
+# migrate（PostSync）を止めない。実体は運用リポジトリに置き、本番の値は valuesObject で与える。
+#
+# 前提:  本体の d-party Application が同じ namespace に入っていること。R2 のバケットと、
+#        Secret d-party-backup（S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY）を
+#        先に用意すること（infra/README.md §3.8）。
+# 適用:  kubectl apply -n argocd -f infra/argocd/application-backup.example.yaml
+# ─────────────────────────────────────────────────────────────────────────────
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: d-party-backup
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/d-party/d-party
+    targetRevision: main
+    path: infra/helm/d-party-backup
+    helm:
+      releaseName: d-party-backup
+      # 本番だけの値。どれかが空なら render が止まる。接続先の postgres（d-party-postgres）·
+      # パスワードの Secret（d-party-secret）は chart の既定のまま（本体の release 名が d-party のとき）。
+      valuesObject:
+        s3:
+          endpoint: https://<アカウント ID>.r2.cloudflarestorage.com
+          bucket: d-party-backup
+        existingSecret: d-party-backup
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: d-party
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

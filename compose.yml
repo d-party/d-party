@@ -1,5 +1,29 @@
 x-env_file: &env_file ./.env.global
 
+# ── backup profile（docker compose --profile backup ...）──────────────────────
+# 本番の CronJob（infra/helm/d-party-backup）と同じスクリプト（その files/）を、本番と同じ uid で回す。
+# 保存先は R2 の代わりに rustfs。鍵は .env.dev（compose.override.yml が渡す）。
+#   # dump → rustfs へ
+#   docker compose --profile backup up --exit-code-from backup-upload backup-upload
+#   # 取り出して d_party_restore へ戻す（BACKUP_RESTORE_FILE=<ファイル名> · RESTORE_DATABASE=<DB> で指せる）
+#   docker compose --profile backup up --exit-code-from backup-restore backup-restore
+# run ではなく up を使う。run は対象の依存の完了（service_completed_successfully）を待たない。
+# 戻せることのテストは infra/scripts/backup-restore-test.sh（Backup / CI）。
+x-backup-scripts: &backup_scripts "./infra/helm/d-party-backup/files:/backup:ro"
+x-backup-pg-env: &backup_pg_env
+  BACKUP_WORK_DIR: /work
+  PGHOST: postgres
+x-backup-rclone-env: &backup_rclone_env
+  BACKUP_WORK_DIR: /work
+  BACKUP_S3_PROVIDER: Other
+  BACKUP_S3_ENDPOINT: http://rustfs:9000
+  BACKUP_S3_REGION: us-east-1
+  BACKUP_S3_BUCKET: d-party-backup
+  BACKUP_S3_PREFIX: d-party/postgres
+  # 書き込めるのは /tmp（tmpfs）と /work だけ（本番と同じ）。
+  HOME: /tmp
+  RCLONE_CACHE_DIR: /tmp/rclone
+
 services:
   nginx:
     container_name: nginx
@@ -77,3 +101,123 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # ── backup profile ──────────────────────────────────────────────────────────
+  # S3 互換のストレージ（本番の R2 の代わり）。
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    container_name: rustfs
+    profiles: ["backup"]
+    # ./rustfs/data は docker が root の所有で作るので、イメージの uid 10001 では書けない。
+    # 開発用のストレージなので root で動かす（./postgres/data19 と同じく、中身は root の所有になる）。
+    user: "0:0"
+    environment:
+      # ログはファイルではなく stdout へ（docker compose logs rustfs で見る）。
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    volumes:
+      - "./rustfs/data:/data"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  # バケットを作る（本番のバケットはユーザーが作る。スクリプトはバケットを作らない）。
+  # 作業用のボリュームを、dump（uid 999）と upload（uid 65532）の両方が書ける形にする
+  # （k8s の emptyDir と同じ 0777）。
+  backup-init:
+    image: rclone/rclone:1.76.1
+    profiles: ["backup"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        . /backup/lib.sh && use_rclone && chmod 0777 "$$BACKUP_WORK_DIR" &&
+        rclone mkdir "store,no_check_bucket=false:$$BACKUP_S3_BUCKET"
+    environment: *backup_rclone_env
+    volumes:
+      - *backup_scripts
+      - backup_work:/work
+    depends_on:
+      rustfs:
+        condition: service_healthy
+  # pg_dump（dump.sh）。本番の initContainer と同じく、postgres のイメージを uid 999 で動かす。
+  backup-dump:
+    image: postgres:19
+    profiles: ["backup"]
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp
+    entrypoint: ["sh", "/backup/dump.sh"]
+    # POSTGRES_USER · POSTGRES_PASSWORD · POSTGRES_DB
+    env_file: *env_file
+    environment: *backup_pg_env
+    volumes:
+      - *backup_scripts
+      - backup_work:/work
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backup-init:
+        condition: service_completed_successfully
+  # 送る（upload.sh）。本番のコンテナと同じく、rclone のイメージを uid 65532 で動かす。
+  backup-upload:
+    image: rclone/rclone:1.76.1
+    profiles: ["backup"]
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    entrypoint: ["sh", "/backup/upload.sh"]
+    environment: *backup_rclone_env
+    volumes:
+      - *backup_scripts
+      - backup_work:/work
+    depends_on:
+      backup-dump:
+        condition: service_completed_successfully
+  # 取り出す（fetch.sh）。BACKUP_RESTORE_FILE で dump のファイル名を指せる（既定は最新）。
+  # 値はシェルの環境変数から取る（BACKUP_RESTORE_FILE=... docker compose ... up ...）。
+  backup-fetch:
+    image: rclone/rclone:1.76.1
+    profiles: ["backup"]
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    entrypoint: ["sh", "/backup/fetch.sh"]
+    # POSTGRES_DB（最新を探す DB 名）
+    env_file: *env_file
+    environment:
+      <<: *backup_rclone_env
+      BACKUP_RESTORE_FILE: ${BACKUP_RESTORE_FILE:-latest}
+    volumes:
+      - *backup_scripts
+      - backup_work:/work
+    depends_on:
+      backup-init:
+        condition: service_completed_successfully
+  # 戻す（restore.sh）。RESTORE_DATABASE で戻す先を指せる（既定 d_party_restore）。空でない DB には戻さない。
+  backup-restore:
+    image: postgres:19
+    profiles: ["backup"]
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp
+    entrypoint: ["sh", "/backup/restore.sh"]
+    env_file: *env_file
+    environment:
+      <<: *backup_pg_env
+      RESTORE_DATABASE: ${RESTORE_DATABASE:-d_party_restore}
+    volumes:
+      - *backup_scripts
+      - backup_work:/work
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backup-fetch:
+        condition: service_completed_successfully
+
+volumes:
+  # dump を受け渡す作業用のボリューム（本番の emptyDir に当たる）。
+  backup_work: {}

@@ -38,11 +38,11 @@ major() { grep -oE '[0-9]+' <<<"$1" | head -n1; }
 minor() { grep -oE '[0-9]+\.[0-9]+' <<<"$1" | head -n1; }
 first() { head -n1; }
 
-# 「repository: <name>」の次に来る「tag:」を拾う（helm の values）。
-helm_tag() {
+# 「repository: <name>」の次に来る「tag:」を拾う（helm の values。既定は本体の chart）。
+helm_tag() { # helm_tag <name> [values.yaml]
   awk -v name="$1" '
     $1 == "repository:" { hit = ($2 == name) }
-    hit && $1 == "tag:" { gsub(/"/, "", $2); print $2; exit }' infra/helm/d-party/values.yaml
+    hit && $1 == "tag:" { gsub(/"/, "", $2); print $2; exit }' "${2:-infra/helm/d-party/values.yaml}"
 }
 
 # devcontainer.json はコメント入りなので jq では読めない。feature の次の "version" を拾う。
@@ -116,12 +116,23 @@ collect() {
     pin "$name" "compose.yml" "$v" "$(minor "${v#*:}" | grep . || major "${v#*:}")"
     v=$(helm_tag "$name")
     pin "$name" "infra/helm/d-party/values.yaml" "$v" "$(minor "$v" | grep . || major "$v")"
+    # バックアップの chart の pg_dump は、本体の postgres とメジャー版を揃える。
+    v=$(helm_tag "$name" infra/helm/d-party-backup/values.yaml)
+    pin "$name" "infra/helm/d-party-backup/values.yaml" "$v" "$(minor "$v" | grep . || major "$v")"
     while IFS= read -r line; do
       f=${line%%:*}
       v=$(grep -oE "$name:[0-9][^ \"']*" <<<"$line" | first)
       pin "$name" "$f" "$v" "$(minor "${v#*:}" | grep . || major "${v#*:}")"
     done < <(grep -rHoE "(image|[A-Z_]*IMAGE): *['\"]?$name:[0-9][^ \"']*" .github/workflows | sort -u)
   done
+
+  # ── rclone（バックアップ。compose と helm で同じイメージ）· rustfs（compose だけ。R2 の代わり）──
+  v=$(grep -oE 'image: rclone/rclone:[^ ]+' compose.yml | sed 's/^image: //' | first)
+  pin rclone "compose.yml" "$v" "${v#*:}"
+  v=$(helm_tag rclone/rclone infra/helm/d-party-backup/values.yaml)
+  pin rclone "infra/helm/d-party-backup/values.yaml" "$v" "$v"
+  v=$(grep -oE 'image: rustfs/rustfs:[^ ]+' compose.yml | sed 's/^image: //' | first)
+  pin rustfs "compose.yml" "$v" ""
 
   # ── k6 ──
   v=$(grep -oE 'image: grafana/k6:[^ ]+' compose.loadtest.yml | sed 's/^image: //' | first)

@@ -35,6 +35,8 @@ storybook-static/
 
 # ── Logs / data ──────────────────────────────────────────────────────────
 *.log
+# compose の backup profile の rustfs（R2 の代わり）のデータ。
+/rustfs/
 
 # ── wrangler（infra/cloudflare）のローカルキャッシュ ──
 .wrangler/

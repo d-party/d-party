@@ -1,0 +1,23 @@
+apiVersion: v2
+name: d-party-backup
+description: >-
+  d-party の PostgreSQL のバックアップ — 毎日 pg_dump -Fc を取り、rclone で
+  S3 互換のストレージ（本番は Cloudflare R2）へ送る CronJob と、手で戻すときの Job。
+  本体の chart（infra/helm/d-party）とは別の Argo CD Application で入れる。バックアップが
+  失敗しても、本体の同期 · ヘルス · migrate（PostSync）を止めないため。
+type: application
+
+# chart 自体のバージョン。テンプレート/values 構造を変えたら上げる。
+version: 0.1.0
+
+keywords:
+  - d-party
+  - postgresql
+  - backup
+  - rclone
+  - r2
+home: https://github.com/d-party
+sources:
+  - https://github.com/d-party/d-party
+maintainers:
+  - name: d-party
