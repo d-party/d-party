@@ -17,7 +17,7 @@
     "license:check": "turbo run license:check"
   },
   "devDependencies": {
-    "playwright": "^1.65.2",
+    "playwright": "^1.66.0",
     "turbo": "^2.11.14"
   },
   "packageManager": "pnpm@12.29.0",
