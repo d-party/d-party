@@ -6,9 +6,7 @@
 **/.turbo
 **/dist
 **/storybook-static
-**/out
 .git
-.venv
 **/__pycache__
 **/*.log
 **/.env*.local
