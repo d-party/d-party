@@ -182,11 +182,11 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  esbuild@>=0.27.3 <0.28.1: '>=0.28.1'
+  esbuild@>=0.27.3 <0.28.1: '>=0.28.1 <0.29'
   fast-uri@>=3.0.0 <3.1.9: '>=3.1.9 <4'
   js-yaml@>=4.0.0 <4.3.1: '>=4.3.1 <5'
   nanoid@<3.3.18: '>=3.3.18 <4'
-  postcss@<=8.5.22: '>=8.5.23'
+  postcss@<=8.5.22: '>=8.5.23 <9'
 
 importers:
 
@@ -3230,7 +3230,7 @@ packages:
     engines: {node: '>= 18.12.0'}
     peerDependencies:
       '@rspack/core': 0.x || ^1.0.0 || ^2.0.0-0
-      postcss: '>=8.5.23'
+      postcss: '>=8.5.23 <9'
       webpack: ^5.0.0
     peerDependenciesMeta:
       '@rspack/core':
@@ -3505,7 +3505,7 @@ packages:
     peerDependencies:
       '@types/node': ^20.19.0 || >=22.12.0
       '@vitejs/devtools': ^0.7.1 || ^0.8.0 || ^0.9.0
-      esbuild: '>=0.28.1'
+      esbuild: '>=0.28.1 <0.29'
       jiti: '>=1.21.0'
       less: ^4.0.0
       sass: ^1.70.0
