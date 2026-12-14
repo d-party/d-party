@@ -8,27 +8,27 @@ on:
     paths:
       - "backend/**"
       # streamer/test_protocol_contract.py が backend の値と突き合わせるファイル。
-      - "extension/src/domain/protocol.ts"
-      - "extension/src/domain/playback.ts"
-      - "extension/src/domain/reactions.ts"
-      - "extension/src/domain/effects.ts"
+      # 拡張機能の断りの理由（`reason === "..."`）は extension/src の .ts を全部読んで集めるので、
+      # 個別のファイルではなく extension/src/**/*.ts をまとめて見る。
+      - "extension/src/**/*.ts"
       - "extension/tests/sync/fakeServer.mjs"
       - "frontend/src/components/stats/Reactions.tsx"
       - "frontend/src/components/stats/Effects.tsx"
+      - "frontend/src/infrastructure/lobby.ts"
       - "frontend/src/infrastructure/ws/timerClient.ts"
+      - "packages/ui/src/roomIcons.tsx"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     paths:
       - "backend/**"
       # streamer/test_protocol_contract.py が backend の値と突き合わせるファイル。
-      - "extension/src/domain/protocol.ts"
-      - "extension/src/domain/playback.ts"
-      - "extension/src/domain/reactions.ts"
-      - "extension/src/domain/effects.ts"
+      - "extension/src/**/*.ts"
       - "extension/tests/sync/fakeServer.mjs"
       - "frontend/src/components/stats/Reactions.tsx"
       - "frontend/src/components/stats/Effects.tsx"
+      - "frontend/src/infrastructure/lobby.ts"
       - "frontend/src/infrastructure/ws/timerClient.ts"
+      - "packages/ui/src/roomIcons.tsx"
       - ".github/workflows/backend-ci.yml"
   workflow_dispatch:
 
