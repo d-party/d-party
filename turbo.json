@@ -61,11 +61,6 @@
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
 
-    "build:prod": {
-      "dependsOn": ["^transit", "api:generate"],
-      "outputs": ["dist/**"]
-    },
-
     "build-storybook": {
       "dependsOn": ["^transit", "api:generate"],
       "outputs": ["storybook-static/**"]
