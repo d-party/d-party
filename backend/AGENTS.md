@@ -346,8 +346,8 @@ Helm が Service 名 `<release>-django` を渡す）。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する
   （`DEBUG=1` は `*`）。content script の WebSocket の Origin は注入先のページになるので、
-  対応サービスを増やしたらそのドメインも足す。`anime.dmkt-sp.jp` は `animestore.docomo.ne.jp` へ
-  301 で転送されてページが開かないので許可していない。
+  対応サービスを増やしたらそのドメインも足す。旧ドメインの `anime.dmkt-sp.jp` は名前が引けない（以前は
+  `animestore.docomo.ne.jp` へ 301 で転送されていた）ので許可していない。
   拒否は 403 で閉じるだけなので、弾いた Origin を `origin_rejected`（WARNING · `origin`。200 文字まで）
   で記録する（`LoggingOriginValidator`）。配信サービスがドメインを変えたときはここに出る。
 - **ヘルスチェック（`/api/v1/health`）**: PostgreSQL と Redis まで確かめ、どれかが落ちていれば 503

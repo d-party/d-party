@@ -2,7 +2,7 @@ import type { RoomMove } from "@/domain/fixedRooms";
 
 import { playbackUrl } from "../dmm/paths";
 
-/** dアニメストアのオリジン。`anime.dmkt-sp.jp` はここへ転送されるので、こちらで開く。 */
+/** dアニメストアのオリジン（旧ドメインの `anime.dmkt-sp.jp` は名前が引けない。以前は 301 でここへ転送されていた）。 */
 const ANIME_STORE_ORIGIN = "https://animestore.docomo.ne.jp";
 const DMM_TV_ORIGIN = "https://tv.dmm.com";
 

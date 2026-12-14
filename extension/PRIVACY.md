@@ -1,6 +1,6 @@
 # プライバシーポリシー / Privacy Policy
 
-最終更新日: 2026-12-13
+最終更新日: 2026-12-14
 
 本ポリシーは、Chrome 拡張機能 **d-party**（以下「本拡張機能」）および
 これに付随するウェブサイト `https://d-party.net`、ならびにバックエンドサービス
@@ -160,7 +160,7 @@ dアニメストアのルームの共有リンクを知っている人は、拡�
 |---|---|
 | `storage` | 上記 2.1 の設定情報をブラウザに保存するため |
 | `scripting` | DMM TV の再生ページに同時視聴の本体（サイドバー・再生の同期）を読み込むためと、ルームの話の切り替えに合わせてページ自身の画面遷移（Next.js のルーター）を呼ぶため。対象は `tv.dmm.com` の再生ページだけです |
-| `host_permissions: https://anime.dmkt-sp.jp/*`, `https://animestore.docomo.ne.jp/*` | dアニメストア上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため |
+| `host_permissions: https://animestore.docomo.ne.jp/*` | dアニメストア上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため |
 | `host_permissions: https://tv.dmm.com/*` | DMM TV 上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため |
 | `host_permissions: https://d-party.net/*` | ロビーページでバージョン確認を行うため |
 | `host_permissions: https://d-party.u-not.app/*` | 今後の移行先のドメイン。移行後のロビーページでバージョン確認を行うため |

@@ -369,7 +369,8 @@ pnpm storybook      # :6006
 
 対象ページ:
 
-- `https://animestore.docomo.ne.jp/animestore/*`（`anime.dmkt-sp.jp` も同じ。プレイヤーは `sc_d_pc`）
+- `https://animestore.docomo.ne.jp/animestore/*`（プレイヤーは `sc_d_pc`。旧ドメインの `anime.dmkt-sp.jp` は名前が引けず、
+  ページが開かないので対象にしない）
 - `https://tv.dmm.com/*`（`content-dmm` が作品ページのアイコンを出し、再生ページでは本体 `content-dmm-player` を
   background に入れてもらう）
 - `https://d-party.net/room?*`（コードで開くロビー）と `https://d-party.net/{anime-store,dmm-tv}/lobby/*`

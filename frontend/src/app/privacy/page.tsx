@@ -27,7 +27,7 @@ export const metadata: Metadata = pageMetadata({
     "d-party のプライバシーポリシー。取得する情報、利用目的、第三者提供、保存期間、および問い合わせ先を定めます。",
 });
 
-const UPDATED_AT = "2026-12-13";
+const UPDATED_AT = "2026-12-14";
 
 const SOURCE_URL = `${GITHUB_REPO_URL}/blob/main/extension/PRIVACY.md`;
 
@@ -425,7 +425,6 @@ export default function PrivacyPage(): React.JSX.Element {
                 [
                   <code>
                     host_permissions:{" "}
-                    <span className="nw">anime.dmkt-sp.jp</span> /{" "}
                     <span className="nw">animestore.docomo.ne.jp</span>
                   </code>,
                   "dアニメストア上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため",
