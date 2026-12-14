@@ -63,8 +63,6 @@ if not DEBUG:
 INSTALLED_APPS = [
     # django.contrib.admin より前に置く。
     "unfold",
-    "unfold.contrib.filters",
-    "unfold.contrib.forms",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -221,8 +219,6 @@ USE_TZ = True
 UNFOLD = {
     "SITE_TITLE": "d-party",
     "SITE_HEADER": "d-party",
-    "SITE_SUBHEADER": _("同時視聴 管理コンソール"),
-    "SITE_SYMBOL": "smart_display",
     "SITE_LOGO": {
         "light": lambda request: static("branding/dp-mini.png"),
         "dark": lambda request: static("branding/dp-mini.png"),
@@ -248,9 +244,6 @@ UNFOLD = {
             "href": lambda request: static("branding/apple-touch-icon.png"),
         },
     ],
-    "SHOW_HISTORY": True,
-    "SHOW_VIEW_ON_SITE": True,
-    "SHOW_BACK_BUTTON": False,
     "ENVIRONMENT": "d_party.dashboard.environment_callback",
     "DASHBOARD_CALLBACK": "d_party.dashboard.dashboard_callback",
     "COLORS": {
