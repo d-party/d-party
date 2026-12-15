@@ -307,14 +307,14 @@ export default function RoomPage(): React.JSX.Element {
         <DocFigureRow>
           <DocFigure
             name="sidebar-control-owner"
-            alt="オーナーの操作タブ。退室する、ルームを削除（3秒長押し）、詳細設定の 3 つのスイッチ"
+            alt="オーナーの操作タブ。退室する、ルームを削除（長押し）、詳細設定の 3 つのスイッチ"
             caption="オーナーの操作タブ"
             maxWidth={320}
           />
           <DocFigure
             name="sidebar-delete-hold"
-            alt="ルームを削除ボタンを長押ししている途中。ボタンの背景が左から赤く満ち、「押し続けて削除… 2」と表示"
-            caption="ルームの削除は 3 秒間の長押し"
+            alt="ルームを削除ボタンを長押ししている途中。ボタンの背景が左から赤く満ち、「削除中」と表示"
+            caption="ルームの削除は 2 秒間の長押し"
             maxWidth={320}
           />
         </DocFigureRow>

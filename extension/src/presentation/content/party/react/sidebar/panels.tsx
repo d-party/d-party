@@ -28,10 +28,9 @@ import {
 import type { SidebarState } from "../sidebarStore";
 import { RoomSettings } from "./RoomSettings";
 
-const DELETE_HOLD_MS = 3000;
-const DELETE_HOLD_SECONDS = DELETE_HOLD_MS / 1000;
-const DELETE_LABEL = `ルームを削除（${DELETE_HOLD_SECONDS}秒長押し）`;
-const END_SESSION_LABEL = `視聴を終わる（${DELETE_HOLD_SECONDS}秒長押し）`;
+const DELETE_HOLD_MS = 2000;
+const DELETE_LABEL = "ルームを削除（長押し）";
+const END_SESSION_LABEL = "視聴を終わる（長押し）";
 
 function OwnerBadge(): React.JSX.Element {
   return (
@@ -308,7 +307,7 @@ export function ControlPanel({
           <HoldToDeleteButton
             onConfirm={onDeleteRoom}
             label={fixedRoom ? END_SESSION_LABEL : DELETE_LABEL}
-            holdingLabel={fixedRoom ? "押し続けて終了" : "押し続けて削除"}
+            holdingLabel={fixedRoom ? "終了中" : "削除中"}
           />
         </div>
       )}
@@ -335,15 +334,18 @@ export function ControlPanel({
   );
 }
 
-/** 長押しで {@link onConfirm} を呼ぶ。押している間、背景が左から満ちる。 */
+/**
+ * 長押しで {@link onConfirm} を呼ぶ。押している間、背景が左から満ちる（残りの時間は
+ * この満ち方で分かるので、数字では出さない）。
+ */
 function HoldToDeleteButton({
   onConfirm,
   label = DELETE_LABEL,
-  holdingLabel = "押し続けて削除",
+  holdingLabel = "削除中",
 }: {
   onConfirm: () => void;
   label?: string;
-  /** 押している間の文言（残り秒数の前）。 */
+  /** 押している間の文言。 */
   holdingLabel?: string;
 }): React.JSX.Element {
   const [progress, setProgress] = useState(0);
@@ -393,7 +395,6 @@ function HoldToDeleteButton({
   }, []);
 
   const holding = progress > 0;
-  const remaining = Math.ceil((1 - progress) * DELETE_HOLD_SECONDS);
 
   return (
     <button
@@ -415,7 +416,7 @@ function HoldToDeleteButton({
       />
       <span className="relative z-10 flex items-center justify-center gap-1.5">
         <Trash2 className="size-4" aria-hidden />
-        {holding ? `${holdingLabel}… ${remaining}` : label}
+        {holding ? holdingLabel : label}
       </span>
     </button>
   );
