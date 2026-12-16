@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, User
+from django.db.models import F
 from django.utils.translation import gettext_lazy as _
 from django_otp_webauthn.admin import (
     WebAuthnCredentialAdmin as BaseWebAuthnCredentialAdmin,
@@ -170,7 +171,8 @@ class FixedRoomAdmin(ModelAdmin):
     list_filter = ("bookmark_service", "load_by_owner_only")
     list_select_related = ("session",)
     search_fields = ("name", "code")
-    ordering = ("-created_at",)
+    # 最後に使った（読み込んだ · 続きから）のが新しい順。まだ使っていないものは後ろに、作ったのが新しい順で並べる。
+    ordering = (F("last_used_at").desc(nulls_last=True), "-created_at")
     # コードは共有 URL として配られている（変えるのはオーナーの「URL を再発行」だけ）。
     readonly_fields = (
         "code",

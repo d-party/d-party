@@ -46,7 +46,8 @@ streamer/       同時視聴のコア
   management/commands/close_expired_rooms.py     24 時間を超えたルーム · 在室情報が消えたルーム · 誰も入らなかった常設ルームの集まりの強制クローズ（cron）
 announcements/  拡張機能に出す短いお知らせ（announcements テーブル · 管理画面）
 api/            DRF（統計 · バージョン確認 · ルームの取得 · 配信中のアナウンス · 常設ルーム（`fixed_room_views.py`））
-templates/admin/ 管理画面トップ（Unfold ダッシュボード。`d_party/dashboard.py` が KPI を載せる。「アクティブなルーム」には
+templates/admin/ 管理画面トップ（Unfold ダッシュボード。`d_party/dashboard.py` が KPI と、リアクション · エフェクトの
+                種類ごとの累計（全サービス · 全期間。終わったルームの分）を載せる。「アクティブなルーム」には
                 常設ルームの集まりの数も出す。常設ルームの表が無い（migrate の前）ときは出さずに開く）
                 · ログイン画面とパスキー一覧への差し込み
 entrypoint.sh   close_active_sessions → devserver（DEBUG=1）/ gunicorn
@@ -316,7 +317,8 @@ Helm が Service 名 `<release>-django` を渡す）。
     絵にする）。既定の `DEFAULT_FIXED_ROOM_ICON`（`FaCouch`）は一覧の既定と揃える（`test_protocol_contract.py`）。
     `create` / `join` の応答の `fixed_room` にも載せる（共有パネルに出す）。
   - 画面での呼び名は「常設ルーム」。コード · API · 表の名前は fixed room のまま（`FixedRoom` · `/fixed-rooms`）。
-    管理画面のサイドバーの「同時視聴」に一覧がある。コードは管理画面でも読むだけ（共有 URL として配られている。
+    管理画面のサイドバーの「同時視聴」に一覧がある（既定の並びは最後に使った（読み込み · 続きから）のが新しい順で、
+    まだ使っていないものは後ろに作ったのが新しい順）。コードは管理画面でも読むだけ（共有 URL として配られている。
     変えるのはオーナーの「URL を再発行」だけ）。
 - **論理削除**: `objects.alive()` / `delete()`（論理）/ `delete(hard=True)`（物理）の意味を変えない。
   管理画面の独自アクション（`logically_delete` / `revive`）は管理画面の履歴（LogEntry）に残らないので、

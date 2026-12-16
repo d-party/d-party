@@ -9,11 +9,12 @@ from django.db import DatabaseError
 from django.utils.timezone import localdate
 
 from streamer import repository
-from streamer.models import SERVICES, FixedRoom, ReactionType, Room
-from streamer.reactions import reaction_counts_by_type
+from streamer.models import SERVICES, EffectType, FixedRoom, ReactionType, Room
+from streamer.reactions import effect_counts_by_type, reaction_counts_by_type
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections import Counter
+    from collections.abc import Callable, Iterable
 
     from streamer.models import Service
 
@@ -30,22 +31,38 @@ def environment_callback(request):
     return [f"Production · {version}", "danger"]
 
 
-def _reaction_breakdown():
-    """種別ごとの累計リアクション数を、多い順の内訳と合計にして返す。"""
-    counts = reaction_counts_by_type()
-    total = counts.total()
-    by_count = sorted(
-        ReactionType.choices, key=lambda choice: counts[choice[0]], reverse=True
-    )
+def _breakdown(counts: Counter[str], choices: Iterable[tuple[str, str]]):
+    """``(保存値, 表示名)`` ごとの件数を、多い順の内訳と合計にして返す。
+
+    ``choices`` に無い値（一覧から外した種類の過去の分）は、内訳にも合計にも入れない
+    （割合の合計を 100% にする）。
+    """
+    rows = [(label, counts[value]) for value, label in choices]
+    total = sum(count for _, count in rows)
     breakdown = [
         {
             "label": label,
-            "count": counts[value],
-            "percent": round(counts[value] / total * 100) if total else 0,
+            "count": count,
+            "percent": round(count / total * 100) if total else 0,
         }
-        for value, label in by_count
+        for label, count in sorted(rows, key=lambda row: row[1], reverse=True)
     ]
     return breakdown, total
+
+
+def _reaction_breakdown():
+    """種別ごとの累計リアクション数を、多い順の内訳と合計にして返す。"""
+    return _breakdown(reaction_counts_by_type(), ReactionType.choices)
+
+
+def _effect_breakdown():
+    """種類ごとの累計エフェクト数を、多い順の内訳と合計にして返す。
+
+    表示名はリアクションの内訳に揃えて、保存値（``"fireworks"`` など）のまま出す。
+    """
+    return _breakdown(
+        effect_counts_by_type(), [(value, value) for value in EffectType.values]
+    )
 
 
 def _count_services(count: Callable[[Service], int]) -> tuple[int, str]:
@@ -68,7 +85,7 @@ def _fixed_room_sessions() -> int | None:
 
 
 def dashboard_callback(request, context):
-    """トップページへ KPI カードとリアクション内訳を追加する。
+    """トップページへ KPI カードと、リアクション · エフェクトの種類ごとの累計を追加する。
 
     ルーム・ユーザーの数は全サービス（``SERVICES``）の合計で、説明にサービス別の内訳を出す。
     """
@@ -85,7 +102,8 @@ def dashboard_callback(request, context):
         lambda service: service.rooms.filter(created_at__date=today).count()
     )
 
-    breakdown, total_reactions = _reaction_breakdown()
+    reaction_breakdown, total_reactions = _reaction_breakdown()
+    effect_breakdown, _ = _effect_breakdown()
 
     context.update(
         {
@@ -117,7 +135,10 @@ def dashboard_callback(request, context):
                     "description": "全サービスの、終了したルームの集計",
                 },
             ],
-            "dp_reaction_breakdown": breakdown,
+            "dp_breakdowns": [
+                {"title": "リアクション（累計）", "rows": reaction_breakdown},
+                {"title": "エフェクト（累計）", "rows": effect_breakdown},
+            ],
         }
     )
     return context
