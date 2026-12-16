@@ -189,13 +189,27 @@ WebKit で撮れるのは Linux 版の WebKit で、iOS Safari そのもので�
 タッチ操作、フォントは iOS と違うので、`background-clip: text` や `backdrop-filter` を動かしたときの
 崩れのように iOS の実機でしか出ない不具合は、ここで写らなくても直ったとは言えない。実機で確かめる。
 
-**画面が変わる PR には、変更後のスクリーンショットを PR 本文に貼る。** 画像は作業ブランチに
-コミットせず、置き場の `pr-screenshots` ブランチ（main とは無関係の履歴。マージしない）へ
-`<作業ブランチ名>/` のディレクトリで push し、コミット SHA 入りの URL で参照する。
+**画面が変わる PR には、変更後のスクリーンショットを付ける。** 画像はコミットせず、
+[PR のアーティファクト](https://docs.github.com/ja/pull-requests/reference/pull-request-artifacts)
+（パブリックプレビュー）として `gh pr-artifact` で PR に上げ、同じ画像を PR 本文の「スクリーンショット」にも
+載せる。Artifacts タブはプレビューを有効にした人にしか出ないので、本文だけでも見られるようにしておく。
 
+```bash
+gh extension install github/gh-pr-artifact   # 初回だけ
+# PR を作ってから上げる。Markdown の画像記法 ![説明](./light.png) が、--attach したファイルの URL に置き換わる
+gh pr-artifact publish <PR 番号> --name スクリーンショット --body-file screenshots.md \
+  --attach ./light.png --attach ./dark.png
+# 置き換わった URL（https://github.com/user-attachments/assets/<id>）を本文に写し、gh pr edit --body-file で更新する
+gh pr-artifact list <PR 番号>
+gh pr-artifact view <PR 番号> <アーティファクトの番号> --json body --jq .body
 ```
-![説明](https://raw.githubusercontent.com/d-party/d-party/<pr-screenshots のコミット SHA>/<作業ブランチ名>/<file>.png)
-```
+
+- 同じ名前で publish し直すと、同じアーティファクトの新しい版になる（版はその時点の PR の head に結び付く）。
+  撮り直したら上げ直し、本文の URL も替える。
+- 書き換わるのは画像記法だけで、`<img src="./x.png">` の中のパスは残る（画像はアーティファクトの末尾に足される）。
+  幅を指定したいときは、置き換わった URL を後から `<img src>` に入れて `gh pr-artifact edit --body-file` する。
+- 以前の置き場だった `pr-screenshots` ブランチは廃止した。画像は各 PR のアーティファクト「スクリーンショット」へ移し、
+  本文の画像の URL も差し替えてある。
 
 外部サイトは bot 検出でブロックされることがある。調べものは WebSearch / WebFetch を使い、
 ブラウザでの確認は localhost に絞る。
