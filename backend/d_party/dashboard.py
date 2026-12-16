@@ -32,9 +32,13 @@ def environment_callback(request):
 
 
 def _breakdown(counts: Counter[str], choices: Iterable[tuple[str, str]]):
-    """``(保存値, 表示名)`` ごとの件数を、多い順の内訳と、全件の合計にして返す。"""
+    """``(保存値, 表示名)`` ごとの件数を、多い順の内訳と合計にして返す。
+
+    ``choices`` に無い値（一覧から外した種類の過去の分）は、内訳にも合計にも入れない
+    （割合の合計を 100% にする）。
+    """
     rows = [(label, counts[value]) for value, label in choices]
-    total = counts.total()
+    total = sum(count for _, count in rows)
     breakdown = [
         {
             "label": label,

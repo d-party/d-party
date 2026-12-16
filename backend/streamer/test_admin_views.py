@@ -85,30 +85,33 @@ def test_fixed_room_changelist_shows_who_is_in_the_session(admin_client):
     assert "FaMoon" in response.content.decode()
 
 
-def test_fixed_room_changelist_lists_the_last_used_first(admin_client):
-    """最後に使ったのが新しい順。まだ使っていないものは後ろに、作ったのが新しい順で並べる。"""
-    now = timezone.now()
-    day = datetime.timedelta(days=1)
-    for name, created, used in [
-        ("前に使った", now - 3 * day, now - 2 * day),
-        ("未使用・古い", now - 5 * day, None),
-        ("最近使った", now - 4 * day, now - day / 24),
-        ("未使用・新しい", now - day, None),
-    ]:
-        fixed = fixed_rooms.create(_owner(), name)
-        FixedRoom.objects.filter(pk=fixed.pk).update(
-            created_at=created, last_used_at=used
-        )
+class TestFixedRoomChangelistOrder:
+    """常設ルームの一覧の既定の並び。"""
 
-    response = admin_client.get(reverse("admin:streamer_fixedroom_changelist"))
+    def test_the_last_used_comes_first_and_the_unused_follow(self, admin_client):
+        """最後に使ったのが新しい順。まだ使っていないものは後ろに、作ったのが新しい順で並べる。"""
+        now = timezone.now()
+        day = datetime.timedelta(days=1)
+        for name, created, used in [
+            ("前に使った", now - 3 * day, now - 2 * day),
+            ("未使用・古い", now - 5 * day, None),
+            ("最近使った", now - 4 * day, now - day / 24),
+            ("未使用・新しい", now - day, None),
+        ]:
+            fixed = fixed_rooms.create(_owner(), name)
+            FixedRoom.objects.filter(pk=fixed.pk).update(
+                created_at=created, last_used_at=used
+            )
 
-    assert response.status_code == 200
-    assert [row.name for row in response.context["cl"].result_list] == [
-        "最近使った",
-        "前に使った",
-        "未使用・新しい",
-        "未使用・古い",
-    ]
+        response = admin_client.get(reverse("admin:streamer_fixedroom_changelist"))
+
+        assert response.status_code == 200
+        assert [row.name for row in response.context["cl"].result_list] == [
+            "最近使った",
+            "前に使った",
+            "未使用・新しい",
+            "未使用・古い",
+        ]
 
 
 def test_fixed_room_code_is_read_only(admin_client):

@@ -99,33 +99,53 @@ def test_reaction_breakdown_counts_folded_reactions_only():
 
 
 @pytest.mark.django_db
-def test_effect_breakdown_counts_every_service_and_day():
-    today = timezone.localdate()
-    DailyEffectStat.objects.create(
-        service=ANIME_STORE.key, date=today, effect_type="clap", count=3
-    )
-    DailyEffectStat.objects.create(
-        service=DMM_TV.key,
-        date=today - datetime.timedelta(days=400),
-        effect_type="clap",
-        count=2,
-    )
-    DailyEffectStat.objects.create(
-        service=DMM_TV.key, date=today, effect_type="missile", count=5
-    )
+class TestEffectBreakdown:
+    """トップの「エフェクト（累計）」は、終わったルームの分を全サービス · 全期間で種類ごとに数える。"""
 
-    breakdown, total = _effect_breakdown()
+    def test_counts_every_service_and_day_in_order_of_count(self):
+        """サービスと日付をまたいで種類ごとに足し、多い順に並べる。数えていない種類も 0 件で出す。"""
+        today = timezone.localdate()
+        DailyEffectStat.objects.create(
+            service=ANIME_STORE.key, date=today, effect_type="clap", count=3
+        )
+        DailyEffectStat.objects.create(
+            service=DMM_TV.key,
+            date=today - datetime.timedelta(days=400),
+            effect_type="clap",
+            count=2,
+        )
+        DailyEffectStat.objects.create(
+            service=DMM_TV.key, date=today, effect_type="missile", count=5
+        )
 
-    assert total == 10
-    assert breakdown[:2] == [
-        {"label": "clap", "count": 5, "percent": 50},
-        {"label": "missile", "count": 5, "percent": 50},
-    ]
-    assert {row["label"]: row["count"] for row in breakdown[2:]} == {
-        "fireworks": 0,
-        "party": 0,
-        "cracker": 0,
-    }
+        breakdown, total = _effect_breakdown()
+
+        assert total == 10
+        assert breakdown[:2] == [
+            {"label": "clap", "count": 5, "percent": 50},
+            {"label": "missile", "count": 5, "percent": 50},
+        ]
+        assert {row["label"]: row["count"] for row in breakdown[2:]} == {
+            "fireworks": 0,
+            "party": 0,
+            "cracker": 0,
+        }
+
+    def test_types_outside_the_list_are_left_out_of_the_total(self):
+        """一覧（``EffectType``）に無い種類の過去の分は、行も作らず合計にも入れない（割合を 100% にする）。"""
+        today = timezone.localdate()
+        DailyEffectStat.objects.create(
+            service=ANIME_STORE.key, date=today, effect_type="clap", count=1
+        )
+        DailyEffectStat.objects.create(
+            service=ANIME_STORE.key, date=today, effect_type="confetti", count=9
+        )
+
+        breakdown, total = _effect_breakdown()
+
+        assert total == 1
+        assert breakdown[0] == {"label": "clap", "count": 1, "percent": 100}
+        assert "confetti" not in {row["label"] for row in breakdown}
 
 
 @pytest.mark.django_db
