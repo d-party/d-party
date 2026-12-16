@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from d_party.dashboard import (
+    _effect_breakdown,
     _reaction_breakdown,
     dashboard_callback,
     environment_callback,
@@ -23,7 +24,14 @@ from streamer.factories import (
     react,
 )
 from streamer.fixed_rooms import Episode
-from streamer.models import ANIME_STORE, DailyReactionStat, FixedRoom, Room
+from streamer.models import (
+    ANIME_STORE,
+    DMM_TV,
+    DailyEffectStat,
+    DailyReactionStat,
+    FixedRoom,
+    Room,
+)
 
 
 @pytest.mark.parametrize(
@@ -91,6 +99,36 @@ def test_reaction_breakdown_counts_folded_reactions_only():
 
 
 @pytest.mark.django_db
+def test_effect_breakdown_counts_every_service_and_day():
+    today = timezone.localdate()
+    DailyEffectStat.objects.create(
+        service=ANIME_STORE.key, date=today, effect_type="clap", count=3
+    )
+    DailyEffectStat.objects.create(
+        service=DMM_TV.key,
+        date=today - datetime.timedelta(days=400),
+        effect_type="clap",
+        count=2,
+    )
+    DailyEffectStat.objects.create(
+        service=DMM_TV.key, date=today, effect_type="missile", count=5
+    )
+
+    breakdown, total = _effect_breakdown()
+
+    assert total == 10
+    assert breakdown[:2] == [
+        {"label": "clap", "count": 5, "percent": 50},
+        {"label": "missile", "count": 5, "percent": 50},
+    ]
+    assert {row["label"]: row["count"] for row in breakdown[2:]} == {
+        "fireworks": 0,
+        "party": 0,
+        "cracker": 0,
+    }
+
+
+@pytest.mark.django_db
 def test_dashboard_cards_count_alive_rooms_and_users():
     room = AnimeRoomFactory()
     enter(room)
@@ -119,7 +157,17 @@ def test_dashboard_cards_count_alive_rooms_and_users():
         "本日作成ルーム": 2,
         "累計リアクション": "1,234",
     }
-    assert context["dp_reaction_breakdown"][0]["label"] == "smile"
+    reactions, effects = context["dp_breakdowns"]
+    assert reactions["title"] == "リアクション（累計）"
+    assert reactions["rows"][0]["label"] == "smile"
+    assert effects["title"] == "エフェクト（累計）"
+    assert {row["label"] for row in effects["rows"]} == {
+        "fireworks",
+        "clap",
+        "party",
+        "cracker",
+        "missile",
+    }
 
 
 @pytest.mark.django_db
@@ -198,6 +246,9 @@ def test_admin_index_renders_the_dashboard(client):
     content = response.content.decode()
     assert "アクティブなルーム" in content
     assert "累計リアクション" in content
+    assert "リアクション（累計）" in content
+    assert "エフェクト（累計）" in content
+    assert "fireworks" in content
     assert reverse("admin:streamer_fixedroom_changelist") in content
 
 
