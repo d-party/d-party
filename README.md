@@ -19,14 +19,14 @@
 | d\_party/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | d\_party/asgi.py                                        |       34 |        0 |        8 |        0 |    100% |           |
 | d\_party/client\_ip.py                                  |       32 |        0 |       12 |        0 |    100% |           |
-| d\_party/dashboard.py                                   |       40 |        0 |        4 |        0 |    100% |           |
+| d\_party/dashboard.py                                   |       44 |        0 |        4 |        0 |    100% |           |
 | d\_party/devserver.py                                   |        6 |        0 |        2 |        0 |    100% |           |
 | d\_party/logs.py                                        |       28 |        0 |       10 |        0 |    100% |           |
 | d\_party/settings.py                                    |       68 |        0 |        8 |        0 |    100% |           |
 | d\_party/urls.py                                        |        7 |        0 |        2 |        0 |    100% |           |
 | d\_party/workers.py                                     |        4 |        0 |        0 |        0 |    100% |           |
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
-| streamer/admin.py                                       |      102 |        0 |        6 |        0 |    100% |           |
+| streamer/admin.py                                       |      103 |        0 |        6 |        0 |    100% |           |
 | streamer/apps.py                                        |        5 |        0 |        0 |        0 |    100% |           |
 | streamer/closing.py                                     |       37 |        0 |       10 |        0 |    100% |           |
 | streamer/codes.py                                       |       29 |        0 |        2 |        0 |    100% |           |
@@ -50,7 +50,7 @@
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **3205** |    **1** |  **612** |    **1** | **99%** |           |
+| **TOTAL**                                               | **3210** |    **1** |  **612** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
