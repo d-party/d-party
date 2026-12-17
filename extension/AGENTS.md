@@ -320,8 +320,11 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
 - コピーできたことは、緑のチェックと「コピーしました」で知らせる（`components/CopyFeedback.tsx`。`useCopy` · `CopiedLabel` ·
   読み上げの `CopiedAnnouncement`）。押すとツールチップが閉じるので、ツールチップの文言を替えるだけにしない。
   アイコンだけのボタン（常設ルームの一覧）は、ボタンの上に緑の吹き出しを出し（Radix の `Tooltip` を開いたままにする）、
-  URL の欄（サイドバーの共有パネル）は欄の中を替える。出るときの小さな弾みは `theme.css` の `animate-pop-in`
-  （`motion-safe:` で付け、動きを減らす設定では出さない）。
+  URL の欄（サイドバーの共有パネル）は欄の中を替える。吹き出しとチェックが出るときの小さな弾みは `theme.css` の
+  `animate-pop-in`。URL の欄は、色をその場で替え、光の帯を右から左へ一度だけ走らせる（`animate-copied-sweep`）。
+  URL と「コピーしました」は両方置いたままにして透明度で入れ替え（「コピーしました」は右から寄って出る）、
+  戻るときも同じ動きで戻す。動きはどれも `motion-safe:` で付け、動きを減らす設定では出さない。
+  `CopiedLabel` 自体は動きを持たない（出方は使う側が決める）。
 - 共有パネルの「タイマーのみの URL」は共有リンクに `timer=true` を足したもの（`/room?code=<code>&timer=true`）。
   タイマー画面は dアニメストアのルームにしか無い。共有リンクからはサービスが分からないので、DMM TV では
   `mountSidebar` に `service: "dmm-tv"` を渡し、共有の文言もそこから決める（`SharePanel` の `SHARE_SERVICES`）。
