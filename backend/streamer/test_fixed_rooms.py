@@ -1366,3 +1366,127 @@ def test_a_failure_to_close_the_deleted_session_is_only_logged(monkeypatch, capl
     assert not FixedRoom.objects.filter(pk=fixed.pk).exists()
     (record,) = events(caplog, "room_close_failed", logger="streamer.closing")
     assert record.levelname == "ERROR"
+
+
+def _add_history(fixed: FixedRoom, count: int, *, start=None, step=None) -> None:
+    """``count`` 行の履歴を、古い方から 1 分ずつ新しくして足す（第1話 が一番古い）。"""
+    start = start or timezone.now() - datetime.timedelta(days=1)
+    step = datetime.timedelta(minutes=1) if step is None else step
+    FixedRoomHistory.objects.bulk_create(
+        FixedRoomHistory(
+            fixed_room=fixed,
+            service=ANIME_STORE.key,
+            meta={"part_id": str(n)},
+            title=f"第{n}話",
+            watched_at=start + step * n,
+        )
+        for n in range(1, count + 1)
+    )
+
+
+def _titles(page: fixed_rooms.HistoryPage) -> list[str]:
+    return [entry.title for entry in page.entries]
+
+
+@pytest.mark.django_db
+class TestHistoryPage:
+    """視聴履歴は新しい順に ``HISTORY_PAGE_SIZE`` 行ずつ返し、カーソルで続きを読む。"""
+
+    def test_reads_every_row_once_in_pages(self, monkeypatch):
+        """カーソルをたどると、全部の行を新しい順に 1 回ずつ読み、最後のページの続きは無い。"""
+        monkeypatch.setattr(fixed_rooms, "HISTORY_PAGE_SIZE", 3)
+        fixed = _fixed()
+        _add_history(fixed, 7)
+
+        titles, cursor, pages = [], None, 0
+        while True:
+            page = fixed_rooms.history_page(fixed, cursor)
+            titles += _titles(page)
+            pages += 1
+            if page.next_cursor is None:
+                break
+            cursor = page.next_cursor
+
+        assert titles == [f"第{n}話" for n in range(7, 0, -1)]
+        assert pages == 3
+
+    def test_a_full_last_page_has_no_next_cursor(self, monkeypatch):
+        """行の数がページの大きさちょうどなら、続きのカーソルを返さない（空のページを読ませない）。"""
+        monkeypatch.setattr(fixed_rooms, "HISTORY_PAGE_SIZE", 3)
+        fixed = _fixed()
+        _add_history(fixed, 3)
+
+        page = fixed_rooms.history_page(fixed)
+
+        assert (_titles(page), page.next_cursor) == (["第3話", "第2話", "第1話"], None)
+
+    def test_rows_with_the_same_time_are_split_by_id(self, monkeypatch):
+        """同じ時刻の行がページの境目にあっても、落としたり重ねたりしない（id で並べる）。"""
+        monkeypatch.setattr(fixed_rooms, "HISTORY_PAGE_SIZE", 2)
+        fixed = _fixed()
+        _add_history(fixed, 5, step=datetime.timedelta(0))
+
+        first = fixed_rooms.history_page(fixed)
+        second = fixed_rooms.history_page(fixed, first.next_cursor)
+        third = fixed_rooms.history_page(fixed, second.next_cursor)
+
+        assert _titles(first) + _titles(second) + _titles(third) == [
+            "第5話",
+            "第4話",
+            "第3話",
+            "第2話",
+            "第1話",
+        ]
+        assert third.next_cursor is None
+
+    def test_rows_added_while_reading_do_not_shift_the_next_page(self, monkeypatch):
+        """読む間に新しい話が足されても、続きのページは前のページの最後の行の次から始まる。"""
+        monkeypatch.setattr(fixed_rooms, "HISTORY_PAGE_SIZE", 2)
+        fixed = _fixed()
+        _add_history(fixed, 4)
+        first = fixed_rooms.history_page(fixed)
+
+        FixedRoomHistory.objects.create(
+            fixed_room=fixed,
+            service=ANIME_STORE.key,
+            meta={"part_id": "5"},
+            title="第5話",
+            watched_at=timezone.now(),
+        )
+
+        assert _titles(first) == ["第4話", "第3話"]
+        assert _titles(fixed_rooms.history_page(fixed, first.next_cursor)) == [
+            "第2話",
+            "第1話",
+        ]
+
+    @pytest.mark.parametrize(
+        "cursor",
+        [
+            "not-base64!",
+            "",
+            "x" * 200,
+            # `<時刻>|<id>` の形でないもの
+            "MjAyNi0xMi0xN1QwMDowMDowMCswMDowMA",  # 区切りが無い
+            "MjAyNi0xMi0xN1QwMDowMDowMHwx",  # 時差の無い時刻
+            "MjAyNi0xMi0xN1QwMDowMDowMCswMDowMHww",  # id が 0
+            "MjAyNi0xMi0xN1QwMDowMDowMCswMDowMHw5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OQ",  # bigint を超える
+            "bm90IGEgdGltZXwx",  # 時刻でない
+        ],
+        ids=[
+            "not-base64",
+            "empty",
+            "too-long",
+            "no-separator",
+            "naive-time",
+            "zero-id",
+            "huge-id",
+            "not-a-time",
+        ],
+    )
+    def test_refuses_cursors_it_did_not_make(self, cursor):
+        """形の違うカーソルは DB を引かずに断る（範囲外の id で問い合わせが落ちない）。"""
+        fixed = _fixed()
+
+        with pytest.raises(fixed_rooms.InvalidCursorError):
+            fixed_rooms.history_page(fixed, cursor)

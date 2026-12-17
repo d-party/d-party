@@ -21,4 +21,6 @@ export interface FixedRoomHistoryEntry {
   title: string;
   /** この話を見始めた時刻（同じ話を続けて始め直したら、新しい方）。 */
   watched_at: string;
+  /** この話の再生ページ（ルームには入らない。ロビーが別タブで開くリンク）。 */
+  url: string;
 }

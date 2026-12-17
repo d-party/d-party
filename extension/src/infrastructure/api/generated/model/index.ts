@@ -21,6 +21,8 @@ export * from './fixedRoomCreateRequest';
 export * from './fixedRoomDetail';
 export * from './fixedRoomHistoryEntry';
 export * from './fixedRoomHistoryEntryMeta';
+export * from './fixedRoomHistoryListParams';
+export * from './fixedRoomHistoryPage';
 export * from './fixedRoomListParams';
 export * from './fixedRoomListResult';
 export * from './fixedRoomStateEnum';

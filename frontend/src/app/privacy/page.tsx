@@ -27,7 +27,7 @@ export const metadata: Metadata = pageMetadata({
     "d-party のプライバシーポリシー。取得する情報、利用目的、第三者提供、保存期間、および問い合わせ先を定めます。",
 });
 
-const UPDATED_AT = "2026-12-14";
+const UPDATED_AT = "2026-12-17";
 
 const SOURCE_URL = `${GITHUB_REPO_URL}/blob/main/extension/PRIVACY.md`;
 
@@ -292,7 +292,7 @@ export default function PrivacyPage(): React.JSX.Element {
                 ],
                 [
                   "視聴の履歴",
-                  "常設ルームで見た話（動画配信サービス・part_id・作品タイトル）と見始めた時刻（新しい方から 100 件）",
+                  "常設ルームで見た話（動画配信サービス・part_id・作品タイトル）と見始めた時刻（新しい方から 1000 件）",
                   "平文。常設ルームのロビーに表示",
                 ],
                 [
@@ -386,7 +386,7 @@ export default function PrivacyPage(): React.JSX.Element {
                 <strong>常設ルーム</strong>
                 （コード・名前・アイコン・オーナーの鍵のハッシュ値・設定・しおり・視聴の履歴）:
                 オーナーが削除するまで保存します。削除するとデータベースから物理削除されます。視聴の履歴は常設ルームごとに新しい方から
-                100 件だけを残し、オーナーはいつでも消せます。
+                1000 件だけを残し、オーナーはいつでも消せます。
               </li>
               <li>
                 <strong>リアクション・エフェクト</strong>:

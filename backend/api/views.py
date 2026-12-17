@@ -456,33 +456,39 @@ class RoomAliveCountAPI(APIView):
         return Response({"data": {"count": Room.objects.alive().count()}})
 
 
-def _anime_store_player_url(room: Room) -> str:
-    query = urllib.parse.urlencode(
-        {"partId": room.part_id, "party": "join", "room_id": str(room.room_id)}
-    )
+def _anime_store_url(meta: dict, **extra: str) -> str:
+    query = urllib.parse.urlencode({"partId": meta.get("part_id", ""), **extra})
     return f"https://{settings.D_ANIME_STORE_DOMAIN}/animestore/sc_d_pc?{query}"
 
 
-def _dmm_tv_player_url(room: Room) -> str:
+def _dmm_tv_url(meta: dict, **extra: str) -> str:
     # DMM の再生ページは ``?season=..&content=..`` の両方で再生する話が決まる。
     # season が空（content だけで作られたルーム）なら付けない。
-    params = {
-        "content": room.meta.get("content", ""),
-        "party": "join",
-        "room_id": str(room.room_id),
-    }
-    if season := room.meta.get("season"):
+    params = {"content": meta.get("content", ""), **extra}
+    if season := meta.get("season"):
         params["season"] = season
     query = urllib.parse.urlencode(params)
     return f"https://{settings.DMM_TV_DOMAIN}/vod/playback/on-demand/?{query}"
 
 
-# サービスごとの、再生ページ（``party=join`` 付き）の URL の組み方。再生ページへは今までどおり
-# ``room_id``（UUID）を渡す（古い版の拡張機能も、この値で入室する）。
-_PLAYER_URLS = {
-    ANIME_STORE.key: _anime_store_player_url,
-    DMM_TV.key: _dmm_tv_player_url,
+# サービスごとの、話の再生ページの URL の組み方（``meta`` から）。
+_EPISODE_URLS = {
+    ANIME_STORE.key: _anime_store_url,
+    DMM_TV.key: _dmm_tv_url,
 }
+
+
+def episode_url(service_key: str, meta: dict) -> str:
+    """その話の再生ページ（ルームには入らない。常設ルームの視聴履歴のリンク）。"""
+    return _EPISODE_URLS[service_key](meta)
+
+
+def _player_url(room: Room) -> str:
+    """ルームの再生ページ（``party=join`` 付き）。再生ページへは今までどおり ``room_id``（UUID）を渡す
+    （古い版の拡張機能も、この値で入室する）。"""
+    return _EPISODE_URLS[room.service](
+        room.meta, party="join", room_id=str(room.room_id)
+    )
 
 
 def room_data(room: Room, *, code: str | None = None) -> dict:
@@ -493,7 +499,7 @@ def room_data(room: Room, *, code: str | None = None) -> dict:
         "service": service_of(room).slug,
         "title": room.title,
         "meta": room.meta,
-        "redirect_url": _PLAYER_URLS[room.service](room),
+        "redirect_url": _player_url(room),
     }
 
 

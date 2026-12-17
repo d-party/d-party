@@ -5,12 +5,14 @@ from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, User
 from django.db.models import F
+from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from django_otp_webauthn.admin import (
     WebAuthnCredentialAdmin as BaseWebAuthnCredentialAdmin,
 )
 from django_otp_webauthn.models import WebAuthnCredential
-from unfold.admin import ModelAdmin, TabularInline
+from unfold.admin import ModelAdmin
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
 from . import closing, fixed_rooms, presence
@@ -138,15 +140,27 @@ class RoomAdmin(LogicalDeletionModelAdmin):
         return (stored or 0) + live
 
 
-class FixedRoomHistoryInline(TabularInline):
-    model = FixedRoomHistory
-    extra = 0
-    can_delete = True
-    fields = ("watched_at", "service", "title", "meta")
-    readonly_fields = fields
-    ordering = ("-watched_at",)
+@admin.register(FixedRoomHistory)
+class FixedRoomHistoryAdmin(ModelAdmin):
+    """常設ルームの視聴履歴（常設ルームごとに最大 ``fixed_rooms.HISTORY_LIMIT`` 行）。読むのと消すのだけ。
 
-    def has_add_permission(self, request, obj=None):
+    常設ルームの編集画面に inline で並べると、行ごとのフォームの項目で保存の上限
+    （``DATA_UPLOAD_MAX_NUMBER_FIELDS``）を超えるので、ページ送りのある一覧に分けている。編集画面からは
+    その常設ルームで絞った一覧へリンクする。サイドバーには出さない。
+    """
+
+    list_display = ("watched_at", "fixed_room", "service", "title")
+    list_filter = ("service",)
+    list_select_related = ("fixed_room",)
+    list_per_page = 100
+    search_fields = ("fixed_room__name", "title")
+    ordering = ("-watched_at", "-id")
+    readonly_fields = ("fixed_room", "service", "meta", "title", "watched_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False
 
 
@@ -180,8 +194,8 @@ class FixedRoomAdmin(ModelAdmin):
         "session",
         "created_at",
         "updated_at",
+        "history_entries",
     )
-    inlines = (FixedRoomHistoryInline,)
 
     # 消すときは、オーナーが消すときと同じく続いている集まりも閉じ、いた人へ知らせる。
     def delete_model(self, request, obj):
@@ -190,6 +204,17 @@ class FixedRoomAdmin(ModelAdmin):
     def delete_queryset(self, request, queryset):
         for fixed in queryset.select_related("session"):
             closing.delete_fixed_room(fixed)
+
+    @admin.display(description=_("watch history"))
+    def history_entries(self, obj):
+        """視聴履歴の行数と、この常設ルームで絞った履歴の一覧へのリンク。"""
+        url = reverse("admin:streamer_fixedroomhistory_changelist")
+        return format_html(
+            '<a href="{}?fixed_room={}">{} entries</a>',
+            url,
+            obj.pk,
+            obj.history.count(),
+        )
 
     @admin.display(description=_("in room"))
     def in_room(self, obj):

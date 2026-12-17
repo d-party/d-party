@@ -30,8 +30,13 @@ export interface FixedRoomDetail {
   load_by_owner_only: boolean;
   /** しおり（最後に見ていた話と位置。`live` では今見ている話）。`empty` では null。 */
   bookmark: FixedRoomBookmark | null;
-  /** 見た話の履歴（新しい順。100 件まで）。 */
+  /** 視聴履歴の最初のページ（新しい順。100 件まで）。続きは `history_next_cursor` を`GET /fixed-rooms/{code}/history` の `cursor` に渡して読む。 */
   history: FixedRoomHistoryEntry[];
+  /**
+     * 視聴履歴の続きを読むカーソル。続きが無ければ null。
+     * @nullable
+     */
+  history_next_cursor: string | null;
   /** 続いている集まり（`live` のとき。`code` は常設ルームのコード）。 */
   room: Room | null;
 }

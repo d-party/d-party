@@ -572,6 +572,66 @@
             }
         },
         "/api/v1/fixed-rooms/{code}/history": {
+            "get": {
+                "operationId": "fixedRoomHistoryList",
+                "description": "Read the watch history, newest first, 100 entries at a time (``HISTORY_PAGE_SIZE``).\n\nAnyone with the code can read it, like the fixed room itself.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "続きを読むカーソル（前のページの `next_cursor`、最初のページは常設ルームの`history_next_cursor`）。省略すると最初のページ。"
+                    }
+                ],
+                "tags": [
+                    "fixed-rooms"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FixedRoomHistoryPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiMessage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            },
             "delete": {
                 "operationId": "fixedRoomHistoryDelete",
                 "description": "Forget the watch history. The bookmark stays.",
@@ -1578,7 +1638,12 @@
                         "items": {
                             "$ref": "#/components/schemas/FixedRoomHistoryEntry"
                         },
-                        "description": "見た話の履歴（新しい順。100 件まで）。"
+                        "description": "視聴履歴の最初のページ（新しい順。100 件まで）。続きは `history_next_cursor` を`GET /fixed-rooms/{code}/history` の `cursor` に渡して読む。"
+                    },
+                    "history_next_cursor": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "視聴履歴の続きを読むカーソル。続きが無ければ null。"
                     },
                     "room": {
                         "allOf": [
@@ -1594,6 +1659,7 @@
                     "bookmark",
                     "code",
                     "history",
+                    "history_next_cursor",
                     "icon",
                     "load_by_owner_only",
                     "members",
@@ -1626,13 +1692,40 @@
                         "type": "string",
                         "format": "date-time",
                         "description": "この話を見始めた時刻（同じ話を続けて始め直したら、新しい方）。"
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "この話の再生ページ（ルームには入らない。ロビーが別タブで開くリンク）。"
                     }
                 },
                 "required": [
                     "meta",
                     "service",
                     "title",
+                    "url",
                     "watched_at"
+                ]
+            },
+            "FixedRoomHistoryPage": {
+                "type": "object",
+                "properties": {
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FixedRoomHistoryEntry"
+                        },
+                        "description": "視聴履歴の 1 ページ（新しい順。100 件まで）。"
+                    },
+                    "next_cursor": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "続きを読むカーソル。続きが無ければ null。"
+                    }
+                },
+                "required": [
+                    "entries",
+                    "next_cursor"
                 ]
             },
             "FixedRoomListResult": {

@@ -1,16 +1,27 @@
 import {
   fixedRoomByCode,
+  fixedRoomHistoryList,
   fixedRoomSessionCreate,
   roomByCode,
   roomById,
 } from "@/infrastructure/api/generated/d-party";
 import type {
   FixedRoomDetail,
+  FixedRoomHistoryEntry,
+  FixedRoomHistoryPage,
   Room,
 } from "@/infrastructure/api/generated/model";
 import type { RoomLink } from "@/lib/links";
 
-export type { FixedRoomDetail, Room };
+export type {
+  FixedRoomDetail,
+  FixedRoomHistoryEntry,
+  FixedRoomHistoryPage,
+  Room,
+};
+
+/** 視聴履歴の続きを待つ上限。応答の無い backend で、読み込み中のまま止めない。 */
+const HISTORY_TIMEOUT_MS = 10_000;
 
 /** Same shape Django's `<uuid:room_id>` converter accepts. */
 const ROOM_ID_PATTERN =
@@ -121,6 +132,27 @@ export async function resolveFixedRoomForMetadata(
     signal: AbortSignal.timeout(1500),
   });
   return load.status === "found" ? load.room : null;
+}
+
+/**
+ * 視聴履歴の続き（`cursor` の次から、新しい順に 100 件）。カーソルは常設ルームの `history_next_cursor` か、
+ * 前のページの `next_cursor`。読めなければ `null`（例外は投げない）。
+ */
+export async function loadFixedRoomHistory(
+  code: string,
+  cursor: string,
+): Promise<FixedRoomHistoryPage | null> {
+  if (!isFixedRoomCode(code)) return null;
+  try {
+    const res = await fixedRoomHistoryList(
+      code,
+      { cursor },
+      { signal: AbortSignal.timeout(HISTORY_TIMEOUT_MS) },
+    );
+    return res.status === 200 ? res.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

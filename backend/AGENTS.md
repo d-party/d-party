@@ -279,8 +279,16 @@ Helm が Service 名 `<release>-django` を渡す）。
   - **しおり**（`bookmark_*`）: 読み込んだとき · 話が移ったとき（`follow_part`）· 集まりが閉じるとき
     （`close_room_now`。Redis の再生状態の位置から 10 秒戻す。状態が無ければ話はそのまま）に書く。閉じるときに
     `session` を外す。前の集まりを差し替えで閉じるときは、もう結び付いていないので書かない。
-  - **履歴**（`FixedRoomHistory`）: 話が常設ルームの話になるたびに 1 行。直前と同じ話なら時刻だけを新しくする。
-    常設ルームごとに新しい方から `HISTORY_LIMIT`（100）行。誰が見たかは持たない。
+  - **履歴**（`FixedRoomHistory`。画面での呼び名は「視聴履歴」）: 話が常設ルームの話になるたびに 1 行。直前と同じ話なら
+    時刻だけを新しくする。常設ルームごとに新しい方から `HISTORY_LIMIT`（1000）行。誰が見たかは持たない。行数は
+    プライバシーポリシーに書いてある（`test_protocol_contract.py` が突き合わせる）。
+    - 読むのは新しい順に `HISTORY_PAGE_SIZE`（100）行ずつ（`fixed_rooms.history_page`）。常設ルームの応答には最初の
+      ページと `history_next_cursor` だけを載せ（ロビーは待つ間これを 3 秒ごとに読み直す）、続きは
+      `GET /api/v1/fixed-rooms/{code}/history?cursor=`。カーソルは最後の行の並びの列（時刻 · id）の base64url で、
+      読む間に行が足されても続きのページはずれない。形が違えば 400。
+    - 各行の `url` はその話の再生ページ（`party=join` を付けない。ロビーが別タブで開く）。
+    - 管理画面では常設ルームの編集画面に並べず（inline にすると 1000 行のフォームの項目で保存の上限
+      `DATA_UPLOAD_MAX_NUMBER_FIELDS` を超える）、編集画面から常設ルームで絞った履歴の一覧（ページ送り · 消せる）へリンクする。
   - **続きから**（`POST /api/v1/fixed-rooms/{code}/session`）: しおりから `Room` を作り、在室情報を開き、再生状態を
     停止で始めておく（`presence.start_playback`）。最初に入った人がホストになる（`ensure_host`）。作ったら 201、続いている
     集まりがあればそれを 200 で返す（常設ルームの行のロックで、同時に押されても 1 つ）。誰も入らなかった集まりは
@@ -343,7 +351,7 @@ Helm が Service 名 `<release>-django` を渡す）。
     パスにしたもの（`/owned` など）· 操作のフラグを PATCH の本文に入れること（`clear_bookmark: true` など）はしない。
     常設ルームの一覧は `GET /fixed-rooms`（`code` を渡せばそのコードのもの、渡さなければ `X-Owner-Key` の鍵のもの）、
     下のリソースは `POST .../codes`（新しいコードの発行。前のコードは使えなくなる）· `DELETE .../bookmark` ·
-    `DELETE .../history` · `POST .../session`。作ったら 201 と `Location`、消したら 204、リソースに無いメソッドは 405。
+    `GET` / `DELETE .../history` · `POST .../session`。作ったら 201 と `Location`、消したら 204、リソースに無いメソッドは 405。
     PATCH は属性（名前 · アイコン · 読み込める人）だけを変える。一覧は `api/fixed_room_views.py` の頭。
 - **WebSocket の Origin**: `asgi.py` の `OriginValidator` は、拡張機能が注入される
   `D_ANIME_STORE_DOMAIN` · `DMM_TV_DOMAIN` と、タイマー画面の `MY_DOMAIN`（`www.` 付きも）だけを許可する

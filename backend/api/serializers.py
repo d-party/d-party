@@ -80,6 +80,9 @@ class FixedRoomHistoryEntrySerializer(serializers.Serializer):
     watched_at = serializers.DateTimeField(
         help_text="この話を見始めた時刻（同じ話を続けて始め直したら、新しい方）。"
     )
+    url = serializers.URLField(
+        help_text="この話の再生ページ（ルームには入らない。ロビーが別タブで開くリンク）。"
+    )
 
 
 class FixedRoomSerializer(serializers.Serializer):
@@ -114,11 +117,27 @@ class FixedRoomSerializer(serializers.Serializer):
 
 class FixedRoomDetailSerializer(FixedRoomSerializer):
     history = FixedRoomHistoryEntrySerializer(
-        many=True, help_text="見た話の履歴（新しい順。100 件まで）。"
+        many=True,
+        help_text=(
+            "視聴履歴の最初のページ（新しい順。100 件まで）。続きは `history_next_cursor` を"
+            "`GET /fixed-rooms/{code}/history` の `cursor` に渡して読む。"
+        ),
+    )
+    history_next_cursor = serializers.CharField(
+        allow_null=True, help_text="視聴履歴の続きを読むカーソル。続きが無ければ null。"
     )
     room = RoomSerializer(
         allow_null=True,
         help_text="続いている集まり（`live` のとき。`code` は常設ルームのコード）。",
+    )
+
+
+class FixedRoomHistoryPageSerializer(serializers.Serializer):
+    entries = FixedRoomHistoryEntrySerializer(
+        many=True, help_text="視聴履歴の 1 ページ（新しい順。100 件まで）。"
+    )
+    next_cursor = serializers.CharField(
+        allow_null=True, help_text="続きを読むカーソル。続きが無ければ null。"
     )
 
 

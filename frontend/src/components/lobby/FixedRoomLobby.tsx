@@ -19,13 +19,13 @@ import {
   CHROME_WEBSTORE_URL,
   D_ANIME_STORE_URL,
   DMM_TV_URL,
-  LOBBY_SERVICE_NAME,
-  type LobbyService,
 } from "@/lib/links";
 
 import { ExtensionField, readExtensionField } from "./extension";
+import { formatTime, serviceName } from "./lobbyFormat";
 import { LobbyNotice, LobbyStage, ROOM_NOT_FOUND } from "./LobbyNotice";
 import { LobbyView } from "./LobbyView";
+import { WatchHistory } from "./WatchHistory";
 import styles from "./FixedRoom.module.css";
 
 /** 待っている間に、常設ルームの状態を読み直す間隔（前の読み込みが返ってから数える）。 */
@@ -37,23 +37,6 @@ const POLL_TIMEOUT_MS = 5000;
  * `/room` で動かない古い版）と見なして案内を出す。待つのはやめない。
  */
 const EXTENSION_MISSING_POLLS = 4;
-/** 履歴を出す数（新しい方から）。 */
-const HISTORY_SHOWN = 10;
-
-const TIME_FORMAT = new Intl.DateTimeFormat("ja-JP", {
-  // サーバーとブラウザで同じ文字にする（hydrate で食い違わないように）。
-  timeZone: "Asia/Tokyo",
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : TIME_FORMAT.format(date);
-}
-
 /** 再生位置（秒）を `12:34` · `1:02:03` に。 */
 function formatPosition(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -61,11 +44,6 @@ function formatPosition(seconds: number): string {
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
-}
-
-/** サービスの名前。知らないサービス（backend が先に増えた）は、届いた値のまま出す。 */
-function serviceName(service: LobbyService): string {
-  return LOBBY_SERVICE_NAME[service] ?? service;
 }
 
 /** 続いている集まり（`live` のとき、状態と一緒に届く）。無ければ null。 */
@@ -323,26 +301,13 @@ function Waiting({
       )}
 
       {room.history.length > 0 && (
-        <section className={styles.history} aria-labelledby="fixed-history">
-          <h2 id="fixed-history" className={styles.historyTitle}>
-            これまでに見た話
-          </h2>
-          <ol>
-            {room.history.slice(0, HISTORY_SHOWN).map((entry) => (
-              <li key={`${entry.watched_at}-${JSON.stringify(entry.meta)}`}>
-                <span className={styles.historyWhen}>
-                  {formatTime(entry.watched_at)}
-                </span>
-                <span className={styles.historyName}>
-                  {entry.title || "（題名なし）"}
-                </span>
-                <span className={styles.historyService}>
-                  {serviceName(entry.service)}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <WatchHistory
+          // 最初のページが変わったら（だれかが読み込んだ）、読み足した続きは捨てて最初から読む。
+          key={room.history_next_cursor ?? "end"}
+          code={room.code}
+          entries={room.history}
+          nextCursor={room.history_next_cursor}
+        />
       )}
     </div>
   );

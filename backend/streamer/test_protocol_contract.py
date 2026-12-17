@@ -310,6 +310,15 @@ class TestFixedRooms:
             accepted = fixed_rooms.hash_owner_key(sample) is not None
             assert bool(pattern.fullmatch(sample)) == accepted, sample
 
+    def test_history_limit_matches_the_privacy_policy(self):
+        """視聴履歴を残す行数は、プライバシーポリシー（公開サイト）に書いた数と同じ（利用者への約束）。"""
+        privacy = _read("frontend/src/app/privacy/page.tsx")
+
+        counts = re.findall(r"新しい方から\s*(\d+)\s*件", privacy)
+
+        assert len(counts) >= 2
+        assert {int(count) for count in counts} == {fixed_rooms.HISTORY_LIMIT}
+
     def test_limits_match_the_extension(self):
         """名前の長さと、1 つの鍵で持てる数の上限は、拡張機能の画面の上限と同じ。"""
         extension = _read("extension/src/domain/fixedRooms.ts")
