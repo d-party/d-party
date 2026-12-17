@@ -179,7 +179,7 @@ export function clearFixedRoomBookmark(code: string): Promise<boolean> {
   return asOwner((init) => fixedRoomBookmarkDelete(code, init), 204);
 }
 
-/** 見た話の履歴を消す（しおりは残る）。 */
+/** 視聴履歴を消す（しおりは残る）。 */
 export function clearFixedRoomHistory(code: string): Promise<boolean> {
   return asOwner((init) => fixedRoomHistoryDelete(code, init), 204);
 }

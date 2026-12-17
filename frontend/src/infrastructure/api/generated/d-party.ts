@@ -13,6 +13,8 @@ import type {
   FixedRoom,
   FixedRoomCreateRequest,
   FixedRoomDetail,
+  FixedRoomHistoryListParams,
+  FixedRoomHistoryPage,
   FixedRoomListParams,
   FixedRoomListResult,
   HourlyAverageResult,
@@ -548,6 +550,66 @@ export const fixedRoomCodeCreate = async (code: string, options?: Parameters<typ
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export type fixedRoomHistoryListResponse200 = {
+  data: FixedRoomHistoryPage
+  status: 200
+}
+
+export type fixedRoomHistoryListResponse400 = {
+  data: ApiMessage
+  status: 400
+}
+
+export type fixedRoomHistoryListResponse404 = {
+  data: ApiMessage
+  status: 404
+}
+
+export type fixedRoomHistoryListResponseSuccess = (fixedRoomHistoryListResponse200) & {
+  headers: Headers;
+};
+export type fixedRoomHistoryListResponseError = (fixedRoomHistoryListResponse400 | fixedRoomHistoryListResponse404) & {
+  headers: Headers;
+};
+
+export type fixedRoomHistoryListResponse = (fixedRoomHistoryListResponseSuccess | fixedRoomHistoryListResponseError)
+
+export const getFixedRoomHistoryListUrl = (code: string,
+    params?: FixedRoomHistoryListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/fixed-rooms/${code}/history?${stringifiedParams}` : `/api/v1/fixed-rooms/${code}/history`
+}
+
+/**
+ * Read the watch history, newest first, 100 entries at a time.
+ *
+ * Pass `next_cursor` as `cursor` for the next page. Anyone with the code can read
+ * it, like the fixed room itself.
+ */
+export const fixedRoomHistoryList = async (code: string,
+    params?: FixedRoomHistoryListParams, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomHistoryListResponse> => {
+
+  return customFetch<fixedRoomHistoryListResponse>(getFixedRoomHistoryListUrl(code,params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

@@ -4,7 +4,7 @@
 
 | ワークフロー | name | 内容 | paths |
 | --- | --- | --- | --- |
-| `backend-ci.yml` | `Backend / CI` | ruff · pytest · mypy · openapi（`openapi.json` の drift）· license-check | `backend/**` + 契約テストが読むファイル（拡張機能の `src/**/*.ts`（断りの理由を全ファイルから集める）· 拡張機能のテストの `fakeServer.mjs` · 統計の `Reactions.tsx` · `Effects.tsx` · ロビーの `lobby.ts` · タイマー画面の `timerClient.ts` · 常設ルームのアイコンの `roomIcons.tsx`） |
+| `backend-ci.yml` | `Backend / CI` | ruff · pytest · mypy · openapi（`openapi.json` の drift）· license-check | `backend/**` + 契約テストが読むファイル（拡張機能の `src/**/*.ts`（断りの理由を全ファイルから集める）· 拡張機能のテストの `fakeServer.mjs` · 統計の `Reactions.tsx` · `Effects.tsx` · ロビーの `lobby.ts` · タイマー画面の `timerClient.ts` · 常設ルームのアイコンの `roomIcons.tsx` · 視聴履歴の件数と最終更新日を書いたプライバシーポリシー（正本の `extension/PRIVACY.md` と公開サイトの `privacy/page.tsx`）） |
 | `backend-build.yml` | `Backend / Build` | hadolint · build → dockle → `check --deploy`（本番の設定の検査。警告も落とす）→ migrate → 起動 → API 応答 | `backend/**` `.dockleignore`（dockle が読む） |
 | `frontend-ci.yml` | `Frontend / CI` | 生成物の drift · typecheck · lint · license-check | `frontend/**` `packages/**` `backend/openapi.json` + workspace 設定 |
 | `frontend-build.yml` | `Frontend / Build` | next build · storybook · イメージ build → 起動 → ページ疎通 · ロビーの DOM 契約（両サービスと probe） | 同上 + `.dockerignore`（ルートをコンテキストにして組む） |

@@ -5,11 +5,12 @@
     GET    /fixed-rooms?code=..        コードで引く（いくつでも）
     GET    /fixed-rooms                鍵のオーナーの常設ルーム
     POST   /fixed-rooms                作る（201 · Location）
-    GET    /fixed-rooms/{code}         状態 · しおり · 履歴 · 続いている集まり
+    GET    /fixed-rooms/{code}         状態 · しおり · 履歴の最初のページ · 続いている集まり
     PATCH  /fixed-rooms/{code}         名前 · アイコン · 読み込める人
     DELETE /fixed-rooms/{code}         削除
     POST   /fixed-rooms/{code}/codes   新しいコード（共有 URL）を発行する。前のコードは使えなくなる
     DELETE /fixed-rooms/{code}/bookmark  しおりを外す
+    GET    /fixed-rooms/{code}/history   履歴（新しい順に 100 件ずつ。``cursor`` で続き）
     DELETE /fixed-rooms/{code}/history   履歴を消す
     POST   /fixed-rooms/{code}/session   しおりから集まりを始める（201）。続いていればそれ（200）
 
@@ -32,22 +33,29 @@ from streamer import fixed_rooms
 from streamer.closing import delete_fixed_room, rotate_fixed_room
 from streamer.fixed_rooms import (
     MAX_FIXED_ROOMS_PER_OWNER,
+    InvalidCursorError,
     NothingToResumeError,
     TooManyFixedRoomsError,
 )
-from streamer.models import DEFAULT_FIXED_ROOM_ICON, FixedRoom, service_by_key
+from streamer.models import (
+    DEFAULT_FIXED_ROOM_ICON,
+    FixedRoom,
+    FixedRoomHistory,
+    service_by_key,
+)
 
 from .serializers import (
     FIXED_ROOM_LOOKUP_HELP,
     ApiMessageSerializer,
     FixedRoomCreateRequestSerializer,
     FixedRoomDetailSerializer,
+    FixedRoomHistoryPageSerializer,
     FixedRoomListResultSerializer,
     FixedRoomSerializer,
     FixedRoomUpdateRequestSerializer,
     RoomSerializer,
 )
-from .views import room_data
+from .views import episode_url, room_data
 
 OWNER_KEY_HEADER = "X-Owner-Key"
 
@@ -94,6 +102,7 @@ def _message(text: str, code: int) -> Response:
 
 
 _NOT_FOUND = "常設ルームが見つかりません"
+_CURSOR_ERROR = "履歴のカーソルの形が違います"
 _NAME_ERROR = "名前は 1〜30 文字で、改行などは使えません"
 _ICON_ERROR = "アイコンは react-icons のキー（英数字 64 文字まで）で指定してください"
 
@@ -116,6 +125,17 @@ def _bookmark_data(fixed: FixedRoom) -> dict | None:
     }
 
 
+def _history_entry(entry: FixedRoomHistory) -> dict:
+    service = service_by_key(entry.service)
+    return {
+        "service": service.slug,
+        "meta": entry.meta,
+        "title": entry.title,
+        "watched_at": entry.watched_at,
+        "url": episode_url(service.key, entry.meta),
+    }
+
+
 def fixed_room_data(fixed: FixedRoom, *, detail: bool = False) -> dict:
     """常設ルームの応答（``FixedRoom`` · ``detail`` なら ``FixedRoomDetail``）。"""
     current = fixed_rooms.status(fixed)
@@ -129,15 +149,10 @@ def fixed_room_data(fixed: FixedRoom, *, detail: bool = False) -> dict:
         "bookmark": _bookmark_data(fixed),
     }
     if detail:
-        data["history"] = [
-            {
-                "service": service_by_key(entry.service).slug,
-                "meta": entry.meta,
-                "title": entry.title,
-                "watched_at": entry.watched_at,
-            }
-            for entry in fixed_rooms.history(fixed)
-        ]
+        # 履歴は最初のページだけ（ロビーは待つ間これを読み直すので、全部は載せない）。続きは GET .../history。
+        page = fixed_rooms.history_page(fixed)
+        data["history"] = [_history_entry(entry) for entry in page.entries]
+        data["history_next_cursor"] = page.next_cursor
         live = current.session
         data["room"] = room_data(live, code=fixed.code) if live else None
     return data
@@ -375,6 +390,47 @@ class FixedRoomHistoryAPI(APIView):
     """The watch history of a fixed room."""
 
     throttle_classes = [FixedRoomWriteThrottle]
+
+    @extend_schema(
+        operation_id="fixedRoomHistoryList",
+        parameters=[
+            OpenApiParameter(
+                name="cursor",
+                location=OpenApiParameter.QUERY,
+                required=False,
+                type=str,
+                description=(
+                    "続きを読むカーソル。前のページの `next_cursor` を渡す（2 ページ目は常設ルームの "
+                    "`history_next_cursor`）。省略すると最初のページ。"
+                ),
+            )
+        ],
+        responses={
+            200: FixedRoomHistoryPageSerializer,
+            400: ApiMessageSerializer,
+            404: ApiMessageSerializer,
+        },
+    )
+    def get(self, request, code, format=None) -> Response:
+        """Read the watch history, newest first, 100 entries at a time.
+
+        Pass `next_cursor` as `cursor` for the next page. Anyone with the code can read
+        it, like the fixed room itself.
+        """
+        # 1 ページの行数は fixed_rooms.HISTORY_PAGE_SIZE。docstring は OpenAPI の description になる。
+        fixed = fixed_rooms.find(code)
+        if fixed is None:
+            return _message(_NOT_FOUND, status.HTTP_404_NOT_FOUND)
+        try:
+            page = fixed_rooms.history_page(fixed, request.query_params.get("cursor"))
+        except InvalidCursorError:
+            return _message(_CURSOR_ERROR, status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {
+                "entries": [_history_entry(entry) for entry in page.entries],
+                "next_cursor": page.next_cursor,
+            }
+        )
 
     @extend_schema(
         operation_id="fixedRoomHistoryDelete",

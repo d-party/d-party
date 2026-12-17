@@ -19,10 +19,13 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Literal
+lazy import base64
+lazy import binascii
 lazy import datetime
 lazy import uuid
 
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import presence
@@ -46,7 +49,13 @@ logger = logging.getLogger(__name__)
 # 1 つの鍵（オーナー）が持てる常設ルームの数。
 MAX_FIXED_ROOMS_PER_OWNER = 5
 # 常設ルームごとに残す履歴の行数（新しい方から）。
-HISTORY_LIMIT = 100
+HISTORY_LIMIT = 1000
+# 履歴を 1 回に返す行数。ロビーは一番下までスクロールしたら、カーソルで次を読む。
+HISTORY_PAGE_SIZE = 100
+# 履歴のカーソルの長さの上限（`<ISO 8601 の時刻>|<id>` の base64url。読む前に断る）。
+_HISTORY_CURSOR_MAX_LENGTH = 128
+# 履歴の id（bigint）の上限。範囲外は、このモジュールが出したカーソルではない。
+_HISTORY_ID_MAX = 2**63 - 1
 # しおりの位置は、閉じたときの位置から少し戻す（続きを見るときに話の流れを思い出せるように）。
 RESUME_REWIND_SECONDS = 10.0
 # 一度に引ける常設ルームの数（拡張機能が覚えている、入ったことのある常設ルーム）。
@@ -66,6 +75,18 @@ class Episode:
     title: str
     # 始める位置（秒）。
     position: float = 0.0
+
+
+@dataclass(frozen=True)
+class HistoryPage:
+    """履歴の 1 ページ（新しい順）。``next_cursor`` は続きを読むカーソルで、続きが無ければ ``None``。"""
+
+    entries: list[FixedRoomHistory]
+    next_cursor: str | None
+
+
+class InvalidCursorError(ValueError):
+    """履歴のカーソルの形が違う（``history_page`` が返したものではない）。"""
 
 
 class FixedRoomError(Exception):
@@ -185,9 +206,50 @@ def status(fixed: FixedRoom) -> Status:
     return Status("idle" if fixed.has_bookmark else "empty", None, 0)
 
 
-def history(fixed: FixedRoom) -> list[FixedRoomHistory]:
-    """見た話の履歴（新しい順）。"""
-    return list(fixed.history.order_by("-watched_at", "-id")[:HISTORY_LIMIT])
+def _history_cursor(entry: FixedRoomHistory) -> str:
+    """``entry`` の次（より古い行）から読むカーソル。並びの列（時刻 · id）をそのまま持つ。"""
+    raw = f"{entry.watched_at.isoformat()}|{entry.id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _read_history_cursor(cursor: str) -> tuple[datetime.datetime, int]:
+    """カーソルを ``(時刻, id)`` に読む。時刻は UTC に揃える（``_history_cursor`` が出すのは UTC だが、
+    PostgreSQL が受け付けない時差（``+20:00`` · 秒の端数）のまま問い合わせに渡すと、400 でなく 500 になる）。"""
+    if len(cursor) > _HISTORY_CURSOR_MAX_LENGTH:
+        raise InvalidCursorError
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        at, _, pk = raw.partition("|")
+        watched_at = datetime.datetime.fromisoformat(at)
+        entry_id = int(pk)  # 区切りが無ければ空文字で ValueError
+    except (ValueError, UnicodeDecodeError, binascii.Error) as error:
+        raise InvalidCursorError from error
+    if watched_at.tzinfo is None or not 0 < entry_id <= _HISTORY_ID_MAX:
+        raise InvalidCursorError
+    try:
+        return watched_at.astimezone(datetime.UTC), entry_id
+    except OverflowError as error:  # UTC に揃えると 1 年より前 · 9999 年より後
+        raise InvalidCursorError from error
+
+
+def history_page(fixed: FixedRoom, cursor: str | None = None) -> HistoryPage:
+    """視聴履歴の 1 ページ（新しい順に ``HISTORY_PAGE_SIZE`` 行）。``cursor`` を渡すと、その続きから。
+
+    カーソルは並びの列の値なので、読む間に新しい行が足されても、続きのページで行がずれたり重なったりしない
+    （直前と同じ話で時刻だけが新しくなった行は、前のページへ移るので続きには出ない）。形が違えば
+    ``InvalidCursorError``。
+    """
+    rows = fixed.history.order_by("-watched_at", "-id")
+    if cursor is not None:
+        watched_at, entry_id = _read_history_cursor(cursor)
+        rows = rows.filter(
+            Q(watched_at__lt=watched_at) | Q(watched_at=watched_at, id__lt=entry_id)
+        )
+    page = list(rows[: HISTORY_PAGE_SIZE + 1])
+    if len(page) <= HISTORY_PAGE_SIZE:
+        return HistoryPage(page, None)
+    page = page[:HISTORY_PAGE_SIZE]
+    return HistoryPage(page, _history_cursor(page[-1]))
 
 
 def ref_of_session(room_id: uuid.UUID) -> tuple[str, str, str] | None:

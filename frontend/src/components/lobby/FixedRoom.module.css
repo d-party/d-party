@@ -205,7 +205,48 @@
 }
 .historyName {
   color: var(--body);
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+.historyName:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.historyOpen {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 6px;
+  vertical-align: -1px;
+  color: var(--mute);
+}
+/* 読み込み中 · 読み込めなかったときの行（ほかの行の 3 列の並びを使わない）。 */
+.history li.historyStatus {
+  display: block;
+  color: var(--mute);
+  font-size: 13px;
+}
+.historyRetry {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--body);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.historyRetry:hover {
+  color: var(--ink);
+}
+/* 一番下の目印（見えたら続きを読む）。高さを持たせ、線は引かない。 */
+.history li.historyMore {
+  display: block;
+  height: 1px;
+  padding: 0;
+  border: 0;
 }
 .historyService {
   font-size: 12px;

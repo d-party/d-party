@@ -149,7 +149,7 @@ export default function FixedRoomPage(): React.JSX.Element {
         <DocFigureRow>
           <DocFigure
             name="lobby-fixed-idle"
-            alt="常設ルームのページ。月のアイコンと「金曜アニメ会」「いまは誰もいません」、前回の続きとして「星降る町の喫茶店 第2話 雨宿り」「12:34 から · dアニメストア」、「続きから見る」のボタン、下にこれまでに見た話の一覧"
+            alt="常設ルームのページ。月のアイコンと「金曜アニメ会」「いまは誰もいません」、前回の続きとして「星降る町の喫茶店 第2話 雨宿り」「12:34 から · dアニメストア」、「続きから見る」のボタン、下に視聴履歴の一覧"
             caption="だれもいないとき"
           />
           <DocFigure
@@ -159,7 +159,8 @@ export default function FixedRoomPage(): React.JSX.Element {
           />
         </DocFigureRow>
         <p>
-          ページの下には、その常設ルームで見た話の履歴が新しい順に出ます。だれが見たかは記録しません。
+          ページの下には、その常設ルームの視聴履歴が新しい順に出ます。話の題名を押すと、その話の再生ページが別のタブで開きます。一番下までスクロールすると、続きを読み込みます（常設ルームごとに新しい方から
+          1000 件まで残ります）。だれが見たかは記録しません。
         </p>
       </DocSection>
 
@@ -216,7 +217,7 @@ export default function FixedRoomPage(): React.JSX.Element {
             },
             {
               term: "履歴を消す",
-              description: "見た話の履歴を消します。しおりは残ります。",
+              description: "視聴履歴を消します。しおりは残ります。",
             },
             {
               term: "URL を再発行",

@@ -1,15 +1,17 @@
 """常設ルームの REST API（``api/fixed_room_views.py``）のテスト。"""
 
+import datetime
 import secrets
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from api import fixed_room_views
 from streamer import closing, fixed_rooms, presence, repository
 from streamer.factories import enter
 from streamer.fixed_rooms import Episode
-from streamer.models import ANIME_STORE, FixedRoom, Room
+from streamer.models import ANIME_STORE, DMM_TV, FixedRoom, FixedRoomHistory, Room
 
 pytestmark = pytest.mark.django_db
 
@@ -396,8 +398,8 @@ def test_issuing_a_new_code_ends_the_live_session(monkeypatch):
         # リソースに無いメソッド。
         ("get", "/{code}/codes", 405),
         ("get", "/{code}/bookmark", 405),
-        ("get", "/{code}/history", 405),
         ("get", "/{code}/session", 405),
+        ("post", "/{code}/history", 405),
         ("put", "/{code}", 405),
         ("delete", "", 405),
     ],
@@ -479,3 +481,136 @@ def test_continuing_is_throttled_on_its_own(monkeypatch):
 
     # 1 回目は数に入る（何も読み込まれていないので 409）。2 回目は止める。
     assert statuses == [409, 429]
+
+
+# --- 視聴履歴 --------------------------------------------------------------------------
+
+
+def _fill_history(code: str, count: int) -> None:
+    """``count`` 行の履歴を足す（第1話 が一番古い。新しい順に読むと 第<count>話 から）。"""
+    fixed = FixedRoom.objects.get(code=code)
+    start = timezone.now() - datetime.timedelta(days=2)
+    FixedRoomHistory.objects.bulk_create(
+        FixedRoomHistory(
+            fixed_room=fixed,
+            service=ANIME_STORE.key,
+            meta={"part_id": f"{n:08d}"},
+            title=f"第{n}話",
+            watched_at=start + datetime.timedelta(minutes=n),
+        )
+        for n in range(1, count + 1)
+    )
+
+
+class TestHistory:
+    """視聴履歴は、常設ルームの応答に最初の 100 件、続きは ``GET .../history`` でカーソルごとに 100 件ずつ。"""
+
+    def test_the_detail_carries_the_first_page_and_a_cursor(self):
+        """常設ルームの応答には最初の 100 件と続きのカーソルだけを載せる（ロビーは待つ間これを読み直す）。"""
+        code = _create(_key())["code"]
+        _fill_history(code, 250)
+
+        detail = _client().get(f"{BASE}/{code}").json()
+
+        assert len(detail["history"]) == fixed_rooms.HISTORY_PAGE_SIZE == 100
+        assert detail["history"][0]["title"] == "第250話"
+        assert detail["history"][-1]["title"] == "第151話"
+        assert detail["history_next_cursor"]
+
+    def test_following_the_cursor_reads_the_rest_without_overlap(self):
+        """コードを知っていれば誰でも読める（オーナーの鍵は要らない）。"""
+        code = _create(_key())["code"]
+        _fill_history(code, 250)
+        cursor = _client().get(f"{BASE}/{code}").json()["history_next_cursor"]
+
+        second = _client().get(f"{BASE}/{code}/history", {"cursor": cursor})
+        third = _client().get(
+            f"{BASE}/{code}/history", {"cursor": second.json()["next_cursor"]}
+        )
+
+        assert second.status_code == third.status_code == 200
+        titles = [
+            e["title"] for e in second.json()["entries"] + third.json()["entries"]
+        ]
+        assert titles == [f"第{n}話" for n in range(150, 0, -1)]
+        assert third.json()["next_cursor"] is None
+
+    def test_without_a_cursor_it_reads_the_first_page(self):
+        """カーソルを省くと最初のページ。続きが無ければカーソルは null（常設ルームの応答でも）。"""
+        code = _create(_key())["code"]
+        _fill_history(code, 3)
+
+        response = _client().get(f"{BASE}/{code}/history")
+
+        assert response.status_code == 200
+        assert [e["title"] for e in response.json()["entries"]] == [
+            "第3話",
+            "第2話",
+            "第1話",
+        ]
+        assert response.json()["next_cursor"] is None
+        assert _client().get(f"{BASE}/{code}").json()["history_next_cursor"] is None
+
+    def test_each_entry_links_to_the_episode_without_joining_a_room(self, settings):
+        """リンクはその話の再生ページ。ルームへは入らない（``party=join`` · ``room_id`` を付けない）。"""
+        settings.D_ANIME_STORE_DOMAIN = "animestore.example"
+        settings.DMM_TV_DOMAIN = "tv.example"
+        code = _create(_key())["code"]
+        fixed = FixedRoom.objects.get(code=code)
+        now = timezone.now()
+        FixedRoomHistory.objects.bulk_create(
+            [
+                FixedRoomHistory(
+                    fixed_room=fixed,
+                    service=ANIME_STORE.key,
+                    meta={"part_id": "26571001"},
+                    title="dアニメストアの話",
+                    watched_at=now - datetime.timedelta(minutes=2),
+                ),
+                FixedRoomHistory(
+                    fixed_room=fixed,
+                    service=DMM_TV.key,
+                    meta={"season": "s1", "content": "c1"},
+                    title="DMM TV の話",
+                    watched_at=now - datetime.timedelta(minutes=1),
+                ),
+                FixedRoomHistory(
+                    fixed_room=fixed,
+                    service=DMM_TV.key,
+                    meta={"season": "", "content": "c2"},
+                    title="season の無い話",
+                    watched_at=now,
+                ),
+            ]
+        )
+
+        entries = _client().get(f"{BASE}/{code}/history").json()["entries"]
+
+        assert [(e["service"], e["url"]) for e in entries] == [
+            ("dmm-tv", "https://tv.example/vod/playback/on-demand/?content=c2"),
+            (
+                "dmm-tv",
+                "https://tv.example/vod/playback/on-demand/?content=c1&season=s1",
+            ),
+            (
+                "anime-store",
+                "https://animestore.example/animestore/sc_d_pc?partId=26571001",
+            ),
+        ]
+
+    @pytest.mark.parametrize(
+        "cursor", ["", "%%%", "x" * 300], ids=["empty", "garbage", "long"]
+    )
+    def test_a_bad_cursor_is_refused(self, cursor):
+        """形の違うカーソルは 400 で断る（問い合わせは落とさない）。"""
+        code = _create(_key())["code"]
+
+        response = _client().get(f"{BASE}/{code}/history", {"cursor": cursor})
+
+        assert response.status_code == 400
+        assert response.json() == {"message": "履歴のカーソルの形が違います"}
+
+    def test_an_unknown_room_is_not_found(self):
+        """無い常設ルーム · コードの形でないものは 404（ほかの常設ルームの口と同じ）。"""
+        assert _client().get(f"{BASE}/{'a' * 12}/history").status_code == 404
+        assert _client().get(f"{BASE}/short/history").status_code == 404

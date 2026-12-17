@@ -8,6 +8,7 @@ backend の実装としか比べられないので、ここで TypeScript 側の
 import re
 from pathlib import Path
 
+import pytest
 lazy from pydantic import BaseModel
 
 from . import codes, consumers, fixed_rooms, notify, playback, repository
@@ -309,6 +310,34 @@ class TestFixedRooms:
         for sample in (key, key[:-1], key + "A", key[:-1] + "+", key[:-1] + "="):
             accepted = fixed_rooms.hash_owner_key(sample) is not None
             assert bool(pattern.fullmatch(sample)) == accepted, sample
+
+    @pytest.mark.parametrize(
+        "path",
+        ["extension/PRIVACY.md", "frontend/src/app/privacy/page.tsx"],
+        ids=["source", "site"],
+    )
+    def test_history_limit_matches_the_privacy_policy(self, path):
+        """視聴履歴を残す行数は、プライバシーポリシー（正本の PRIVACY.md と公開サイトの写し）に書いた数と同じ
+        （利用者への約束）。"""
+        privacy = _read(path)
+
+        counts = re.findall(r"新しい方から\s*(\d+)\s*件", privacy)
+        counts += re.findall(r"the latest (\d+)", privacy)
+
+        assert len(counts) >= 2
+        assert {int(count) for count in counts} == {fixed_rooms.HISTORY_LIMIT}
+
+    def test_privacy_policy_copies_have_the_same_date(self):
+        """公開サイトのプライバシーポリシーは正本の写し。最終更新日も揃える（片方だけ直すと食い違う）。"""
+        (source,) = re.findall(
+            r"最終更新日: (\d{4}-\d{2}-\d{2})", _read("extension/PRIVACY.md")
+        )
+        (site,) = re.findall(
+            r'UPDATED_AT = "(\d{4}-\d{2}-\d{2})"',
+            _read("frontend/src/app/privacy/page.tsx"),
+        )
+
+        assert site == source
 
     def test_limits_match_the_extension(self):
         """名前の長さと、1 つの鍵で持てる数の上限は、拡張機能の画面の上限と同じ。"""

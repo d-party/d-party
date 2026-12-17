@@ -457,7 +457,7 @@ function OwnedRoom({
         >
           <p>
             {confirm === "remove"
-              ? "常設ルームを削除します。見た話の履歴も消え、URL は使えなくなります。視聴中の人は退室になります。"
+              ? "常設ルームを削除します。視聴履歴も消え、URL は使えなくなります。視聴中の人は退室になります。"
               : "新しい URL にします。今の URL は使えなくなり、視聴中の人は退室になります（しおりは残るので、新しい URL から続きを見られます）。"}
           </p>
           <div className="flex gap-2">
@@ -499,7 +499,7 @@ function OwnedRoom({
           <SmallAction
             disabled={busy || editing}
             onClick={() => void run(() => api.clearHistory(room.code))}
-            title="見た話の履歴を消す（しおりは残る）"
+            title="視聴履歴を消す（しおりは残る）"
           >
             <Eraser aria-hidden /> 履歴を消す
           </SmallAction>

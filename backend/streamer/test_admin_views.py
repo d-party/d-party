@@ -314,3 +314,80 @@ def test_revive_action_reopens_the_selected_rooms(admin_client):
 
     assert list(Room.objects.alive()) == [selected]
     assert Room.objects.get(pk=other.pk).is_dead()
+
+
+def _history(fixed: FixedRoom, count: int) -> list[FixedRoomHistory]:
+    start = timezone.now() - datetime.timedelta(days=1)
+    return FixedRoomHistory.objects.bulk_create(
+        FixedRoomHistory(
+            fixed_room=fixed,
+            service=ANIME_STORE.key,
+            meta={"part_id": str(n)},
+            title=f"{fixed.name} 第{n}話",
+            watched_at=start + datetime.timedelta(minutes=n),
+        )
+        for n in range(1, count + 1)
+    )
+
+
+class TestFixedRoomHistoryAdmin:
+    """視聴履歴は常設ルームの編集画面に並べず、ページ送りのある一覧へリンクする。
+
+    常設ルームごとに最大 1000 行あり、編集画面に inline で並べると行ごとのフォームの項目で保存の上限
+    （``DATA_UPLOAD_MAX_NUMBER_FIELDS``）を超え、常設ルームを保存できなくなる。
+    """
+
+    def test_the_fixed_room_page_links_to_its_history(self, admin_client):
+        """上限の 1000 行があっても、編集画面は inline を持たず、件数と絞った一覧へのリンクだけを出す。"""
+        fixed = fixed_rooms.create(_owner(), "家族用")
+        _history(fixed, fixed_rooms.HISTORY_LIMIT)
+
+        response = admin_client.get(
+            reverse("admin:streamer_fixedroom_change", args=[fixed.pk])
+        )
+
+        assert response.status_code == 200
+        assert response.context["inline_admin_formsets"] == []
+        content = response.content.decode()
+        changelist = reverse("admin:streamer_fixedroomhistory_changelist")
+        assert f"{changelist}?fixed_room={fixed.pk}" in content
+        assert f"{fixed_rooms.HISTORY_LIMIT} entries" in content
+
+    def test_the_list_shows_one_fixed_room_newest_first(self, admin_client):
+        """リンクの先（``?fixed_room=``）は、その常設ルームの行だけを新しい順に出す。"""
+        family, friends = (
+            fixed_rooms.create(_owner(), n) for n in ("家族用", "友だち")
+        )
+        _history(family, 3)
+        _history(friends, 2)
+
+        response = admin_client.get(
+            reverse("admin:streamer_fixedroomhistory_changelist"),
+            {"fixed_room": family.pk},
+        )
+
+        assert response.status_code == 200
+        assert [row.title for row in response.context["cl"].result_list] == [
+            "家族用 第3話",
+            "家族用 第2話",
+            "家族用 第1話",
+        ]
+
+    def test_rows_can_be_deleted_but_not_edited(self, admin_client):
+        """行は読むのと消すのだけ（編集の項目は無い）。消しても常設ルームは残る。"""
+        fixed = fixed_rooms.create(_owner(), "家族用")
+        (row,) = _history(fixed, 1)
+
+        page = admin_client.get(
+            reverse("admin:streamer_fixedroomhistory_change", args=[row.pk])
+        )
+        deleted = admin_client.post(
+            reverse("admin:streamer_fixedroomhistory_delete", args=[row.pk]),
+            {"post": "yes"},
+        )
+
+        assert page.status_code == 200
+        assert page.context["adminform"].form.fields == {}
+        assert deleted.status_code == 302
+        assert not FixedRoomHistory.objects.filter(pk=row.pk).exists()
+        assert FixedRoom.objects.filter(pk=fixed.pk).exists()
