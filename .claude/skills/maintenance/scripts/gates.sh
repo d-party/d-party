@@ -24,6 +24,7 @@
 # SKIP は「通った」ではない。道具が無くて回せなかった検査なので、CI の結果で補う。
 # ログは GATES_LOG_DIR（未指定なら一時ディレクトリ）に検査ごとに残る。落ちた検査は末尾
 # GATES_TAIL 行（既定 25）を最後に出す。bundle は配布物の sha256 を bundle.sha256 に残す。
+# 結果の表は Markdown でも summary.md に書く（PR のアーティファクト「検証レポート」に貼る）。
 #
 # shellcheck disable=SC2329
 # 検査の本体は関数にして step へ引数で渡している。shellcheck からは未使用に見える。
@@ -35,6 +36,7 @@ cd "$ROOT" || exit 2
 LOG_DIR=${GATES_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/gates.XXXXXX")}
 mkdir -p "$LOG_DIR"
 LOG_DIR=$(cd "$LOG_DIR" && pwd) || exit 2 # 検査は cd した先で走るので、絶対パスにする
+rm -f "$LOG_DIR/summary.md" # 途中で止めた実行で、前の結果を貼らないように
 
 ALL_SECTIONS=(backend web bundle smoke compose backup nginx infra repo docker)
 NAMES=()
@@ -432,6 +434,21 @@ for i in "${!NAMES[@]}"; do
   printf '%-50s %-6s %5s  %s\n' "${NAMES[$i]}" "${STATUSES[$i]}" "${SECONDS_TAKEN[$i]}" "${NOTES[$i]}"
   [ "${STATUSES[$i]}" = FAIL ] && failed=1
 done
+
+# PR のアーティファクト「検証レポート」に貼る Markdown（skill open-pull-request）。stdout の表は
+# 日本語の名前で桁がずれるので、別に書く。
+{
+  dirty=クリーン
+  [ -n "$(git status --porcelain)" ] && dirty=未コミットの変更あり
+  printf -- "- コミット: \`%s\`（作業ツリー: %s）\n" "$(git rev-parse HEAD)" "$dirty"
+  printf -- "- 区分: \`%s\`（%s）\n\n" "${SECTIONS[*]}" "$(date '+%Y-%m-%d %H:%M %Z')"
+  printf '| 検査 | 結果 | 秒 | 備考 |\n| --- | --- | ---: | --- |\n'
+  for i in "${!NAMES[@]}"; do
+    note=${NOTES[$i]}
+    [ "${STATUSES[$i]}" = FAIL ] && note="ログ \`${note##*/}\`"
+    printf '| %s | %s | %s | %s |\n' "${NAMES[$i]}" "${STATUSES[$i]}" "${SECONDS_TAKEN[$i]}" "$note"
+  done
+} >"$LOG_DIR/summary.md"
 
 # 落ちた検査はログの末尾を出す。足りなければログを grep する（全部は読まない）。
 for i in "${!NAMES[@]}"; do

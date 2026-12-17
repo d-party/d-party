@@ -124,6 +124,8 @@ git log --no-merges --format='%h %s' "${LATEST}..origin/main" | grep -v ' chore:
   イメージの起動確認 · CodeQL · 拡張機能の zip は PR の CI にしか無い。
 - `SKIP` は通ったことにならない（道具が無くて回せなかった検査）。CI の結果で補う。
 - `smoke` は `web` と同じ実行で回す（その場のビルドを叩くため）。
+- 保守で作る PR（セキュリティの修正 · 道具の版）にも、コミットした状態で回した `summary.md` を PR のアーティファクト
+  「検証レポート」として上げ、本文からリンクする（skill `open-pull-request` の §3 · §5。Dependabot の PR には要らない）。
 
 ## 2. Dependabot PR
 

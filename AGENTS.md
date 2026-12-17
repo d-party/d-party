@@ -144,6 +144,15 @@ GitHub Flow。`main` から `feature/*` · `fix/*` · `chore/*` · `docs/*` の�
 PR でマージする。backend・frontend・拡張機能にまたがる変更も 1 本の PR にする。
 詳細は [CONTRIBUTING.md](CONTRIBUTING.md)。
 
+PR は skill `open-pull-request` の手順で作る（Dependabot · 保守 · リリースの PR はそれぞれのスキル）。大枠は次のとおり。
+
+1. コミットした状態で、触った区分の `gates.sh` を回す（画面が変わるなら撮る）。
+2. 本文はテンプレートの節で、本文だけで判断できるように書く（理由 · 本番への影響 · 出す順番 · 確認の結論 ·
+   確かめていないこと）。
+3. 証跡は PR のアーティファクト（pull request artifacts）に上げ、本文からリンクする。画面が変わるなら
+   「スクリーンショット」、コードを変えたなら「検証レポート」、公開インターフェースを変えたなら「契約の変更」。
+   証跡のために撮った画像はコミットしない。
+
 ## monorepo の約束
 
 1. CI のワークフローはルートの `.github/workflows/` にしか置けない。
@@ -171,12 +180,13 @@ Dev Container にはヘッドレスの Chromium と WebKit が入っている（
 `postCreateCommand` の `playwright install`）。画面を変えたら実際に描画して確かめる。
 
 ```bash
-pnpm exec playwright screenshot --viewport-size=1280,720 http://localhost/ out.png
+# 撮った画像はリポジトリの外（W=scratchpad などの作業用ディレクトリ）に置く
+pnpm exec playwright screenshot --viewport-size=1280,720 http://localhost/ "$W/out.png"
 # スマホ表示は端末を指定して撮る。iPhone は WebKit（Safari と同じエンジン）、Android は Chromium で
-pnpm exec playwright screenshot -b webkit --device "iPhone 15" --color-scheme dark http://localhost/ out.png
-pnpm exec playwright screenshot --device "Pixel 7" --color-scheme dark http://localhost/ out.png
+pnpm exec playwright screenshot -b webkit --device "iPhone 15" --color-scheme dark http://localhost/ "$W/out.png"
+pnpm exec playwright screenshot --device "Pixel 7" --color-scheme dark http://localhost/ "$W/out.png"
 # 拡張機能のサイドバーなどは Storybook から撮る。dev.sh up が拡張機能を :6006、frontend を :6007 で動かす
-pnpm exec playwright screenshot 'http://localhost:6006/iframe.html?id=<story-id>&viewMode=story' out.png
+pnpm exec playwright screenshot 'http://localhost:6006/iframe.html?id=<story-id>&viewMode=story' "$W/out.png"
 # 開発環境を起動していないときは、静的ビルドを配信して撮る
 pnpm --filter d-party-chrome-extension run build-storybook
 python3 -m http.server 6006 -d extension/storybook-static
@@ -189,13 +199,8 @@ WebKit で撮れるのは Linux 版の WebKit で、iOS Safari そのもので�
 タッチ操作、フォントは iOS と違うので、`background-clip: text` や `backdrop-filter` を動かしたときの
 崩れのように iOS の実機でしか出ない不具合は、ここで写らなくても直ったとは言えない。実機で確かめる。
 
-**画面が変わる PR には、変更後のスクリーンショットを PR 本文に貼る。** 画像は作業ブランチに
-コミットせず、置き場の `pr-screenshots` ブランチ（main とは無関係の履歴。マージしない）へ
-`<作業ブランチ名>/` のディレクトリで push し、コミット SHA 入りの URL で参照する。
-
-```
-![説明](https://raw.githubusercontent.com/d-party/d-party/<pr-screenshots のコミット SHA>/<作業ブランチ名>/<file>.png)
-```
+撮った画像は PR のアーティファクト「スクリーンショット」に上げ、要の画像は本文にも貼る（skill `open-pull-request`）。
+以前の置き場だった `pr-screenshots` ブランチは廃止した（画像は各 PR のアーティファクトへ移し、本文の URL も差し替えた）。
 
 外部サイトは bot 検出でブロックされることがある。調べものは WebSearch / WebFetch を使い、
 ブラウザでの確認は localhost に絞る。
