@@ -3,6 +3,7 @@
 REST API は ``api/test_fixed_rooms.py``。
 """
 
+import base64
 import datetime
 import logging
 import secrets
@@ -1460,6 +1461,55 @@ class TestHistoryPage:
             "第1話",
         ]
 
+    def test_a_deleted_row_does_not_break_the_next_page(self, monkeypatch):
+        """カーソルの行（前のページの最後）が消えても（切り詰め · 消去 · 管理画面）、続きはその次から読める。"""
+        monkeypatch.setattr(fixed_rooms, "HISTORY_PAGE_SIZE", 2)
+        fixed = _fixed()
+        _add_history(fixed, 4)
+        first = fixed_rooms.history_page(fixed)
+
+        fixed.history.get(title="第3話").delete()
+
+        assert _titles(fixed_rooms.history_page(fixed, first.next_cursor)) == [
+            "第2話",
+            "第1話",
+        ]
+
+    def test_a_cursor_reads_only_its_own_rooms_rows(self, monkeypatch):
+        """ほかの常設ルームのカーソルを渡されても、その常設ルームの行だけを返す（値の比較なので行は混ざらない）。"""
+        monkeypatch.setattr(fixed_rooms, "HISTORY_PAGE_SIZE", 2)
+        family, friends = _fixed(name="家族用"), _fixed(name="友だち")
+        _add_history(family, 3)
+        _add_history(friends, 3)
+        cursor = fixed_rooms.history_page(family).next_cursor
+
+        page = fixed_rooms.history_page(friends, cursor)
+
+        assert {entry.fixed_room_id for entry in page.entries} == {friends.pk}
+
+    @pytest.mark.parametrize(
+        "offset",
+        ["+09:00", "+20:00", "-15:30", "+05:00:00.500000"],
+        ids=["jst", "beyond-postgres", "negative", "fractional"],
+    )
+    def test_a_cursor_in_another_offset_points_to_the_same_place(
+        self, monkeypatch, offset
+    ):
+        """時差の違うカーソルも UTC に揃えて同じ所を指す。PostgreSQL が受け付けない時差（±16:00 以上 · 秒の端数）を
+        問い合わせに渡さない（渡すと 500 になる）。"""
+        monkeypatch.setattr(fixed_rooms, "HISTORY_PAGE_SIZE", 2)
+        fixed = _fixed()
+        _add_history(fixed, 4)
+        last = fixed_rooms.history_page(fixed).entries[-1]
+        sign, hours, minutes = offset[0], int(offset[1:3]), int(offset[4:6])
+        seconds = float(offset[7:]) if len(offset) > 6 else 0.0
+        delta = datetime.timedelta(hours=hours, minutes=minutes, seconds=seconds)
+        tz = datetime.timezone(delta if sign == "+" else -delta)
+        raw = f"{last.watched_at.astimezone(tz).isoformat()}|{last.id}"
+        cursor = base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+        assert _titles(fixed_rooms.history_page(fixed, cursor)) == ["第2話", "第1話"]
+
     @pytest.mark.parametrize(
         "cursor",
         [
@@ -1472,6 +1522,7 @@ class TestHistoryPage:
             "MjAyNi0xMi0xN1QwMDowMDowMCswMDowMHww",  # id が 0
             "MjAyNi0xMi0xN1QwMDowMDowMCswMDowMHw5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OQ",  # bigint を超える
             "bm90IGEgdGltZXwx",  # 時刻でない
+            "MDAwMS0wMS0wMVQwMDowMDowMCswMTowMHwx",  # UTC に揃えると 1 年より前
         ],
         ids=[
             "not-base64",
@@ -1482,6 +1533,7 @@ class TestHistoryPage:
             "zero-id",
             "huge-id",
             "not-a-time",
+            "before-year-one",
         ],
     )
     def test_refuses_cursors_it_did_not_make(self, cursor):

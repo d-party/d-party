@@ -598,9 +598,10 @@ export const getFixedRoomHistoryListUrl = (code: string,
 }
 
 /**
- * Read the watch history, newest first, 100 entries at a time (``HISTORY_PAGE_SIZE``).
+ * Read the watch history, newest first, 100 entries at a time.
  *
- * Anyone with the code can read it, like the fixed room itself.
+ * Pass `next_cursor` as `cursor` for the next page. Anyone with the code can read
+ * it, like the fixed room itself.
  */
 export const fixedRoomHistoryList = async (code: string,
     params?: FixedRoomHistoryListParams, options?: Parameters<typeof customFetch>[1]): Promise<fixedRoomHistoryListResponse> => {

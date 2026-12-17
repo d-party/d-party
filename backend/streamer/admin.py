@@ -146,7 +146,8 @@ class FixedRoomHistoryAdmin(ModelAdmin):
 
     常設ルームの編集画面に inline で並べると、行ごとのフォームの項目で保存の上限
     （``DATA_UPLOAD_MAX_NUMBER_FIELDS``）を超えるので、ページ送りのある一覧に分けている。編集画面からは
-    その常設ルームで絞った一覧へリンクする。サイドバーには出さない。
+    その常設ルームで絞った一覧へリンクする。サイドバーのナビゲーションには載せない（「すべてのアプリケーション」の
+    一覧には出る）。
     """
 
     list_display = ("watched_at", "fixed_room", "service", "title")

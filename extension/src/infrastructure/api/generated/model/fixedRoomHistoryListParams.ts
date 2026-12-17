@@ -6,6 +6,6 @@
  */
 
 export type FixedRoomHistoryListParams = {
-  /** 続きを読むカーソル（前のページの `next_cursor`、最初のページは常設ルームの`history_next_cursor`）。省略すると最初のページ。 */
+  /** 続きを読むカーソル。前のページの `next_cursor` を渡す（2 ページ目は常設ルームの `history_next_cursor`）。省略すると最初のページ。 */
   cursor?: string;
 };

@@ -506,6 +506,7 @@ class TestHistory:
     """視聴履歴は、常設ルームの応答に最初の 100 件、続きは ``GET .../history`` でカーソルごとに 100 件ずつ。"""
 
     def test_the_detail_carries_the_first_page_and_a_cursor(self):
+        """常設ルームの応答には最初の 100 件と続きのカーソルだけを載せる（ロビーは待つ間これを読み直す）。"""
         code = _create(_key())["code"]
         _fill_history(code, 250)
 
@@ -535,6 +536,7 @@ class TestHistory:
         assert third.json()["next_cursor"] is None
 
     def test_without_a_cursor_it_reads_the_first_page(self):
+        """カーソルを省くと最初のページ。続きが無ければカーソルは null（常設ルームの応答でも）。"""
         code = _create(_key())["code"]
         _fill_history(code, 3)
 
@@ -600,6 +602,7 @@ class TestHistory:
         "cursor", ["", "%%%", "x" * 300], ids=["empty", "garbage", "long"]
     )
     def test_a_bad_cursor_is_refused(self, cursor):
+        """形の違うカーソルは 400 で断る（問い合わせは落とさない）。"""
         code = _create(_key())["code"]
 
         response = _client().get(f"{BASE}/{code}/history", {"cursor": cursor})
@@ -608,5 +611,6 @@ class TestHistory:
         assert response.json() == {"message": "履歴のカーソルの形が違います"}
 
     def test_an_unknown_room_is_not_found(self):
+        """無い常設ルーム · コードの形でないものは 404（ほかの常設ルームの口と同じ）。"""
         assert _client().get(f"{BASE}/{'a' * 12}/history").status_code == 404
         assert _client().get(f"{BASE}/short/history").status_code == 404

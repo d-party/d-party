@@ -1,6 +1,6 @@
 # プライバシーポリシー / Privacy Policy
 
-最終更新日: 2026-12-14
+最終更新日: 2026-12-17
 
 本ポリシーは、Chrome 拡張機能 **d-party**（以下「本拡張機能」）および
 これに付随するウェブサイト `https://d-party.net`、ならびにバックエンドサービス
@@ -86,7 +86,7 @@ dアニメストアのルームの共有リンクを知っている人は、拡�
 | オーナーの鍵のハッシュ値 | 上記 2.1 のオーナーの鍵から計算した SHA-256 | 鍵そのものは保存しません。アカウント等の利用者を識別する情報とは結び付きません |
 | 読み込みの設定 | 作品を読み込めるのをオーナーだけにするか | 平文 |
 | しおり | 最後に見ていた話（動画配信サービスと `part_id`）・作品タイトル・再生位置・時刻 | 平文。次に続きから見るために使用 |
-| 視聴の履歴 | 常設ルームで見た話（動画配信サービス・`part_id`・作品タイトル）と見始めた時刻（新しい方から 100 件） | 平文。常設ルームのロビーに表示 |
+| 視聴の履歴 | 常設ルームで見た話（動画配信サービス・`part_id`・作品タイトル）と見始めた時刻（新しい方から 1000 件） | 平文。常設ルームのロビーに表示 |
 | 作成・利用の時刻 | 常設ルームを作った時刻と、最後に集まりを始めた時刻 | 平文 |
 
 常設ルームの URL を知っている人は、拡張機能が無くても、ロビーでその常設ルームの名前・
@@ -141,7 +141,7 @@ dアニメストアのルームの共有リンクを知っている人は、拡�
   物理削除は行っていません。
 - **常設ルーム**（コード・名前・アイコン・オーナーの鍵のハッシュ値・設定・しおり・視聴の履歴）:
   オーナーが削除するまで保存します。削除するとデータベースから物理削除されます。視聴の履歴は
-  常設ルームごとに新しい方から 100 件だけを残し、オーナーはいつでも消せます。
+  常設ルームごとに新しい方から 1000 件だけを残し、オーナーはいつでも消せます。
 - **リアクション・エフェクト**: 個々の記録は保存しません。日別・種類別の件数だけを保持します。
 - **公開統計**: 集計値（参加人数、リアクション数、エフェクト数等）は匿名化された集計
   情報として保持される場合があります。
@@ -239,7 +239,7 @@ d-party is an unofficial, non-commercial, open-source project.
   replaced): their code, name and icon, a SHA-256 hash of the owner key the
   extension generates (the key itself stays in `chrome.storage.sync`), whether
   only the owner may load episodes, a bookmark (last episode, title and
-  position) and the episodes watched in them (the latest 100), without
+  position) and the episodes watched in them (the latest 1000), without
   recording who watched. Anyone with a permanent room's URL can see its name,
   icon, state, bookmark and history. The owner can delete it, which removes
   all of this from the database.

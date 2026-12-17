@@ -281,7 +281,8 @@ Helm が Service 名 `<release>-django` を渡す）。
     `session` を外す。前の集まりを差し替えで閉じるときは、もう結び付いていないので書かない。
   - **履歴**（`FixedRoomHistory`。画面での呼び名は「視聴履歴」）: 話が常設ルームの話になるたびに 1 行。直前と同じ話なら
     時刻だけを新しくする。常設ルームごとに新しい方から `HISTORY_LIMIT`（1000）行。誰が見たかは持たない。行数は
-    プライバシーポリシーに書いてある（`test_protocol_contract.py` が突き合わせる）。
+    プライバシーポリシー（正本の `extension/PRIVACY.md` と公開サイトの写し）に書いてある（`test_protocol_contract.py` が
+    突き合わせる）。
     - 読むのは新しい順に `HISTORY_PAGE_SIZE`（100）行ずつ（`fixed_rooms.history_page`）。常設ルームの応答には最初の
       ページと `history_next_cursor` だけを載せ（ロビーは待つ間これを 3 秒ごとに読み直す）、続きは
       `GET /api/v1/fixed-rooms/{code}/history?cursor=`。カーソルは最後の行の並びの列（時刻 · id）の base64url で、

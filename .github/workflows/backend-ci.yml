@@ -17,6 +17,7 @@ on:
       - "frontend/src/infrastructure/lobby.ts"
       - "frontend/src/infrastructure/ws/timerClient.ts"
       - "frontend/src/app/privacy/page.tsx"
+      - "extension/PRIVACY.md"
       - "packages/ui/src/roomIcons.tsx"
       - ".github/workflows/backend-ci.yml"
   pull_request:
@@ -30,6 +31,7 @@ on:
       - "frontend/src/infrastructure/lobby.ts"
       - "frontend/src/infrastructure/ws/timerClient.ts"
       - "frontend/src/app/privacy/page.tsx"
+      - "extension/PRIVACY.md"
       - "packages/ui/src/roomIcons.tsx"
       - ".github/workflows/backend-ci.yml"
   workflow_dispatch:

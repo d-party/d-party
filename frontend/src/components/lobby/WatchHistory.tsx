@@ -1,7 +1,14 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
-import { type ReactNode, Suspense, use, useCallback, useState } from "react";
+import {
+  type ReactNode,
+  Suspense,
+  use,
+  useCallback,
+  useRef,
+  useState,
+} from "react";
 
 import {
   type FixedRoomHistoryEntry,
@@ -38,40 +45,53 @@ export function WatchHistory({
   nextCursor: string | null;
 }) {
   const [pages, setPages] = useState<MorePage[]>([]);
+  // 読み込み中のカーソルと、読み上げる知らせ（一覧の外の status。行を足すたびに一覧を読ませない）。
+  const [loading, setLoading] = useState(0);
+  const [notice, setNotice] = useState("");
+  // 読み始めたカーソル（同じ続きを 2 回読まない）。取得は setState の更新関数の外で始める
+  // （更新関数は純粋でなければならず、StrictMode や描画のやり直しで 2 回呼ばれることがある）。
+  const requested = useRef(new Set<string>());
 
-  const loadMore = useCallback(
+  const fetchPage = useCallback(
     (cursor: string) => {
-      setPages((current) =>
-        current.some((page) => page.cursor === cursor)
-          ? current
-          : [
-              ...current,
-              {
-                cursor,
-                attempt: 0,
-                promise: loadFixedRoomHistory(code, cursor),
-              },
-            ],
-      );
+      const promise = loadFixedRoomHistory(code, cursor);
+      setLoading((count) => count + 1);
+      setNotice("視聴履歴の続きを読み込んでいます");
+      void promise.then((page) => {
+        setLoading((count) => count - 1);
+        setNotice(
+          page
+            ? `視聴履歴の続きを ${page.entries.length} 件読み込みました`
+            : "視聴履歴の続きを読み込めませんでした",
+        );
+      });
+      return promise;
     },
     [code],
   );
 
+  const loadMore = useCallback(
+    (cursor: string) => {
+      if (requested.current.has(cursor)) return;
+      requested.current.add(cursor);
+      const promise = fetchPage(cursor);
+      setPages((current) => [...current, { cursor, attempt: 0, promise }]);
+    },
+    [fetchPage],
+  );
+
   const retry = useCallback(
     (cursor: string) => {
+      const promise = fetchPage(cursor);
       setPages((current) =>
         current.map((page) =>
           page.cursor === cursor
-            ? {
-                cursor,
-                attempt: page.attempt + 1,
-                promise: loadFixedRoomHistory(code, cursor),
-              }
+            ? { cursor, attempt: page.attempt + 1, promise }
             : page,
         ),
       );
     },
-    [code],
+    [fetchPage],
   );
 
   return (
@@ -79,7 +99,7 @@ export function WatchHistory({
       <h2 id="fixed-history" className={styles.historyTitle}>
         視聴履歴
       </h2>
-      <ol>
+      <ol aria-busy={loading > 0}>
         <HistoryRows entries={entries} />
         {pages.map((page, index) => (
           <Suspense
@@ -98,6 +118,9 @@ export function WatchHistory({
           <MoreTrigger cursor={nextCursor} onMore={loadMore} />
         )}
       </ol>
+      <p className="sr-only" role="status">
+        {notice}
+      </p>
     </section>
   );
 }
@@ -160,12 +183,9 @@ function HistoryMore({
   );
 }
 
+/** 読み込み中 · 読み込めなかったときの行（読み上げは一覧の外の status が知らせる）。 */
 function HistoryStatus({ children }: { children: ReactNode }) {
-  return (
-    <li className={styles.historyStatus} role="status">
-      {children}
-    </li>
-  );
+  return <li className={styles.historyStatus}>{children}</li>;
 }
 
 /** 一覧の下端の目印。画面に近づいたら一度だけ `onMore(cursor)` を呼ぶ。 */

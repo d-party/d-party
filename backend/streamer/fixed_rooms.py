@@ -54,7 +54,7 @@ HISTORY_LIMIT = 1000
 HISTORY_PAGE_SIZE = 100
 # 履歴のカーソルの長さの上限（`<ISO 8601 の時刻>|<id>` の base64url。読む前に断る）。
 _HISTORY_CURSOR_MAX_LENGTH = 128
-# 履歴の id（bigint）の上限。これより大きい値を DB へ渡すと、比べる前に範囲外で落ちる。
+# 履歴の id（bigint）の上限。範囲外は、このモジュールが出したカーソルではない。
 _HISTORY_ID_MAX = 2**63 - 1
 # しおりの位置は、閉じたときの位置から少し戻す（続きを見るときに話の流れを思い出せるように）。
 RESUME_REWIND_SECONDS = 10.0
@@ -213,18 +213,23 @@ def _history_cursor(entry: FixedRoomHistory) -> str:
 
 
 def _read_history_cursor(cursor: str) -> tuple[datetime.datetime, int]:
+    """カーソルを ``(時刻, id)`` に読む。時刻は UTC に揃える（``_history_cursor`` が出すのは UTC だが、
+    PostgreSQL が受け付けない時差（``+20:00`` · 秒の端数）のまま問い合わせに渡すと、400 でなく 500 になる）。"""
     if len(cursor) > _HISTORY_CURSOR_MAX_LENGTH:
         raise InvalidCursorError
     try:
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
-        at, sep, pk = raw.partition("|")
+        at, _, pk = raw.partition("|")
         watched_at = datetime.datetime.fromisoformat(at)
-        entry_id = int(pk)
+        entry_id = int(pk)  # 区切りが無ければ空文字で ValueError
     except (ValueError, UnicodeDecodeError, binascii.Error) as error:
         raise InvalidCursorError from error
-    if not sep or watched_at.tzinfo is None or not 0 < entry_id <= _HISTORY_ID_MAX:
+    if watched_at.tzinfo is None or not 0 < entry_id <= _HISTORY_ID_MAX:
         raise InvalidCursorError
-    return watched_at, entry_id
+    try:
+        return watched_at.astimezone(datetime.UTC), entry_id
+    except OverflowError as error:  # UTC に揃えると 1 年より前 · 9999 年より後
+        raise InvalidCursorError from error
 
 
 def history_page(fixed: FixedRoom, cursor: str | None = None) -> HistoryPage:

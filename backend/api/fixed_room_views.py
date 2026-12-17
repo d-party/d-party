@@ -400,7 +400,7 @@ class FixedRoomHistoryAPI(APIView):
                 required=False,
                 type=str,
                 description=(
-                    "続きを読むカーソル（前のページの `next_cursor`、最初のページは常設ルームの"
+                    "続きを読むカーソル。前のページの `next_cursor` を渡す（2 ページ目は常設ルームの "
                     "`history_next_cursor`）。省略すると最初のページ。"
                 ),
             )
@@ -412,10 +412,12 @@ class FixedRoomHistoryAPI(APIView):
         },
     )
     def get(self, request, code, format=None) -> Response:
-        """Read the watch history, newest first, 100 entries at a time (``HISTORY_PAGE_SIZE``).
+        """Read the watch history, newest first, 100 entries at a time.
 
-        Anyone with the code can read it, like the fixed room itself.
+        Pass `next_cursor` as `cursor` for the next page. Anyone with the code can read
+        it, like the fixed room itself.
         """
+        # 1 ページの行数は fixed_rooms.HISTORY_PAGE_SIZE。docstring は OpenAPI の description になる。
         fixed = fixed_rooms.find(code)
         if fixed is None:
             return _message(_NOT_FOUND, status.HTTP_404_NOT_FOUND)

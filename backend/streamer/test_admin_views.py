@@ -338,6 +338,7 @@ class TestFixedRoomHistoryAdmin:
     """
 
     def test_the_fixed_room_page_links_to_its_history(self, admin_client):
+        """上限の 1000 行があっても、編集画面は inline を持たず、件数と絞った一覧へのリンクだけを出す。"""
         fixed = fixed_rooms.create(_owner(), "家族用")
         _history(fixed, fixed_rooms.HISTORY_LIMIT)
 
@@ -353,6 +354,7 @@ class TestFixedRoomHistoryAdmin:
         assert f"{fixed_rooms.HISTORY_LIMIT} entries" in content
 
     def test_the_list_shows_one_fixed_room_newest_first(self, admin_client):
+        """リンクの先（``?fixed_room=``）は、その常設ルームの行だけを新しい順に出す。"""
         family, friends = (
             fixed_rooms.create(_owner(), n) for n in ("家族用", "友だち")
         )
@@ -372,6 +374,7 @@ class TestFixedRoomHistoryAdmin:
         ]
 
     def test_rows_can_be_deleted_but_not_edited(self, admin_client):
+        """行は読むのと消すのだけ（編集の項目は無い）。消しても常設ルームは残る。"""
         fixed = fixed_rooms.create(_owner(), "家族用")
         (row,) = _history(fixed, 1)
 
