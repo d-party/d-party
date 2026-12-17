@@ -210,7 +210,8 @@ class FixedRoomAdmin(ModelAdmin):
         """視聴履歴の行数と、この常設ルームで絞った履歴の一覧へのリンク。"""
         url = reverse("admin:streamer_fixedroomhistory_changelist")
         return format_html(
-            '<a href="{}?fixed_room={}">{} entries</a>',
+            '<a class="text-primary-600 dark:text-primary-500" href="{}?fixed_room={}">'
+            "{} entries</a>",
             url,
             obj.pk,
             obj.history.count(),
