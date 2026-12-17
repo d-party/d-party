@@ -601,7 +601,11 @@ function CopyUrlButton({ code }: { code: string }): React.JSX.Element {
           collisionPadding={8}
           className={copied ? COPIED_TOOLTIP_CLASS : undefined}
         >
-          {copied ? <CopiedLabel /> : "URL をコピー"}
+          {copied ? (
+            <CopiedLabel className="motion-safe:animate-pop-in" />
+          ) : (
+            "URL をコピー"
+          )}
         </TooltipContent>
       </Tooltip>
       <CopiedAnnouncement copied={copied} />

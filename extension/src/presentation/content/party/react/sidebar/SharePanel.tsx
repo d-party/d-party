@@ -32,9 +32,15 @@ function timerUrl(shareUrl: string): string {
   return url.toString();
 }
 
+/** コピーできた欄の、文字の入れ替わりの動き（URL が消え、「コピーしました」が右から寄って出る）。 */
+const COPIED_SWAP_MOTION =
+  "motion-safe:duration-[280ms] motion-safe:ease-[cubic-bezier(0.3,0,0.1,1)]";
+
 /**
  * The URL with a copy icon; the whole field is the button. Extra props reach the `<button>` (for `TooltipTrigger asChild`).
  * コピーできたら、欄の中を緑の「コピーしました」に替える（押した後はツールチップが閉じるので、欄そのもので知らせる）。
+ * 色はその場で替わり、光の帯が右から左へ一度だけ走る。URL と「コピーしました」は両方置いたままにして透明度で
+ * 入れ替える（戻るときも同じ動きで戻すため。読み上げは `CopiedAnnouncement` が受け持つ）。
  */
 function CopyField({
   url,
@@ -51,23 +57,44 @@ function CopyField({
       type="button"
       disabled={!url}
       className={cn(
-        "flex w-full items-center gap-1.5 rounded-lg border bg-muted/40 p-1.5 text-left transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60",
+        "relative flex w-full items-center gap-1.5 overflow-hidden rounded-lg border bg-muted/40 p-1.5 text-left transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60",
         copied &&
           "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/10",
       )}
       {...props}
     >
-      {copied ? (
-        <CopiedLabel className="flex-1 px-1 text-xs font-medium text-emerald-300" />
-      ) : (
-        <span className="flex-1 truncate px-1 text-xs" title={url}>
+      <span className="relative min-w-0 flex-1 px-1 text-xs">
+        <span
+          className={cn(
+            "block truncate motion-safe:transition-opacity",
+            COPIED_SWAP_MOTION,
+            copied && "opacity-0",
+          )}
+          title={url}
+        >
           {url || placeholder}
         </span>
-      )}
+        <CopiedLabel
+          aria-hidden
+          className={cn(
+            "absolute inset-y-0 left-1 font-medium text-emerald-300 motion-safe:transition-[opacity,translate]",
+            COPIED_SWAP_MOTION,
+            copied ? "opacity-100" : "translate-x-3.5 opacity-0",
+          )}
+        />
+      </span>
+      {/* 光の帯。文字の上 · アイコンの下を通る（後ろに置いたアイコンの四角が上に重なる）。 */}
       <span
         aria-hidden
         className={cn(
-          "flex size-7 items-center justify-center rounded-md bg-secondary text-secondary-foreground transition-colors",
+          "pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-emerald-400/45 to-transparent opacity-0",
+          copied && "motion-safe:animate-copied-sweep",
+        )}
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "relative flex size-7 items-center justify-center rounded-md bg-secondary text-secondary-foreground transition-colors",
           copied && "bg-emerald-600 text-white",
         )}
       >

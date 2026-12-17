@@ -24,18 +24,21 @@ export function useCopy(text: string): { copied: boolean; copy: () => void } {
   return { copied, copy };
 }
 
-/** コピーできたことを示す印（緑のチェックと「コピーしました」）。色は使う側が決める。 */
+/**
+ * コピーできたことを示す印（緑のチェックと「コピーしました」）。色と出方は使う側が決める
+ * （吹き出しは `animate-pop-in`、URL の欄は置いたままにして透明度で出し入れする）。
+ */
 export function CopiedLabel({
   className,
-}: {
-  className?: string;
-}): React.JSX.Element {
+  ...props
+}: React.ComponentProps<"span">): React.JSX.Element {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap motion-safe:animate-pop-in",
+        "inline-flex items-center gap-1 whitespace-nowrap",
         className,
       )}
+      {...props}
     >
       <CircleCheck className="size-3.5 shrink-0" aria-hidden />
       コピーしました
