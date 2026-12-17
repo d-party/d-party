@@ -36,6 +36,7 @@ cd "$ROOT" || exit 2
 LOG_DIR=${GATES_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/gates.XXXXXX")}
 mkdir -p "$LOG_DIR"
 LOG_DIR=$(cd "$LOG_DIR" && pwd) || exit 2 # 検査は cd した先で走るので、絶対パスにする
+rm -f "$LOG_DIR/summary.md" # 途中で止めた実行で、前の結果を貼らないように
 
 ALL_SECTIONS=(backend web bundle smoke compose backup nginx infra repo docker)
 NAMES=()

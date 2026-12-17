@@ -154,6 +154,9 @@ gh pr create -R d-party/d-party --title "fix(deps): <pkg> <旧> -> <新> (<GHSA-
 - どこに入っていて、届くかどうか（§3）
 - なぜ保留になっていたか（§2）と、選んだ直し方（A〜D）
 - [investigation.md](investigation.md) の記録
+
+ゲートの `summary.md`（コミットした状態で回したもの）は、PR のアーティファクト「検証レポート」に上げて本文からリンクする
+（`.claude/skills/open-pull-request/scripts/artifact.py publish <PR> 検証レポート <file.md>`。書き方は skill `open-pull-request` の §5）。
 - 監査の結果（直す前と後）
 
 PR の CI が**すべて緑**になってから

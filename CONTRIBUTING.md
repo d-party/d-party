@@ -103,6 +103,26 @@ helm lint infra/helm/d-party --set secret.existingSecret=d-party-secret
 `pre-commit install` を一度しておくと、backend の ruff と基本的な整形が
 コミット時に自動で走ります（ルートで実行してください）。
 
+CI と同じ検査をまとめて回し、結果を表にするスクリプトもあります。区分を渡すとそれだけを回し、
+`GATES_LOG_DIR` に結果の表（`summary.md`）とログを残します。
+
+```bash
+GATES_LOG_DIR=/tmp/gates .claude/skills/maintenance/scripts/gates.sh backend web smoke
+```
+
+### PR の証跡（アーティファクト）
+
+スクリーンショットや検証の結果は、コミットせずに PR のアーティファクト
+（[pull request artifacts](https://docs.github.com/ja/pull-requests/reference/pull-request-artifacts)。
+パブリックプレビュー）に上げ、PR の本文からリンクします。
+
+- 画面が変わるなら「スクリーンショット」、コードを変えたなら「検証レポート」（`summary.md` の表など）、
+  WebSocket · REST API などの契約を変えたなら「契約の変更」。
+- 上げるには GitHub CLI の拡張機能を入れます（`gh extension install github/gh-pr-artifact`）。
+  見るには GitHub の Feature preview で「Pull Request Artifacts」を有効にします。
+- 有効にしていない人にも伝わるよう、本文には結論と大事な画像を書きます。
+- 手順の詳細（書き方 · 補助のスクリプト）は `.claude/skills/open-pull-request/SKILL.md` にあります。
+
 ---
 
 ## ブランチ命名

@@ -144,14 +144,14 @@ GitHub Flow。`main` から `feature/*` · `fix/*` · `chore/*` · `docs/*` の�
 PR でマージする。backend・frontend・拡張機能にまたがる変更も 1 本の PR にする。
 詳細は [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-PR は skill `open-pull-request` の手順で作る。大枠は次のとおり。
+PR は skill `open-pull-request` の手順で作る（Dependabot · 保守 · リリースの PR はそれぞれのスキル）。大枠は次のとおり。
 
-1. 触った区分の `gates.sh` を回す（画面が変わるなら撮る）。
+1. コミットした状態で、触った区分の `gates.sh` を回す（画面が変わるなら撮る）。
 2. 本文はテンプレートの節で、本文だけで判断できるように書く（理由 · 本番への影響 · 出す順番 · 確認の結論 ·
    確かめていないこと）。
 3. 証跡は PR のアーティファクト（pull request artifacts）に上げ、本文からリンクする。画面が変わるなら
    「スクリーンショット」、コードを変えたなら「検証レポート」、公開インターフェースを変えたなら「契約の変更」。
-   画像はコミットしない。
+   証跡のために撮った画像はコミットしない。
 
 ## monorepo の約束
 
