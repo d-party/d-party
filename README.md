@@ -12,10 +12,10 @@
 | announcements/versions.py                               |       50 |        0 |       14 |        0 |    100% |           |
 | api/\_\_init\_\_.py                                     |        0 |        0 |        0 |        0 |    100% |           |
 | api/apps.py                                             |        3 |        0 |        0 |        0 |    100% |           |
-| api/fixed\_room\_views.py                               |      170 |        0 |       50 |        0 |    100% |           |
-| api/serializers.py                                      |       86 |        0 |        0 |        0 |    100% |           |
+| api/fixed\_room\_views.py                               |      186 |        0 |       52 |        0 |    100% |           |
+| api/serializers.py                                      |       91 |        0 |        0 |        0 |    100% |           |
 | api/urls.py                                             |        3 |        0 |        0 |        0 |    100% |           |
-| api/views.py                                            |      246 |        0 |       36 |        0 |    100% |           |
+| api/views.py                                            |      250 |        0 |       36 |        0 |    100% |           |
 | d\_party/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
 | d\_party/asgi.py                                        |       34 |        0 |        8 |        0 |    100% |           |
 | d\_party/client\_ip.py                                  |       32 |        0 |       12 |        0 |    100% |           |
@@ -26,14 +26,14 @@
 | d\_party/urls.py                                        |        7 |        0 |        2 |        0 |    100% |           |
 | d\_party/workers.py                                     |        4 |        0 |        0 |        0 |    100% |           |
 | streamer/\_\_init\_\_.py                                |        0 |        0 |        0 |        0 |    100% |           |
-| streamer/admin.py                                       |      103 |        0 |        6 |        0 |    100% |           |
+| streamer/admin.py                                       |      112 |        0 |        6 |        0 |    100% |           |
 | streamer/apps.py                                        |        5 |        0 |        0 |        0 |    100% |           |
 | streamer/closing.py                                     |       37 |        0 |       10 |        0 |    100% |           |
 | streamer/codes.py                                       |       29 |        0 |        2 |        0 |    100% |           |
 | streamer/consumers.py                                   |      668 |        0 |      176 |        0 |    100% |           |
 | streamer/entries.py                                     |       36 |        0 |        8 |        0 |    100% |           |
 | streamer/fields.py                                      |       23 |        0 |        4 |        0 |    100% |           |
-| streamer/fixed\_rooms.py                                |      212 |        1 |       48 |        1 |     99% |       327 |
+| streamer/fixed\_rooms.py                                |      248 |        1 |       56 |        1 |     99% |       389 |
 | streamer/format.py                                      |      224 |        0 |       34 |        0 |    100% |           |
 | streamer/management/\_\_init\_\_.py                     |        0 |        0 |        0 |        0 |    100% |           |
 | streamer/management/commands/\_\_init\_\_.py            |        0 |        0 |        0 |        0 |    100% |           |
@@ -50,7 +50,7 @@
 | streamer/signals.py                                     |       16 |        0 |        2 |        0 |    100% |           |
 | streamer/throttle.py                                    |       26 |        0 |        2 |        0 |    100% |           |
 | streamer/util.py                                        |        9 |        0 |        2 |        0 |    100% |           |
-| **TOTAL**                                               | **3210** |    **1** |  **612** |    **1** | **99%** |           |
+| **TOTAL**                                               | **3280** |    **1** |  **622** |    **1** | **99%** |           |
 
 
 ## Setup coverage badge
