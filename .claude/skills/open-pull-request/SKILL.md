@@ -1,6 +1,6 @@
 ---
 name: open-pull-request
-description: Open a d-party pull request the house way and attach its evidence as GitHub pull request artifacts - スクリーンショット (images, videos), 検証レポート (gates.sh summary) and 契約の変更 - via scripts/artifact.py, linked from a self-contained body. Use when asked to open or send a PR ("PR を作って", "PR を出して", "プルリクにして"), to add screenshots or a verification report to a PR, or to refresh a PR's artifacts after new commits. Dependabot, maintenance and release PRs follow their own skills.
+description: Use when asked to open or send a d-party PR ("PR を作って", "PR を出して", "プルリクにして"), to add screenshots or a verification report to a PR, or to refresh a PR's artifacts after new commits. Covers branch, gates.sh, commit, a self-contained body, and GitHub pull request artifacts (スクリーンショット, 検証レポート, 契約の変更) published with scripts/artifact.py. Dependabot, maintenance and release PRs follow their own skills.
 ---
 
 # Open pull request (d-party)
@@ -33,15 +33,18 @@ description: Open a d-party pull request the house way and attach its evidence a
 
 | 触ったもの | 区分 |
 | --- | --- |
-| `backend/**` | `backend` |
+| `backend/**` | `backend`（Backup / CI も回る。migration を足したら手元でも `backup`） |
 | `extension/**` · `frontend/**` · `packages/**` | `web`（拡張機能なら `bundle`、frontend なら `smoke` も） |
-| 上のうち Backend / CI の契約テストが読むもの（拡張機能の `src/**/*.ts` · 統計の `Reactions.tsx` · `Effects.tsx` · `lobby.ts` · `timerClient.ts` · `roomIcons.tsx`。`.github/AGENTS.md` の表） | `backend` も |
+| 上のうち Backend / CI の契約テストが読むもの（拡張機能の `src/**/*.ts` · `tests/sync/fakeServer.mjs` · 統計の `Reactions.tsx` · `Effects.tsx` · `lobby.ts` · `timerClient.ts` · `roomIcons.tsx`） | `backend` も |
+| `backend/openapi.json` · `backend/streamer/testdata/**`（拡張機能 · frontend が読む） | `web` も |
+| ルートの `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` · `turbo.json` | `web` |
 | `compose*.yml` · `.env.*` | `compose nginx backend backup` |
 | `nginx/**` | `nginx` |
 | `infra/**` | `infra`（バックアップの chart · スクリプトなら `backup` も） |
 | `.github/**` · シェルスクリプト · YAML | `repo` |
 | Dockerfile | `docker` |
 
+- どのファイルがどの CI を動かすかの正は `.github/AGENTS.md` の表（各ワークフローの `paths`）。迷ったらそこで引く。
 - `smoke` は `web` と同じ実行で、`web` の後に回す（その場のビルドを叩く）。
 - REST API を変えたら `spectacular` と `pnpm run api:generate` を回し、生成物もコミットする（ルート `AGENTS.md`「REST API の型連携」）。
 - 同期のコアを変えたら、開発環境で `extension/tests/sync/live.mjs` を回す（`extension/AGENTS.md`）。配信の経路を
@@ -63,7 +66,7 @@ description: Open a d-party pull request the house way and attach its evidence a
 
 ```bash
 W=<scratchpad>/pr                      # 作業用（リポジトリの外）
-G="$W/gates-$(git rev-parse --short HEAD)"   # 回すたびに新しいディレクトリ（前のログと混ぜない）
+G="$W/gates-$(git rev-parse --short HEAD)-$(date +%H%M%S)"   # 回すたびに新しいディレクトリ（前のログと混ぜない）
 GATES_LOG_DIR="$G" .claude/skills/maintenance/scripts/gates.sh backend web smoke
 cat "$G/summary.md"
 ```
@@ -102,11 +105,15 @@ python3 "$S" links <PR>                                          # 本文に貼�
 python3 "$S" retag <PR> [名前...]                                # 中身はそのまま、版を今の head に結び付ける
 ```
 
-`publish` は Markdown の `./` から始まる画像 · 動画を添付し（コードブロック · インラインコード · HTML コメントの中は
-除く）、`<img src>` や HTML の中の参照にも URL を埋めて、最後に
-`{"artifact": <URL>, "assets": {"./x.png": "https://github.com/user-attachments/assets/<id>"}}` を出す。
-本文に貼る画像はこの URL を使う。上げる前に、相対リンク · `<video>` · 段落に単独でない動画 · 無いファイル ·
-本文のコミットと head の食い違い · 未コミットの変更ありの summary.md で止まる。手元の HEAD が PR の head と違っても止まる（先に push する）。
+`publish` は Markdown の `./` から始まる画像 · 動画を添付し（フェンス · インラインコード · HTML コメントの中は除く。
+字下げだけのコードブロックは見分けないので、コードはフェンスで書く）、`<img src>` や HTML の中の参照も含めて URL を埋め、
+最後に `{"artifact": <URL>, "assets": {"./x.png": "https://github.com/user-attachments/assets/<id>"}}` を出す。
+本文に貼る画像はこの URL を使う。1 回の publish で版が 2 つできる（1 つ目は URL を埋める前のもの）。
+
+上げる前に止まるもの: `./` の画像 · 動画でない相対 · 絶対パスのリンク先、`<video>`、前後が空行の段落に単独でない動画、
+無いファイル、本文のコミット（summary.md の行）と結び付けるコミットの食い違い、未コミットの変更ありの summary.md、
+手元の HEAD と PR の head の食い違い（先に push する）。`retag` は、本文のコミットが head と違うもの（古い検証レポート）は
+結び付け直さない。
 
 ### 何を上げるか
 
