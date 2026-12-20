@@ -133,11 +133,7 @@ export function SettingsPanel({
         settings={settings}
         update={update}
         {...sectionProps("enable")}
-      >
-        <p className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">
-          オフにしたサービスでは、ボタンやサイドバーを出さず、招待リンクからも移動しません。開いているプレイヤーには、再読み込みすると反映されます。
-        </p>
-      </ToggleSection>
+      />
 
       <ToggleSection
         title="同時視聴設定"
