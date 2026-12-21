@@ -41,6 +41,10 @@ dev = [
 
 [tool.uv]
 package = false
+# 解決は CPython だけにする（本番のイメージ · CI · 開発環境はどれも CPython）。全環境で解くと、PyPy 向けの
+# 分岐で autobahn（daphne が引き込む）の cbor2==5.9.0 と webauthn の cbor2>=6.1.2 がぶつかり、autobahn が
+# 脆弱な 25.12.2（GHSA-hxp9-w8x3-p566）から上がれなかった。
+environments = ["platform_python_implementation == 'CPython'"]
 
 [tool.ruff]
 target-version = "py315"
