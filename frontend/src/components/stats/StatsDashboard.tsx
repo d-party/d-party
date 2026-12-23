@@ -25,11 +25,7 @@ import { TotalsPanel } from "./TotalsPanel";
  * 段の登場の動きは、この入れ物（Suspense の外）の時計に合わせる（`Stats.module.css` の `.rise`）ので、
  * 枠と中身が差し替わっても頭からやり直さない。
  */
-export function StatsDashboard({
-  stats,
-}: {
-  stats: Promise<StatsData | null>;
-}): React.JSX.Element {
+export function StatsDashboard({ stats }: { stats: Promise<StatsData | null> }): React.JSX.Element {
   return (
     <div className={cn("wrap", styles.stats)}>
       <Suspense fallback={<StatsView value={undefined} />}>
@@ -39,11 +35,7 @@ export function StatsDashboard({
   );
 }
 
-function LoadedStats({
-  stats,
-}: {
-  stats: Promise<StatsData | null>;
-}): React.JSX.Element {
+function LoadedStats({ stats }: { stats: Promise<StatsData | null> }): React.JSX.Element {
   const value = use(stats);
   if (value === null) {
     return (
@@ -77,24 +69,11 @@ function toDailyRows(users: Bar[], rooms: Bar[]): DailyRow[] {
 }
 
 /** `value` が無い間（読み込み中）は、同じ形の枠を出す。 */
-function StatsView({
-  value,
-}: {
-  value: StatsData | undefined;
-}): React.JSX.Element {
+function StatsView({ value }: { value: StatsData | undefined }): React.JSX.Element {
   const loading = value === undefined;
-  const daily = useMemo(
-    () => value && toDailyRows(value.userSeries, value.roomSeries),
-    [value],
-  );
-  const hourly = useMemo(
-    () => (value ? toHourlyBars(value.hourly) : HOURLY_AXIS),
-    [value],
-  );
-  const weekday = useMemo(
-    () => (value ? toWeekdayBars(value.weekday) : WEEKDAY_AXIS),
-    [value],
-  );
+  const daily = useMemo(() => value && toDailyRows(value.userSeries, value.roomSeries), [value]);
+  const hourly = useMemo(() => (value ? toHourlyBars(value.hourly) : HOURLY_AXIS), [value]);
+  const weekday = useMemo(() => (value ? toWeekdayBars(value.weekday) : WEEKDAY_AXIS), [value]);
 
   return (
     <>

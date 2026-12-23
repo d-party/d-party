@@ -40,8 +40,7 @@
   /* 0 → 1 の進み具合と、終わりをゆるめた残り（easeOutQuart。`.enter` の曲線に近い） */
   --rise-p: clamp(0, (var(--stats-clock) - var(--rise-delay)) / 0.85, 1);
   --rise-r: calc(
-    (1 - var(--rise-p)) * (1 - var(--rise-p)) * (1 - var(--rise-p)) *
-      (1 - var(--rise-p))
+    (1 - var(--rise-p)) * (1 - var(--rise-p)) * (1 - var(--rise-p)) * (1 - var(--rise-p))
   );
   opacity: calc(1 - var(--rise-r));
   transform: translateY(calc(var(--rise-r) * 22px));
@@ -617,11 +616,7 @@
   top: 0;
   bottom: 0;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    rgb(251 44 54 / 50%),
-    rgb(251 44 54 / 92%)
-  );
+  background: linear-gradient(90deg, rgb(251 44 54 / 50%), rgb(251 44 54 / 92%));
   transform-origin: left;
   transition:
     transform 1.1s cubic-bezier(0.2, 0.8, 0.2, 1),

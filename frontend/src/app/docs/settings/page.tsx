@@ -3,13 +3,7 @@ import { Check } from "lucide-react";
 
 import { docPath } from "@/components/docs/chapters";
 import { DocArticle, DocSection } from "@/components/docs/DocArticle";
-import {
-  DefinitionList,
-  DocFigure,
-  DocFigureRow,
-  Ui,
-  UiIcon,
-} from "@/components/docs/DocsContent";
+import { DefinitionList, DocFigure, DocFigureRow, Ui, UiIcon } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
 import { Callout } from "@/components/ui/Callout";
 import { TextLink } from "@/components/ui/TextLink";
@@ -56,9 +50,7 @@ export default function SettingsPage(): React.JSX.Element {
           の運営からの短いお知らせが表示されることがあります（メンテナンスの予定など）。お知らせはポップアップを開くたびに取得し、ないときは何も表示されません。「重要」のお知らせは三角の警告アイコンと「重要」の文字で始まり、そのほかのお知らせは小さな丸と灰色の文字で表示されます。一度に表示されるのは最新の
           1 件だけです。右端の <Ui>×</Ui>{" "}
           で閉じたお知らせは、ポップアップにもサイドバーにも二度と表示されず、ほかにもお知らせがあれば次のものが表示されます（
-          <TextLink href={`${docPath("room")}#announcements`}>
-            運営からのお知らせ
-          </TextLink>
+          <TextLink href={`${docPath("room")}#announcements`}>運営からのお知らせ</TextLink>
           ）。
         </p>
         <DocFigure
@@ -70,23 +62,18 @@ export default function SettingsPage(): React.JSX.Element {
         <Callout kind="note" title="設定の保存先">
           <p>
             設定はブラウザ（Chrome の拡張機能用ストレージ）に保存され、d-party
-            のサーバーには送られません。Chrome の同期をオンにしていると、同じ
-            Google アカウントのほかの PC
+            のサーバーには送られません。Chrome の同期をオンにしていると、同じ Google
+            アカウントのほかの PC
             にも同期されることがあります。表示名とアイコンだけは、ルームを作成・参加したときに
-            d-party
-            のサーバーへ送られ、参加者に表示されます（サーバーにも保存されます）。
+            d-party のサーバーへ送られ、参加者に表示されます（サーバーにも保存されます）。
           </p>
         </Callout>
       </DocSection>
 
-      <DocSection
-        id="settings-tab"
-        title={["別タブで", "開く", "（設定タブ）"]}
-      >
+      <DocSection id="settings-tab" title={["別タブで", "開く", "（設定タブ）"]}>
         <p>
           ポップアップ右上の歯車のボタンを押すと、同じ設定が新しいタブで開きます（すでに開いていれば、そのタブに切り替わります）。
-          <Ui>設定</Ui>・<Ui>リアクション</Ui>・<Ui>実績</Ui>・<Ui>情報</Ui>{" "}
-          が上から順に 1
+          <Ui>設定</Ui>・<Ui>リアクション</Ui>・<Ui>実績</Ui>・<Ui>情報</Ui> が上から順に 1
           つのページに並び、ポップアップのように枠を開け閉めしなくても、下へスクロールしてすべての設定を見られます。エクストラリアクションの一覧も広く表示されます。
         </p>
         <p>
@@ -94,8 +81,7 @@ export default function SettingsPage(): React.JSX.Element {
         </p>
         <p>
           ポップアップと設定タブは同じ設定を読み書きするので、どちらで変えても結果は同じです。ツールバーの
-          d-party のアイコンを右クリックして <Ui>オプション</Ui>{" "}
-          を選んでも開けます。
+          d-party のアイコンを右クリックして <Ui>オプション</Ui> を選んでも開けます。
         </p>
         <DocFigure
           name="options-settings"
@@ -104,13 +90,9 @@ export default function SettingsPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection
-        id="user"
-        title={["ユーザー設定", "（表示名と", "アイコン）"]}
-      >
+      <DocSection id="user" title={["ユーザー設定", "（表示名と", "アイコン）"]}>
         <p>
-          ルームで表示される名前（15
-          文字以下）とアイコンです。鉛筆のボタンで編集し、名前は{" "}
+          ルームで表示される名前（15 文字以下）とアイコンです。鉛筆のボタンで編集し、名前は{" "}
           <UiIcon icon={Check} label="チェックのボタン" />{" "}
           で確定、アイコンは選んだ時点で保存されます。何も設定しないと表示名は「ユーザー」になります。変更はルームを作成・参加したときに使われるので、入室中に変えた場合は次のルームから反映されます。
         </p>
@@ -164,8 +146,8 @@ export default function SettingsPage(): React.JSX.Element {
           ]}
         />
         <p>
-          オフにしたサービスのルームの招待リンクを開くと、プレイヤーへは移らずに「d-party
-          の設定で … での利用は無効になっています」と案内されます（
+          オフにしたサービスのルームの招待リンクを開くと、プレイヤーへは移らずに「d-party の設定で …
+          での利用は無効になっています」と案内されます（
           <TextLink href={`${docPath("troubleshooting")}#disabled`}>
             無効になっていると出る
           </TextLink>
@@ -188,8 +170,7 @@ export default function SettingsPage(): React.JSX.Element {
           items={[
             {
               term: "リアクションを表示",
-              description:
-                "ほかの人から届いたリアクションを表示します。既定はオン。",
+              description: "ほかの人から届いたリアクションを表示します。既定はオン。",
             },
             {
               term: "エフェクトを表示",
@@ -211,9 +192,7 @@ export default function SettingsPage(): React.JSX.Element {
               description: (
                 <>
                   通常表示（既定）・バッジ表示・左寄り表示から選びます（
-                  <TextLink href={`${docPath("reactions")}#display`}>
-                    表示方法を選ぶ
-                  </TextLink>
+                  <TextLink href={`${docPath("reactions")}#display`}>表示方法を選ぶ</TextLink>
                   ）。
                 </>
               ),
@@ -223,10 +202,7 @@ export default function SettingsPage(): React.JSX.Element {
       </DocSection>
 
       <DocSection id="utility" title={["ユーティリティ", "設定"]}>
-        <p>
-          ルームに関係なく、dアニメストアを少し便利にする設定です。DMM TV
-          には効きません。
-        </p>
+        <p>ルームに関係なく、dアニメストアを少し便利にする設定です。DMM TV には効きません。</p>
         <DocFigure
           name="popup-utility-settings"
           alt="ユーティリティ設定を開いたポップアップ。動画は全て別タブで開く、ピクチャーインピクチャーを有効 の 2 つのスイッチ"
@@ -256,9 +232,7 @@ export default function SettingsPage(): React.JSX.Element {
       <DocSection id="reaction-tab" title={["リアクション", "タブ"]}>
         <p>
           エクストラリアクションを追加・削除します。使い方は{" "}
-          <TextLink href={`${docPath("reactions")}#extra`}>
-            リアクションを追加する
-          </TextLink>{" "}
+          <TextLink href={`${docPath("reactions")}#extra`}>リアクションを追加する</TextLink>{" "}
           を見てください。
         </p>
       </DocSection>
@@ -267,8 +241,7 @@ export default function SettingsPage(): React.JSX.Element {
         <p>
           自分がこれまでに d-party
           をどれくらい使ったかの記録です。記録は設定と同じくブラウザ（Chrome
-          の拡張機能用ストレージ）に保存され、d-party
-          のサーバーには送られません。
+          の拡張機能用ストレージ）に保存され、d-party のサーバーには送られません。
         </p>
         <DocFigure
           name="popup-stats"
@@ -295,8 +268,7 @@ export default function SettingsPage(): React.JSX.Element {
             },
             {
               term: "接続時間",
-              description:
-                "ルームに接続していた時間の合計（1 時間以上は時間単位で表示）。",
+              description: "ルームに接続していた時間の合計（1 時間以上は時間単位で表示）。",
             },
           ]}
         />
@@ -310,8 +282,8 @@ export default function SettingsPage(): React.JSX.Element {
         <p>
           d-party のホームページ、この利用マニュアル（<Ui>使い方</Ui>
           ）、dアニメストアと DMM TV のトップ、Chrome
-          ウェブストア（レビューの投稿もここから）、開発を支援する GitHub
-          Sponsors へのリンクがあります。
+          ウェブストア（レビューの投稿もここから）、開発を支援する GitHub Sponsors
+          へのリンクがあります。
         </p>
         <DocFigure
           name="popup-info"

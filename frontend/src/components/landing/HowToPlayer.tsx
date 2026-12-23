@@ -34,8 +34,7 @@ const STEPS: {
     title: ["Google Chrome / Microsoft Edge に", "追加"],
     text: (
       <>
-        Chrome ウェブストアから <span className="nw">d-party</span>{" "}
-        をインストール
+        Chrome ウェブストアから <span className="nw">d-party</span> をインストール
         <span className="nw">（Edge でも利用できます）。</span>
       </>
     ),
@@ -54,8 +53,7 @@ const STEPS: {
     title: ["アニメを", "開く"],
     text: (
       <>
-        <span className="nw">dアニメストア</span>・
-        <span className="nw">DMM TV</span>{" "}
+        <span className="nw">dアニメストア</span>・<span className="nw">DMM TV</span>{" "}
         で一緒に観たい作品のプレイヤーを開く。
       </>
     ),
@@ -142,18 +140,11 @@ export function HowToPlayer(): React.JSX.Element {
       const vertical = track.offsetHeight > track.offsetWidth;
       const b = box.getBoundingClientRect();
       const r = track.getBoundingClientRect();
-      const x = vertical
-        ? r.left - b.left + r.width / 2
-        : r.left - b.left + k * r.width;
-      const y = vertical
-        ? r.top - b.top + k * r.height
-        : r.top - b.top + r.height / 2;
+      const x = vertical ? r.left - b.left + r.width / 2 : r.left - b.left + k * r.width;
+      const y = vertical ? r.top - b.top + k * r.height : r.top - b.top + r.height / 2;
       fills.forEach((fill, i) => {
         const f = i < c ? 1 : i === c ? k : 0;
-        setTransform(
-          fill,
-          `${vertical ? "scaleY" : "scaleX"}(${f.toFixed(4)})`,
-        );
+        setTransform(fill, `${vertical ? "scaleY" : "scaleX"}(${f.toFixed(4)})`);
       });
       setTransform(head, `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
       if (c !== shownCur) {
@@ -238,10 +229,7 @@ export function HowToPlayer(): React.JSX.Element {
       <div className={styles.screen}>
         <ol className={styles.slides}>
           {STEPS.map(({ title, text, art }, i) => (
-            <li
-              key={title.join("")}
-              className={cn(styles.slide, i === show && styles.on)}
-            >
+            <li key={title.join("")} className={cn(styles.slide, i === show && styles.on)}>
               <div className={styles.txt}>
                 <p className={styles.no}>
                   {pad2(i + 1)}
@@ -274,11 +262,7 @@ export function HowToPlayer(): React.JSX.Element {
           {STEPS.map(({ title }, i) => (
             <button
               key={title.join("")}
-              className={cn(
-                styles.chap,
-                i === cur && styles.cur,
-                i === peek && styles.peek,
-              )}
+              className={cn(styles.chap, i === cur && styles.cur, i === peek && styles.peek)}
               type="button"
               aria-current={i === cur ? "step" : undefined}
               onClick={() => jump(i)}

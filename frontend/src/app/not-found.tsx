@@ -31,16 +31,10 @@ export default function NotFound(): React.JSX.Element {
           </span>
           <span className={styles.en}>Not Found</span>
         </h1>
-        <p
-          className={cn(styles.text, "enter")}
-          style={{ animationDelay: "0.22s" }}
-        >
+        <p className={cn(styles.text, "enter")} style={{ animationDelay: "0.22s" }}>
           このページは存在していません
         </p>
-        <div
-          className={cn("btn-row", styles.actions, "enter")}
-          style={{ animationDelay: "0.32s" }}
-        >
+        <div className={cn("btn-row", styles.actions, "enter")} style={{ animationDelay: "0.32s" }}>
           <Link className={cn("btn btn-pri", styles.home)} href="/">
             <SkipBack aria-hidden="true" strokeWidth={2.1} />
             ホームに戻る

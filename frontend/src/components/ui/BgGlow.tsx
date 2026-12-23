@@ -28,11 +28,7 @@ import styles from "./BgGlow.module.css";
  *   `bottom-0 h-auto max-h-[960px]`）。
  * - 画面外では止まる（無限の動き 1 つ分）。動きを減らす設定では止まる。
  */
-export function BgGlow({
-  className,
-}: {
-  className?: string;
-}): React.JSX.Element {
+export function BgGlow({ className }: { className?: string }): React.JSX.Element {
   return (
     <div
       ref={pauseWhenOffscreen}

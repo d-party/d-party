@@ -3,10 +3,7 @@ import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/Chrome
 
 import { getParam } from "../../dom/utils";
 import { mountDmmPartyButton } from "../../dom/dmmPartyButton";
-import {
-  loadServiceEnabled,
-  reflectServiceEnabled,
-} from "../../dom/serviceEnabled";
+import { loadServiceEnabled, reflectServiceEnabled } from "../../dom/serviceEnabled";
 import { DETAIL_PATH, PLAYBACK_PATH, isDetailPath } from "../paths";
 
 /**
@@ -55,10 +52,7 @@ function firstEpisodeContentId(season: string | null): string | null {
     `a[href*="${DETAIL_PATH}"][href*="content="]`,
   );
   for (const link of links) {
-    const url = new URL(
-      link.getAttribute("href") ?? "",
-      window.location.origin,
-    );
+    const url = new URL(link.getAttribute("href") ?? "", window.location.origin);
     if (season && url.searchParams.get("season") !== season) continue;
     const content = url.searchParams.get("content");
     if (content) return content;

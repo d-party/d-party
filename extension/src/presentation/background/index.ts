@@ -5,10 +5,7 @@
  * cannot fetch under Local Network Access.
  */
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
-import {
-  createFixedRoom,
-  fetchFixedRoomOptions,
-} from "@/infrastructure/api/fixedRooms";
+import { createFixedRoom, fetchFixedRoomOptions } from "@/infrastructure/api/fixedRooms";
 import { health, versionCheck } from "@/infrastructure/api/generated/d-party";
 import { DOCS_URL } from "@/infrastructure/env";
 import type {
@@ -44,11 +41,7 @@ async function openDocsOnce(): Promise<void> {
 }
 
 chrome.runtime.onMessage.addListener(
-  (
-    message: HealthCheckRequest,
-    _sender,
-    sendResponse: (response: HealthCheckResponse) => void,
-  ) => {
+  (message: HealthCheckRequest, _sender, sendResponse: (response: HealthCheckResponse) => void) => {
     if (message?.type !== "healthCheck") return undefined;
     health()
       .then((response) => sendResponse({ ok: response.status === 200 }))
@@ -92,19 +85,13 @@ chrome.runtime.onMessage.addListener(
   ) => {
     if (message?.type !== "announcements") return undefined;
     // 失敗しても reject せず空の配列で解決する。
-    void fetchActiveAnnouncements().then((announcements) =>
-      sendResponse({ announcements }),
-    );
+    void fetchActiveAnnouncements().then((announcements) => sendResponse({ announcements }));
     return true;
   },
 );
 
 chrome.runtime.onMessage.addListener(
-  (
-    message: FixedRoomsRequest,
-    _sender,
-    sendResponse: (response: FixedRoomsResponse) => void,
-  ) => {
+  (message: FixedRoomsRequest, _sender, sendResponse: (response: FixedRoomsResponse) => void) => {
     if (message?.type !== "fixedRooms") return undefined;
     void fetchFixedRoomOptions().then((options) => sendResponse({ options }));
     return true;
@@ -122,9 +109,7 @@ chrome.runtime.onMessage.addListener(
       sendResponse({ result: { ok: false, reason: "invalid" } });
       return undefined;
     }
-    void createFixedRoom(message.name, message.icon).then((result) =>
-      sendResponse({ result }),
-    );
+    void createFixedRoom(message.name, message.icon).then((result) => sendResponse({ result }));
     return true;
   },
 );
@@ -156,17 +141,12 @@ function fromDmmPlayback(sender: chrome.runtime.MessageSender): boolean {
   return (
     sender.origin === DMM_ORIGIN &&
     sender.frameId === 0 &&
-    sender.tab?.url?.startsWith(`${DMM_ORIGIN}/vod/playback/on-demand/`) ===
-      true
+    sender.tab?.url?.startsWith(`${DMM_ORIGIN}/vod/playback/on-demand/`) === true
   );
 }
 
 chrome.runtime.onMessage.addListener(
-  (
-    message: SpaNavigateRequest,
-    sender,
-    sendResponse: (response: SpaNavigateResponse) => void,
-  ) => {
+  (message: SpaNavigateRequest, sender, sendResponse: (response: SpaNavigateResponse) => void) => {
     if (message?.type !== "spaNavigate") return undefined;
     const tabId = sender.tab?.id;
     // DMM TV の再生ページから、別の再生ページへの移動だけ受ける。
@@ -192,17 +172,15 @@ chrome.runtime.onMessage.addListener(
   },
 );
 
-chrome.runtime.onMessage.addListener(
-  (message: InjectDmmPlayerRequest, sender) => {
-    if (message?.type !== "injectDmmPlayer") return undefined;
-    const tabId = sender.tab?.id;
-    if (tabId === undefined || !fromDmmPlayback(sender)) return undefined;
-    void chrome.scripting
-      .executeScript({
-        target: { tabId, frameIds: [0] },
-        files: ["js/content-dmm-player.js"],
-      })
-      .catch(() => undefined);
-    return undefined;
-  },
-);
+chrome.runtime.onMessage.addListener((message: InjectDmmPlayerRequest, sender) => {
+  if (message?.type !== "injectDmmPlayer") return undefined;
+  const tabId = sender.tab?.id;
+  if (tabId === undefined || !fromDmmPlayback(sender)) return undefined;
+  void chrome.scripting
+    .executeScript({
+      target: { tabId, frameIds: [0] },
+      files: ["js/content-dmm-player.js"],
+    })
+    .catch(() => undefined);
+  return undefined;
+});

@@ -43,4 +43,5 @@ TypeScript のソースのまま公開し、消費側がトランスパイルす
 テーマトークン（`extension/src/styles/theme.css` · `frontend/src/app/globals.css`）で描かれる。
 primitive に `dark:` を書くと、拡張機能では `data-theme`、サイトでは prefers-color-scheme
 （Tailwind の既定）に従い、効き方が揃わない。色はトークンで書くこと。story はフレームワークに縛れないので
-`@storybook/react` から型を取り、`storybook/no-renderer-packages` だけ無効化している。
+`@storybook/react` から型を取る（extension · frontend の `oxlint.config.ts` は `@storybook/react` の import を禁じているが、
+ここの `oxlint.config.ts` は禁じていない）。

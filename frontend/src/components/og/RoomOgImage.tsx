@@ -19,10 +19,7 @@ function splitTitle(title: string): { work: string; sub: string } {
 }
 
 /** OG card of a room: the title of the work being watched. */
-export function RoomOgImage({
-  title,
-  fixedRoomName,
-}: RoomOgImageProps): React.JSX.Element {
+export function RoomOgImage({ title, fixedRoomName }: RoomOgImageProps): React.JSX.Element {
   if (fixedRoomName !== undefined) {
     const named = fixedRoomName.length > 0;
     return (
@@ -39,9 +36,7 @@ export function RoomOgImage({
 
   return (
     <OgCard
-      eyebrow={
-        hasTitle ? "この作品を一緒に視聴中" : "dアニメストア・DMM TV で同時視聴"
-      }
+      eyebrow={hasTitle ? "この作品を一緒に視聴中" : "dアニメストア・DMM TV で同時視聴"}
       headline={hasTitle ? work : "友だちと、同じ瞬間を。"}
       sub={sub}
       headlineSize={hasTitle ? 76 : 64}

@@ -39,11 +39,7 @@
   top: -1px;
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(
-    90deg,
-    rgb(255 255 255 / 55%),
-    rgb(255 255 255 / 0%)
-  );
+  background: linear-gradient(90deg, rgb(255 255 255 / 55%), rgb(255 255 255 / 0%));
   transform: scaleX(0.07);
   transform-origin: left;
   transition:

@@ -14,9 +14,7 @@ function AccordionItem({
   className,
   ...props
 }: React.ComponentProps<typeof AccordionPrimitive.Item>): React.JSX.Element {
-  return (
-    <AccordionPrimitive.Item className={cn("border-b", className)} {...props} />
-  );
+  return <AccordionPrimitive.Item className={cn("border-b", className)} {...props} />;
 }
 
 function AccordionTrigger({

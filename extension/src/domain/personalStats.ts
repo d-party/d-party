@@ -33,17 +33,11 @@ export interface PersonalStats {
 }
 
 function zeroReactions(): Record<ReactionType, number> {
-  return Object.fromEntries(REACTION_TYPES.map((t) => [t, 0])) as Record<
-    ReactionType,
-    number
-  >;
+  return Object.fromEntries(REACTION_TYPES.map((t) => [t, 0])) as Record<ReactionType, number>;
 }
 
 function zeroEffects(): Record<EffectType, number> {
-  return Object.fromEntries(EFFECT_TYPES.map((t) => [t, 0])) as Record<
-    EffectType,
-    number
-  >;
+  return Object.fromEntries(EFFECT_TYPES.map((t) => [t, 0])) as Record<EffectType, number>;
 }
 
 export function emptyStats(): PersonalStats {
@@ -87,22 +81,12 @@ function normalizeCounts<T extends string>(
  * `value` is what `personal_stats` holds and `effectsByType` the effect counts.
  * Missing or invalid fields become zero.
  */
-export function normalizeStats(
-  value: unknown,
-  effectsByType?: unknown,
-): PersonalStats {
-  const v =
-    value && typeof value === "object"
-      ? (value as Record<string, unknown>)
-      : {};
+export function normalizeStats(value: unknown, effectsByType?: unknown): PersonalStats {
+  const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   return {
     roomsCreated: count(v.roomsCreated),
     roomsJoined: count(v.roomsJoined),
-    reactionsByType: normalizeCounts(
-      v.reactionsByType,
-      REACTION_TYPES,
-      zeroReactions,
-    ),
+    reactionsByType: normalizeCounts(v.reactionsByType, REACTION_TYPES, zeroReactions),
     effectsByType: normalizeCounts(effectsByType, EFFECT_TYPES, zeroEffects),
     connectionMs: count(v.connectionMs),
     since: typeof v.since === "number" && v.since > 0 ? v.since : null,
@@ -114,9 +98,7 @@ export function normalizeStats(
  * counts count only while their `since` matches `personal_stats` (see
  * `PERSONAL_EFFECT_STATS_STORAGE_KEY`).
  */
-export function statsFromStorage(
-  items: Record<string, unknown>,
-): PersonalStats {
+export function statsFromStorage(items: Record<string, unknown>): PersonalStats {
   const stats = normalizeStats(items[PERSONAL_STATS_STORAGE_KEY]);
   const effects = items[PERSONAL_EFFECT_STATS_STORAGE_KEY];
   if (

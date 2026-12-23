@@ -62,7 +62,7 @@ DMM TV は SPA で、サイト内の移動（作品ページ ⇔ 再生ページ
 - レイヤは内側から `domain/` ← `application/` ← `infrastructure/` ← `components/` ← `presentation/` ←
   `manual/` で、内側は外側を import しない。`components/` は注入先（popup · options · content script）が
   共有する部品と Storybook の補助（`storybookChromeMock` · `announcementSamples` · `fixedRoomSamples`）で、注入先に依存しない。
-  `eslint.config.mjs` の `layerBoundaries` が `no-restricted-imports` で落とす。React で描くもの
+  `oxlint.config.ts` の `layerBoundaries` が `no-restricted-imports` で落とす。React で描くもの
   （トーストの `ReactNotifier` など）は、`ports.ts` の境界を実装していても `presentation/` に置く。
 - プレイヤーのページの入口（`content/party/main.ts` · `content/dmm/player/main.ts`）は、ポートの実装を
   つなぐだけにして、2 つに同じものを書かない（`PartySocket` は `PartyWebSocketClient`、`StatsRecorder` は

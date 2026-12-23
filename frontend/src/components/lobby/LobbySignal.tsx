@@ -23,18 +23,9 @@ function Segment({ className }: { className: string }): React.JSX.Element {
  * 入っている = プレイヤーまで赤く進む · 入っていない = 破線（パルスが途中で消える）· 古い版 = 拡張機能が
  * 注意の色 · 無効 = 電源の札 · ルームが無い = ルームの点が破線。飾りなので読み上げない。
  */
-export function LobbySignal({
-  state,
-}: {
-  state: SignalState;
-}): React.JSX.Element {
+export function LobbySignal({ state }: { state: SignalState }): React.JSX.Element {
   return (
-    <div
-      ref={pauseWhenOffscreen}
-      className={styles.sig}
-      data-state={state}
-      aria-hidden="true"
-    >
+    <div ref={pauseWhenOffscreen} className={styles.sig} data-state={state} aria-hidden="true">
       <div className={styles.row}>
         <span className={cn(styles.nd, styles.ndRoom)}>
           <span className={styles.ping} />

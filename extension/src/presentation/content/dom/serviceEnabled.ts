@@ -1,8 +1,4 @@
-import {
-  DEFAULT_SETTINGS,
-  type StreamingService,
-  isServiceEnabled,
-} from "@/domain/settings";
+import { DEFAULT_SETTINGS, type StreamingService, isServiceEnabled } from "@/domain/settings";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 
 /**
@@ -18,9 +14,7 @@ import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/Chrome
 const OFF_CLASS = "dparty-off";
 
 /** 設定を読めなければ既定（有効）として扱う（拡張機能の再読み込み直後など）。 */
-export async function loadServiceEnabled(
-  service: StreamingService,
-): Promise<boolean> {
+export async function loadServiceEnabled(service: StreamingService): Promise<boolean> {
   try {
     const settings = await new ChromeStorageSettingsRepository().getAll();
     return isServiceEnabled(settings, service);

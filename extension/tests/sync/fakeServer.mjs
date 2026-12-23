@@ -24,8 +24,7 @@ export function position(state, nowMs) {
   return state.time + (Math.max(0, nowMs - state.at) / 1000) * state.rate;
 }
 
-const close = (a, b) =>
-  Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+const close = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
 const outcome = (status, state, extra = {}) => ({
   status,
   state,
@@ -41,10 +40,7 @@ const titleOf = (state, op) => op.title || (state ? state.title : "");
 
 function sampleTime(op, nowMs) {
   if (op.at === null || op.at === undefined) return nowMs;
-  return Math.min(
-    Math.max(op.at, nowMs - MAX_SAMPLE_AGE_MS),
-    nowMs + MAX_SAMPLE_AHEAD_MS,
-  );
+  return Math.min(Math.max(op.at, nowMs - MAX_SAMPLE_AGE_MS), nowMs + MAX_SAMPLE_AHEAD_MS);
 }
 
 function catchUp(state, op, at) {
@@ -188,8 +184,7 @@ const wireOption = (state, nowMs, src = null) => ({
   part_id: state.part_id,
 });
 
-const stateFields = (state) =>
-  state === null ? {} : { state: wireState(state) };
+const stateFields = (state) => (state === null ? {} : { state: wireState(state) });
 
 /**
  * 1 つのルームを持つサーバー。`now()` はサーバーの時計（ms）。メッセージは、接続（`FakeSocket`）の
@@ -401,10 +396,7 @@ export class FakeServer {
       rate: Number.isFinite(rate) && rate > 0 && rate <= 16 ? rate : 1,
       at: fields.at ?? null,
       // 無い · 読めない値は 0（どの状態よりも古い。format.py の `Revision`）。
-      base_rev:
-        Number.isInteger(fields.base_rev) && fields.base_rev >= 0
-          ? fields.base_rev
-          : 0,
+      base_rev: Number.isInteger(fields.base_rev) && fields.base_rev >= 0 ? fields.base_rev : 0,
       from_part_id: fields.from_part_id ?? null,
       title: fields.title ?? null,
     };

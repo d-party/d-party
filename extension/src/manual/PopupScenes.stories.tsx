@@ -14,15 +14,11 @@ import {
 function withMock(initial: Record<string, unknown>): Decorator {
   return (Story) => {
     installChromeMock(initial);
-    const chromeMock = (
-      globalThis as { chrome: { runtime: { getManifest: () => unknown } } }
-    ).chrome;
+    const chromeMock = (globalThis as { chrome: { runtime: { getManifest: () => unknown } } })
+      .chrome;
     chromeMock.runtime.getManifest = () => ({ version: "2.14.1" });
     return (
-      <div
-        id="popup-frame"
-        className="w-[360px] bg-background text-foreground shadow-xl"
-      >
+      <div id="popup-frame" className="w-[360px] bg-background text-foreground shadow-xl">
         <Story />
       </div>
     );

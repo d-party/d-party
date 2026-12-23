@@ -120,7 +120,8 @@ dアニメストア・DMM TV のページから `localhost` のバックエン�
 ```bash
 pnpm run api:generate     # OpenAPI から REST クライアントを生成
 pnpm run typecheck        # tsc --noEmit
-pnpm run lint             # eslint
+pnpm run lint             # oxlint
+pnpm run format           # oxfmt（整形して書き戻す）
 pnpm run build            # extension の rspack + frontend の next build
 pnpm run build-storybook
 pnpm run license:check

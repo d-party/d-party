@@ -3,10 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import type { Notifier } from "@/application/ports";
 import { attachShadowStyles } from "@/presentation/content/party/react/shadowStyles";
-import {
-  type SidebarStore,
-  sidebarWidth,
-} from "@/presentation/content/party/react/sidebarStore";
+import { type SidebarStore, sidebarWidth } from "@/presentation/content/party/react/sidebarStore";
 import { applyTheme } from "@/styles/theme";
 import {
   Toast,
@@ -47,9 +44,7 @@ class ToastStore {
   getSnapshot = (): readonly ToastItemData[] => this.toasts;
 
   push(variant: ToastVariant, message: string): void {
-    this.toasts = [...this.toasts, { id: ++this.seq, variant, message }].slice(
-      -MAX_TOASTS,
-    );
+    this.toasts = [...this.toasts, { id: ++this.seq, variant, message }].slice(-MAX_TOASTS);
     this.emit();
   }
 
@@ -74,10 +69,7 @@ function ToastItem({
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => setLeaving(true),
-      DEFAULT_DURATION_MS,
-    );
+    const timer = window.setTimeout(() => setLeaving(true), DEFAULT_DURATION_MS);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -90,9 +82,7 @@ function ToastItem({
   return (
     <Toast
       variant={toast.variant}
-      className={
-        leaving ? "translate-x-2 opacity-0" : "translate-x-0 opacity-100"
-      }
+      className={leaving ? "translate-x-2 opacity-0" : "translate-x-0 opacity-100"}
     >
       <ToastIcon variant={toast.variant} />
       <ToastBody>{toast.message}</ToastBody>
@@ -128,8 +118,7 @@ export class ReactNotifier implements Notifier {
   constructor(sidebarStore: SidebarStore) {
     const host = document.createElement("div");
     host.id = "d-party-toast-host";
-    host.style.cssText =
-      "position:fixed;top:0;right:0;z-index:2147483646;pointer-events:none;";
+    host.style.cssText = "position:fixed;top:0;right:0;z-index:2147483646;pointer-events:none;";
     document.body.appendChild(host);
 
     const shadow = host.attachShadow({ mode: "open" });
@@ -138,9 +127,7 @@ export class ReactNotifier implements Notifier {
     const mountPoint = document.createElement("div");
     applyTheme(mountPoint);
     shadow.appendChild(mountPoint);
-    createRoot(mountPoint).render(
-      <Toaster store={this.store} sidebarStore={sidebarStore} />,
-    );
+    createRoot(mountPoint).render(<Toaster store={this.store} sidebarStore={sidebarStore} />);
   }
 
   success(message: string): void {

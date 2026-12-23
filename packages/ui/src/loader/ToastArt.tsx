@@ -12,14 +12,7 @@ const COCKTAILS = [
   ["c", "#ffc9a3", "#ff9f43", "#f0445a"],
 ] as const;
 const SPARK_ANGLES = [-74, -46, -18, 14, 42, 70];
-const SPARK_COLORS = [
-  "#7fc8f8",
-  "#fff",
-  "#b388ff",
-  "#fff",
-  "#ff9f43",
-  "#ff6b81",
-];
+const SPARK_COLORS = ["#7fc8f8", "#fff", "#b388ff", "#fff", "#ff9f43", "#ff6b81"];
 
 /** フルートグラス（足の中心 (50, 85)）。左右は translate で写す。 */
 function Flute({ gradient }: { gradient: string }): React.JSX.Element {
@@ -47,14 +40,7 @@ export function ToastArt({ uid }: { uid: string }): React.JSX.Element {
     <svg className={cx("l01")} viewBox="0 0 100 100" aria-hidden="true">
       <defs>
         {COCKTAILS.map(([v, top, mid, bot]) => (
-          <linearGradient
-            key={v}
-            id={`${uid}q${v}`}
-            x1="0"
-            y1="0"
-            x2="0"
-            y2="1"
-          >
+          <linearGradient key={v} id={`${uid}q${v}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={top} />
             <stop offset=".55" stopColor={mid} />
             <stop offset="1" stopColor={bot} />
@@ -66,13 +52,7 @@ export function ToastArt({ uid }: { uid: string }): React.JSX.Element {
           <stop offset="1" stopColor="#d9c8ff" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <circle
-        className={cx("glow")}
-        cx="50"
-        cy="24"
-        r="16"
-        fill={`url(#${uid}r)`}
-      />
+      <circle className={cx("glow")} cx="50" cy="24" r="16" fill={`url(#${uid}r)`} />
       <g className={cx("gx", "ga")}>
         <g transform="translate(-26 0)">
           <Flute gradient={`${uid}qa`} />

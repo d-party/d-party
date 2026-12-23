@@ -31,10 +31,7 @@ export function Announcements(props: AnnouncementsProps): React.JSX.Element {
   );
 }
 
-function LoadedAnnouncements({
-  load,
-  itemClassName,
-}: AnnouncementsProps): React.JSX.Element {
+function LoadedAnnouncements({ load, itemClassName }: AnnouncementsProps): React.JSX.Element {
   const { announcement, dismiss } = useAnnouncements(load);
   const reduce = useReducedMotion();
   return (
@@ -46,15 +43,10 @@ function LoadedAnnouncements({
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
-          transition={
-            reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
-          }
+          transition={reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
           className={cn("shrink-0 overflow-hidden", itemClassName)}
         >
-          <AnnouncementRow
-            announcement={announcement}
-            onDismiss={() => dismiss(announcement.id)}
-          />
+          <AnnouncementRow announcement={announcement} onDismiss={() => dismiss(announcement.id)} />
         </motion.div>
       )}
     </AnimatePresence>
@@ -81,10 +73,7 @@ function AnnouncementRow({
       className="flex items-start gap-2 border-b border-border py-2 text-xs leading-relaxed"
     >
       {/* 1 行目の高さに合わせて中央に置く（本文が折り返しても先頭行にそろう）。 */}
-      <span
-        className="flex h-[1.625em] w-3.5 shrink-0 items-center justify-center"
-        aria-hidden
-      >
+      <span className="flex h-[1.625em] w-3.5 shrink-0 items-center justify-center" aria-hidden>
         {warning ? (
           <TriangleExclamationPoint className="size-3.5 text-amber-600 dark:text-amber-400" />
         ) : (
@@ -98,9 +87,7 @@ function AnnouncementRow({
         )}
       >
         {warning && (
-          <span className="mr-1.5 font-bold text-amber-700 dark:text-amber-400">
-            重要
-          </span>
+          <span className="mr-1.5 font-bold text-amber-700 dark:text-amber-400">重要</span>
         )}
         <AnnouncementText message={message} />
       </p>

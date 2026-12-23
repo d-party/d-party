@@ -29,9 +29,7 @@ export async function openOptionsSection(section: string): Promise<void> {
  * 設定タブの側。頼まれた項目を `show` に渡す。開いたときに残っていたものと、開いている間に
  * 来たもの。渡したら消す（読み込み直しで、また同じ項目へ飛ばない）。購読をやめる関数を返す。
  */
-export function watchOptionsSectionRequests(
-  show: (section: string) => void,
-): () => void {
+export function watchOptionsSectionRequests(show: (section: string) => void): () => void {
   const area = chrome.storage.session;
   const take = (): void => {
     void area.get(SECTION_KEY).then((items) => {
@@ -41,9 +39,7 @@ export function watchOptionsSectionRequests(
       show(section);
     });
   };
-  const onChanged = (
-    changes: Record<string, chrome.storage.StorageChange>,
-  ): void => {
+  const onChanged = (changes: Record<string, chrome.storage.StorageChange>): void => {
     if (typeof changes[SECTION_KEY]?.newValue === "string") take();
   };
   take();

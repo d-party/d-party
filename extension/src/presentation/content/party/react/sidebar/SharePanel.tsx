@@ -2,11 +2,7 @@ import { Check, Copy, Timer } from "lucide-react";
 import { FaEnvelope, FaFacebookF, FaXTwitter } from "react-icons/fa6";
 import { SiLine } from "react-icons/si";
 
-import {
-  CopiedAnnouncement,
-  CopiedLabel,
-  useCopy,
-} from "@/components/CopyFeedback";
+import { CopiedAnnouncement, CopiedLabel, useCopy } from "@/components/CopyFeedback";
 import { RoomIconTile } from "@/components/RoomIconTile";
 import { Button } from "@/components/ui/button";
 import type { StreamingService } from "@/domain/settings";
@@ -58,8 +54,7 @@ function CopyField({
       disabled={!url}
       className={cn(
         "relative flex w-full items-center gap-1.5 overflow-hidden rounded-lg border bg-muted/40 p-1.5 text-left transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60",
-        copied &&
-          "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/10",
+        copied && "border-emerald-500/50 bg-emerald-500/10 hover:bg-emerald-500/10",
       )}
       {...props}
     >
@@ -113,10 +108,7 @@ function CopyField({
  * サービスごとの、共有の文言に出す名前（「〜で」）· ハッシュタグ · タイマー画面（ロビーの
  * `?timer=true`）の有無。タイマー画面は dアニメストアだけ。
  */
-const SHARE_SERVICES: Record<
-  StreamingService,
-  { on: string; hashtag: string; timer: boolean }
-> = {
+const SHARE_SERVICES: Record<StreamingService, { on: string; hashtag: string; timer: boolean }> = {
   "anime-store": {
     on: "dアニメストアで",
     hashtag: "dアニメストア",
@@ -138,8 +130,7 @@ export function SharePanel({
   const service = SHARE_SERVICES[serviceKey];
 
   const text = `${service.on}『${state.shareTitle}』を一緒に見ませんか？ 拡張機能『d-party』を使ってパーティーに参加してください`;
-  const open = (shareUrl: string) =>
-    window.open(shareUrl, "", "width=700,height=400");
+  const open = (shareUrl: string) => window.open(shareUrl, "", "width=700,height=400");
 
   return (
     <div className="flex h-full flex-col justify-center gap-5 px-1">
@@ -155,9 +146,7 @@ export function SharePanel({
               <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
                 常設ルーム
               </span>
-              <span className="truncate text-sm font-semibold">
-                {state.fixedRoom.name}
-              </span>
+              <span className="truncate text-sm font-semibold">{state.fixedRoom.name}</span>
             </p>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -205,10 +194,7 @@ export function SharePanel({
           label="LINEでシェア"
           disabled={!url}
           onClick={() =>
-            open(
-              "https://social-plugins.line.me/lineit/share?url=" +
-                encodeURIComponent(url),
-            )
+            open("https://social-plugins.line.me/lineit/share?url=" + encodeURIComponent(url))
           }
         >
           <SiLine />

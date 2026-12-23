@@ -30,9 +30,7 @@ export function iconButton(opts: {
     true,
   );
 
-  button.addEventListener("mouseenter", () =>
-    showTooltip(button, opts.tooltip),
-  );
+  button.addEventListener("mouseenter", () => showTooltip(button, opts.tooltip));
   button.addEventListener("mouseleave", hideTooltip);
   button.addEventListener("focus", () => showTooltip(button, opts.tooltip));
   button.addEventListener("blur", hideTooltip);

@@ -360,9 +360,7 @@ export function ReactionIcon({
 }): React.JSX.Element {
   const Icon =
     REACTION_ICONS[
-      iconKey && Object.hasOwn(REACTION_ICONS, iconKey)
-        ? iconKey
-        : FALLBACK_REACTION_ICON
+      iconKey && Object.hasOwn(REACTION_ICONS, iconKey) ? iconKey : FALLBACK_REACTION_ICON
     ];
   return <Icon className={className} aria-hidden />;
 }

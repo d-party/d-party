@@ -1,4 +1,4 @@
-# backend/ にだけ効かせる。extension / frontend は prettier + eslint が整形する。
+# backend/ にだけ効かせる。extension / frontend は oxfmt + oxlint が整形する。
 minimum_pre_commit_version: "3.5.0"
 
 files: '^backend/'

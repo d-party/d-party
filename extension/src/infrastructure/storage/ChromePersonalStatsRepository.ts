@@ -12,10 +12,7 @@ import type { ReactionType } from "@/domain/reactions";
 
 import { onSyncKeysChanged } from "./onSyncKeysChanged";
 
-const STORAGE_KEYS = [
-  PERSONAL_STATS_STORAGE_KEY,
-  PERSONAL_EFFECT_STATS_STORAGE_KEY,
-];
+const STORAGE_KEYS = [PERSONAL_STATS_STORAGE_KEY, PERSONAL_EFFECT_STATS_STORAGE_KEY];
 
 /**
  * Read-modify-write, serialized through a promise chain so quick increments do not clobber each other.
@@ -50,9 +47,7 @@ export class ChromePersonalStatsRepository {
       fn(stats);
       const after = statsToStorage(stats);
       const changed = Object.fromEntries(
-        Object.entries(after).filter(
-          ([key, value]) => JSON.stringify(value) !== before[key],
-        ),
+        Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== before[key]),
       );
       if (Object.keys(changed).length > 0) {
         await chrome.storage.sync.set(changed);
@@ -82,9 +77,7 @@ export class ChromePersonalStatsRepository {
   }
 
   reset(): Promise<void> {
-    return this.enqueue(() =>
-      chrome.storage.sync.set(statsToStorage(emptyStats())),
-    );
+    return this.enqueue(() => chrome.storage.sync.set(statsToStorage(emptyStats())));
   }
 
   onChange(listener: (stats: PersonalStats) => void): () => void {

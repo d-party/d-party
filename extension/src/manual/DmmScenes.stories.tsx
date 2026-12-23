@@ -5,14 +5,7 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState } from "react";
-import {
-  MdAdd,
-  MdForward10,
-  MdPlayArrow,
-  MdReplay10,
-  MdShare,
-  MdVolumeUp,
-} from "react-icons/md";
+import { MdAdd, MdForward10, MdPlayArrow, MdReplay10, MdShare, MdVolumeUp } from "react-icons/md";
 
 import { constantStore } from "@/components/storageStore";
 import { DEFAULT_SETTINGS } from "@/domain/settings";
@@ -167,9 +160,7 @@ function BottomController(): React.JSX.Element {
           </ControlCell>
         </div>
       </div>
-      <p className="mt-3 text-xs text-neutral-400">
-        最後に押したボタン: {last}
-      </p>
+      <p className="mt-3 text-xs text-neutral-400">最後に押したボタン: {last}</p>
     </div>
   );
 }

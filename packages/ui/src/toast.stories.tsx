@@ -1,13 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 
-import {
-  Toast,
-  ToastBody,
-  ToastClose,
-  ToastIcon,
-  ToastViewport,
-  type ToastVariant,
-} from "./toast";
+import { Toast, ToastBody, ToastClose, ToastIcon, ToastViewport, type ToastVariant } from "./toast";
 
 function Demo({ variant, html }: { variant: ToastVariant; html: string }) {
   return (

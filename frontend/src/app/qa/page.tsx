@@ -75,8 +75,7 @@ const ENTRIES: FaqEntry[] = [
   },
   {
     question: ["スマートフォンで", "使えますか？"],
-    answer:
-      "使えません。d-party は Chrome 拡張機能のため、PC の Google Chrome でご利用ください。",
+    answer: "使えません。d-party は Chrome 拡張機能のため、PC の Google Chrome でご利用ください。",
   },
   {
     question: ["何人で", "一緒に", "視聴できますか？"],
@@ -101,12 +100,9 @@ const ENTRIES: FaqEntry[] = [
     question: ["招待された", "人も", "インストールが", "必要ですか？"],
     answer: (
       <p>
-        必要です。リンクを開くと自動的にプレイヤーが開くため、参加者も事前に
-        d-party をインストールしておく必要があります。手順は{" "}
-        <Link href="/docs/getting-started">
-          利用マニュアルの「はじめる準備」
-        </Link>{" "}
-        をご覧ください。
+        必要です。リンクを開くと自動的にプレイヤーが開くため、参加者も事前に d-party
+        をインストールしておく必要があります。手順は{" "}
+        <Link href="/docs/getting-started">利用マニュアルの「はじめる準備」</Link> をご覧ください。
       </p>
     ),
   },
@@ -120,8 +116,7 @@ const ENTRIES: FaqEntry[] = [
     answer: (
       <p>
         <TextLink href={FEEDBACK_FORM_URL}>ご意見フォーム</TextLink> または{" "}
-        <TextLink href={GITHUB_ISSUES_URL}>GitHub</TextLink>{" "}
-        までお寄せください。
+        <TextLink href={GITHUB_ISSUES_URL}>GitHub</TextLink> までお寄せください。
       </p>
     ),
   },
@@ -147,8 +142,7 @@ const ENTRIES: FaqEntry[] = [
           基本的にユーザーの認証情報などにはアクセスしていません。また、表示名以上の個人にまつわる情報を保存しないようにしています。万が一攻撃者がサーバーに対してアクセスしたとしても、大した情報を取得できないように構築しています。
         </p>
         <p>
-          全てのコードは{" "}
-          <TextLink href={GITHUB_ORG_URL}>公開しています</TextLink>
+          全てのコードは <TextLink href={GITHUB_ORG_URL}>公開しています</TextLink>
           ので、どうしても気になればレビューしてみてください。
         </p>
       </>
@@ -161,9 +155,7 @@ const ENTRIES: FaqEntry[] = [
         <p>
           チャット機能を実装するためには、電気通信事業法に基づく届け出が必要なためです。また、保有する情報の機密性が格段に上がるため、昨今の情勢を鑑みて実装の予定はありません。
         </p>
-        <p>
-          申し訳ありませんがリアクション機能や外部のチャットサービスをご活用ください。
-        </p>
+        <p>申し訳ありませんがリアクション機能や外部のチャットサービスをご活用ください。</p>
       </>
     ),
   },

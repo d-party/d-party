@@ -15,11 +15,7 @@ import {
   loadFixedRoom,
   resumeFixedRoom,
 } from "@/infrastructure/lobby";
-import {
-  CHROME_WEBSTORE_URL,
-  D_ANIME_STORE_URL,
-  DMM_TV_URL,
-} from "@/lib/links";
+import { CHROME_WEBSTORE_URL, D_ANIME_STORE_URL, DMM_TV_URL } from "@/lib/links";
 
 import { ExtensionField, readExtensionField } from "./extension";
 import { formatTime, serviceName } from "./lobbyFormat";
@@ -48,9 +44,7 @@ function formatPosition(seconds: number): string {
 
 /** 続いている集まり（`live` のとき、状態と一緒に届く）。無ければ null。 */
 function sessionOf(load: FixedRoomLoad): Room | null {
-  return load.status === "found" && load.room.state === "live"
-    ? load.room.room
-    : null;
+  return load.status === "found" && load.room.state === "live" ? load.room.room : null;
 }
 
 /**
@@ -142,11 +136,7 @@ export function FixedRoomLobby({
         title={phrases("常設ルームの", "状態を", "取得できませんでした")}
         text={phrases("時間を", "おいて", "もう一度", "開いてください。")}
         actions={
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="btn btn-pri"
-          >
+          <button type="button" onClick={() => window.location.reload()} className="btn btn-pri">
             <RotateCw aria-hidden="true" strokeWidth={2.2} />
             もう一度開く
           </button>
@@ -154,13 +144,7 @@ export function FixedRoomLobby({
       />
     );
   } else {
-    body = (
-      <Waiting
-        room={load.room}
-        extensionMissing={extensionMissing}
-        onResumed={setSession}
-      />
-    );
+    body = <Waiting room={load.room} extensionMissing={extensionMissing} onResumed={setSession} />;
   }
 
   return (
@@ -213,13 +197,10 @@ function Waiting({
         <>
           <div className={styles.mark}>
             <span className={styles.markLabel}>前回の続き</span>
-            <span className={styles.markTitle}>
-              {bookmark.title || "（題名なし）"}
-            </span>
+            <span className={styles.markTitle}>{bookmark.title || "（題名なし）"}</span>
             <span className={styles.markMeta}>
-              <span className="num">{formatPosition(bookmark.position)}</span>{" "}
-              から · {serviceName(bookmark.service)} ·{" "}
-              {formatTime(bookmark.bookmarked_at)}
+              <span className="num">{formatPosition(bookmark.position)}</span> から ·{" "}
+              {serviceName(bookmark.service)} · {formatTime(bookmark.bookmarked_at)}
             </span>
           </div>
           <div className={`btn-row ${styles.actions}`}>
@@ -254,8 +235,7 @@ function Waiting({
           </p>
           <ol className={styles.steps}>
             <li>
-              <span className="num">1</span>見たい話を、d-party
-              のアイコンから開く
+              <span className="num">1</span>見たい話を、d-party のアイコンから開く
             </li>
             <li>
               <span className="num">2</span>
@@ -274,12 +254,7 @@ function Waiting({
             >
               dアニメストアで選ぶ
             </a>
-            <a
-              href={DMM_TV_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-sec"
-            >
+            <a href={DMM_TV_URL} target="_blank" rel="noopener noreferrer" className="btn btn-sec">
               DMM TV で選ぶ
             </a>
           </div>

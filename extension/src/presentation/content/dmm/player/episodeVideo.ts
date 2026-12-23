@@ -21,12 +21,7 @@ export class EpisodeVideoTracker<V> {
   /** `video`（`src` を流している）が、URL の話（`partId`）より前の話のものか。`now` は ms。 */
   isStale(partId: string, video: V, src: string, now: number): boolean {
     const last = this.last;
-    if (
-      last !== null &&
-      last.partId !== partId &&
-      last.video === video &&
-      last.src === src
-    ) {
+    if (last !== null && last.partId !== partId && last.video === video && last.src === src) {
       this.staleSince ??= now;
       if (now - this.staleSince < this.limitMs) return true;
     }

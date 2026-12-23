@@ -29,10 +29,7 @@ export function mountPipButton({
 }
 
 function PipButton({ settings, onToggle }: PipButtonProps) {
-  const { enablePictureInPicture } = useSyncExternalStore(
-    settings.subscribe,
-    settings.getSnapshot,
-  );
+  const { enablePictureInPicture } = useSyncExternalStore(settings.subscribe, settings.getSnapshot);
   const inPip = useSyncExternalStore(subscribePip, isInPip);
 
   if (!enablePictureInPicture) return null;
@@ -41,11 +38,7 @@ function PipButton({ settings, onToggle }: PipButtonProps) {
     <div
       className="pip_main_button"
       role="button"
-      title={
-        inPip
-          ? "ピクチャーインピクチャーを終了"
-          : "ピクチャーインピクチャーで再生"
-      }
+      title={inPip ? "ピクチャーインピクチャーを終了" : "ピクチャーインピクチャーで再生"}
       onClick={onToggle}
     >
       {inPip ? <MdPictureInPicture /> : <MdPictureInPictureAlt />}

@@ -27,18 +27,11 @@ const TITLE = "d-party";
  *
  * 読み込み時に順に現れる（`.enter`。CSS だけで動くので、スクリプトを待たない）。
  */
-export function Hero({
-  totals,
-}: {
-  totals: Promise<HeroTotals | null>;
-}): React.JSX.Element {
+export function Hero({ totals }: { totals: Promise<HeroTotals | null> }): React.JSX.Element {
   return (
     <div className={cn("wrap", styles.hero)}>
       <div className={styles.copy}>
-        <div
-          className={cn(styles.id, "enter")}
-          style={{ animationDelay: "0.1s" }}
-        >
+        <div className={cn(styles.id, "enter")} style={{ animationDelay: "0.1s" }}>
           <span className={styles.logo}>
             <Logo width={84} height={84} />
           </span>
@@ -56,12 +49,8 @@ export function Hero({
             ))}
           </h1>
         </div>
-        <p
-          className={cn(styles.lead, "enter")}
-          style={{ animationDelay: "0.45s" }}
-        >
-          <span className="nw">dアニメストア</span>・
-          <span className="nw">DMM TV</span> で、
+        <p className={cn(styles.lead, "enter")} style={{ animationDelay: "0.45s" }}>
+          <span className="nw">dアニメストア</span>・<span className="nw">DMM TV</span> で、
           {/* WebKit は word-break: auto-phrase を持たず、語の途中で折るので、文節を包む。 */}
           <span className="nw">離れた友達と</span>
           <span className="nw">ウォッチパーティー。</span>
@@ -83,10 +72,7 @@ export function Hero({
             </li>
           ))}
         </ul>
-        <div
-          className={cn("btn-row", "enter", styles.btns)}
-          style={{ animationDelay: "0.9s" }}
-        >
+        <div className={cn("btn-row", "enter", styles.btns)} style={{ animationDelay: "0.9s" }}>
           <InstallButton className={styles.btn} />
           <Link className={cn("btn", "btn-sec", styles.btn)} href="/docs">
             使い方を見る
@@ -112,22 +98,11 @@ export function Hero({
               "border-anime-store/50 bg-anime-store/7 hover:bg-anime-store/14",
             )}
           >
-            <span
-              className={cn(styles.svcDot, "bg-anime-store")}
-              aria-hidden="true"
-            />
+            <span className={cn(styles.svcDot, "bg-anime-store")} aria-hidden="true" />
             dアニメストア
           </li>
-          <li
-            className={cn(
-              styles.svcItem,
-              "border-dmm-tv/50 bg-dmm-tv/7 hover:bg-dmm-tv/14",
-            )}
-          >
-            <span
-              className={cn(styles.svcDot, "bg-dmm-tv")}
-              aria-hidden="true"
-            />
+          <li className={cn(styles.svcItem, "border-dmm-tv/50 bg-dmm-tv/7 hover:bg-dmm-tv/14")}>
+            <span className={cn(styles.svcDot, "bg-dmm-tv")} aria-hidden="true" />
             DMM TV
           </li>
         </ul>

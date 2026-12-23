@@ -3,13 +3,7 @@
 import { cn } from "@d-party/ui";
 
 import { pauseWhenOffscreen } from "@/components/motion/offscreen";
-import {
-  LineIcon,
-  PauseIcon,
-  PersonIcon,
-  PlayIcon,
-  SyncPaths,
-} from "@/components/ui/icons";
+import { LineIcon, PauseIcon, PersonIcon, PlayIcon, SyncPaths } from "@/components/ui/icons";
 
 import styles from "./SyncSign.module.css";
 import { runSyncClock } from "./syncClock";
@@ -122,13 +116,7 @@ function Screen({
   );
 }
 
-function Pulse({
-  className,
-  color,
-}: {
-  className: string;
-  color: string;
-}): React.JSX.Element {
+function Pulse({ className, color }: { className: string; color: string }): React.JSX.Element {
   return (
     <g className={cn(styles.pulse, className, `c-${color}`)}>
       <circle className={styles.ph} r="3.7" />
@@ -139,11 +127,7 @@ function Pulse({
 }
 
 /** 3 台のプレイヤーの舞台。`className` は置く所（グリッドの位置 · 余白）。 */
-export function SyncStage({
-  className,
-}: {
-  className?: string;
-}): React.JSX.Element {
+export function SyncStage({ className }: { className?: string }): React.JSX.Element {
   return (
     <div className={cn(styles.stageWrap, className)}>
       <SignArt />
@@ -202,23 +186,10 @@ function SignArt(): React.JSX.Element {
           <Pulse className={styles.pO3} color="party" />
           <Pulse className={styles.pO1} color="party" />
           <Pulse className={styles.pFix} color="red" />
-          <circle
-            className={cn(styles.hubF, "c-party")}
-            cx="50"
-            cy="49"
-            r="4.2"
-          />
-          <circle
-            className={cn(styles.hubF, styles.hubF2, "c-red")}
-            cx="50"
-            cy="49"
-            r="4.2"
-          />
+          <circle className={cn(styles.hubF, "c-party")} cx="50" cy="49" r="4.2" />
+          <circle className={cn(styles.hubF, styles.hubF2, "c-red")} cx="50" cy="49" r="4.2" />
           <circle className={styles.hubC} cx="50" cy="49" r="4.2" />
-          <g
-            className={styles.hubIco}
-            transform="translate(47.3 46.3) scale(.225)"
-          >
+          <g className={styles.hubIco} transform="translate(47.3 46.3) scale(.225)">
             <SyncPaths />
           </g>
         </svg>
@@ -258,12 +229,7 @@ export function SyncMini({
 
 function MiniArt(): React.JSX.Element {
   return (
-    <div
-      ref={attachSign}
-      className={styles.mini}
-      data-sync=""
-      aria-hidden="true"
-    >
+    <div ref={attachSign} className={styles.mini} data-sync="" aria-hidden="true">
       <PlayPause />
       <span className={styles.lanes}>
         <span className={cn(styles.lane, "c-missile")}>

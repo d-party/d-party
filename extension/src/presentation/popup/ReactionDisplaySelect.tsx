@@ -1,18 +1,12 @@
 import { ChevronDown, Sparkles } from "lucide-react";
 import { useState } from "react";
 
-import {
-  REACTION_DISPLAY_MODES,
-  type ReactionDisplayMode,
-} from "@/domain/settings";
+import { REACTION_DISPLAY_MODES, type ReactionDisplayMode } from "@/domain/settings";
 import { cn } from "@d-party/ui";
 
 import type { PanelLayout } from "./tabs";
 
-const OPTIONS: Record<
-  ReactionDisplayMode,
-  { label: string; description: string }
-> = {
+const OPTIONS: Record<ReactionDisplayMode, { label: string; description: string }> = {
   normal: {
     label: "通常表示",
     description: "下から上へ浮かび上がる（現状）",
@@ -49,9 +43,7 @@ export function ReactionDisplaySelect({
       <span className="flex flex-col text-left">
         <span className="text-sm font-medium leading-tight">{TITLE}</span>
         <span className="text-xs text-muted-foreground">
-          {collapsible
-            ? OPTIONS[value].label
-            : "プレイヤーでのリアクションの見え方"}
+          {collapsible ? OPTIONS[value].label : "プレイヤーでのリアクションの見え方"}
         </span>
       </span>
     </span>
@@ -98,9 +90,7 @@ export function ReactionDisplaySelect({
                 }}
                 className={cn(
                   "flex items-start gap-2 rounded-lg border p-2 text-left transition-colors",
-                  selected
-                    ? "border-red-600 bg-red-600/5"
-                    : "border-border hover:bg-muted/70",
+                  selected ? "border-red-600 bg-red-600/5" : "border-border hover:bg-muted/70",
                 )}
               >
                 <span
@@ -109,17 +99,11 @@ export function ReactionDisplaySelect({
                     selected ? "border-red-600" : "border-muted-foreground/40",
                   )}
                 >
-                  {selected && (
-                    <span className="size-2 rounded-full bg-red-600" />
-                  )}
+                  {selected && <span className="size-2 rounded-full bg-red-600" />}
                 </span>
                 <span className="flex flex-col">
-                  <span className="text-sm font-medium leading-tight">
-                    {OPTIONS[mode].label}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {OPTIONS[mode].description}
-                  </span>
+                  <span className="text-sm font-medium leading-tight">{OPTIONS[mode].label}</span>
+                  <span className="text-xs text-muted-foreground">{OPTIONS[mode].description}</span>
                 </span>
               </button>
             );

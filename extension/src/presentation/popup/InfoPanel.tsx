@@ -66,18 +66,12 @@ export function InfoPanel(): React.JSX.Element {
               className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-muted/70"
             >
               <Icon
-                className={`size-4 shrink-0 ${
-                  accent ? "text-red-600" : "text-muted-foreground"
-                }`}
+                className={`size-4 shrink-0 ${accent ? "text-red-600" : "text-muted-foreground"}`}
                 aria-hidden
               />
               <span className="flex flex-col">
-                <span className="text-sm font-medium leading-tight">
-                  {label}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {description}
-                </span>
+                <span className="text-sm font-medium leading-tight">{label}</span>
+                <span className="text-xs text-muted-foreground">{description}</span>
               </span>
               <ExternalLink
                 className="ml-auto size-3.5 shrink-0 text-muted-foreground"

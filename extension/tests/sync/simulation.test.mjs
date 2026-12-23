@@ -172,10 +172,7 @@ async function assertQuietAndInSync(world, before, userActions) {
   assert.deepEqual(world.outOfSync(TOLERANCE), []);
   // 流れた操作は、利用者の操作の数を超えない（反響 · 送り直し · 合わせ直しで増えない）。
   const sent = settled - before;
-  assert.ok(
-    sent <= userActions,
-    `操作 ${sent} 件 / 利用者の操作 ${userActions} 回`,
-  );
+  assert.ok(sent <= userActions, `操作 ${sent} 件 / 利用者の操作 ${userActions} 回`);
   assert.deepEqual(world.server.throttled, []);
 }
 
@@ -196,17 +193,12 @@ test("100 人: サーバーが遅く、途中で Pod が入れ替わっても、
   world.serverDelay = () => world.between(0, 2000);
   let restarted = false;
 
-  const userActions = await chaos(
-    world,
-    [host, ...guests],
-    60_000,
-    (elapsed) => {
-      if (!restarted && elapsed >= 30_000) {
-        restarted = true;
-        world.server.restart();
-      }
-    },
-  );
+  const userActions = await chaos(world, [host, ...guests], 60_000, (elapsed) => {
+    if (!restarted && elapsed >= 30_000) {
+      restarted = true;
+      world.server.restart();
+    }
+  });
   world.serverDelay = () => 1;
 
   assert.ok(restarted);

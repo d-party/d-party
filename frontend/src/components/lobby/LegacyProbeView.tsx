@@ -5,20 +5,10 @@ import { useSearchParams } from "next/navigation";
 import { Download } from "lucide-react";
 
 import { isRoomId, resolveRoom } from "@/infrastructure/lobby";
-import {
-  CHROME_WEBSTORE_URL,
-  LOBBY_SERVICE_NAME,
-  type LobbyService,
-  lobbyPath,
-} from "@/lib/links";
+import { CHROME_WEBSTORE_URL, LOBBY_SERVICE_NAME, type LobbyService, lobbyPath } from "@/lib/links";
 
 import { MIN_EXTENSION_VERSION, readExtensionField } from "./extension";
-import {
-  EXTENSION_TITLE,
-  extensionRequiredText,
-  LobbyNotice,
-  ROOM_NOT_FOUND,
-} from "./LobbyNotice";
+import { EXTENSION_TITLE, extensionRequiredText, LobbyNotice, ROOM_NOT_FOUND } from "./LobbyNotice";
 
 const POLL_INTERVAL_MS = 1000;
 // ロビーで数秒待ってから来るので、合わせて約 30 秒で「見つからない」にする。
@@ -27,9 +17,7 @@ const MAX_POLLS = 26;
 type Verdict = "checking" | "legacy" | "missing" | "invalid";
 
 function probedService(value: string | null): LobbyService | null {
-  return value && Object.hasOwn(MIN_EXTENSION_VERSION, value)
-    ? (value as LobbyService)
-    : null;
+  return value && Object.hasOwn(MIN_EXTENSION_VERSION, value) ? (value as LobbyService) : null;
 }
 
 /**
@@ -46,9 +34,7 @@ export function LegacyProbeView(): React.JSX.Element {
   const service = probedService(searchParams.get("service"));
   const roomParam = searchParams.get("room") ?? "";
   const roomId = isRoomId(roomParam) ? roomParam : null;
-  const [verdict, setVerdict] = useState<Verdict>(
-    service && roomId ? "checking" : "invalid",
-  );
+  const [verdict, setVerdict] = useState<Verdict>(service && roomId ? "checking" : "invalid");
 
   useEffect(() => {
     if (!service || !roomId) return;
@@ -62,9 +48,7 @@ export function LegacyProbeView(): React.JSX.Element {
     let polls = 0;
     const interval = window.setInterval(() => {
       polls += 1;
-      const field = document.querySelector<HTMLElement>(
-        ".chrome_extension_field",
-      );
+      const field = document.querySelector<HTMLElement>(".chrome_extension_field");
       const state = readExtensionField(field);
       if (state.version) {
         window.location.replace(`${lobbyPath(roomId, service)}?probed=1`);
@@ -96,9 +80,8 @@ export function LegacyProbeView(): React.JSX.Element {
         <>
           <span className="nw">{serviceName}</span> での
           <wbr />
-          同時視聴には{" "}
-          <span className="num nw">v{MIN_EXTENSION_VERSION[service]}</span>{" "}
-          以降の <span className="nw">d-party</span> が<wbr />
+          同時視聴には <span className="num nw">v{MIN_EXTENSION_VERSION[service]}</span> 以降の{" "}
+          <span className="nw">d-party</span> が<wbr />
           必要です。
           <wbr />
           アップデートしてから、

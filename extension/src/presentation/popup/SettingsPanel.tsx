@@ -117,8 +117,7 @@ export function SettingsPanel({
     collapsible
       ? {
           open: openSection === id,
-          onToggle: () =>
-            setOpenSection((current) => (current === id ? null : id)),
+          onToggle: () => setOpenSection((current) => (current === id ? null : id)),
         }
       : { open: true };
 
@@ -222,9 +221,7 @@ function ToggleSection({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={
-              reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
-            }
+            transition={reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
             className="overflow-hidden"
           >
             <div className="mt-1 space-y-0.5">

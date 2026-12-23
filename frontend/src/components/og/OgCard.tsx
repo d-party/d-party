@@ -59,7 +59,7 @@ export function OgCard({
               marginRight: 24,
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- Satori (next/og) only supports <img>, not next/image */}
+            {/* oxlint-disable-next-line nextjs/no-img-element -- Satori (next/og) only supports <img>, not next/image */}
             <img src={LOGO_RED} width={44} height={44} alt="" />
           </div>
           <div
@@ -144,12 +144,8 @@ export function OgCard({
           color: COLORS.muted,
         }}
       >
-        <div style={{ display: "flex" }}>
-          dアニメストア・DMM TV を友だちと同時視聴
-        </div>
-        <div style={{ display: "flex", fontWeight: 700, color: COLORS.text }}>
-          d-party.net
-        </div>
+        <div style={{ display: "flex" }}>dアニメストア・DMM TV を友だちと同時視聴</div>
+        <div style={{ display: "flex", fontWeight: 700, color: COLORS.text }}>d-party.net</div>
       </div>
     </div>
   );

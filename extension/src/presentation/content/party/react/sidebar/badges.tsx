@@ -2,10 +2,7 @@ import { UserRound } from "lucide-react";
 
 import type { ConnectionStatus } from "@/domain/connectionStatus";
 
-const CONNECTION_STATUS_META: Record<
-  ConnectionStatus,
-  { label: string; dotClass: string }
-> = {
+const CONNECTION_STATUS_META: Record<ConnectionStatus, { label: string; dotClass: string }> = {
   idle: { label: "接続前", dotClass: "bg-neutral-400" },
   connected: { label: "接続中", dotClass: "bg-emerald-500" },
   reconnecting: { label: "再接続中", dotClass: "animate-pulse bg-yellow-400" },
@@ -13,11 +10,7 @@ const CONNECTION_STATUS_META: Record<
   maintenance: { label: "メンテナンス中", dotClass: "bg-yellow-400" },
 };
 
-export function ConnectionBadge({
-  status,
-}: {
-  status: ConnectionStatus;
-}): React.JSX.Element {
+export function ConnectionBadge({ status }: { status: ConnectionStatus }): React.JSX.Element {
   const { label, dotClass } = CONNECTION_STATUS_META[status];
   return (
     <div
@@ -25,10 +18,7 @@ export function ConnectionBadge({
       aria-label={`サーバー接続状態: ${label}`}
       className="group flex cursor-default items-center rounded-full bg-white/10 px-2 py-1 text-xs text-white/90 transition-colors hover:bg-white/15"
     >
-      <span
-        className={`size-2.5 shrink-0 rounded-full ${dotClass}`}
-        aria-hidden
-      />
+      <span className={`size-2.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />
       <span className="ml-0 max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,margin-left,opacity] duration-200 ease-out group-hover:ml-1.5 group-hover:max-w-[8rem] group-hover:opacity-100">
         {label}
       </span>
@@ -36,11 +26,7 @@ export function ConnectionBadge({
   );
 }
 
-export function UserCountBadge({
-  count,
-}: {
-  count: number;
-}): React.JSX.Element {
+export function UserCountBadge({ count }: { count: number }): React.JSX.Element {
   const label = `参加者 ${count} 人`;
   return (
     <div

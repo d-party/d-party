@@ -20,12 +20,8 @@ export function BrandHeader({
           <Users className="size-5 text-red-600" aria-hidden />
         </div>
         <div className="leading-tight">
-          <h1 className="text-base font-bold tracking-tight text-red-600">
-            d-party
-          </h1>
-          <p className="text-xs text-white/70">
-            dアニメストア・DMM TV 同時視聴の設定
-          </p>
+          <h1 className="text-base font-bold tracking-tight text-red-600">d-party</h1>
+          <p className="text-xs text-white/70">dアニメストア・DMM TV 同時視聴の設定</p>
         </div>
         {children && <div className="ml-auto shrink-0">{children}</div>}
       </div>

@@ -1,12 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  Download,
-  RefreshCw,
-  ShieldCheck,
-} from "lucide-react";
+import { ArrowRight, BookOpen, Check, Download, RefreshCw, ShieldCheck } from "lucide-react";
 
 import { Reveal } from "@/components/motion/Reveal";
 
@@ -47,28 +40,17 @@ export const Shell: StoryObj = {
             カードは 3 枚まで横に並べる
           </h2>
           <p className="sec-lead">
-            色は意味で決めて、color で渡します。押せるカードは href
-            を渡すと、浮いて矢印が進みます。
+            色は意味で決めて、color で渡します。押せるカードは href を渡すと、浮いて矢印が進みます。
           </p>
         </Reveal>
         <ul className="grid-3 mt-11">
           <Reveal as="li">
-            <Card
-              color="red"
-              icon={<RefreshCw aria-hidden />}
-              no="01"
-              title="再生を自動シンク"
-            >
+            <Card color="red" icon={<RefreshCw aria-hidden />} no="01" title="再生を自動シンク">
               ルーム参加者の再生・一時停止・シークを自動で同期。「せーの」の掛け声はもう必要ありません。
             </Card>
           </Reveal>
           <Reveal as="li" delay={0.08}>
-            <Card
-              color="mono"
-              icon={<ShieldCheck aria-hidden />}
-              no="02"
-              title="セキュリティ"
-            >
+            <Card color="mono" icon={<ShieldCheck aria-hidden />} no="02" title="セキュリティ">
               ユーザーの個人情報を一切送信、保存しない設計です。
             </Card>
           </Reveal>
@@ -147,9 +129,7 @@ export const Shell: StoryObj = {
         </Reveal>
         <Prose className="mt-12">
           <h2>2. 取得する情報と利用目的</h2>
-          <p>
-            本サービスは、サービスの提供に必要最小限の情報のみを取得します。
-          </p>
+          <p>本サービスは、サービスの提供に必要最小限の情報のみを取得します。</p>
           <h3>2.1 本拡張機能がローカルに保存する情報</h3>
           <p>
             以下の情報は、利用者のブラウザ内（<code>chrome.storage.sync</code>
@@ -172,9 +152,7 @@ export const Shell: StoryObj = {
               <tbody>
                 <tr>
                   <td>表示名・表示アイコン</td>
-                  <td data-label="内容">
-                    ルーム内で表示するニックネームとアイコンの種類
-                  </td>
+                  <td data-label="内容">ルーム内で表示するニックネームとアイコンの種類</td>
                   <td data-label="目的">同時視聴ルームでの識別</td>
                 </tr>
               </tbody>
@@ -197,8 +175,7 @@ export const Shell: StoryObj = {
           </Callout>
           <Callout kind="tip" title="ヒント">
             <p>
-              <span className="ui">シェア</span>{" "}
-              タブからリンクをコピーできます。
+              <span className="ui">シェア</span> タブからリンクをコピーできます。
             </p>
           </Callout>
           <Callout kind="warn" title="注意">
@@ -212,7 +189,5 @@ export const Shell: StoryObj = {
 
 /** Q&A のページの頭（再生バーの罫を付けない）。 */
 export const PageHeadWithoutRule: StoryObj = {
-  render: () => (
-    <PageHead kicker="Q&A" title="Q&A" lead="よくある質問と回答" rule={false} />
-  ),
+  render: () => <PageHead kicker="Q&A" title="Q&A" lead="よくある質問と回答" rule={false} />,
 };

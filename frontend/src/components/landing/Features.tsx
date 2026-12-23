@@ -79,8 +79,7 @@ const FEATURES: {
     text: (
       <>
         料金も広告も一切なし。<span className="nw">dアニメストア</span>・
-        <span className="nw">DMM TV</span>{" "}
-        を利用していれば、追加コストゼロで使えます。
+        <span className="nw">DMM TV</span> を利用していれば、追加コストゼロで使えます。
       </>
     ),
   },
@@ -106,23 +105,13 @@ const FEATURES: {
 /** 機能（6 枚のカード。角に色の光。後ろにすみれの光がゆっくり漂う）。 */
 export function Features(): React.JSX.Element {
   return (
-    <section
-      id="features"
-      className={`sec ${styles.feat}`}
-      aria-labelledby="features-title"
-    >
+    <section id="features" className={`sec ${styles.feat}`} aria-labelledby="features-title">
       <Loop className={styles.glow} />
       <div className="wrap">
         <Reveal className="sec-head">
           <p className="kicker">機能</p>
           <h2 id="features-title" className={`sec-title ${PHRASED_CLASS}`}>
-            {phrases(
-              "dアニメストア・",
-              "DMM\u00a0TV\u00a0を",
-              "同時視聴で、",
-              "もっと",
-              "楽しく",
-            )}
+            {phrases("dアニメストア・", "DMM\u00a0TV\u00a0を", "同時視聴で、", "もっと", "楽しく")}
           </h2>
           <p className="sec-lead">
             <span className="nw">d-party</span>

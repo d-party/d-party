@@ -37,7 +37,7 @@ description: Use when asked to open or send a d-party PR ("PR を作って", "PR
 | `extension/**` · `frontend/**` · `packages/**` | `web`（拡張機能なら `bundle`、frontend なら `smoke` も） |
 | 上のうち Backend / CI の契約テストが読むもの（拡張機能の `src/**/*.ts` · `tests/sync/fakeServer.mjs` · 統計の `Reactions.tsx` · `Effects.tsx` · `lobby.ts` · `timerClient.ts` · `roomIcons.tsx`） | `backend` も |
 | `backend/openapi.json` · `backend/streamer/testdata/**`（拡張機能 · frontend が読む） | `web` も |
-| ルートの `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` · `turbo.json` | `web` |
+| ルートの `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` · `turbo.json` · `oxlint.base.ts` · `.oxfmtrc.jsonc` | `web` |
 | `compose*.yml` · `.env.*` | `compose nginx backend backup` |
 | `nginx/**` | `nginx` |
 | `infra/**` | `infra`（バックアップの chart · スクリプトなら `backup` も） |

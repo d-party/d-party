@@ -5,11 +5,7 @@ import { ArrowRight, BookOpen, Download, ShieldCheck } from "lucide-react";
 import { cn } from "@d-party/ui";
 
 import { ChapterReel } from "@/components/docs/ChapterReel";
-import {
-  DOC_CHAPTERS,
-  type DocSlug,
-  docPath,
-} from "@/components/docs/chapters";
+import { DOC_CHAPTERS, type DocSlug, docPath } from "@/components/docs/chapters";
 import { DocFigure, Ui } from "@/components/docs/DocsContent";
 import styles from "@/components/docs/DocsIndex.module.css";
 import { Reveal } from "@/components/motion/Reveal";
@@ -106,8 +102,7 @@ export default function DocsIndexPage(): React.JSX.Element {
           </h1>
           <p className="page-lead enter" style={{ animationDelay: "0.28s" }}>
             d-party は、<span className="nw">dアニメストア</span>・
-            <span className="nw">DMM TV</span>{" "}
-            の動画を友だちと「同時に」見るための PC
+            <span className="nw">DMM TV</span> の動画を友だちと「同時に」見るための PC
             向けブラウザ拡張機能です。このマニュアルでは、インストールからルームの作成・招待、視聴中の画面の見方、困ったときの対処までを順に説明します。まずは下の「3
             分でわかる流れ」で全体をつかみ、詳しいことは各章をご覧ください。
           </p>
@@ -121,19 +116,13 @@ export default function DocsIndexPage(): React.JSX.Element {
               <Download aria-hidden="true" strokeWidth={2.2} />
               Chrome ウェブストアで入手
             </a>
-            <Link
-              className={cn("btn btn-sec", styles.book)}
-              href={docPath("getting-started")}
-            >
+            <Link className={cn("btn btn-sec", styles.book)} href={docPath("getting-started")}>
               <BookOpen aria-hidden="true" />
               はじめる準備から読む
             </Link>
           </div>
         </div>
-        <div
-          className={cn(styles.dhFig, "enter")}
-          style={{ animationDelay: "0.3s" }}
-        >
+        <div className={cn(styles.dhFig, "enter")} style={{ animationDelay: "0.3s" }}>
           <DocFigure
             name="player-watching"
             alt="dアニメストアのプレイヤーの右側に d-party のサイドバーが表示され、参加者の操作履歴が並んでいる画面"
@@ -158,25 +147,15 @@ export default function DocsIndexPage(): React.JSX.Element {
           </Reveal>
           <ol className={styles.flowList}>
             {FLOW.map((step, i) => (
-              <Reveal
-                as="li"
-                key={step.title.join("")}
-                className={styles.flowStep}
-              >
+              <Reveal as="li" key={step.title.join("")} className={styles.flowStep}>
                 <span className={styles.flowNode} aria-hidden="true">
                   {pad2(i + 1)}
                 </span>
-                <h3 className={cn(styles.flowTitle, PHRASED_CLASS)}>
-                  {phrases(...step.title)}
-                </h3>
+                <h3 className={cn(styles.flowTitle, PHRASED_CLASS)}>{phrases(...step.title)}</h3>
                 <p className={styles.flowText}>{step.text}</p>
                 <Link
                   className={styles.flowGo}
-                  href={
-                    step.hash
-                      ? `${docPath(step.to)}#${step.hash}`
-                      : docPath(step.to)
-                  }
+                  href={step.hash ? `${docPath(step.to)}#${step.hash}` : docPath(step.to)}
                 >
                   <ArrowRight aria-hidden="true" strokeWidth={2.2} />
                   <span>{step.go}</span>
@@ -197,11 +176,7 @@ export default function DocsIndexPage(): React.JSX.Element {
         <ChapterReel />
       </section>
 
-      <section
-        id="privacy"
-        className="wrap sec"
-        aria-labelledby="privacy-title"
-      >
+      <section id="privacy" className="wrap sec" aria-labelledby="privacy-title">
         <div className={styles.split}>
           <Reveal className={styles.splitHead}>
             <span className={styles.splitIco} aria-hidden="true">
@@ -216,13 +191,11 @@ export default function DocsIndexPage(): React.JSX.Element {
               <p>
                 d-party
                 はアカウント登録なしで使えます。ルームを作成・参加すると、ポップアップで設定した表示名とアイコン、見ている作品のタイトルと話の
-                ID、再生状態（再生 /
-                一時停止・再生位置・速度）、送ったリアクションが d-party
+                ID、再生状態（再生 / 一時停止・再生位置・速度）、送ったリアクションが d-party
                 のサーバーに送られ、ルームの参加者へ配信されます。表示名やルームの情報は、ルームを運営するためにサーバーに保存されます。
                 dアニメストア・DMM TV
                 のログイン情報や決済情報、動画そのものは送りません。そのほかの設定とポップアップの「実績」はブラウザ（Chrome
-                の拡張機能用ストレージ）に保存され、d-party
-                のサーバーには送られません。
+                の拡張機能用ストレージ）に保存され、d-party のサーバーには送られません。
               </p>
               <Callout kind="note" title="招待リンクを知っている人について">
                 <p>
@@ -233,8 +206,7 @@ export default function DocsIndexPage(): React.JSX.Element {
               </Callout>
               <p>
                 取得する情報・保存期間・権限の詳細は{" "}
-                <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
-                をご覧ください。
+                <TextLink href="/privacy">プライバシーポリシー</TextLink> をご覧ください。
               </p>
             </Prose>
           </Reveal>

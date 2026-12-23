@@ -2,10 +2,7 @@ import type { StorybookConfig } from "@storybook/nextjs-vite";
 
 const config: StorybookConfig = {
   // @d-party/ui の story も取り込む。
-  stories: [
-    "../src/**/*.stories.@(ts|tsx)",
-    "../../packages/ui/src/**/*.stories.@(ts|tsx)",
-  ],
+  stories: ["../src/**/*.stories.@(ts|tsx)", "../../packages/ui/src/**/*.stories.@(ts|tsx)"],
   addons: ["@storybook/addon-docs"],
   framework: "@storybook/nextjs-vite",
   core: {

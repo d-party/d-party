@@ -32,16 +32,10 @@ export function runOnView(el: HTMLElement | null): (() => void) | void {
     (entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      const wait = Math.max(
-        0,
-        mountedAt + RUN_AFTER_MOUNT_MS - performance.now(),
-      );
+      const wait = Math.max(0, mountedAt + RUN_AFTER_MOUNT_MS - performance.now());
       timers.push(
         window.setTimeout(() => el.setAttribute("data-run", ""), wait),
-        window.setTimeout(
-          () => el.setAttribute("data-done", ""),
-          wait + DONE_AFTER_RUN_MS,
-        ),
+        window.setTimeout(() => el.setAttribute("data-done", ""), wait + DONE_AFTER_RUN_MS),
       );
     },
     { threshold: 0.3 },

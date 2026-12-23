@@ -16,14 +16,7 @@ import {
 } from "@/components/ui/phrases";
 import { Prose } from "@/components/ui/Prose";
 
-import {
-  chapterNo,
-  DOC_CHAPTERS,
-  DOCS_PATH,
-  type DocSlug,
-  docPath,
-  findChapter,
-} from "./chapters";
+import { chapterNo, DOC_CHAPTERS, DOCS_PATH, type DocSlug, docPath, findChapter } from "./chapters";
 import styles from "./DocsArticle.module.css";
 import { DocsNav, type DocSectionLink } from "./DocsNav";
 import { DocsReader } from "./DocsReader";
@@ -112,40 +105,26 @@ function DocPager({ index }: { index: number }): React.JSX.Element {
   );
   return (
     <nav className={styles.pager} aria-label="前後の章">
-      <Link
-        className={cn(styles.pg, styles.pgPrev)}
-        href={prev ? docPath(prev.slug) : DOCS_PATH}
-      >
+      <Link className={cn(styles.pg, styles.pgPrev)} href={prev ? docPath(prev.slug) : DOCS_PATH}>
         <span className={styles.pgK}>
           <ChevronLeft aria-hidden="true" />
           {prev ? "前の章" : "目次"}
         </span>
         <span className={styles.pgT}>
-          {prev && (
-            <span className={cn(styles.pgNo, "num")}>
-              {chapterNo(index - 1)}
-            </span>
-          )}
+          {prev && <span className={cn(styles.pgNo, "num")}>{chapterNo(index - 1)}</span>}
           <span className={PHRASED_CLASS}>
             {prev ? phrases(...prev.titlePhrases) : "利用マニュアル"}
           </span>
         </span>
         {seg}
       </Link>
-      <Link
-        className={cn(styles.pg, styles.pgNext)}
-        href={next ? docPath(next.slug) : DOCS_PATH}
-      >
+      <Link className={cn(styles.pg, styles.pgNext)} href={next ? docPath(next.slug) : DOCS_PATH}>
         <span className={styles.pgK}>
           {next ? "次の章" : "目次へ戻る"}
           <ChevronRight aria-hidden="true" />
         </span>
         <span className={styles.pgT}>
-          {next && (
-            <span className={cn(styles.pgNo, "num")}>
-              {chapterNo(index + 1)}
-            </span>
-          )}
+          {next && <span className={cn(styles.pgNo, "num")}>{chapterNo(index + 1)}</span>}
           <span className={PHRASED_CLASS}>
             {next ? phrases(...next.titlePhrases) : "利用マニュアル"}
           </span>
@@ -164,18 +143,9 @@ type DocSectionProps = {
 };
 
 /** 章の中の節。`id` はアンカーになり、左の章の一覧の「この章の節」にも出る。 */
-export function DocSection({
-  id,
-  title,
-  children,
-}: DocSectionProps): React.JSX.Element {
+export function DocSection({ id, title, children }: DocSectionProps): React.JSX.Element {
   return (
-    <Reveal
-      as="section"
-      id={id}
-      className={styles.sec}
-      aria-labelledby={`${id}-t`}
-    >
+    <Reveal as="section" id={id} className={styles.sec} aria-labelledby={`${id}-t`}>
       <h2 id={`${id}-t`} className={phrasedClass(title)}>
         <a className={styles.ha} href={`#${id}`}>
           {phrased(title)}

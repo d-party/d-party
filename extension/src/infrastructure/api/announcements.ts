@@ -4,10 +4,7 @@
  */
 import type { Announcement } from "@/domain/announcement";
 import { announcementsActive } from "@/infrastructure/api/generated/d-party";
-import type {
-  AnnouncementsRequest,
-  AnnouncementsResponse,
-} from "@/infrastructure/messages";
+import type { AnnouncementsRequest, AnnouncementsResponse } from "@/infrastructure/messages";
 
 /**
  * この拡張機能のバージョン（manifest の `version`）。取れない環境（Storybook など
@@ -32,12 +29,9 @@ export async function fetchActiveAnnouncements(
 ): Promise<Announcement[]> {
   try {
     const response = await announcementsActive(
-      extensionVersion === undefined
-        ? undefined
-        : { extension_version: extensionVersion },
+      extensionVersion === undefined ? undefined : { extension_version: extensionVersion },
     );
-    const rows: unknown =
-      response.status === 200 ? response.data?.data : undefined;
+    const rows: unknown = response.status === 200 ? response.data?.data : undefined;
     if (!Array.isArray(rows)) return [];
     return rows.filter(isRow).map(({ id, message, level }) => ({
       id,
@@ -51,9 +45,7 @@ export async function fetchActiveAnnouncements(
 }
 
 /** 形の合わない行は捨てる（本文が文字列でないと描画で落ちる）。 */
-function isRow(
-  row: unknown,
-): row is { id: number; message: string; level: unknown } {
+function isRow(row: unknown): row is { id: number; message: string; level: unknown } {
   if (typeof row !== "object" || row === null) return false;
   const { id, message } = row as Record<string, unknown>;
   return Number.isInteger(id) && typeof message === "string";

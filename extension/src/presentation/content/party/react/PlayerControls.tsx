@@ -3,12 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { ReactionIcon } from "@/components/reactionIcons";
 import type { ReadableStore } from "@/components/storageStore";
-import {
-  EFFECTS,
-  EFFECT_COOLDOWN_MS,
-  EFFECT_MENU_ICON,
-  type EffectType,
-} from "@/domain/effects";
+import { EFFECTS, EFFECT_COOLDOWN_MS, EFFECT_MENU_ICON, type EffectType } from "@/domain/effects";
 import { findExtraReaction } from "@/domain/extraReactions";
 import { DEFAULT_REACTIONS, type ReactionType } from "@/domain/reactions";
 import type { Settings } from "@/domain/settings";
@@ -50,10 +45,7 @@ function isShown(element: HTMLElement): boolean {
 /** 要素の中心に当たるのが、その要素（か中身）か。切り取られたり覆われたりしていると当たらない。 */
 function isOnTop(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect();
-  const hit = document.elementFromPoint(
-    rect.left + rect.width / 2,
-    rect.top + rect.height / 2,
-  );
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
   return hit !== null && element.contains(hit);
 }
 
@@ -125,10 +117,7 @@ function PlayerControls({ settings, handlers }: PlayerControlsProps) {
           role="button"
           onClick={() => handlers.onReaction(r.id)}
         >
-          <ReactionIcon
-            iconKey={r.reactIcon}
-            className="buttonArea_icon reaction_icon"
-          />
+          <ReactionIcon iconKey={r.reactIcon} className="buttonArea_icon reaction_icon" />
         </div>
       ))}
       {!hideReactionIcon && <EffectMenu onEffect={handlers.onEffect} />}
@@ -146,11 +135,7 @@ function PlayerControls({ settings, handlers }: PlayerControlsProps) {
  * 最前面にあるので、操作 UI が消えても一緒には消えない。開いている間はボタンが見えているかを
  * 確かめ、見えなくなったら閉じる。
  */
-function EffectMenu({
-  onEffect,
-}: {
-  onEffect: PlayerControlsHandlers["onEffect"];
-}) {
+function EffectMenu({ onEffect }: { onEffect: PlayerControlsHandlers["onEffect"] }) {
   const [menuPosition, setMenuPosition] = useState<{
     right: number;
     bottom: number;
@@ -217,10 +202,7 @@ function EffectMenu({
     coolingSince.current = clock();
     setCooling(true);
     window.clearTimeout(cooldownTimer.current);
-    cooldownTimer.current = window.setTimeout(
-      () => setCooling(false),
-      EFFECT_COOLDOWN_MS,
-    );
+    cooldownTimer.current = window.setTimeout(() => setCooling(false), EFFECT_COOLDOWN_MS);
   };
 
   return (
@@ -233,13 +215,8 @@ function EffectMenu({
         aria-expanded={open}
         onClick={toggle}
       >
-        <ReactionIcon
-          iconKey={EFFECT_MENU_ICON}
-          className="buttonArea_icon reaction_icon"
-        />
-        {cooling && (
-          <CooldownRing className="dparty-effect-ring" elapsedMs={0} />
-        )}
+        <ReactionIcon iconKey={EFFECT_MENU_ICON} className="buttonArea_icon reaction_icon" />
+        {cooling && <CooldownRing className="dparty-effect-ring" elapsedMs={0} />}
       </div>
       {menuPosition && (
         <div
@@ -269,10 +246,7 @@ function EffectMenu({
                 disabled={cooling}
                 onClick={() => send(effect.id)}
               >
-                <span
-                  className="dparty-effect-item-icon"
-                  style={{ color: effect.color }}
-                >
+                <span className="dparty-effect-item-icon" style={{ color: effect.color }}>
                   <ReactionIcon iconKey={effect.reactIcon} />
                 </span>
                 <span>{effect.label}</span>
@@ -289,13 +263,7 @@ function EffectMenu({
  * 次を送れるようになるまでの残りを、減っていく輪で示す（文字では出さない）。
  * `elapsedMs` だけ進んだところから始める。
  */
-function CooldownRing({
-  className,
-  elapsedMs,
-}: {
-  className: string;
-  elapsedMs: number;
-}) {
+function CooldownRing({ className, elapsedMs }: { className: string; elapsedMs: number }) {
   return (
     <svg
       className={className}

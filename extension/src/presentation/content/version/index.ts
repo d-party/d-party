@@ -1,10 +1,6 @@
 import { isFixedRoomCode } from "@/domain/fixedRooms";
 import type { StreamingService } from "@/domain/settings";
-import {
-  fixedRoomByCode,
-  roomByCode,
-  versionCheck,
-} from "@/infrastructure/api/generated/d-party";
+import { fixedRoomByCode, roomByCode, versionCheck } from "@/infrastructure/api/generated/d-party";
 import { rememberFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
 
 import { loadServiceEnabled } from "../dom/serviceEnabled";
@@ -85,10 +81,7 @@ async function checkVersion(): Promise<boolean> {
 
 async function run(): Promise<void> {
   // `/room` ではサービスを backend に聞くので、バージョン確認と並べて待つ。
-  const [service, isPossible] = await Promise.all([
-    lobbyService(),
-    checkVersion(),
-  ]);
+  const [service, isPossible] = await Promise.all([lobbyService(), checkVersion()]);
   // サービスが分からないときは無効かどうかを確かめない（ルームが無ければ、ページは移動しない）。
   if (service && !(await loadServiceEnabled(service))) {
     withField((field) => (field.innerText = "disabled"));
@@ -104,9 +97,9 @@ async function run(): Promise<void> {
  */
 function withField(fn: (field: HTMLElement) => void): void {
   const tryRun = (): boolean => {
-    const field = document.getElementsByClassName(
-      "chrome_extension_field",
-    )[0] as HTMLElement | undefined;
+    const field = document.getElementsByClassName("chrome_extension_field")[0] as
+      | HTMLElement
+      | undefined;
     if (!field) return false;
     fn(field);
     return true;

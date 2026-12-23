@@ -334,20 +334,8 @@
   height: 11px;
   border-radius: 0;
   background:
-    linear-gradient(
-      45deg,
-      transparent 42%,
-      var(--dim) 42%,
-      var(--dim) 58%,
-      transparent 58%
-    ),
-    linear-gradient(
-      -45deg,
-      transparent 42%,
-      var(--dim) 42%,
-      var(--dim) 58%,
-      transparent 58%
-    );
+    linear-gradient(45deg, transparent 42%, var(--dim) 42%, var(--dim) 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--dim) 42%, var(--dim) 58%, transparent 58%);
 }
 
 /* 文中のリンク: 行の高さはそのまま、押せる範囲だけ上下に広げる（44px） */

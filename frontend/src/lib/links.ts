@@ -52,8 +52,7 @@ export const LOBBY_HAS_TIMER: Record<LobbyService, boolean> = {
  * - `roomId` と `service`: `/<service>/lobby/<roomId>`。ルームの id（UUID）で開く。`/room` に
  *   対応する前の拡張機能はこのパスでしか動かない（manifest の対象）ので、残している。
  */
-export type RoomLink =
-  { code: string } | { roomId: string; service: LobbyService };
+export type RoomLink = { code: string } | { roomId: string; service: LobbyService };
 
 /** ルームのコードで開くロビー。 */
 export const ROOM_PATH = "/room";
@@ -68,15 +67,11 @@ export function lobbyPath(roomId: string, service: LobbyService): string {
 }
 
 /** `link` のロビーのパス。`params` はクエリに足す。 */
-export function roomLinkPath(
-  link: RoomLink,
-  params: Record<string, string> = {},
-): string {
+export function roomLinkPath(link: RoomLink, params: Record<string, string> = {}): string {
   const query = new URLSearchParams(
     "code" in link ? { code: link.code, ...params } : params,
   ).toString();
-  const path =
-    "code" in link ? ROOM_PATH : lobbyPath(link.roomId, link.service);
+  const path = "code" in link ? ROOM_PATH : lobbyPath(link.roomId, link.service);
   return query ? `${path}?${query}` : path;
 }
 

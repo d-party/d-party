@@ -44,12 +44,7 @@ export interface PlaybackState {
 }
 
 /** 話を移す操作（dアニメストアの「次の話」など）。状態は変えず、同じ話にいる人へ配られる。 */
-export const NAV_HINTS = [
-  "next",
-  "prev",
-  "next_thumbnail",
-  "prev_thumbnail",
-] as const;
+export const NAV_HINTS = ["next", "prev", "next_thumbnail", "prev_thumbnail"] as const;
 export type NavHint = (typeof NAV_HINTS)[number];
 
 export function isNavHint(operation: string): operation is NavHint {

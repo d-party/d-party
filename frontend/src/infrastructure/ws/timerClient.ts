@@ -118,10 +118,7 @@ export class TimerSpectatorClient {
           break;
         }
         case "server_message":
-          if (
-            msg.message_type === "room_deleted" ||
-            msg.message_type === "failed_spectate"
-          ) {
+          if (msg.message_type === "room_deleted" || msg.message_type === "failed_spectate") {
             this.close();
             this.handlers.onEnded(msg.message_type);
           }
@@ -139,10 +136,7 @@ export class TimerSpectatorClient {
       }
       this.retries += 1;
       this.handlers.onDisconnected();
-      this.reconnectTimer = window.setTimeout(
-        () => this.connect(),
-        RETRY_DELAY_MS,
-      );
+      this.reconnectTimer = window.setTimeout(() => this.connect(), RETRY_DELAY_MS);
     });
   }
 

@@ -30,11 +30,6 @@ export function currentAnnouncement(
 }
 
 /** `id` を末尾に足す（重複は除き、古いものから上限を超えた分を捨てる）。 */
-export function withDismissed(
-  dismissedIds: readonly number[],
-  id: number,
-): number[] {
-  return [...dismissedIds.filter((value) => value !== id), id].slice(
-    -MAX_DISMISSED_ANNOUNCEMENTS,
-  );
+export function withDismissed(dismissedIds: readonly number[], id: number): number[] {
+  return [...dismissedIds.filter((value) => value !== id), id].slice(-MAX_DISMISSED_ANNOUNCEMENTS);
 }

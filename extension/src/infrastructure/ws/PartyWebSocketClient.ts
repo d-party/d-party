@@ -60,9 +60,7 @@ export class PartyWebSocketClient implements PartySocket {
 function parseMessage(data: string): IncomingMessage | null {
   try {
     const message: unknown = JSON.parse(data);
-    return typeof message === "object" &&
-      message !== null &&
-      "action" in message
+    return typeof message === "object" && message !== null && "action" in message
       ? (message as IncomingMessage)
       : null;
   } catch {

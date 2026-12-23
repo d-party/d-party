@@ -36,11 +36,7 @@
   top: 12%;
   bottom: 18%;
   border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    rgb(251 44 54 / 16%),
-    rgb(251 44 54 / 0%)
-  );
+  background: radial-gradient(closest-side, rgb(251 44 54 / 16%), rgb(251 44 54 / 0%));
 }
 
 /* ===== 左に見出し · 右に中身 ===== */
@@ -92,11 +88,7 @@
   bottom: 8px;
   width: 2px;
   border-radius: 2px;
-  background: linear-gradient(
-    180deg,
-    rgb(251 44 54 / 60%),
-    rgb(255 255 255 / 10%)
-  );
+  background: linear-gradient(180deg, rgb(251 44 54 / 60%), rgb(255 255 255 / 10%));
   transform-origin: top;
 }
 .flowStep:last-child::before {

@@ -39,12 +39,7 @@ function Fill({
   children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-    >
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
       {children}
     </svg>
   );
@@ -135,11 +130,7 @@ export function EnterIcon(props: IconProps): React.JSX.Element {
 }
 
 /** 再生（塗りの ▶）。 */
-export function PlayIcon({
-  className,
-}: {
-  className?: string;
-}): React.JSX.Element {
+export function PlayIcon({ className }: { className?: string }): React.JSX.Element {
   return (
     <Fill className={className}>
       <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2Z" />
@@ -148,11 +139,7 @@ export function PlayIcon({
 }
 
 /** 一時停止（塗りの ⏸）。 */
-export function PauseIcon({
-  className,
-}: {
-  className?: string;
-}): React.JSX.Element {
+export function PauseIcon({ className }: { className?: string }): React.JSX.Element {
   return (
     <Fill className={className}>
       <rect x="6" y="5" width="4" height="14" rx="1" />

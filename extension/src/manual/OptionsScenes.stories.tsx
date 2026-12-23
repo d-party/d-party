@@ -4,18 +4,13 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { OptionsApp } from "@/presentation/options/OptionsApp";
 import { installChromeMock } from "@/components/storybookChromeMock";
 
-import {
-  MANUAL_FIXED_ROOMS_API,
-  SAKURA_STORAGE,
-  announcementsOf,
-} from "./fixtures";
+import { MANUAL_FIXED_ROOMS_API, SAKURA_STORAGE, announcementsOf } from "./fixtures";
 
 function withMock(initial: Record<string, unknown>): Decorator {
   return (Story) => {
     installChromeMock(initial);
-    const chromeMock = (
-      globalThis as { chrome: { runtime: { getManifest: () => unknown } } }
-    ).chrome;
+    const chromeMock = (globalThis as { chrome: { runtime: { getManifest: () => unknown } } })
+      .chrome;
     chromeMock.runtime.getManifest = () => ({ version: "2.14.1" });
     return <Story />;
   };

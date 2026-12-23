@@ -18,9 +18,7 @@ import { chromium } from "playwright";
 
 const [htmlPath, outDir = "dmm-saved-page-out"] = process.argv.slice(2);
 if (!htmlPath) {
-  console.error(
-    "usage: node extension/scripts/dmm-saved-page.mjs <saved.html> [outDir]",
-  );
+  console.error("usage: node extension/scripts/dmm-saved-page.mjs <saved.html> [outDir]");
   process.exit(1);
 }
 const DIST = path.resolve(import.meta.dirname, "../dist");
@@ -48,29 +46,23 @@ const html = readFileSync(htmlPath, "utf8")
   .replaceAll(filesRef, "./page_files/")
   .replaceAll(escapedRef, "./page_files/");
 const episode = new URL(
-  /property="og:url" content="([^"]+)"/
-    .exec(html)?.[1]
-    .replaceAll("&amp;", "&") ?? PLAYBACK,
+  /property="og:url" content="([^"]+)"/.exec(html)?.[1].replaceAll("&amp;", "&") ?? PLAYBACK,
 ).search;
 
-const context = await chromium.launchPersistentContext(
-  path.join(outDir, "chrome-profile"),
-  {
-    channel: "chromium",
-    headless: true,
-    viewport: { width: 1280, height: 720 },
-    args: [
-      `--disable-extensions-except=${DIST}`,
-      `--load-extension=${DIST}`,
-      // 公開ページ（https）から localhost の backend へつなぐ。実機で chrome://flags を Disabled にするのと同じ。
-      "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests",
-    ],
-  },
-);
+const context = await chromium.launchPersistentContext(path.join(outDir, "chrome-profile"), {
+  channel: "chromium",
+  headless: true,
+  viewport: { width: 1280, height: 720 },
+  args: [
+    `--disable-extensions-except=${DIST}`,
+    `--load-extension=${DIST}`,
+    // 公開ページ（https）から localhost の backend へつなぐ。実機で chrome://flags を Disabled にするのと同じ。
+    "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests",
+  ],
+});
 await context.route("**/*", (route) => {
   const url = new URL(route.request().url());
-  if (url.protocol === "chrome-extension:" || url.hostname === "localhost")
-    return route.continue();
+  if (url.protocol === "chrome-extension:" || url.hostname === "localhost") return route.continue();
   if (url.hostname !== "tv.dmm.com") return route.abort();
   // 作品ページも同じ HTML で代用する（サイト内の移動で再生ページへ入る経路を見るため）。
   if (["/vod/playback/on-demand/", "/vod/detail/"].includes(url.pathname)) {
@@ -112,10 +104,7 @@ const sidebar = host.locator("#d-party-sidebar-host");
 await sidebar.waitFor({ state: "attached", timeout: 15000 });
 await host.waitForTimeout(1500);
 console.log("player:", JSON.stringify(await rectOf(host, "#vodWrapper")));
-console.log(
-  "sidebar:",
-  JSON.stringify(await rectOf(host, "#d-party-sidebar-host")),
-);
+console.log("sidebar:", JSON.stringify(await rectOf(host, "#d-party-sidebar-host")));
 await shot(host, "1-create");
 
 const collapse = sidebar.locator('button[aria-label="サイドバーを縮小"]');
@@ -131,10 +120,7 @@ console.log(
 await collapse.click();
 // headless では framer-motion の遷移が遅いので長めに待つ。
 await host.waitForTimeout(2500);
-console.log(
-  "collapsed sidebar:",
-  JSON.stringify(await rectOf(host, "#d-party-sidebar-host")),
-);
+console.log("collapsed sidebar:", JSON.stringify(await rectOf(host, "#d-party-sidebar-host")));
 await shot(host, "2-collapsed");
 const expand = sidebar.locator('button[aria-label="サイドバーを開く"]');
 await expand.hover();
@@ -158,27 +144,21 @@ const controls = await host.evaluate(() => {
   return c
     ? {
         parent: c.parentElement.className,
-        after: c.previousElementSibling
-          ?.querySelector("button")
-          ?.getAttribute("aria-label"),
+        after: c.previousElementSibling?.querySelector("button")?.getAttribute("aria-label"),
       }
     : null;
 });
 console.log("controls:", JSON.stringify(controls));
-const roomUrl = await sidebar
-  .locator("span[title]")
-  .first()
-  .getAttribute("title");
+const roomUrl = await sidebar.locator("span[title]").first().getAttribute("title");
 console.log("room url:", roomUrl);
 
 // --- ゲスト: ロビー → 再生ページ（party=join）→ 参加 ---
 if (roomUrl) {
   const guest = await context.newPage();
   await guest.goto(roomUrl, { waitUntil: "domcontentloaded" });
-  await guest.waitForURL(
-    /tv\.dmm\.com\/vod\/playback\/on-demand\/.*party=join/,
-    { timeout: 40000 },
-  );
+  await guest.waitForURL(/tv\.dmm\.com\/vod\/playback\/on-demand\/.*party=join/, {
+    timeout: 40000,
+  });
   console.log("guest url:", guest.url());
   const guestSidebar = guest.locator("#d-party-sidebar-host");
   await guestSidebar.waitFor({ state: "attached", timeout: 15000 });
@@ -195,9 +175,7 @@ if (roomUrl) {
     return c
       ? {
           parent: c.parentElement.className,
-          after: c.previousElementSibling
-            ?.querySelector("button")
-            ?.getAttribute("aria-label"),
+          after: c.previousElementSibling?.querySelector("button")?.getAttribute("aria-label"),
           y: c.getBoundingClientRect().y,
         }
       : null;
@@ -224,9 +202,7 @@ if (roomUrl) {
   );
   await guest
     .waitForURL(/content=followtest0000000000000001/, { timeout: 20000 })
-    .then(() =>
-      console.log("guest followed via router:", new URL(guest.url()).search),
-    )
+    .then(() => console.log("guest followed via router:", new URL(guest.url()).search))
     .catch(() => console.log("guest did NOT follow:", guest.url()));
   await sidebar.getByRole("tab", { name: /履歴/ }).click();
   await host.waitForTimeout(500);
@@ -237,9 +213,7 @@ if (roomUrl) {
 // --- 通常視聴から「パーティールームを作成」で開いたサイドバーが、全画面の往復で消えないか ---
 const normal = await context.newPage();
 await normal.goto(`${PLAYBACK}${episode}`, { waitUntil: "domcontentloaded" });
-const partyButton = normal.locator(
-  'button[aria-label="パーティールームを作成"]',
-);
+const partyButton = normal.locator('button[aria-label="パーティールームを作成"]');
 await partyButton.waitFor({ state: "attached", timeout: 15000 });
 await partyButton.evaluate((el) => el.click());
 await normal.waitForTimeout(1500);
@@ -286,27 +260,18 @@ await spa.waitForTimeout(1000);
 const ownerOf = () =>
   spa.evaluate(
     () =>
-      document
-        .querySelector("[data-dparty-dmm-party]")
-        ?.getAttribute("data-dparty-dmm-party") ?? null,
+      document.querySelector("[data-dparty-dmm-party]")?.getAttribute("data-dparty-dmm-party") ??
+      null,
   );
 const hostShown = () =>
   spa.evaluate(() => {
     const h = document.getElementById("d-party-sidebar-host");
     return h
-      ? getComputedStyle(h).display !== "none" &&
-          h.getBoundingClientRect().width > 0
+      ? getComputedStyle(h).display !== "none" && h.getBoundingClientRect().width > 0
       : false;
   });
-console.log(
-  "after leave: button owner",
-  await ownerOf(),
-  "sidebar shown",
-  await hostShown(),
-);
-await spa
-  .locator('[data-dparty-dmm-party="player"]')
-  .evaluate((el) => el.click());
+console.log("after leave: button owner", await ownerOf(), "sidebar shown", await hostShown());
+await spa.locator('[data-dparty-dmm-party="player"]').evaluate((el) => el.click());
 await spa.waitForTimeout(800);
 console.log(
   "reopen after leave:",
@@ -322,46 +287,26 @@ await spa.evaluate(() =>
     "/vod/detail/?season=iz0b5utb4v2uk33vooahvzets&content=pogabbtt7iys8oxjughh9oa48",
   ),
 );
-await spa.evaluate(() =>
-  document.body.appendChild(document.createElement("i")),
-);
+await spa.evaluate(() => document.body.appendChild(document.createElement("i")));
 await spa.waitForTimeout(800);
-console.log(
-  "on detail: button owner",
-  await ownerOf(),
-  "sidebar shown",
-  await hostShown(),
-);
+console.log("on detail: button owner", await ownerOf(), "sidebar shown", await hostShown());
 await spa.evaluate(() => history.back());
 await spa.waitForTimeout(300);
-await spa.evaluate(() =>
-  document.body.appendChild(document.createElement("i")),
-);
+await spa.evaluate(() => document.body.appendChild(document.createElement("i")));
 await spa.waitForTimeout(800);
-console.log(
-  "back on playback: button owner",
-  await ownerOf(),
-  "sidebar shown",
-  await hostShown(),
-);
+console.log("back on playback: button owner", await ownerOf(), "sidebar shown", await hostShown());
 // 入室したまま再生ページを離れたら退室する。
-await spa
-  .locator('[data-dparty-dmm-party="player"]')
-  .evaluate((el) => el.click());
+await spa.locator('[data-dparty-dmm-party="player"]').evaluate((el) => el.click());
 await spa.waitForTimeout(500);
 await spaSidebar.getByRole("button", { name: /ルームを作成/ }).click();
 await spa.waitForTimeout(2500);
 await spa.evaluate(() =>
   history.pushState({}, "", "/vod/detail/?season=iz0b5utb4v2uk33vooahvzets"),
 );
-await spa.evaluate(() =>
-  document.body.appendChild(document.createElement("i")),
-);
+await spa.evaluate(() => document.body.appendChild(document.createElement("i")));
 await spa.waitForTimeout(1000);
 const toast = await spa.evaluate(
-  () =>
-    document.getElementById("d-party-toast-host")?.shadowRoot?.textContent ??
-    "",
+  () => document.getElementById("d-party-toast-host")?.shadowRoot?.textContent ?? "",
 );
 console.log(
   "left on exit:",
@@ -375,26 +320,21 @@ console.log(
   "no disconnect alert after leave:",
   !(
     await spa.evaluate(
-      () =>
-        document.getElementById("d-party-toast-host")?.shadowRoot
-          ?.textContent ?? "",
+      () => document.getElementById("d-party-toast-host")?.shadowRoot?.textContent ?? "",
     )
   ).includes("サーバーとの通信が終了"),
 );
 // --- 作品ページで開き、サイト内の移動で再生ページへ入る: 再生ページの本体が入る ---
 const entry = await context.newPage();
-await entry.goto(
-  "https://tv.dmm.com/vod/detail/?season=iz0b5utb4v2uk33vooahvzets",
-  { waitUntil: "domcontentloaded" },
-);
+await entry.goto("https://tv.dmm.com/vod/detail/?season=iz0b5utb4v2uk33vooahvzets", {
+  waitUntil: "domcontentloaded",
+});
 await entry.waitForTimeout(1500);
 await entry.evaluate(
   (search) => history.pushState({}, "", `/vod/playback/on-demand/${search}`),
   episode,
 );
-await entry.evaluate(() =>
-  document.body.appendChild(document.createElement("i")),
-);
+await entry.evaluate(() => document.body.appendChild(document.createElement("i")));
 console.log(
   "entered playback by SPA: player injected",
   await entry

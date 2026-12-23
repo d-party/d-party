@@ -25,10 +25,7 @@ registerHooks({
     let target = null;
     if (specifier.startsWith("@/")) {
       target = new URL(specifier.slice(2), SRC).href;
-    } else if (
-      specifier.startsWith(".") &&
-      context.parentURL?.startsWith(SRC.href)
-    ) {
+    } else if (specifier.startsWith(".") && context.parentURL?.startsWith(SRC.href)) {
       target = new URL(specifier, context.parentURL).href;
     }
     const resolved = target === null ? null : withExtension(target);

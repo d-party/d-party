@@ -1,14 +1,7 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
-import {
-  type ReactNode,
-  Suspense,
-  use,
-  useCallback,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, Suspense, use, useCallback, useRef, useState } from "react";
 
 import {
   type FixedRoomHistoryEntry,
@@ -85,9 +78,7 @@ export function WatchHistory({
       const promise = fetchPage(cursor);
       setPages((current) =>
         current.map((page) =>
-          page.cursor === cursor
-            ? { cursor, attempt: page.attempt + 1, promise }
-            : page,
+          page.cursor === cursor ? { cursor, attempt: page.attempt + 1, promise } : page,
         ),
       );
     },
@@ -114,9 +105,7 @@ export function WatchHistory({
             />
           </Suspense>
         ))}
-        {pages.length === 0 && nextCursor && (
-          <MoreTrigger cursor={nextCursor} onMore={loadMore} />
-        )}
+        {pages.length === 0 && nextCursor && <MoreTrigger cursor={nextCursor} onMore={loadMore} />}
       </ol>
       <p className="sr-only" role="status">
         {notice}
@@ -129,19 +118,12 @@ function HistoryRows({ entries }: { entries: FixedRoomHistoryEntry[] }) {
   return entries.map((entry) => (
     <li key={`${entry.watched_at}-${JSON.stringify(entry.meta)}`}>
       <span className={styles.historyWhen}>{formatTime(entry.watched_at)}</span>
-      <a
-        className={styles.historyName}
-        href={entry.url}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
+      <a className={styles.historyName} href={entry.url} target="_blank" rel="noopener noreferrer">
         {entry.title || "（題名なし）"}
         <ExternalLink aria-hidden="true" className={styles.historyOpen} />
         <span className="sr-only">（別タブで開く）</span>
       </a>
-      <span className={styles.historyService}>
-        {serviceName(entry.service)}
-      </span>
+      <span className={styles.historyService}>{serviceName(entry.service)}</span>
     </li>
   ));
 }
@@ -163,11 +145,7 @@ function HistoryMore({
     return (
       <HistoryStatus>
         続きを読み込めませんでした。
-        <button
-          type="button"
-          className={styles.historyRetry}
-          onClick={() => onRetry(page.cursor)}
-        >
+        <button type="button" className={styles.historyRetry} onClick={() => onRetry(page.cursor)}>
           もう一度読み込む
         </button>
       </HistoryStatus>
@@ -176,9 +154,7 @@ function HistoryMore({
   return (
     <>
       <HistoryRows entries={result.entries} />
-      {last && result.next_cursor && (
-        <MoreTrigger cursor={result.next_cursor} onMore={onMore} />
-      )}
+      {last && result.next_cursor && <MoreTrigger cursor={result.next_cursor} onMore={onMore} />}
     </>
   );
 }
@@ -189,13 +165,7 @@ function HistoryStatus({ children }: { children: ReactNode }) {
 }
 
 /** 一覧の下端の目印。画面に近づいたら一度だけ `onMore(cursor)` を呼ぶ。 */
-function MoreTrigger({
-  cursor,
-  onMore,
-}: {
-  cursor: string;
-  onMore: (cursor: string) => void;
-}) {
+function MoreTrigger({ cursor, onMore }: { cursor: string; onMore: (cursor: string) => void }) {
   const observe = useCallback(
     (node: HTMLLIElement | null) => {
       if (!node) return;

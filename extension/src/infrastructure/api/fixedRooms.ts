@@ -49,11 +49,7 @@ const ownerHeaders = (key: string): RequestInit => ({
 /** 一覧を待つ上限。応答の無い backend で、一覧の読み込みを終わらないままにしない（取れなかった、にする）。 */
 const LIST_TIMEOUT_MS = 10_000;
 
-function toOption(
-  room: FixedRoom,
-  owned: boolean,
-  visitedAt: number,
-): FixedRoomOption | null {
+function toOption(room: FixedRoom, owned: boolean, visitedAt: number): FixedRoomOption | null {
   if (typeof room?.code !== "string" || typeof room.name !== "string") {
     return null;
   }
@@ -66,8 +62,7 @@ function toOption(
     name: room.name,
     icon: typeof room.icon === "string" ? room.icon : "",
     // 知らない状態（backend が先に増えた）は、誰もいないものとして出す。
-    state:
-      room.state === "live" || room.state === "empty" ? room.state : "idle",
+    state: room.state === "live" || room.state === "empty" ? room.state : "idle",
     members: Number.isInteger(room.members) ? room.members : 0,
     loadByOwnerOnly: room.load_by_owner_only === true,
     bookmark,
@@ -80,14 +75,9 @@ function toOption(
  * 読み込み先の一覧（自分がオーナーの常設ルームと、入ったことのある常設ルーム）。取れなければ
  * null。覚えていた常設ルームが消えていたら（削除 · URL の再発行）、一覧には出さない。
  */
-export async function fetchFixedRoomOptions(): Promise<
-  FixedRoomOption[] | null
-> {
+export async function fetchFixedRoomOptions(): Promise<FixedRoomOption[] | null> {
   try {
-    const [key, visited] = await Promise.all([
-      readOwnerKey(),
-      readVisitedFixedRooms(),
-    ]);
+    const [key, visited] = await Promise.all([readOwnerKey(), readVisitedFixedRooms()]);
     const visitedAt = new Map(visited.map((row) => [row.code, row.at]));
     // 一覧は 1 つのリソース。コードを渡さなければ鍵のオーナーのもの、渡せばそのコードのもの。
     const signal = AbortSignal.timeout(LIST_TIMEOUT_MS);
@@ -103,9 +93,7 @@ export async function fetchFixedRoomOptions(): Promise<
     const lookedRooms = looked?.status === 200 ? looked.data.data : [];
     const ownedCodes = new Set(ownedRooms.map((room) => room.code));
     const options = [
-      ...ownedRooms.map((room) =>
-        toOption(room, true, visitedAt.get(room.code) ?? 0),
-      ),
+      ...ownedRooms.map((room) => toOption(room, true, visitedAt.get(room.code) ?? 0)),
       ...lookedRooms
         .filter((room) => !ownedCodes.has(room.code))
         .map((room) => toOption(room, false, visitedAt.get(room.code) ?? 0)),
@@ -117,10 +105,7 @@ export async function fetchFixedRoomOptions(): Promise<
 }
 
 /** 常設ルームを作る。鍵がまだ無ければ、ここで作る。 */
-export async function createFixedRoom(
-  name: string,
-  icon: string,
-): Promise<CreateFixedRoomResult> {
+export async function createFixedRoom(name: string, icon: string): Promise<CreateFixedRoomResult> {
   try {
     const key = await ensureOwnerKey();
     const response = await fixedRoomCreate({ name, icon }, ownerHeaders(key));
@@ -158,9 +143,7 @@ export function updateFixedRoom(
   const { loadByOwnerOnly, ...rest } = change;
   const body = {
     ...rest,
-    ...(loadByOwnerOnly === undefined
-      ? {}
-      : { load_by_owner_only: loadByOwnerOnly }),
+    ...(loadByOwnerOnly === undefined ? {} : { load_by_owner_only: loadByOwnerOnly }),
   };
   return asOwner((init) => fixedRoomUpdate(code, body, init), 200);
 }
@@ -188,18 +171,14 @@ export function clearFixedRoomHistory(code: string): Promise<boolean> {
  * `option` の常設ルームへ読み込むときに `create` へ付けるもの。オーナーの鍵は、自分がオーナーの
  * 常設ルームのときだけ付ける（ほかの人の常設ルームへは送らない）。
  */
-export async function loadTargetFor(
-  option: FixedRoomOption,
-): Promise<FixedRoomTarget> {
+export async function loadTargetFor(option: FixedRoomOption): Promise<FixedRoomTarget> {
   const ownerKey = option.owned ? await readOwnerKey() : null;
   return { code: option.code, ...(ownerKey ? { ownerKey } : {}) };
 }
 
 // --- content script から（background 経由） ---------------------------------------------
 
-export async function requestFixedRoomOptions(): Promise<
-  FixedRoomOption[] | null
-> {
+export async function requestFixedRoomOptions(): Promise<FixedRoomOption[] | null> {
   const request: FixedRoomsRequest = { type: "fixedRooms" };
   try {
     const response = await chrome.runtime.sendMessage<

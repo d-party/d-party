@@ -7,13 +7,7 @@ import { ReactionLayer } from "./ReactionLayer";
 import { ReactionStore } from "./reactionStore";
 
 /** デフォルト 5 種のリアクション id（ANIMATIONS のキーと一致）。 */
-const REACTION_IDS = [
-  "smile",
-  "cry",
-  "thumbs_up",
-  "fav",
-  "middle_finger",
-] as const;
+const REACTION_IDS = ["smile", "cry", "thumbs_up", "fav", "middle_finger"] as const;
 
 /**
  * リアクションのオーバーレイ本体（React コンポーネント）。プレイヤー要素へ重ねる

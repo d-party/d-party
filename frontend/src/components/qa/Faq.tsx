@@ -72,11 +72,7 @@ function FaqItem({
       </summary>
       <div className={styles.a}>
         <Prose className={styles.prose}>
-          {typeof entry.answer === "string" ? (
-            <p>{entry.answer}</p>
-          ) : (
-            entry.answer
-          )}
+          {typeof entry.answer === "string" ? <p>{entry.answer}</p> : entry.answer}
         </Prose>
       </div>
     </details>
@@ -99,9 +95,7 @@ export function Faq({ entries }: { entries: FaqEntry[] }): React.JSX.Element {
       {columns.map(({ start, items, delay }) => (
         <ol key={start} className={styles.list} start={start + 1}>
           {items.map((entry, i) => {
-            const item = (
-              <FaqItem entry={entry} index={start + i} open={start + i === 0} />
-            );
+            const item = <FaqItem entry={entry} index={start + i} open={start + i === 0} />;
             return i < FIRST_SCREEN ? (
               <li
                 key={entry.question.join("")}

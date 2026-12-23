@@ -47,9 +47,7 @@ export default function FixedRoomPage(): React.JSX.Element {
       <DocSection id="create" title={["常設ルームを", "作る"]}>
         <p>
           常設ルームは、新しいタブで開く設定（
-          <TextLink href={`${docPath("settings")}#settings-tab`}>
-            設定タブ
-          </TextLink>
+          <TextLink href={`${docPath("settings")}#settings-tab`}>設定タブ</TextLink>
           ）の <Ui>常設ルーム</Ui> で作ります。ツールバーの d-party
           のアイコンからポップアップを開き、
           <Ui>常設ルーム</Ui> タブの <Ui>設定タブで作成・管理</Ui>{" "}
@@ -114,8 +112,7 @@ export default function FixedRoomPage(): React.JSX.Element {
         </DocFigureRow>
         <p>
           読み込むと、その話がその常設ルームの新しい集まりになり、読み込んだ人がホストになります。サイドバーの{" "}
-          <Ui>シェア</Ui> タブに出るリンクは常設ルームの URL
-          です（作品を替えても同じです）。
+          <Ui>シェア</Ui> タブに出るリンクは常設ルームの URL です（作品を替えても同じです）。
         </p>
         <Callout kind="warn" title="見ている人がいる常設ルームへ読み込むとき">
           <p>
@@ -169,8 +166,7 @@ export default function FixedRoomPage(): React.JSX.Element {
           退室のしかたはふつうのルームと同じです（
           <TextLink href={docPath("leave")}>退室とルームの終了</TextLink>
           ）。全員が抜けると集まりは終わりますが、常設ルームは残り、最後に見ていた話と位置（の少し手前）を覚えています。ホストの{" "}
-          <Ui>操作</Ui> タブにある <Ui>今回の視聴を終わる</Ui>{" "}
-          を使ったときも同じです。
+          <Ui>操作</Ui> タブにある <Ui>今回の視聴を終わる</Ui> を使ったときも同じです。
         </p>
       </DocSection>
 
@@ -178,8 +174,7 @@ export default function FixedRoomPage(): React.JSX.Element {
         <p>
           ポップアップの <Ui>常設ルーム</Ui>{" "}
           タブには、自分がオーナーの常設ルームと、入ったことのある常設ルームが並びます。それぞれに今の状態（視聴中の人数、前回の話、何も読み込まれていない）が出て、右のボタンで
-          URL
-          をコピーできます。ポップアップでは見るだけで、作る・変えるのは設定タブです。
+          URL をコピーできます。ポップアップでは見るだけで、作る・変えるのは設定タブです。
         </p>
         <DocFigure
           name="popup-fixed-rooms"
@@ -226,8 +221,7 @@ export default function FixedRoomPage(): React.JSX.Element {
             },
             {
               term: "削除",
-              description:
-                "常設ルームを履歴ごと消します。見ている人がいれば退室になります。",
+              description: "常設ルームを履歴ごと消します。見ている人がいれば退室になります。",
             },
           ]}
         />
@@ -240,8 +234,7 @@ export default function FixedRoomPage(): React.JSX.Element {
           </p>
         </Callout>
         <p>
-          常設ルームで保存する情報は{" "}
-          <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
+          常設ルームで保存する情報は <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
           の「常設ルームで保存する情報」に書いています。
         </p>
       </DocSection>

@@ -81,8 +81,8 @@ export function Contact(): React.JSX.Element {
         ))}
       </ul>
       <Reveal as="p" className={styles.more}>
-        取得している情報については{" "}
-        <Link href="/privacy">プライバシーポリシー</Link> をご覧ください。
+        取得している情報については <Link href="/privacy">プライバシーポリシー</Link>{" "}
+        をご覧ください。
       </Reveal>
     </section>
   );

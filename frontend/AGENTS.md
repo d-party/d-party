@@ -50,7 +50,7 @@ src/
 ```
 
 層は内側から `lib/` ← `infrastructure/` ← `components/` ← `app/` で、内側は外側を import しない
-（`eslint.config.mjs` の `layerBoundaries` が `no-restricted-imports` で落とす）。
+（`oxlint.config.ts` の `layerBoundaries` が `no-restricted-imports` で落とす）。
 
 - backend に触るもの（orval のクライアント · WebSocket · 取得の失敗の扱い）は `infrastructure/` に置く。
   画面は orval の生成物を直接 import せず、`infrastructure/lobby.ts`（`Room`）· `stats.ts`（グラフの行の型）が
@@ -83,6 +83,8 @@ pnpm storybook
 使わない import を含み、`noUnusedLocals` で `pnpm typecheck` が落ちる（CI は `.next` が無いので通る）。
 `include` の `.next/dev/types/**/*.ts` は `next dev` が足し直すので残す。ルートの型の検証は
 ビルドの `.next/types` が同じものを持つ。
+`exclude` の `oxlint.config.ts` も外さない。ルートの `../oxlint.base.ts` を `.ts` の拡張子付きで import していて
+（oxlint は設定を Node の型の取り除きで読むので、拡張子が要る）、型検査に入れると TS5097 で落ちる。
 
 `next.config.ts` の `headers()` が全ページにセキュリティヘッダ（`X-Content-Type-Options` · `Referrer-Policy` ·
 `X-Frame-Options: DENY` · `Content-Security-Policy: frame-ancestors 'none'` · `Permissions-Policy`）を付ける。

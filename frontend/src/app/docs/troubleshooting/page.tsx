@@ -5,11 +5,7 @@ import { DocArticle, DocSection } from "@/components/docs/DocArticle";
 import { DocFigure, DocJumpList, Ui } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
 import { TextLink } from "@/components/ui/TextLink";
-import {
-  CHROME_WEBSTORE_URL,
-  FEEDBACK_FORM_URL,
-  GITHUB_REPO_URL,
-} from "@/lib/links";
+import { CHROME_WEBSTORE_URL, FEEDBACK_FORM_URL, GITHUB_REPO_URL } from "@/lib/links";
 
 export const metadata: Metadata = docMetadata("troubleshooting");
 
@@ -54,14 +50,7 @@ const PROBLEMS = [
   },
   {
     id: "disconnected",
-    title: [
-      "「サーバーとの",
-      "通信が",
-      "終了」と",
-      "出た・",
-      "接続失敗に",
-      "なった",
-    ],
+    title: ["「サーバーとの", "通信が", "終了」と", "出た・", "接続失敗に", "なった"],
   },
   {
     id: "maintenance",
@@ -83,15 +72,7 @@ const PROBLEMS = [
   },
   {
     id: "announcements",
-    title: [
-      "閉じた",
-      "お知らせが",
-      "また",
-      "出る・",
-      "人によって",
-      "お知らせが",
-      "違う",
-    ],
+    title: ["閉じた", "お知らせが", "また", "出る・", "人によって", "お知らせが", "違う"],
   },
   { id: "contact", title: ["それでも", "解決しないとき"] },
 ] as const;
@@ -109,24 +90,15 @@ export default function TroubleshootingPage(): React.JSX.Element {
           <li>
             設定の <Ui>d-party の有効化</Ui>{" "}
             で、そのサービスがオフになっていると、ボタンもサイドバーも出ません（
-            <TextLink href={`${docPath("settings")}#enable`}>
-              d-party の有効化
-            </TextLink>
+            <TextLink href={`${docPath("settings")}#enable`}>d-party の有効化</TextLink>
             ）。オンにしたら、開いているプレイヤーを再読み込みしてください。
           </li>
           <li>
             サイドバーは、<Ui>パーティールームを作成</Ui>{" "}
             から開いたときと、招待リンクから参加したときだけ表示されます。dアニメストアのふつうの「視聴する」から開いたプレイヤーには出ません。DMM
-            TV では、再生ページの <Ui>パーティールームを作成</Ui>{" "}
-            を押すとその場で開きます（
-            <TextLink href={`${docPath("create-room")}#episode-buttons`}>
-              dアニメストア
-            </TextLink>
-            ・
-            <TextLink href={`${docPath("create-room")}#dmm-tv`}>
-              DMM TV
-            </TextLink>{" "}
-            のボタン）。
+            TV では、再生ページの <Ui>パーティールームを作成</Ui> を押すとその場で開きます（
+            <TextLink href={`${docPath("create-room")}#episode-buttons`}>dアニメストア</TextLink>・
+            <TextLink href={`${docPath("create-room")}#dmm-tv`}>DMM TV</TextLink> のボタン）。
           </li>
           <li>
             作品ページにボタンが出ていない場合は、拡張機能が有効になっているか、ブラウザの拡張機能の管理画面で確かめてください。PC
@@ -135,24 +107,17 @@ export default function TroubleshootingPage(): React.JSX.Element {
           <li>
             プレイヤーを全画面にしているとサイドバーは隠れます。全画面を終えてください。縮小してつまみだけになっている場合は、右端のつまみを押すと開きます。
           </li>
-          <li>
-            それでも出ない場合は、プレイヤーのタブを再読み込みしてください。
-          </li>
+          <li>それでも出ない場合は、プレイヤーのタブを再読み込みしてください。</li>
         </ul>
       </DocSection>
 
-      <DocSection
-        id="room-not-found"
-        title={["「ルームが", "見つかりませんでした」と", "出る"]}
-      >
+      <DocSection id="room-not-found" title={["「ルームが", "見つかりませんでした」と", "出る"]}>
         <p>
           招待リンクのルームがもう終わっているか、リンクが途中で切れています。ルームは、全員が退室して約
           1
           分たったとき、オーナーが削除したとき、自動削除がオンのルームでオーナーが退室したとき、作成から
           24 時間たったときに終わります（
-          <TextLink href={`${docPath("leave")}#end`}>
-            ルームが終わる条件
-          </TextLink>
+          <TextLink href={`${docPath("leave")}#end`}>ルームが終わる条件</TextLink>
           ）。リンクを最後までコピーできているか確かめ、だめなら新しいリンクを送ってもらってください。d-party
           のサーバーに障害が起きているときも同じ表示になります。
         </p>
@@ -195,9 +160,7 @@ export default function TroubleshootingPage(): React.JSX.Element {
           <li>
             拡張機能を入れられない人は、同じ画面の <Ui>タイマーを見る</Ui>{" "}
             で再生位置だけを見られます（dアニメストアのルームだけ。
-            <TextLink href={`${docPath("invite")}#timer`}>
-              タイマー画面
-            </TextLink>
+            <TextLink href={`${docPath("invite")}#timer`}>タイマー画面</TextLink>
             ）。
           </li>
         </ul>
@@ -220,21 +183,16 @@ export default function TroubleshootingPage(): React.JSX.Element {
         <p>
           招待リンクを開いたとき、設定の <Ui>d-party の有効化</Ui>{" "}
           でそのルームのサービス（dアニメストアか DMM
-          TV）をオフにしていると、プレイヤーへは移らずにこの案内が出ます。ツールバーの
-          d-party のアイコンから設定を開き、<Ui>DMM TV で有効にする</Ui> か{" "}
+          TV）をオフにしていると、プレイヤーへは移らずにこの案内が出ます。ツールバーの d-party
+          のアイコンから設定を開き、<Ui>DMM TV で有効にする</Ui> か{" "}
           <Ui>dアニメストアで有効にする</Ui> をオンにしてから、
           <Ui>もう一度開く</Ui> を押してください（
-          <TextLink href={`${docPath("settings")}#enable`}>
-            d-party の有効化
-          </TextLink>
+          <TextLink href={`${docPath("settings")}#enable`}>d-party の有効化</TextLink>
           ）。
         </p>
       </DocSection>
 
-      <DocSection
-        id="join-failed"
-        title={["「ルームに", "参加できませんでした」と", "出る"]}
-      >
+      <DocSection id="join-failed" title={["「ルームに", "参加できませんでした」と", "出る"]}>
         <p>
           プレイヤーを開いたあと、ルームに入ろうとした時点でルームが終わっていました（ルームが終わったあとにプレイヤーのタブを再読み込みしたときなど）。続けて「サーバーへの接続に失敗しました」も表示され、接続状態は赤い「接続失敗」になり、どちらも履歴に記録されます。新しい招待リンクをもらって開き直してください。
         </p>
@@ -256,22 +214,14 @@ export default function TroubleshootingPage(): React.JSX.Element {
         <p>
           同じ回線（同じ IP アドレス）から 1 時間に作れるルームは 30
           回までです（常設ルームへの読み込みも 1
-          回と数えます）。超えると、この案内が出てルームの作成画面に戻ります。しばらく（長くて
-          1
+          回と数えます）。超えると、この案内が出てルームの作成画面に戻ります。しばらく（長くて 1
           時間）たってから作成してください。古い版の拡張機能では、代わりに「サーバーへの接続に失敗しました」と出ます。
         </p>
       </DocSection>
 
       <DocSection
         id="disconnected"
-        title={[
-          "「サーバーとの",
-          "通信が",
-          "終了」と",
-          "出た・",
-          "接続失敗に",
-          "なった",
-        ]}
+        title={["「サーバーとの", "通信が", "終了」と", "出た・", "接続失敗に", "なった"]}
       >
         <p>
           ルームに入っている間にサーバーとの接続が切れました（ネットワークの切断、PC
@@ -289,19 +239,14 @@ export default function TroubleshootingPage(): React.JSX.Element {
         </ul>
       </DocSection>
 
-      <DocSection
-        id="maintenance"
-        title={["接続状態が", "「メンテナンス中」に", "なっている"]}
-      >
+      <DocSection id="maintenance" title={["接続状態が", "「メンテナンス中」に", "なっている"]}>
         <p>
           サイドバーを開いたときに d-party
           のサーバーへ接続できませんでした。サーバーのメンテナンスや障害、または自分のネットワークの問題が考えられます。しばらく待ってからプレイヤーを開き直してください。
         </p>
         <p>
           予定されたメンテナンスは、ポップアップやサイドバーに「重要」のお知らせとして前もって表示されることがあります（
-          <TextLink href={`${docPath("room")}#announcements`}>
-            運営からのお知らせ
-          </TextLink>
+          <TextLink href={`${docPath("room")}#announcements`}>運営からのお知らせ</TextLink>
           ）。
         </p>
       </DocSection>
@@ -330,12 +275,9 @@ export default function TroubleshootingPage(): React.JSX.Element {
             DMM TV
             のルームに招待リンクから参加した直後は、ブラウザの自動再生の制限のため音が出ないまま再生が始まることがあります。そのときは画面全体に「一度クリックしてください」の案内が出るので、それをクリックすると音が出て、ルームの再生状況に合わせ直されます（案内の上をクリックするので、プレイヤーは止まりません）。
           </li>
+          <li>読み込みが遅い（通信が不安定な）人がいると、その人だけ遅れることがあります。</li>
           <li>
-            読み込みが遅い（通信が不安定な）人がいると、その人だけ遅れることがあります。
-          </li>
-          <li>
-            人数が多いほど同期はずれやすくなります。動作を確かめているのは 10
-            人程度までです。
+            人数が多いほど同期はずれやすくなります。動作を確かめているのは 10 人程度までです。
           </li>
         </ul>
       </DocSection>
@@ -347,37 +289,28 @@ export default function TroubleshootingPage(): React.JSX.Element {
         <p>
           ルームが一方通行モードになっていて、オーナー以外は動画を操作できません。操作するとルームの再生状況に戻されます。設定はサイドバーの{" "}
           <Ui>操作</Ui> タブで確認でき、変えられるのはオーナーだけです（
-          <TextLink href={`${docPath("sync")}#one-way`}>
-            一方通行モード
-          </TextLink>
+          <TextLink href={`${docPath("sync")}#one-way`}>一方通行モード</TextLink>
           ）。
         </p>
       </DocSection>
 
-      <DocSection
-        id="no-reactions"
-        title={["リアクションが", "表示されない・", "送れない"]}
-      >
+      <DocSection id="no-reactions" title={["リアクションが", "表示されない・", "送れない"]}>
         <ul>
           <li>
-            ほかの人のリアクションが見えない：ポップアップの{" "}
-            <Ui>リアクションを表示</Ui> がオフになっていないか確かめてください。
+            ほかの人のリアクションが見えない：ポップアップの <Ui>リアクションを表示</Ui>{" "}
+            がオフになっていないか確かめてください。
           </li>
           <li>
             ボタンがない：ポップアップの <Ui>リアクションボタンを表示</Ui>{" "}
             がオフになっていないか確かめてください。ボタンは、ルームを作成・参加したプレイヤーにだけ表示されます。
           </li>
           <li>
-            自分の画面にしか出ない：ルームで <Ui>リアクションを禁止する</Ui>{" "}
-            がオンになっています。
+            自分の画面にしか出ない：ルームで <Ui>リアクションを禁止する</Ui> がオンになっています。
           </li>
         </ul>
       </DocSection>
 
-      <DocSection
-        id="name"
-        title={["名前が", "「ユーザー」の", "まま・", "変わらない"]}
-      >
+      <DocSection id="name" title={["名前が", "「ユーザー」の", "まま・", "変わらない"]}>
         <p>
           ポップアップで表示名を設定していないと「ユーザー」になります。表示名とアイコンはルームに入ったときに送られるので、入室中に変えたときは、一度退室して招待リンクから入り直すと反映されます。ただし、オーナーが入り直すとオーナーの権限はほかの参加者に移ります（
           <TextLink href={`${docPath("getting-started")}#profile`}>
@@ -389,45 +322,28 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection
         id="after-update"
-        title={[
-          "拡張機能を",
-          "更新したあと",
-          "動かない・",
-          "動きが",
-          "おかしい",
-        ]}
+        title={["拡張機能を", "更新したあと", "動かない・", "動きが", "おかしい"]}
       >
         <p>
           新しい権限が必要な更新（DMM TV への対応など）では、Chrome が d-party
           をいったん無効にし、権限を承認するまで動きません。Chrome
-          の右上のメニューか拡張機能の管理画面で、d-party
-          の新しい権限を承認して有効にしてください。
+          の右上のメニューか拡張機能の管理画面で、d-party の新しい権限を承認して有効にしてください。
         </p>
         <p>
-          拡張機能が更新・再読み込みされると、それより前から開いていた
-          dアニメストア・DMM TV
+          拡張機能が更新・再読み込みされると、それより前から開いていた dアニメストア・DMM TV
           のタブでは設定の読み込みなどがうまくいかないことがあります。そのタブを再読み込みしてください。
         </p>
       </DocSection>
 
       <DocSection
         id="announcements"
-        title={[
-          "閉じた",
-          "お知らせが",
-          "また",
-          "出る・",
-          "人によって",
-          "お知らせが",
-          "違う",
-        ]}
+        title={["閉じた", "お知らせが", "また", "出る・", "人によって", "お知らせが", "違う"]}
       >
         <ul>
           <li>
-            お知らせを閉じた記録は、そのブラウザの中にだけ残ります。別の PC
-            や別の Chrome
-            プロファイルでは、閉じたお知らせももう一度表示されます。そのブラウザで改めて{" "}
-            <Ui>×</Ui> を押してください。
+            お知らせを閉じた記録は、そのブラウザの中にだけ残ります。別の PC や別の Chrome
+            プロファイルでは、閉じたお知らせももう一度表示されます。そのブラウザで改めて <Ui>×</Ui>{" "}
+            を押してください。
           </li>
           <li>
             お知らせは拡張機能のバージョンに合わせて配信されるので、バージョンが違う人どうしでは、表示されるお知らせが違うことがあります。
@@ -437,17 +353,13 @@ export default function TroubleshootingPage(): React.JSX.Element {
 
       <DocSection id="contact" title={["それでも", "解決しないとき"]}>
         <p>
-          <TextLink href="/qa">Q&amp;A</TextLink>{" "}
-          もあわせてご覧ください。不具合の報告や要望は{" "}
+          <TextLink href="/qa">Q&amp;A</TextLink> もあわせてご覧ください。不具合の報告や要望は{" "}
           <TextLink href={FEEDBACK_FORM_URL}>ご意見フォーム</TextLink> か{" "}
-          <TextLink href={`${GITHUB_REPO_URL}/issues`}>
-            GitHub の Issue
-          </TextLink>{" "}
+          <TextLink href={`${GITHUB_REPO_URL}/issues`}>GitHub の Issue</TextLink>{" "}
           で受け付けています。ブラウザの種類、拡張機能のバージョン（ポップアップの下に表示）、表示されたメッセージを書いていただけると調べやすくなります。
         </p>
         <p>
-          取得している情報については{" "}
-          <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
+          取得している情報については <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
           をご覧ください。
         </p>
       </DocSection>

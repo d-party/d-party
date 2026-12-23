@@ -27,8 +27,7 @@ import { LobbySignal } from "./LobbySignal";
  * 文言の板は `aria-live` なので、ローディングから切り替わったときに読み上げられる。同じ位置に
  * `LobbyNotice` を 1 つだけ置いて、props で状態を替える（板の要素を作り直さない）。
  */
-type LobbyState =
-  "checking" | "supported" | "missing" | "outdated" | "disabled" | "notfound";
+type LobbyState = "checking" | "supported" | "missing" | "outdated" | "disabled" | "notfound";
 
 export type SignalState = Exclude<LobbyState, "checking">;
 
@@ -53,14 +52,7 @@ export type LobbyNoticeProps =
 export const ROOM_NOT_FOUND = {
   state: "notfound",
   title: phrases("ルームが", "見つかりませんでした"),
-  text: phrases(
-    "リンクが",
-    "正しいか、",
-    "ルームが",
-    "まだ",
-    "有効かを",
-    "ご確認ください。",
-  ),
+  text: phrases("リンクが", "正しいか、", "ルームが", "まだ", "有効かを", "ご確認ください。"),
 } as const satisfies LobbyNoticeProps;
 
 /** 拡張機能が使えないときの題（古い版 · 入っていない）。ロビーと確認ページで同じ。 */
@@ -82,11 +74,7 @@ export function extensionRequiredText(serviceName: string): React.ReactNode {
 }
 
 /** ロビーの舞台（ページの頭から下）。 */
-export function LobbyStage({
-  children,
-}: {
-  children: React.ReactNode;
-}): React.JSX.Element {
+export function LobbyStage({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <section className={cn("wrap", styles.lobby)} aria-label="ルームへの参加">
       {children}
@@ -116,11 +104,7 @@ export function LobbyNotice(props: LobbyNoticeProps): React.JSX.Element {
                 <p>{props.how}</p>
               </Callout>
             )}
-            {props.actions && (
-              <div className={cn("btn-row", styles.actions)}>
-                {props.actions}
-              </div>
-            )}
+            {props.actions && <div className={cn("btn-row", styles.actions)}>{props.actions}</div>}
           </div>
         )}
       </div>

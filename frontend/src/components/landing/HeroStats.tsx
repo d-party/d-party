@@ -5,12 +5,7 @@ import { Suspense, use } from "react";
 import { Skeleton } from "@d-party/ui";
 
 import { countUp } from "@/components/motion/countUp";
-import {
-  DownloadIcon,
-  EnterIcon,
-  HeartIcon,
-  RoomIcon,
-} from "@/components/ui/icons";
+import { DownloadIcon, EnterIcon, HeartIcon, RoomIcon } from "@/components/ui/icons";
 import type { HeroTotals } from "@/infrastructure/stats";
 import { formatCount } from "@/lib/format";
 import { INSTALL_COUNT } from "@/lib/site";
@@ -25,11 +20,7 @@ import styles from "./HeroStats.module.css";
  * - インストール数は `lib/site.ts` の固定値。
  * - 画面に入ると 0 から数え上がる（動きを減らす設定 · すでに見えているときは最初から最終の値）。
  */
-export function HeroStats({
-  totals,
-}: {
-  totals: Promise<HeroTotals | null>;
-}): React.JSX.Element {
+export function HeroStats({ totals }: { totals: Promise<HeroTotals | null> }): React.JSX.Element {
   return (
     <Suspense fallback={<Meters totals={undefined} />}>
       <LoadedMeters totals={totals} />
@@ -37,20 +28,12 @@ export function HeroStats({
   );
 }
 
-function LoadedMeters({
-  totals,
-}: {
-  totals: Promise<HeroTotals | null>;
-}): React.JSX.Element {
+function LoadedMeters({ totals }: { totals: Promise<HeroTotals | null> }): React.JSX.Element {
   return <Meters totals={use(totals)} />;
 }
 
 /** `totals` が `undefined` の間は読み込み中（スケルトン）、`null` は取れなかった。 */
-function Meters({
-  totals,
-}: {
-  totals: HeroTotals | null | undefined;
-}): React.JSX.Element {
+function Meters({ totals }: { totals: HeroTotals | null | undefined }): React.JSX.Element {
   const meters: {
     label: string;
     icon: React.ReactNode;
@@ -104,13 +87,7 @@ function Meters({
  * 画面に入ってから `wait` ミリ秒後に、0 から `value` まで数え上がる数字（`components/motion/countUp.ts`）。
  * 数えている途中の値は読み上げない（読み上げは最終の値の 1 つだけ）。
  */
-function CountUp({
-  value,
-  wait,
-}: {
-  value: number;
-  wait: number;
-}): React.JSX.Element {
+function CountUp({ value, wait }: { value: number; wait: number }): React.JSX.Element {
   return (
     <>
       <span

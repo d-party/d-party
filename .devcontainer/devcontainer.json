@@ -64,7 +64,10 @@
         "mtxr.sqltools-driver-pg",
         "Redis.redis-for-vscode",
         "lottiefiles.vscode-lottie",
-        "esbenp.prettier-vscode",
+        // lint（oxlint）と整形（oxfmt）。
+        "oxc.oxc-vscode",
+        // TypeScript 7（ネイティブの tsc）の言語サーバ。組み込みの TS 拡張は TS 7 を読めない。
+        "TypeScriptTeam.native-preview",
         "bradlc.vscode-tailwindcss"
       ],
       // 整形とインタプリタの設定は .vscode/settings.json にある。

@@ -7,9 +7,7 @@ import { withDismissed } from "@/domain/announcement";
 const KEY = "dismissedAnnouncementIds";
 
 function parse(value: unknown): number[] {
-  return Array.isArray(value)
-    ? value.filter((id): id is number => Number.isInteger(id))
-    : [];
+  return Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id)) : [];
 }
 
 export class ChromeDismissedAnnouncementsRepository {

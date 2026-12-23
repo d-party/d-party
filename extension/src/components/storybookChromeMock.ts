@@ -36,10 +36,7 @@ function storageArea(initial: Record<string, unknown>) {
       ),
     set: (items: Record<string, unknown>) => {
       const changes = Object.fromEntries(
-        Object.entries(items).map(([key, newValue]) => [
-          key,
-          { oldValue: store[key], newValue },
-        ]),
+        Object.entries(items).map(([key, newValue]) => [key, { oldValue: store[key], newValue }]),
       );
       Object.assign(store, items);
       listeners.forEach((listener) => listener(changes));
@@ -59,10 +56,8 @@ function storageArea(initial: Record<string, unknown>) {
       return Promise.resolve();
     },
     onChanged: {
-      addListener: (cb: (changes: Record<string, unknown>) => void) =>
-        listeners.add(cb),
-      removeListener: (cb: (changes: Record<string, unknown>) => void) =>
-        listeners.delete(cb),
+      addListener: (cb: (changes: Record<string, unknown>) => void) => listeners.add(cb),
+      removeListener: (cb: (changes: Record<string, unknown>) => void) => listeners.delete(cb),
     },
   };
 }

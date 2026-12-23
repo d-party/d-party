@@ -78,11 +78,7 @@ export default function DonatePage(): React.JSX.Element {
         lead="d-party は、個人の有志が開発・運営している無料のオープンソースプロジェクトです。広告も有料プランもありません。いただいた寄付は、サーバーの維持と開発を続けるために使わせていただきます。"
       />
 
-      <section
-        id="ways"
-        className={cn("wrap", styles.sec)}
-        aria-labelledby="ways-title"
-      >
+      <section id="ways" className={cn("wrap", styles.sec)} aria-labelledby="ways-title">
         <h2
           id="ways-title"
           className={cn(styles.grpTitle, "enter")}
@@ -90,17 +86,10 @@ export default function DonatePage(): React.JSX.Element {
         >
           寄付の方法
         </h2>
-        <Ways
-          sponsorsUrl={GITHUB_SPONSORS_URL}
-          wishlistUrl={AMAZON_WISHLIST_URL}
-        />
+        <Ways sponsorsUrl={GITHUB_SPONSORS_URL} wishlistUrl={AMAZON_WISHLIST_URL} />
       </section>
 
-      <section
-        id="free"
-        className={cn("wrap", styles.sec2)}
-        aria-labelledby="free-title"
-      >
+      <section id="free" className={cn("wrap", styles.sec2)} aria-labelledby="free-title">
         <Reveal>
           <h2 id="free-title" className={styles.grpTitle}>
             お金をかけない応援
@@ -115,19 +104,10 @@ export default function DonatePage(): React.JSX.Element {
                   <Icon aria-hidden="true" strokeWidth={1.9} />
                 </span>
                 <div className={styles.miniT}>
-                  <h3 className={cn("card-title", PHRASED_CLASS)}>
-                    {phrases(...title)}
-                  </h3>
+                  <h3 className={cn("card-title", PHRASED_CLASS)}>{phrases(...title)}</h3>
                 </div>
-                <span
-                  className={cn(styles.miniGo, !internal && styles.ext)}
-                  aria-hidden="true"
-                >
-                  {internal ? (
-                    <ArrowRight strokeWidth={2.2} />
-                  ) : (
-                    <ArrowUpRight strokeWidth={2.2} />
-                  )}
+                <span className={cn(styles.miniGo, !internal && styles.ext)} aria-hidden="true">
+                  {internal ? <ArrowRight strokeWidth={2.2} /> : <ArrowUpRight strokeWidth={2.2} />}
                 </span>
               </>
             );
@@ -139,12 +119,7 @@ export default function DonatePage(): React.JSX.Element {
                     {body}
                   </Link>
                 ) : (
-                  <a
-                    className={className}
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                  >
+                  <a className={className} href={href} target="_blank" rel="noreferrer noopener">
                     {body}
                   </a>
                 )}

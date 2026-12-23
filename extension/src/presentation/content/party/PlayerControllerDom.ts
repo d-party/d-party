@@ -13,8 +13,7 @@ const click = (selector: string): boolean => {
 
 /** 「作品名 - 話数 - サブタイトル」。プレイヤーの戻るボタン横の表示から読む。 */
 export function episodeTitle(): string {
-  const text = (cls: string) =>
-    document.getElementsByClassName(cls)[0]?.textContent ?? "";
+  const text = (cls: string) => document.getElementsByClassName(cls)[0]?.textContent ?? "";
   return `${text("backInfoTxt1")} - ${text("backInfoTxt2")} - ${text("backInfoTxt3")}`;
 }
 

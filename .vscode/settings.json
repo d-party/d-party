@@ -29,13 +29,16 @@
   "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" },
 
   // ── TypeScript (extension/ · frontend/) ───────────────────────────────────
+  // TypeScript 7 はネイティブの tsc で、VS Code 組み込みの TS 拡張が使う tsserver を持たない。
+  // 推奨拡張の TypeScriptTeam.native-preview が useTsgo で代わりに受け持つ。
   // pnpm は typescript をパッケージの node_modules にだけ置き、ルートの node_modules には無い。
   // 版はロックファイルで全パッケージ共通（d-party.code-workspace と同じ値）。
-  "js/ts.tsdk.path": "extension/node_modules/typescript/lib",
-  "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
-  "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
-  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
-  "eslint.workingDirectories": [{ "mode": "auto" }],
+  "js/ts.tsdk.path": "extension/node_modules/typescript",
+  "js/ts.experimental.useTsgo": true,
+  // lint は oxlint、整形は oxfmt。どちらも oxc.oxc-vscode が各パッケージの node_modules から見つける。
+  "[typescript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+  "[typescriptreact]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+  "[javascript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
 
   // ── Search / watch ────────────────────────────────────────────────────────
   // ビルド生成物とベンダーディレクトリを検索とファイル監視から外す。

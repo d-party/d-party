@@ -22,10 +22,7 @@ export function mountDmmPartyButton(opts: {
     if (!opts.shouldRun()) return;
     const row = findActionRow();
     if (!row) {
-      if (
-        reportedPath !== window.location.pathname &&
-        document.readyState === "complete"
-      ) {
+      if (reportedPath !== window.location.pathname && document.readyState === "complete") {
         reportedPath = window.location.pathname;
         console.debug(
           "[d-party] DMM TV: お気に入り / シェアの行が見つからないので「パーティールームを作成」を出せません",
@@ -87,11 +84,7 @@ function findActionRow(): HTMLElement | null {
 
 /** 診断用。ページにある aria-label 付きのボタンのラベル（先頭 30 個）。 */
 function actionLabels(): string[] {
-  return [
-    ...document.querySelectorAll(
-      'button[aria-label], [role="button"][aria-label]',
-    ),
-  ]
+  return [...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')]
     .map((el) => el.getAttribute("aria-label") ?? "")
     .filter(Boolean)
     .slice(0, 30);

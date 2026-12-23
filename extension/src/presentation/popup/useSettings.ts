@@ -9,10 +9,7 @@ const repo = new ChromeStorageSettingsRepository();
 /** `chrome.storage.sync`（正）の写し。ほかのコンテキストでの変更にも追従する。 */
 const settingsStore = createStorageStore(() => DEFAULT_SETTINGS, repo);
 
-export type UpdateSetting = <K extends keyof Settings>(
-  key: K,
-  value: Settings[K],
-) => Promise<void>;
+export type UpdateSetting = <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<void>;
 
 export interface UseSettings {
   /** Defaults until the first read resolves. */
@@ -33,9 +30,6 @@ const update: UpdateSetting = async (key, value) => {
 
 /** Mirrors `chrome.storage.sync` (the source of truth), including changes from other contexts. */
 export function useSettings(): UseSettings {
-  const settings = useSyncExternalStore(
-    settingsStore.subscribe,
-    settingsStore.getSnapshot,
-  );
+  const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
   return { settings, update };
 }
