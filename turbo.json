@@ -75,6 +75,10 @@
       "cache": false
     },
 
+    "format:check": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxfmtrc.jsonc"]
+    },
+
     "license:check": {
       "cache": false
     }

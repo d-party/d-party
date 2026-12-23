@@ -371,6 +371,7 @@ export default function PrivacyPage(): React.JSX.Element {
               className={styles.tPerm}
               headers={["権限", "用途"]}
               rows={[
+                // oxlint-disable react/jsx-key -- セルの値の配列。Table が各セルを <td key> で包んで描くので key は要らない
                 [<code>storage</code>, "上記 2.1 の設定情報をブラウザに保存するため"],
                 [
                   <code>scripting</code>,
@@ -400,6 +401,7 @@ export default function PrivacyPage(): React.JSX.Element {
                   </code>,
                   "今後の移行先のドメイン。移行後のロビーページでバージョン確認を行うため",
                 ],
+                // oxlint-enable react/jsx-key
               ]}
             />
             <p>

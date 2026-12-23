@@ -12,6 +12,7 @@
     "lint:fix": "turbo run lint:fix",
     "typecheck": "turbo run typecheck",
     "format": "turbo run format",
+    "format:check": "turbo run format:check",
     "api:generate": "turbo run api:generate",
     "license:check": "turbo run license:check"
   },

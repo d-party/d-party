@@ -121,10 +121,15 @@ DB は VS Code の SQLTools（接続は定義済み）、Redis は Redis for VS 
   ピンの版に差し替える。
 - `turbo.json` の `agentGuidance: false` を外さない。外すと turbo がこのファイルへ
   英語のブロックを書き足し続ける。
-- lint は oxlint、整形は oxfmt（ESLint · Prettier は使わない）。規則はルートの `oxlint.base.ts`
-  （以前の ESLint の推奨の組を 1 つずつ書いたもの）を、各パッケージの `oxlint.config.ts` が読む。整形は oxfmt の
-  既定のまま（幅 100 · package.json のキーの並べ替え）で、ルートの `.oxfmtrc.jsonc` には整形しないものだけを書く
-  （各パッケージで走らせても上へたどって読む）。CI は lint を見るが整形は見ない。`pnpm run format` で書き戻す。
+- lint は oxlint、整形は oxfmt（ESLint · Prettier は使わない）。どちらも既定のまま使い、前のツールに合わせる設定は
+  入れない。
+  - lint の規則は oxlint の既定（`correctness` のカテゴリ）に、react（frontend は nextjs も）のプラグインを足したもの。
+    既定ではどれも警告なので、`pnpm run lint` は `--deny-warnings` で警告でも落とす。共通の設定はルートの
+    `oxlint.base.ts`、層の境界（`no-restricted-imports`）は各パッケージの `oxlint.config.ts`。誤検出は、理由を書いた
+    `oxlint-disable` でその場だけ止める。
+  - 整形は oxfmt の既定（幅 100 · package.json のキーの並べ替え）。ルートの `.oxfmtrc.jsonc` には整形しないものだけを
+    書く（各パッケージで走らせても上へたどって読む）。
+  - CI は lint と整形（`pnpm run format:check`）を見る。整形で落ちたら `pnpm run format` で書き戻す。
 - `typecheck` · `lint` · `build` 系は `^transit` に依存させる。`transit` はスクリプトを持たない
   タスクで、依存する workspace パッケージ（`@d-party/ui`）のファイルを消費側のハッシュに入れる。
   外すと `packages/ui` だけを変えた PR で、frontend · 拡張機能の検査が CI のキャッシュヒットで素通りする。

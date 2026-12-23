@@ -16,8 +16,9 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "turbo.json"
-      # lint の共通の規則（各パッケージの oxlint.config.ts が読む）。
+      # lint の共通の規則（各パッケージの oxlint.config.ts が読む）と整形の設定。
       - "oxlint.base.ts"
+      - ".oxfmtrc.jsonc"
       - ".github/workflows/extension-ci.yml"
   pull_request:
     paths:
@@ -30,6 +31,7 @@ on:
       - "pnpm-workspace.yaml"
       - "turbo.json"
       - "oxlint.base.ts"
+      - ".oxfmtrc.jsonc"
       - ".github/workflows/extension-ci.yml"
   workflow_dispatch:
 
@@ -93,6 +95,9 @@ jobs:
 
       - name: Lint
         run: pnpm exec turbo run lint --filter=d-party-chrome-extension...
+
+      - name: Format check
+        run: pnpm exec turbo run format:check --filter=d-party-chrome-extension...
 
       # 再生の同期（SyncEngine · RoomSession）を、偽のサーバーと偽のプレイヤーで動かす。
       - name: Test
