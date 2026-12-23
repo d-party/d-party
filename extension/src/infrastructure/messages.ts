@@ -4,10 +4,7 @@
  */
 
 import type { Announcement } from "@/domain/announcement";
-import type {
-  CreateFixedRoomResult,
-  FixedRoomOption,
-} from "@/domain/fixedRooms";
+import type { CreateFixedRoomResult, FixedRoomOption } from "@/domain/fixedRooms";
 
 export interface HealthCheckRequest {
   type: "healthCheck";

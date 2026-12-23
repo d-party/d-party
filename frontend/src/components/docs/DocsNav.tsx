@@ -41,15 +41,10 @@ function ChapterList({
         </Link>
       </li>
       {DOC_CHAPTERS.map((chapter, i) => {
-        const no = (
-          <span className={cn(styles.dnNo, "num")}>{chapterNo(i)}</span>
-        );
+        const no = <span className={cn(styles.dnNo, "num")}>{chapterNo(i)}</span>;
         if (i !== current) {
           return (
-            <li
-              key={chapter.slug}
-              className={cn(styles.dnI, i < current && styles.isDone)}
-            >
+            <li key={chapter.slug} className={cn(styles.dnI, i < current && styles.isDone)}>
               <Link href={docPath(chapter.slug)}>
                 <span className={styles.dnSeg} aria-hidden="true">
                   <i
@@ -58,9 +53,7 @@ function ChapterList({
                   />
                 </span>
                 {no}
-                <span className={PHRASED_CLASS}>
-                  {phrases(...chapter.titlePhrases)}
-                </span>
+                <span className={PHRASED_CLASS}>{phrases(...chapter.titlePhrases)}</span>
               </Link>
             </li>
           );
@@ -77,21 +70,14 @@ function ChapterList({
             </span>
             <Link href={docPath(chapter.slug)} aria-current="page">
               {no}
-              <span className={PHRASED_CLASS}>
-                {phrases(...chapter.titlePhrases)}
-              </span>
+              <span className={PHRASED_CLASS}>{phrases(...chapter.titlePhrases)}</span>
             </Link>
             <ol className={styles.dnSub} aria-label="この章の節">
               {sections.map((section, j) => (
-                <li
-                  key={section.id}
-                  style={{ animationDelay: `${dropAt + 0.08 + j * 0.08}s` }}
-                >
+                <li key={section.id} style={{ animationDelay: `${dropAt + 0.08 + j * 0.08}s` }}>
                   <a href={`#${section.id}`} data-sec={section.id}>
                     {/* a は flex なので、区切りの <wbr> が項目に分かれないよう包む */}
-                    <span className={phrasedClass(section.title)}>
-                      {phrased(section.title)}
-                    </span>
+                    <span className={phrasedClass(section.title)}>{phrased(section.title)}</span>
                   </a>
                 </li>
               ))}
@@ -119,10 +105,7 @@ export function DocsNav({
   const chapter = DOC_CHAPTERS[current];
   return (
     <nav className={styles.dn} aria-label="利用マニュアルの目次">
-      <details
-        className={cn(styles.dnM, "enter")}
-        style={{ animationDelay: "0.05s" }}
-      >
+      <details className={cn(styles.dnM, "enter")} style={{ animationDelay: "0.05s" }}>
         <summary>
           <span className={styles.dnMRow}>
             <BookOpen className={styles.dnMBook} aria-hidden="true" />
@@ -141,10 +124,7 @@ export function DocsNav({
             {DOC_CHAPTERS.map((c, i) => (
               <i
                 key={c.slug}
-                className={cn(
-                  i < current && styles.isDone,
-                  i === current && styles.isCur,
-                )}
+                className={cn(i < current && styles.isDone, i === current && styles.isCur)}
               >
                 {i === current && <b data-read="x" />}
               </i>

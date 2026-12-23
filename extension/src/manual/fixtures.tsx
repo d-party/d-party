@@ -71,23 +71,17 @@ export const SAKURA_STORAGE = {
 export const MAINTENANCE_NOTICE: Announcement = {
   id: 101,
   level: "warning",
-  message:
-    "12月3日（木）2:00〜6:00 はメンテナンスのため同時視聴を利用できません",
+  message: "12月3日（木）2:00〜6:00 はメンテナンスのため同時視聴を利用できません",
 };
 export const CONGESTION_NOTICE: Announcement = {
   id: 102,
   level: "info",
   message: "年末年始は混雑のため、つながりにくくなることがあります",
 };
-export const MANUAL_ANNOUNCEMENTS: Announcement[] = [
-  MAINTENANCE_NOTICE,
-  CONGESTION_NOTICE,
-];
+export const MANUAL_ANNOUNCEMENTS: Announcement[] = [MAINTENANCE_NOTICE, CONGESTION_NOTICE];
 
 /** `announcements` をすぐ返す `load`（何も渡さなければアナウンスなし）。 */
-export function announcementsOf(
-  ...announcements: Announcement[]
-): () => Promise<Announcement[]> {
+export function announcementsOf(...announcements: Announcement[]): () => Promise<Announcement[]> {
   return () => Promise.resolve(announcements);
 }
 
@@ -202,34 +196,14 @@ export function NightCafeArt({
       />
       {/* 喫茶店 */}
       <g transform="translate(980 470)">
-        <circle
-          cx="120"
-          cy="150"
-          r="190"
-          fill={`url(#${id}-glow)`}
-          opacity="0.35"
-        />
+        <circle cx="120" cy="150" r="190" fill={`url(#${id}-glow)`} opacity="0.35" />
         <rect x="0" y="90" width="250" height="170" fill="#2b2140" />
         <polygon points="-20,95 125,10 270,95" fill="#3d2b52" />
         <rect x="170" y="20" width="26" height="50" fill="#2b2140" />
         <rect x="24" y="130" width="62" height="52" rx="4" fill="#ffcf7a" />
         <rect x="164" y="130" width="62" height="52" rx="4" fill="#ffcf7a" />
-        <line
-          x1="55"
-          y1="130"
-          x2="55"
-          y2="182"
-          stroke="#2b2140"
-          strokeWidth="4"
-        />
-        <line
-          x1="195"
-          y1="130"
-          x2="195"
-          y2="182"
-          stroke="#2b2140"
-          strokeWidth="4"
-        />
+        <line x1="55" y1="130" x2="55" y2="182" stroke="#2b2140" strokeWidth="4" />
+        <line x1="195" y1="130" x2="195" y2="182" stroke="#2b2140" strokeWidth="4" />
         <rect x="102" y="170" width="46" height="90" rx="4" fill="#5a3b2a" />
         <circle cx="139" cy="218" r="3" fill="#ffcf7a" />
         <rect x="70" y="100" width="110" height="24" rx="4" fill="#1a1428" />

@@ -2,13 +2,7 @@ import type { Metadata } from "next";
 
 import { docPath } from "@/components/docs/chapters";
 import { DocArticle, DocSection } from "@/components/docs/DocArticle";
-import {
-  DefinitionList,
-  DocFigure,
-  Step,
-  Steps,
-  Ui,
-} from "@/components/docs/DocsContent";
+import { DefinitionList, DocFigure, Step, Steps, Ui } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
 import { Callout } from "@/components/ui/Callout";
 import { TextLink } from "@/components/ui/TextLink";
@@ -65,10 +59,7 @@ export default function LeavePage(): React.JSX.Element {
         </p>
       </DocSection>
 
-      <DocSection
-        id="delete"
-        title={["ルームを", "削除する", "（オーナーのみ）"]}
-      >
+      <DocSection id="delete" title={["ルームを", "削除する", "（オーナーのみ）"]}>
         <p>
           オーナーは <Ui>操作</Ui> タブの <Ui>ルームを削除（長押し）</Ui>{" "}
           でルームを終わらせられます。誤操作を防ぐため、ボタンを 2
@@ -126,8 +117,7 @@ export default function LeavePage(): React.JSX.Element {
           ルームを閉じたあとのデータの扱いは{" "}
           <TextLink href="/privacy">プライバシーポリシー</TextLink>{" "}
           の「データの保存期間」に書いています。困ったときは{" "}
-          <TextLink href={docPath("troubleshooting")}>困ったときは</TextLink>{" "}
-          へ。
+          <TextLink href={docPath("troubleshooting")}>困ったときは</TextLink> へ。
         </p>
       </DocSection>
     </DocArticle>

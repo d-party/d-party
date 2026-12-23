@@ -23,14 +23,10 @@ export default function CreateRoomPage(): React.JSX.Element {
       slug="create-room"
       lead="一緒に見る作品と話数を決めたら、ルーム（パーティールーム）を作ります。ルームを作った人がそのルームのオーナー（ホスト）になります。"
     >
-      <DocSection
-        id="episode-buttons"
-        title={["作品ページの", "ボタン", "（dアニメストア）"]}
-      >
+      <DocSection id="episode-buttons" title={["作品ページの", "ボタン", "（dアニメストア）"]}>
         <p>
           d-party を入れた状態で
-          dアニメストアの作品ページ（話数の一覧が並ぶページ）を開くと、各話のカードの右下に
-          2
+          dアニメストアの作品ページ（話数の一覧が並ぶページ）を開くと、各話のカードの右下に 2
           つのボタンが追加されます。マウスを乗せるとボタンの名前が表示されます。
         </p>
         <DocFigure
@@ -57,10 +53,7 @@ export default function CreateRoomPage(): React.JSX.Element {
         />
       </DocSection>
 
-      <DocSection
-        id="dmm-tv"
-        title={["作品ページの", "ボタン", "（DMM\u00a0TV）"]}
-      >
+      <DocSection id="dmm-tv" title={["作品ページの", "ボタン", "（DMM\u00a0TV）"]}>
         <p>
           DMM TV
           では、作品ページ（作品の詳細とエピソードの一覧が並ぶページ）の、お気に入りやシェアのボタンが並ぶ行に{" "}
@@ -78,13 +71,12 @@ export default function CreateRoomPage(): React.JSX.Element {
             再生ページの同じ行にも同じボタンがあります。ふだんの再生ボタンで見始めたあとでも、押すとその場でルーム作成用のサイドバーが開きます。退室したあとにルームを作り直すときも、このボタンを使います。
           </li>
           <li>
-            dアニメストアの「別タブで再生」にあたるボタンはありません。ひとりで見るときは
-            DMM TV のふだんの再生ボタンを使います。
+            dアニメストアの「別タブで再生」にあたるボタンはありません。ひとりで見るときは DMM TV
+            のふだんの再生ボタンを使います。
           </li>
         </ul>
         <p>
-          ここから先の手順（サイドバーでルームを作る・詳細設定・招待）は
-          dアニメストアと同じです。
+          ここから先の手順（サイドバーでルームを作る・詳細設定・招待）は dアニメストアと同じです。
         </p>
       </DocSection>
 
@@ -98,10 +90,9 @@ export default function CreateRoomPage(): React.JSX.Element {
             }
           >
             <p>
-              プレイヤーが開き（dアニメストアは新しいタブ、DMM TV
-              は同じタブ）、右側に d-party
-              のサイドバーが表示されます。dアニメストアでは動画は一時停止した状態で、DMM
-              TV ではふだんどおり再生が始まった状態で開きます。
+              プレイヤーが開き（dアニメストアは新しいタブ、DMM TV は同じタブ）、右側に d-party
+              のサイドバーが表示されます。dアニメストアでは動画は一時停止した状態で、DMM TV
+              ではふだんどおり再生が始まった状態で開きます。
             </p>
           </Step>
           <Step title="必要なら詳細設定を選ぶ">
@@ -173,9 +164,7 @@ export default function CreateRoomPage(): React.JSX.Element {
               description: (
                 <>
                   オーナーが退室すると、その時点でルームを削除し、全員が退室になります。プレイヤーのタブを閉じたり再読み込みしたりするのも退室に含まれます。オフのときは、オーナーが抜けると残っている参加者のうちいちばん早く入室した人にホスト権限が引き継がれ、ルームは続きます（
-                  <TextLink href={docPath("leave")}>
-                    退室とルームの終了
-                  </TextLink>
+                  <TextLink href={docPath("leave")}>退室とルームの終了</TextLink>
                   ）。
                 </>
               ),
@@ -194,14 +183,11 @@ export default function CreateRoomPage(): React.JSX.Element {
           <li>
             サイドバーが出るのは、<Ui>パーティールームを作成</Ui>{" "}
             から開いたときと、招待リンクから参加したときだけです。dアニメストアのふつうの「視聴する」や「別タブで再生」から開いたプレイヤーには表示されません。DMM
-            TV では、再生ページの <Ui>パーティールームを作成</Ui>{" "}
-            を押すとその場で開きます。
+            TV では、再生ページの <Ui>パーティールームを作成</Ui> を押すとその場で開きます。
           </li>
           <li>
             ルームを作ったあとに次の話へ進むと、参加者全員のプレイヤーも次の話へ移ります（
-            <TextLink href={`${docPath("sync")}#synced`}>
-              同期される操作
-            </TextLink>
+            <TextLink href={`${docPath("sync")}#synced`}>同期される操作</TextLink>
             ）。話ごとにルームを作り直す必要はありません。DMM TV
             のルームでも、誰かが「次のエピソード」やエピソード選択で話を移ると、ほかの参加者も同じ話へ移ります（一方通行モードではオーナーだけが移せます）。
           </li>

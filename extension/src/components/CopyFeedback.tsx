@@ -33,13 +33,7 @@ export function CopiedLabel({
   ...props
 }: React.ComponentProps<"span">): React.JSX.Element {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap",
-        className,
-      )}
-      {...props}
-    >
+    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap", className)} {...props}>
       <CircleCheck className="size-3.5 shrink-0" aria-hidden />
       コピーしました
     </span>
@@ -50,11 +44,7 @@ export function CopiedLabel({
  * 読み上げ用。コピーできたら「コピーしました」を伝える（見た目は `CopiedLabel` が出す。
  * ボタンの名前を変えても読み上げられないことがあるので、ライブリージョンで伝える）。
  */
-export function CopiedAnnouncement({
-  copied,
-}: {
-  copied: boolean;
-}): React.JSX.Element {
+export function CopiedAnnouncement({ copied }: { copied: boolean }): React.JSX.Element {
   return (
     <span role="status" className="sr-only">
       {copied ? "コピーしました" : ""}

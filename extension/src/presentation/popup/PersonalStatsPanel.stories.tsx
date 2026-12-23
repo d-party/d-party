@@ -85,8 +85,7 @@ export const BeforeEffects: Story = {
   decorators: [
     withStorage(
       {
-        [PERSONAL_STATS_STORAGE_KEY]:
-          statsToStorage(populated)[PERSONAL_STATS_STORAGE_KEY],
+        [PERSONAL_STATS_STORAGE_KEY]: statsToStorage(populated)[PERSONAL_STATS_STORAGE_KEY],
       },
       { page: true },
     ),

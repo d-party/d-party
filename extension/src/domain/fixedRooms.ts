@@ -113,9 +113,7 @@ export function forgetVisit(
  * 一覧に出す順。最後に使った順（覚えていなければ後ろ）で、同じならオーナーのものを先に、
  * それも同じなら名前の順。ロビーから作品を選びに来た人は、そのロビーの常設ルームが先頭に来る。
  */
-export function orderFixedRooms(
-  options: readonly FixedRoomOption[],
-): FixedRoomOption[] {
+export function orderFixedRooms(options: readonly FixedRoomOption[]): FixedRoomOption[] {
   return [...options].sort(
     (a, b) =>
       b.visitedAt - a.visitedAt ||

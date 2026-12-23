@@ -148,16 +148,8 @@
   border-radius: 1.4cqw;
   overflow: hidden;
   background:
-    radial-gradient(
-      28% 46% at 72% 36%,
-      rgb(255 208 150 / 72%),
-      rgb(255 208 150 / 0%) 72%
-    ),
-    radial-gradient(
-      58% 70% at 12% 96%,
-      rgb(127 200 248 / 30%),
-      rgb(127 200 248 / 0%) 70%
-    ),
+    radial-gradient(28% 46% at 72% 36%, rgb(255 208 150 / 72%), rgb(255 208 150 / 0%) 72%),
+    radial-gradient(58% 70% at 12% 96%, rgb(127 200 248 / 30%), rgb(127 200 248 / 0%) 70%),
     linear-gradient(160deg, #1b1e46 0%, #3b2a68 42%, #7e3762 72%, #bd6a4c 100%);
 }
 .view::before {

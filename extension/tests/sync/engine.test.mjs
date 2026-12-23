@@ -10,12 +10,7 @@ import { SyncEngine } from "@/application/SyncEngine";
 
 const SERVER_OFFSET = 50_000;
 
-function setup({
-  player = {},
-  settle = false,
-  target = {},
-  start = true,
-} = {}) {
+function setup({ player = {}, settle = false, target = {}, start = true } = {}) {
   const ctx = {
     now: 1000,
     video: {
@@ -336,8 +331,7 @@ test("利用者の操作と分からない変化は、続けて 8 回までし�
   for (let i = 0; i < 12; i += 1) {
     ctx.video.paused = !ctx.video.paused;
     ctx.engine.playerEvent(ctx.video.paused ? "pause" : "playing");
-    if (ctx.sent.length > i)
-      ctx.ackLast("applied", { paused: ctx.video.paused });
+    if (ctx.sent.length > i) ctx.ackLast("applied", { paused: ctx.video.paused });
     // 送れなかった変化は、エンジンが手元を基準へ戻す。ここではプレイヤーがそれに従う。
     for (const command of ctx.commands.splice(0)) {
       if (command === "play") ctx.video.paused = false;
@@ -592,12 +586,7 @@ test("自分の操作の結果を待つ間は、届いた状態を当てない",
   assert.deepEqual(ctx.commands, []);
 
   // サーバーは両方を当て終えた状態を返す。
-  ctx.engine.ack(
-    "op1",
-    "applied",
-    "",
-    ctx.state({ rev: 3, time: 700, paused: true }),
-  );
+  ctx.engine.ack("op1", "applied", "", ctx.state({ rev: 3, time: 700, paused: true }));
   assert.deepEqual(ctx.commands, ["seek:700.0"]);
 });
 
@@ -724,10 +713,7 @@ test("シークが遅くて追い付けない端末は、10 秒ごとにシー�
 
   // 30 秒の上限なら 5 分で 12 回ほど。10 秒の上限のままだと 30 回近くになる。
   assert.ok(seeks <= 14, `seek ${seeks} 回`);
-  assert.ok(
-    expected() - ctx.video.time > 0.5,
-    "追い付けない端末という前提が崩れている",
-  );
+  assert.ok(expected() - ctx.video.time > 0.5, "追い付けない端末という前提が崩れている");
   assert.deepEqual(ctx.kinds(), []);
 });
 
@@ -785,8 +771,7 @@ test("先へシークしすぎたら、次のシークでは見込みを減ら�
   const seekTo = () => Number(ctx.commands.at(-1).split(":")[1]);
   const expected = () => 100 + (ctx.now - 1000) / 1000;
   const seekUntil = async (count) => {
-    while (ctx.commands.length < count && ctx.now < 60_000)
-      await ctx.advance(250);
+    while (ctx.commands.length < count && ctx.now < 60_000) await ctx.advance(250);
     assert.equal(ctx.commands.length, count);
   };
 
@@ -803,10 +788,7 @@ test("先へシークしすぎたら、次のシークでは見込みを減ら�
 
   // 3 回目: 見込みは 1.5 秒と 0 秒の間。
   await seekUntil(3);
-  assert.ok(
-    Math.abs(seekTo() - (expected() + 0.75)) < 0.3,
-    ctx.commands.at(-1),
-  );
+  assert.ok(Math.abs(seekTo() - (expected() + 0.75)) < 0.3, ctx.commands.at(-1));
 });
 
 test("別のシークが挟まった結果からは、シークにかかる時間を学ばない", async () => {
@@ -1071,12 +1053,7 @@ test("自分の loaded でルームが移ったら、待つ間に進んだ分を
   ctx.video.time = 300;
   ctx.video.paused = false;
 
-  ctx.engine.ack(
-    "op1",
-    "applied",
-    "",
-    ctx.state({ rev: 2, part_id: "2", time: 0, paused: true }),
-  );
+  ctx.engine.ack("op1", "applied", "", ctx.state({ rev: 2, part_id: "2", time: 0, paused: true }));
 
   assert.deepEqual(ctx.kinds(), ["loaded", "playing", "seek"]);
   assert.equal(ctx.engine.steady, false);
@@ -1111,12 +1088,7 @@ test("先に誰かが同じ話へ移していたら、合わせる側になる",
   ctx.video.time = 300;
   ctx.video.paused = false;
 
-  ctx.engine.ack(
-    "op1",
-    "noop",
-    "",
-    ctx.state({ rev: 2, part_id: "2", time: 12, paused: false }),
-  );
+  ctx.engine.ack("op1", "noop", "", ctx.state({ rev: 2, part_id: "2", time: 12, paused: false }));
   await ctx.advance(1000);
 
   assert.deepEqual(ctx.kinds(), ["loaded"]);
@@ -1128,12 +1100,7 @@ test("ルームが別の話へ行っていたら、自分の loaded は通らず
   ctx.router = true;
   await switchEpisode(ctx, "5");
 
-  ctx.engine.ack(
-    "op1",
-    "rejected",
-    "part_mismatch",
-    ctx.state({ rev: 2, part_id: "2", time: 12 }),
-  );
+  ctx.engine.ack("op1", "rejected", "part_mismatch", ctx.state({ rev: 2, part_id: "2", time: 12 }));
   await ctx.advance(500);
 
   assert.deepEqual(

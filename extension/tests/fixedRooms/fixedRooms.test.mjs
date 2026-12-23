@@ -55,15 +55,15 @@ test("入り直した常設ルームは先頭に移り、数の上限を超え�
 test("見ている人がいるときだけ、視聴中として出す", () => {
   const bookmark = { title: "月面喫茶 第1話", service: "dmm-tv" };
 
-  assert.deepEqual(
-    describeFixedRoom(option({ state: "live", members: 2, bookmark })),
-    { text: "2人が視聴中：月面喫茶 第1話", watching: true },
-  );
+  assert.deepEqual(describeFixedRoom(option({ state: "live", members: 2, bookmark })), {
+    text: "2人が視聴中：月面喫茶 第1話",
+    watching: true,
+  });
   // 「続きから」で始まったばかりの集まりは、続いていてもまだ誰もいない。
-  assert.deepEqual(
-    describeFixedRoom(option({ state: "live", members: 0, bookmark })),
-    { text: "まだ誰もいません：月面喫茶 第1話", watching: false },
-  );
+  assert.deepEqual(describeFixedRoom(option({ state: "live", members: 0, bookmark })), {
+    text: "まだ誰もいません：月面喫茶 第1話",
+    watching: false,
+  });
   assert.deepEqual(describeFixedRoom(option({ state: "idle", bookmark })), {
     text: "前回：月面喫茶 第1話",
     watching: false,

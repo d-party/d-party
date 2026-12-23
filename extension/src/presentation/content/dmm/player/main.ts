@@ -4,19 +4,13 @@ import type { FixedRoomOption } from "@/domain/fixedRooms";
 import { ReactNotifier } from "@/presentation/content/party/react/ReactNotifier";
 import { chromeStatsRecorder } from "@/infrastructure/storage/ChromePersonalStatsRepository";
 import { DMM_WEBSOCKET_ENDPOINT, roomUrl } from "@/infrastructure/env";
-import type {
-  SpaNavigateRequest,
-  SpaNavigateResponse,
-} from "@/infrastructure/messages";
+import type { SpaNavigateRequest, SpaNavigateResponse } from "@/infrastructure/messages";
 import { loadTargetFor } from "@/infrastructure/api/fixedRooms";
 import { PartyWebSocketClient } from "@/infrastructure/ws/PartyWebSocketClient";
 
 import { moveToRoom } from "../../dom/joinUrl";
 import { getParam, partyModeFromUrl } from "../../dom/utils";
-import {
-  contentSettings,
-  contentSettingsProvider,
-} from "../../party/contentSettings";
+import { contentSettings, contentSettingsProvider } from "../../party/contentSettings";
 import { mountDmmPartyButton } from "../../dom/dmmPartyButton";
 import { mountSidebar } from "../../party/react/mountSidebar";
 import { mountPlayerControls } from "../../party/react/PlayerControls";
@@ -55,9 +49,7 @@ const SELECTORS = {
 const CONTROLS_HOST_ID = "d-party-player-controls";
 
 const getPlayerContainer = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>(SELECTORS.player) ??
-  findDmmVideo()?.parentElement ??
-  null;
+  document.querySelector<HTMLElement>(SELECTORS.player) ?? findDmmVideo()?.parentElement ?? null;
 
 const reactions = new ReactionViewReact(getPlayerContainer);
 const effects = new EffectViewCanvas(reactions, getPlayerContainer);

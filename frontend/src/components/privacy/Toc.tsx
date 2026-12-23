@@ -48,14 +48,9 @@ export function Toc({ items }: { items: TocItem[] }): React.JSX.Element {
         // 狭い画面では枠ごと隠れている（高さが 0）。
         if (!link || !box.offsetHeight) return;
         const y = link.offsetTop + link.offsetHeight / 2;
-        const fill = Math.min(
-          1,
-          Math.max(0, (y - 6) / Math.max(1, box.offsetHeight - 12)),
-        );
+        const fill = Math.min(1, Math.max(0, (y - 6) / Math.max(1, box.offsetHeight - 12)));
         setMark((prev) =>
-          prev.cur === cur && prev.y === y && prev.fill === fill
-            ? prev
-            : { cur, y, fill },
+          prev.cur === cur && prev.y === y && prev.fill === fill ? prev : { cur, y, fill },
         );
         // 画面が低くて目次が中でスクロールするときは、いまの行を見える所へ寄せる。
         const nav = box.parentElement;
@@ -121,9 +116,7 @@ export function Toc({ items }: { items: TocItem[] }): React.JSX.Element {
             className={styles.dot}
             aria-hidden="true"
             style={
-              y === null
-                ? undefined
-                : { opacity: 1, transform: `translateY(${y.toFixed(1)}px)` }
+              y === null ? undefined : { opacity: 1, transform: `translateY(${y.toFixed(1)}px)` }
             }
           />
           <ol className={styles.tocList}>
@@ -148,11 +141,7 @@ export function Toc({ items }: { items: TocItem[] }): React.JSX.Element {
           <summary>
             <List aria-hidden="true" strokeWidth={2} />
             目次
-            <ChevronDown
-              className={styles.chev}
-              aria-hidden="true"
-              strokeWidth={2.2}
-            />
+            <ChevronDown className={styles.chev} aria-hidden="true" strokeWidth={2.2} />
           </summary>
           <ol>
             {items.map(({ id, title }, i) => (

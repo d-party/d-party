@@ -3,12 +3,7 @@ import { FastForward, Gauge, SkipForward } from "lucide-react";
 
 import { docPath } from "@/components/docs/chapters";
 import { DocArticle, DocSection } from "@/components/docs/DocArticle";
-import {
-  DefinitionList,
-  DocFigure,
-  Kbd,
-  Ui,
-} from "@/components/docs/DocsContent";
+import { DefinitionList, DocFigure, Kbd, Ui } from "@/components/docs/DocsContent";
 import { docMetadata } from "@/components/docs/metadata";
 import { Callout } from "@/components/ui/Callout";
 import { LineIcon } from "@/components/ui/icons";
@@ -46,8 +41,7 @@ export default function SyncPage(): React.JSX.Element {
           </li>
           <li>
             拡張機能は 0.25
-            秒ごとに、自分のプレイヤーとルームの再生状況を見比べます。ずれていれば、再生
-            /
+            秒ごとに、自分のプレイヤーとルームの再生状況を見比べます。ずれていれば、再生 /
             一時停止・速度・再生位置を自動で合わせ直します。ボタンを押す必要はありません。
           </li>
           <li>
@@ -90,9 +84,8 @@ export default function SyncPage(): React.JSX.Element {
               term: "再生 / 一時停止",
               description: (
                 <>
-                  画面のクリックや再生ボタン、キーボードの <Kbd>Space</Kbd>・
-                  <Kbd>Enter</Kbd>・<Kbd>K</Kbd>{" "}
-                  など、どの方法で操作しても同期されます。
+                  画面のクリックや再生ボタン、キーボードの <Kbd>Space</Kbd>・<Kbd>Enter</Kbd>・
+                  <Kbd>K</Kbd> など、どの方法で操作しても同期されます。
                 </>
               ),
             },
@@ -121,8 +114,7 @@ export default function SyncPage(): React.JSX.Element {
           ]}
         />
         <p>
-          キーボードの割り当ては dアニメストアのプレイヤーのものです。DMM TV
-          でも、再生 /
+          キーボードの割り当ては dアニメストアのプレイヤーのものです。DMM TV でも、再生 /
           一時停止・シーク・再生速度は、どの方法で操作しても同期されます。
         </p>
         <p>
@@ -147,10 +139,7 @@ export default function SyncPage(): React.JSX.Element {
         <ul>
           <li>
             ルームの詳細設定の変更（
-            <TextLink href={`${docPath("create-room")}#settings`}>
-              詳細設定
-            </TextLink>
-            ）
+            <TextLink href={`${docPath("create-room")}#settings`}>詳細設定</TextLink>）
           </li>
           <li>
             一方通行モードのルームでの動画の操作（
@@ -158,10 +147,7 @@ export default function SyncPage(): React.JSX.Element {
           </li>
           <li>
             ルームの削除（
-            <TextLink href={`${docPath("leave")}#delete`}>
-              ルームを削除する
-            </TextLink>
-            ）
+            <TextLink href={`${docPath("leave")}#delete`}>ルームを削除する</TextLink>）
           </li>
         </ul>
         <p>

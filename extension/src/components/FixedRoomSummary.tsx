@@ -1,11 +1,7 @@
 import { Lock } from "lucide-react";
 
 import { RoomIconTile } from "@/components/RoomIconTile";
-import {
-  type FixedRoomOption,
-  canLoad,
-  describeFixedRoom,
-} from "@/domain/fixedRooms";
+import { type FixedRoomOption, canLoad, describeFixedRoom } from "@/domain/fixedRooms";
 import { cn } from "@d-party/ui";
 
 /**
@@ -57,14 +53,10 @@ export function FixedRoomSummary({
             aria-hidden
             className={cn(
               "size-1.5 shrink-0 rounded-full",
-              watching && !refused
-                ? "bg-emerald-500"
-                : "bg-muted-foreground/60",
+              watching && !refused ? "bg-emerald-500" : "bg-muted-foreground/60",
             )}
           />
-          <span className="truncate">
-            {refused ? "オーナーだけが読み込めます" : text}
-          </span>
+          <span className="truncate">{refused ? "オーナーだけが読み込めます" : text}</span>
         </span>
       </span>
     </span>

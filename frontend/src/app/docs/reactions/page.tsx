@@ -76,8 +76,7 @@ export default function ReactionsPage(): React.JSX.Element {
               term: "追加したリアクション",
               description: (
                 <>
-                  ポップアップで追加したエクストラリアクションが、標準の 5
-                  つの右に並びます（
+                  ポップアップで追加したエクストラリアクションが、標準の 5 つの右に並びます（
                   <TextLink href="#extra">リアクションを追加する</TextLink>）。
                 </>
               ),
@@ -94,9 +93,8 @@ export default function ReactionsPage(): React.JSX.Element {
 
       <DocSection id="display" title={["表示方法を", "選ぶ"]}>
         <p>
-          リアクションの見え方は 3 種類から選べます。ポップアップの{" "}
-          <Ui>設定</Ui> → <Ui>同時視聴設定</Ui> →{" "}
-          <Ui>リアクションの表示方法</Ui>{" "}
+          リアクションの見え方は 3 種類から選べます。ポップアップの <Ui>設定</Ui> →{" "}
+          <Ui>同時視聴設定</Ui> → <Ui>リアクションの表示方法</Ui>{" "}
           で変更します。表示方法は自分の画面だけの設定で、ほかの人の画面はそれぞれの設定で表示されます。
         </p>
         <DocSubheading>通常表示（既定）</DocSubheading>
@@ -127,8 +125,7 @@ export default function ReactionsPage(): React.JSX.Element {
         title={["リアクションを", "追加する", "（エクストラ", "リアクション）"]}
       >
         <p>
-          標準の 5 つのほかに、約 200
-          種類のエクストラリアクションから好きなものを追加できます。
+          標準の 5 つのほかに、約 200 種類のエクストラリアクションから好きなものを追加できます。
         </p>
         <Steps>
           <Step
@@ -139,8 +136,8 @@ export default function ReactionsPage(): React.JSX.Element {
             }
           >
             <p>
-              ツールバーの d-party のアイコンを押し、上に並ぶタブから{" "}
-              <Ui>リアクション</Ui> を選びます。
+              ツールバーの d-party のアイコンを押し、上に並ぶタブから <Ui>リアクション</Ui>{" "}
+              を選びます。
             </p>
           </Step>
           <Step
@@ -182,23 +179,19 @@ export default function ReactionsPage(): React.JSX.Element {
           items={[
             {
               term: "花火",
-              description:
-                "連発のあと、中央の大玉と周りの小さな花火で締めます。",
+              description: "連発のあと、中央の大玉と周りの小さな花火で締めます。",
             },
             {
               term: "大拍手",
-              description:
-                "中央に大きな拍手が出て、下から拍手が湧き上がります。",
+              description: "中央に大きな拍手が出て、下から拍手が湧き上がります。",
             },
             {
               term: "パーティー",
-              description:
-                "ミラーボールとライトで、画面をパーティールームにします。",
+              description: "ミラーボールとライトで、画面をパーティールームにします。",
             },
             {
               term: "クラッカー",
-              description:
-                "左右の下からクラッカーが弾け、紙吹雪と紙テープが飛び出します。",
+              description: "左右の下からクラッカーが弾け、紙吹雪と紙テープが飛び出します。",
             },
             {
               term: "ミサイル",
@@ -208,8 +201,8 @@ export default function ReactionsPage(): React.JSX.Element {
         />
         <Callout kind="note" title="続けては送れません">
           <p>
-            エフェクトを送ると、杖のボタンのまわりに輪が出ます。輪が消えるまでの
-            5 秒ほどは、次のエフェクトを送れません。
+            エフェクトを送ると、杖のボタンのまわりに輪が出ます。輪が消えるまでの 5
+            秒ほどは、次のエフェクトを送れません。
             <Ui>リアクションを禁止する</Ui>{" "}
             がオンのルームでは、エフェクトもほかの人に送られず、自分の画面にだけ表示されます。
           </p>
@@ -218,17 +211,14 @@ export default function ReactionsPage(): React.JSX.Element {
           送ったエフェクトの数は、種類ごとに設定タブの{" "}
           <TextLink href={`${docPath("settings")}#stats`}>実績</TextLink>{" "}
           に記録されます（ポップアップの実績には出ません）。リアクション禁止のルームや接続が切れている間に押したものは数えません。d-party
-          全体で送られた数は <TextLink href="/stats">統計</TextLink>{" "}
-          のページで見られます。
+          全体で送られた数は <TextLink href="/stats">統計</TextLink> のページで見られます。
         </p>
       </DocSection>
 
       <DocSection id="hide" title={["リアクションを", "表示しない"]}>
         <p>
           ポップアップの <Ui>同時視聴設定</Ui> で、次の 3 つを切り替えられます（
-          <TextLink href={`${docPath("settings")}#sync-settings`}>
-            同時視聴設定
-          </TextLink>
+          <TextLink href={`${docPath("settings")}#sync-settings`}>同時視聴設定</TextLink>
           ）。
         </p>
         <DefinitionList

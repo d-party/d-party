@@ -41,9 +41,7 @@ export const Default: Story = { render: () => <Interactive /> };
 
 /** 一方通行モードだけ ON。 */
 export const OneWay: Story = {
-  render: () => (
-    <Interactive initial={{ ...DEFAULT_ROOM_SETTINGS, oneWay: true }} />
-  ),
+  render: () => <Interactive initial={{ ...DEFAULT_ROOM_SETTINGS, oneWay: true }} />,
 };
 
 /** 非オーナー向けの read-only 表示（操作タブ）。 */

@@ -2,10 +2,7 @@ import type { SidebarView } from "@/application/ports";
 import type { ConnectionStatus } from "@/domain/connectionStatus";
 import type { HistoryEntryInput } from "@/domain/history";
 import type { FixedRoomRef, User } from "@/domain/protocol";
-import {
-  type RoomSettings,
-  DEFAULT_ROOM_SETTINGS,
-} from "@/domain/roomSettings";
+import { type RoomSettings, DEFAULT_ROOM_SETTINGS } from "@/domain/roomSettings";
 
 export type SidebarTab = "share" | "history" | "users" | "control";
 
@@ -73,9 +70,7 @@ const EXPANDED_WIDTH_PX = 320;
 const COLLAPSED_WIDTH_PX = 44;
 
 /** Width the sidebar takes from the player, in px. */
-export function sidebarWidth(
-  state: Pick<SidebarState, "visible" | "collapsed" | "mode">,
-): number {
+export function sidebarWidth(state: Pick<SidebarState, "visible" | "collapsed" | "mode">): number {
   if (!state.visible || state.mode === "normal") return 0;
   return state.collapsed ? COLLAPSED_WIDTH_PX : EXPANDED_WIDTH_PX;
 }
@@ -168,10 +163,7 @@ export class SidebarStore {
 
   addHistory(entry: HistoryEntryInput): void {
     this.patch({
-      history: [
-        ...this.state.history,
-        { ...entry, id: ++this.seq, time: formatTime() },
-      ],
+      history: [...this.state.history, { ...entry, id: ++this.seq, time: formatTime() }],
     });
   }
 }

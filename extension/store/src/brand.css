@@ -49,17 +49,8 @@ body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(
-      42% 70% at 50% -12%,
-      rgb(251 44 54 / 0.2),
-      rgb(251 44 54 / 0) 70%
-    ),
-    radial-gradient(
-      30% 50% at 105% 45%,
-      rgb(251 44 54 / 0.1),
-      rgb(251 44 54 / 0) 70%
-    ),
-    var(--bg);
+    radial-gradient(42% 70% at 50% -12%, rgb(251 44 54 / 0.2), rgb(251 44 54 / 0) 70%),
+    radial-gradient(30% 50% at 105% 45%, rgb(251 44 54 / 0.1), rgb(251 44 54 / 0) 70%), var(--bg);
 }
 
 /* 角丸の四角に入れたロゴ。大きさは --size で決める（角の丸み・ロゴは比率で追従する）。 */
@@ -74,12 +65,7 @@ body {
   height: var(--size);
   border-radius: calc(var(--size) * 0.1875);
   background:
-    radial-gradient(
-      120% 90% at 50% 0%,
-      rgb(251 44 54 / 0.14),
-      rgb(251 44 54 / 0) 62%
-    ),
-    var(--tile);
+    radial-gradient(120% 90% at 50% 0%, rgb(251 44 54 / 0.14), rgb(251 44 54 / 0) 62%), var(--tile);
   border: 1px solid rgb(255 255 255 / 0.1);
   box-shadow:
     0 0 0 1px rgb(251 44 54 / 0.2),

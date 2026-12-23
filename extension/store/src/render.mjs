@@ -10,13 +10,7 @@
  * 出力は extension/store/*.png。ストアの条件（寸法、アイコン以外はアルファなしの 24 ビット PNG）を
  * 最後に確かめる。
  */
-import {
-  createReadStream,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  statSync,
-} from "node:fs";
+import { createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -65,8 +59,7 @@ const server = http.createServer((req, res) => {
   const { pathname } = new URL(req.url ?? "/", "http://localhost");
   let file = path.join(STORYBOOK, decodeURIComponent(pathname));
   if (!file.startsWith(STORYBOOK)) return res.writeHead(403).end();
-  if (existsSync(file) && statSync(file).isDirectory())
-    file = path.join(file, "index.html");
+  if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, "index.html");
   if (!existsSync(file)) return res.writeHead(404).end();
   res.writeHead(200, {
     "content-type": MIME[path.extname(file)] ?? "application/octet-stream",
@@ -97,9 +90,7 @@ const raw = {};
   await page.waitForTimeout(1500);
   // サイドバーは映像（.videoWrapper）の右に並ぶ。
   const clip = await page.evaluate(() => {
-    const video = document
-      .querySelector(".videoWrapper")
-      .getBoundingClientRect();
+    const video = document.querySelector(".videoWrapper").getBoundingClientRect();
     return {
       x: video.right,
       y: 0,
@@ -195,10 +186,7 @@ for (const image of IMAGES) {
   const height = header.readUInt32BE(4);
   const colorType = header[9];
   const expectedType = image.alpha ? 6 : 2;
-  const ok =
-    width === image.width &&
-    height === image.height &&
-    colorType === expectedType;
+  const ok = width === image.width && height === image.height && colorType === expectedType;
   if (!ok) failed = true;
   console.log(
     `${ok ? "ok  " : "NG  "}${image.name}.png ${width}x${height} ${colorType === 2 ? "RGB" : colorType === 6 ? "RGBA" : `type ${colorType}`}`,

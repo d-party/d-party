@@ -1,11 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, X, type LucideIcon } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "./lib/utils";
@@ -15,8 +9,7 @@ const toastVariants = cva(
   {
     variants: {
       variant: {
-        success:
-          "border-emerald-500/30 bg-neutral-900/95 text-white ring-emerald-500/40",
+        success: "border-emerald-500/30 bg-neutral-900/95 text-white ring-emerald-500/40",
         info: "border-sky-500/30 bg-neutral-900/95 text-white ring-sky-500/40",
         alert: "border-red-500/40 bg-neutral-900/95 text-white ring-red-500/50",
       },
@@ -25,25 +18,12 @@ const toastVariants = cva(
   },
 );
 
-export type ToastVariant = NonNullable<
-  VariantProps<typeof toastVariants>["variant"]
->;
+export type ToastVariant = NonNullable<VariantProps<typeof toastVariants>["variant"]>;
 
-export type ToastProps = React.ComponentProps<"div"> &
-  VariantProps<typeof toastVariants>;
+export type ToastProps = React.ComponentProps<"div"> & VariantProps<typeof toastVariants>;
 
-function Toast({
-  className,
-  variant,
-  ...props
-}: ToastProps): React.JSX.Element {
-  return (
-    <div
-      role="status"
-      className={cn(toastVariants({ variant, className }))}
-      {...props}
-    />
-  );
+function Toast({ className, variant, ...props }: ToastProps): React.JSX.Element {
+  return <div role="status" className={cn(toastVariants({ variant, className }))} {...props} />;
 }
 
 const ICONS: Record<ToastVariant, { Icon: LucideIcon; className: string }> = {
@@ -61,25 +41,16 @@ function ToastIcon({ variant }: { variant: ToastVariant }): React.JSX.Element {
   );
 }
 
-function ToastBody({
-  className,
-  ...props
-}: React.ComponentProps<"div">): React.JSX.Element {
+function ToastBody({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element {
   return (
     <div
-      className={cn(
-        "min-w-0 flex-1 leading-snug [&_i]:mr-1 [&_i]:inline-block",
-        className,
-      )}
+      className={cn("min-w-0 flex-1 leading-snug [&_i]:mr-1 [&_i]:inline-block", className)}
       {...props}
     />
   );
 }
 
-function ToastClose({
-  className,
-  ...props
-}: React.ComponentProps<"button">): React.JSX.Element {
+function ToastClose({ className, ...props }: React.ComponentProps<"button">): React.JSX.Element {
   return (
     <button
       type="button"
@@ -95,10 +66,7 @@ function ToastClose({
   );
 }
 
-function ToastViewport({
-  className,
-  ...props
-}: React.ComponentProps<"div">): React.JSX.Element {
+function ToastViewport({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element {
   return (
     <div
       className={cn(
@@ -110,11 +78,4 @@ function ToastViewport({
   );
 }
 
-export {
-  Toast,
-  ToastBody,
-  ToastClose,
-  ToastIcon,
-  ToastViewport,
-  toastVariants,
-};
+export { Toast, ToastBody, ToastClose, ToastIcon, ToastViewport, toastVariants };

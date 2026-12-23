@@ -1,8 +1,8 @@
 {
   "name": "d-party-frontend",
   "version": "3.9.2",
-  "description": "dアニメストア・DMM TV で『同時視聴』を実現する d-party のユーザー向けフロントエンド (Next.js / React 19 / TypeScript)",
   "private": true,
+  "description": "dアニメストア・DMM TV で『同時視聴』を実現する d-party のユーザー向けフロントエンド (Next.js / React 19 / TypeScript)",
   "type": "module",
   "scripts": {
     "dev": "next dev",

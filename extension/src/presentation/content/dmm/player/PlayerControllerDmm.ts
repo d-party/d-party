@@ -15,10 +15,7 @@ import { EpisodeVideoTracker } from "./episodeVideo";
  */
 
 // 作品ページなどの装飾用の video を拾わないよう、主プレイヤーの目印だけを見る。
-const VIDEO_SELECTORS = [
-  'video[aria-label="OnDemandPlayerV2"]',
-  "#vodWrapper video",
-];
+const VIDEO_SELECTORS = ['video[aria-label="OnDemandPlayerV2"]', "#vodWrapper video"];
 
 const TITLE_SELECTORS = {
   // 上部コントローラの話数名。無ければプレイヤーの下の作品情報の見出し。
@@ -118,12 +115,7 @@ export class PlayerControllerDmm implements PlayerController {
     if (!v) return null;
     const partId = dmmPartId();
     // 前の話の映像なら、次の話の映像はまだ読み込めていない。
-    const stale = this.episodeVideo.isStale(
-      partId,
-      v,
-      v.currentSrc,
-      performance.now(),
-    );
+    const stale = this.episodeVideo.isStale(partId, v, v.currentSrc, performance.now());
     return {
       partId,
       time: v.currentTime,
@@ -169,9 +161,7 @@ export class PlayerControllerDmm implements PlayerController {
   reloadTo(partId: string): boolean {
     const roomId = this.deps.roomId();
     if (!roomId || !PART_ID_PATTERN.test(partId)) return false;
-    return reloadToFollow(
-      playbackUrl(partId, { party: "join", room_id: roomId }),
-    );
+    return reloadToFollow(playbackUrl(partId, { party: "join", room_id: roomId }));
   }
 
   /**

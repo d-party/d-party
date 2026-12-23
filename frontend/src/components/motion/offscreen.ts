@@ -14,10 +14,7 @@ export function inViewport(el: Element): boolean {
 }
 
 /** `el` が画面に入る · 出るたびに `onChange` を呼ぶ。監視をやめる関数を返す。 */
-function watchOnscreen(
-  el: Element,
-  onChange: (visible: boolean) => void,
-): () => void {
+function watchOnscreen(el: Element, onChange: (visible: boolean) => void): () => void {
   if (typeof IntersectionObserver === "undefined") {
     onChange(true);
     return () => {};
@@ -42,9 +39,7 @@ function watchOnscreen(
  */
 export function pauseWhenOffscreen(el: Element | null): (() => void) | void {
   if (!el) return;
-  const unwatch = watchOnscreen(el, (visible) =>
-    el.toggleAttribute("data-idle", !visible),
-  );
+  const unwatch = watchOnscreen(el, (visible) => el.toggleAttribute("data-idle", !visible));
   return () => {
     unwatch();
     el.removeAttribute("data-idle");
@@ -62,10 +57,7 @@ export function pauseWhenOffscreen(el: Element | null): (() => void) | void {
  * });
  * ```
  */
-export function whileOnscreen(
-  el: Element,
-  start: () => () => void,
-): () => void {
+export function whileOnscreen(el: Element, start: () => () => void): () => void {
   let stop: (() => void) | undefined;
   const unwatch = watchOnscreen(el, (visible) => {
     if (visible && !stop) stop = start();

@@ -2,13 +2,7 @@
  * エフェクト: リアクションより大きい、画面全体に出す演出。種類の一覧はここだけが持つ
  * （backend は文字列として配るだけで、知らない種類は受け手が捨てる）。
  */
-export const EFFECT_TYPES = [
-  "fireworks",
-  "clap",
-  "party",
-  "cracker",
-  "missile",
-] as const;
+export const EFFECT_TYPES = ["fireworks", "clap", "party", "cracker", "missile"] as const;
 
 export type EffectType = (typeof EFFECT_TYPES)[number];
 

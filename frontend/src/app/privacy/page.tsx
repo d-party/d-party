@@ -13,11 +13,7 @@ import { phrases } from "@/components/ui/phrases";
 import { Prose } from "@/components/ui/Prose";
 import { Table } from "@/components/ui/Table";
 import { TextLink } from "@/components/ui/TextLink";
-import {
-  GITHUB_ISSUES_URL,
-  GITHUB_ORG_URL,
-  GITHUB_REPO_URL,
-} from "@/lib/links";
+import { GITHUB_ISSUES_URL, GITHUB_ORG_URL, GITHUB_REPO_URL } from "@/lib/links";
 import { pageMetadata } from "@/lib/metadata";
 
 export const metadata: Metadata = pageMetadata({
@@ -67,19 +63,13 @@ export default function PrivacyPage(): React.JSX.Element {
         <h1 className="page-title enter" style={{ animationDelay: "0.1s" }}>
           プライバシーポリシー
         </h1>
-        <p
-          className={cn(styles.date, "enter")}
-          style={{ animationDelay: "0.18s" }}
-        >
+        <p className={cn(styles.date, "enter")} style={{ animationDelay: "0.18s" }}>
           <CalendarDays aria-hidden="true" strokeWidth={1.9} />
           <span>
             最終更新日: <time dateTime={UPDATED_AT}>{UPDATED_AT}</time>
           </span>
         </p>
-        <p
-          className={cn("page-lead enter", styles.lead)}
-          style={{ animationDelay: "0.26s" }}
-        >
+        <p className={cn("page-lead enter", styles.lead)} style={{ animationDelay: "0.26s" }}>
           本ポリシーは Chrome 拡張機能 <strong>d-party</strong>、ウェブサイト{" "}
           <code>https://d-party.net</code>
           、およびバックエンドサービス（以下総称して「本サービス」）における利用者情報の取り扱いについて定めるものです。本サービスは、動画配信サービス「dアニメストア」（株式会社
@@ -97,26 +87,18 @@ export default function PrivacyPage(): React.JSX.Element {
           <Sec n={1}>
             <ul>
               <li>プロジェクト名: d-party</li>
+              <li>運営: d-party 開発チーム（個人有志によるオープンソースプロジェクト）</li>
               <li>
-                運営: d-party
-                開発チーム（個人有志によるオープンソースプロジェクト）
-              </li>
-              <li>
-                ソースコード:{" "}
-                <TextLink href={GITHUB_ORG_URL}>github.com/d-party</TextLink>
+                ソースコード: <TextLink href={GITHUB_ORG_URL}>github.com/d-party</TextLink>
               </li>
               <li>連絡先: 上記 GitHub Organization の各リポジトリの Issue</li>
             </ul>
           </Sec>
 
           <Sec n={2}>
-            <p>
-              本サービスは、サービスの提供に必要最小限の情報のみを取得します。
-            </p>
+            <p>本サービスは、サービスの提供に必要最小限の情報のみを取得します。</p>
 
-            <H3 no="2.1">
-              {phrases("本拡張機能が", "ローカルに", "保存する", "情報")}
-            </H3>
+            <H3 no="2.1">{phrases("本拡張機能が", "ローカルに", "保存する", "情報")}</H3>
             <p>
               以下の情報は、利用者のブラウザ内（<code>chrome.storage.sync</code>
               ）に保存されます。常設ルームのオーナーの鍵と入ったことのある常設ルームを除き、本サービスのサーバには送信されません。Chrome
@@ -160,9 +142,7 @@ export default function PrivacyPage(): React.JSX.Element {
               <code>chrome.storage.local</code> に保存します。
             </p>
 
-            <H3 no="2.2">
-              {phrases("ルーム参加時に", "サーバへ", "送信される", "情報")}
-            </H3>
+            <H3 no="2.2">{phrases("ルーム参加時に", "サーバへ", "送信される", "情報")}</H3>
             <p>
               利用者が同時視聴ルームを作成・参加した際に、WebSocket
               経由でバックエンドへ以下の情報が送信され、必要な期間サーバに保存されます。
@@ -240,17 +220,11 @@ export default function PrivacyPage(): React.JSX.Element {
                 本サービスは以下の情報を取得しません。
               </p>
               <ul>
-                <li>
-                  氏名、メールアドレス、電話番号、住所等の個人を直接識別する情報
-                </li>
-                <li>
-                  dアニメストア・DMM TV
-                  のアカウント情報、ログイン認証情報、パスワード
-                </li>
+                <li>氏名、メールアドレス、電話番号、住所等の個人を直接識別する情報</li>
+                <li>dアニメストア・DMM TV のアカウント情報、ログイン認証情報、パスワード</li>
                 <li>クレジットカード情報、決済情報</li>
                 <li>
-                  IP
-                  アドレスの長期保存（リクエストログとして一時的に記録される場合があります）
+                  IP アドレスの長期保存（リクエストログとして一時的に記録される場合があります）
                 </li>
                 <li>
                   利用者個人に紐づけた視聴履歴（part_id
@@ -280,11 +254,7 @@ export default function PrivacyPage(): React.JSX.Element {
                   "上記 2.1 のオーナーの鍵から計算した SHA-256",
                   "鍵そのものは保存しません。アカウント等の利用者を識別する情報とは結び付きません",
                 ],
-                [
-                  "読み込みの設定",
-                  "作品を読み込めるのをオーナーだけにするか",
-                  "平文",
-                ],
+                ["読み込みの設定", "作品を読み込めるのをオーナーだけにするか", "平文"],
                 [
                   "しおり",
                   "最後に見ていた話（動画配信サービスと part_id）・作品タイトル・再生位置・時刻",
@@ -295,11 +265,7 @@ export default function PrivacyPage(): React.JSX.Element {
                   "常設ルームで見た話（動画配信サービス・part_id・作品タイトル）と見始めた時刻（新しい方から 1000 件）",
                   "平文。常設ルームのロビーに表示",
                 ],
-                [
-                  "作成・利用の時刻",
-                  "常設ルームを作った時刻と、最後に集まりを始めた時刻",
-                  "平文",
-                ],
+                ["作成・利用の時刻", "常設ルームを作った時刻と、最後に集まりを始めた時刻", "平文"],
               ]}
             />
             <p>
@@ -317,13 +283,11 @@ export default function PrivacyPage(): React.JSX.Element {
 
           <Sec n={3}>
             <ol>
-              <li>
-                同時視聴機能の提供（プレイヤー状態の同期、リアクション配信）
-              </li>
+              <li>同時視聴機能の提供（プレイヤー状態の同期、リアクション配信）</li>
               <li>ルーム参加人数等の表示</li>
               <li>
-                サービス全体の利用統計（公開ページ{" "}
-                <Link href="/stats">統計</Link> で匿名集計値として表示）
+                サービス全体の利用統計（公開ページ <Link href="/stats">統計</Link>{" "}
+                で匿名集計値として表示）
               </li>
               <li>不正利用・障害対応のための調査</li>
               <li>サービス品質の改善</li>
@@ -339,13 +303,11 @@ export default function PrivacyPage(): React.JSX.Element {
           <Sec n={5}>
             <p>
               本サービスは以下の外部サービスと関連しますが、これらは本サービスの運営者とは{" "}
-              <strong>別事業者</strong>{" "}
-              であり、それぞれのプライバシーポリシーが適用されます。
+              <strong>別事業者</strong> であり、それぞれのプライバシーポリシーが適用されます。
             </p>
             <ul>
               <li>
-                <strong>dアニメストア</strong>（株式会社 NTT ドコモ）:
-                動画配信の本体。本サービスは
+                <strong>dアニメストア</strong>（株式会社 NTT ドコモ）: 動画配信の本体。本サービスは
                 dアニメストアの提供者ではありません。
               </li>
               <li>
@@ -357,13 +319,11 @@ export default function PrivacyPage(): React.JSX.Element {
                 本拡張機能の配布基盤。
               </li>
               <li>
-                <strong>GitHub</strong>（GitHub, Inc.）:
-                ソースコードのホスティング。
+                <strong>GitHub</strong>（GitHub, Inc.）: ソースコードのホスティング。
               </li>
               <li>
                 <strong>Cloudflare</strong>（Cloudflare, Inc.）:
-                本番環境では、ウェブサイトとバックエンドへの通信が Cloudflare
-                を経由します。
+                本番環境では、ウェブサイトとバックエンドへの通信が Cloudflare を経由します。
               </li>
             </ul>
           </Sec>
@@ -371,15 +331,13 @@ export default function PrivacyPage(): React.JSX.Element {
           <Sec n={6}>
             <ul>
               <li>
-                <strong>参加者の情報</strong>（ユーザー
-                ID・表示名・表示アイコン・ホスト権限）:
+                <strong>参加者の情報</strong>（ユーザー ID・表示名・表示アイコン・ホスト権限）:
                 データベースには保存しません。ルームに参加している間だけサーバのメモリ上に保持し、退室またはルームの終了で削除します（異常終了などで残った場合も、最長
                 72
                 時間で消えます）。過去にデータベースへ保存していた参加者の情報は、すべて削除しました。
               </li>
               <li>
-                <strong>ルーム</strong>（ルーム
-                ID・part_id・作品タイトル・詳細設定）:
+                <strong>ルーム</strong>（ルーム ID・part_id・作品タイトル・詳細設定）:
                 ルームの終了で無効化（論理削除）されますが、現在のところデータベースからの物理削除は行っていません。
               </li>
               <li>
@@ -402,8 +360,7 @@ export default function PrivacyPage(): React.JSX.Element {
           <Sec n={7}>
             <p>
               本サービスのウェブサイトは、サービスの動作に必要な最小限のもの以外、広告・解析目的の
-              Cookie を使用しません。Google Analytics
-              等の第三者トラッキングは導入していません。
+              Cookie を使用しません。Google Analytics 等の第三者トラッキングは導入していません。
             </p>
           </Sec>
 
@@ -414,18 +371,14 @@ export default function PrivacyPage(): React.JSX.Element {
               className={styles.tPerm}
               headers={["権限", "用途"]}
               rows={[
-                [
-                  <code>storage</code>,
-                  "上記 2.1 の設定情報をブラウザに保存するため",
-                ],
+                [<code>storage</code>, "上記 2.1 の設定情報をブラウザに保存するため"],
                 [
                   <code>scripting</code>,
                   "DMM TV の再生ページに同時視聴の本体（サイドバー・再生の同期）を読み込むためと、ルームの話の切り替えに合わせてページ自身の画面遷移（Next.js のルーター）を呼ぶため。対象は tv.dmm.com の再生ページだけです",
                 ],
                 [
                   <code>
-                    host_permissions:{" "}
-                    <span className="nw">animestore.docomo.ne.jp</span>
+                    host_permissions: <span className="nw">animestore.docomo.ne.jp</span>
                   </code>,
                   "dアニメストア上で同時視聴 UI を表示し、プレイヤーの状態を取得・制御するため",
                 ],
@@ -443,8 +396,7 @@ export default function PrivacyPage(): React.JSX.Element {
                 ],
                 [
                   <code>
-                    host_permissions:{" "}
-                    <span className="nw">d-party.u-not.app</span>
+                    host_permissions: <span className="nw">d-party.u-not.app</span>
                   </code>,
                   "今後の移行先のドメイン。移行後のロビーページでバージョン確認を行うため",
                 ],
@@ -466,8 +418,8 @@ export default function PrivacyPage(): React.JSX.Element {
               <li>
                 <strong>常設ルームの削除</strong>:
                 オーナーは、本拡張機能の設定の「常設ルーム」から、常設ルームの削除・視聴の履歴の消去・しおりの解除・URL
-                の再発行ができます。オーナーの鍵を失ったなどで操作できない場合は、GitHub
-                Issue でご連絡ください（常設ルームの URL は Issue
+                の再発行ができます。オーナーの鍵を失ったなどで操作できない場合は、GitHub Issue
+                でご連絡ください（常設ルームの URL は Issue
                 に書かないでください。連絡の方法をご案内します）。
               </li>
               <li>
@@ -477,8 +429,8 @@ export default function PrivacyPage(): React.JSX.Element {
                 上の設定情報（常設ルームのオーナーの鍵を含む）が消去されます。
               </li>
               <li>
-                <strong>問い合わせ</strong>: その他の照会・削除依頼は GitHub
-                Issue にてご連絡ください。
+                <strong>問い合わせ</strong>: その他の照会・削除依頼は GitHub Issue
+                にてご連絡ください。
               </li>
             </ul>
             <p>
@@ -491,13 +443,8 @@ export default function PrivacyPage(): React.JSX.Element {
               <li>
                 表示名はデータベースに保存しません（ルームに参加している間だけサーバのメモリ上に保持します）。
               </li>
-              <li>
-                常設ルームのオーナーの鍵は、サーバにはハッシュ値だけを保存します。
-              </li>
-              <li>
-                本サービスへの通信は HTTPS / WSS
-                により暗号化されます（本番環境）。
-              </li>
+              <li>常設ルームのオーナーの鍵は、サーバにはハッシュ値だけを保存します。</li>
+              <li>本サービスへの通信は HTTPS / WSS により暗号化されます（本番環境）。</li>
               <li>
                 ソースコードは MIT License
                 の下でオープンソースとして公開されており、第三者による監査が可能です。
@@ -514,8 +461,7 @@ export default function PrivacyPage(): React.JSX.Element {
 
           <Sec n={12}>
             <p>
-              本ポリシーは、必要に応じて改定されることがあります。改定後の内容は
-              GitHub リポジトリの{" "}
+              本ポリシーは、必要に応じて改定されることがあります。改定後の内容は GitHub リポジトリの{" "}
               <TextLink href={SOURCE_URL}>PRIVACY.md</TextLink>{" "}
               および本ページに掲載された時点で効力を生じます。重要な変更がある場合は、GitHub
               リリース等でお知らせします。
@@ -525,14 +471,11 @@ export default function PrivacyPage(): React.JSX.Element {
           <Sec n={13}>
             <ul>
               <li>
-                GitHub:{" "}
-                <TextLink href={GITHUB_ORG_URL}>github.com/d-party</TextLink>
+                GitHub: <TextLink href={GITHUB_ORG_URL}>github.com/d-party</TextLink>
               </li>
               <li>
                 Issue:{" "}
-                <TextLink href={GITHUB_ISSUES_URL}>
-                  github.com/d-party/d-party/issues
-                </TextLink>
+                <TextLink href={GITHUB_ISSUES_URL}>github.com/d-party/d-party/issues</TextLink>
               </li>
             </ul>
           </Sec>
@@ -544,8 +487,7 @@ export default function PrivacyPage(): React.JSX.Element {
             <FileText aria-hidden="true" strokeWidth={1.9} />
             <span>
               本ポリシーの正本（マークダウン版）は{" "}
-              <TextLink href={SOURCE_URL}>GitHub の PRIVACY.md</TextLink>{" "}
-              で公開しています。
+              <TextLink href={SOURCE_URL}>GitHub の PRIVACY.md</TextLink> で公開しています。
             </span>
           </p>
         </Prose>
@@ -572,13 +514,7 @@ function Sec({
   );
 }
 
-function H3({
-  no,
-  children,
-}: {
-  no: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
+function H3({ no, children }: { no: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <h3>
       <span className={styles.hNo}>{no}</span> {children}

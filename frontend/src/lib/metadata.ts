@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
 
-import {
-  OG_SIZE,
-  SITE_OG_ALT,
-  SITE_OG_IMAGE_PATH,
-  SITE_TWITTER_IMAGE_PATH,
-} from "@/lib/og/card";
+import { OG_SIZE, SITE_OG_ALT, SITE_OG_IMAGE_PATH, SITE_TWITTER_IMAGE_PATH } from "@/lib/og/card";
 
 export const SITE_NAME = "d-party";
 

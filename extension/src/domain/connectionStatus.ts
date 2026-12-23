@@ -4,5 +4,4 @@
  * socket dropped, `failed` once it gave up (or never got in), `maintenance` when
  * the health check failed.
  */
-export type ConnectionStatus =
-  "idle" | "connected" | "reconnecting" | "failed" | "maintenance";
+export type ConnectionStatus = "idle" | "connected" | "reconnecting" | "failed" | "maintenance";

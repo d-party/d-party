@@ -24,16 +24,12 @@ export default function InvitePage(): React.JSX.Element {
       slug="invite"
       lead="ルームを作ったら、招待リンクを友だちに送ります。受け取った人はリンクを開くだけで、同じ話のプレイヤーが開いてルームに参加できます。"
     >
-      <DocSection
-        id="share"
-        title={["招待リンクを", "送る", "（ルームを", "作った人）"]}
-      >
+      <DocSection id="share" title={["招待リンクを", "送る", "（ルームを", "作った人）"]}>
         <p>
-          ルームを作ると、サイドバーの <Ui>シェア</Ui>{" "}
-          タブに招待リンクが表示されます。リンクは{" "}
+          ルームを作ると、サイドバーの <Ui>シェア</Ui> タブに招待リンクが表示されます。リンクは{" "}
           <code>https://d-party.net/room?code=…</code>{" "}
-          の形で、ルームごとにランダムに作られます。dアニメストアのルームも DMM
-          TV のルームも同じ形です。
+          の形で、ルームごとにランダムに作られます。dアニメストアのルームも DMM TV
+          のルームも同じ形です。
         </p>
         <DefinitionList
           items={[
@@ -49,18 +45,16 @@ export default function InvitePage(): React.JSX.Element {
             },
             {
               term: "メール",
-              description:
-                "メールアプリが開き、件名と本文に招待の文とリンクが入ります。",
+              description: "メールアプリが開き、件名と本文に招待の文とリンクが入ります。",
             },
             {
               term: "タイマーのみのURL",
               description: (
                 <>
-                  開くと、拡張機能がなくても再生中の作品名と再生位置だけを見られる
-                  URL が表示されます（
+                  開くと、拡張機能がなくても再生中の作品名と再生位置だけを見られる URL
+                  が表示されます（
                   <TextLink href="#timer">タイマー画面</TextLink>
-                  ）。dアニメストアのルームだけで、DMM TV
-                  のルームでは表示されません。
+                  ）。dアニメストアのルームだけで、DMM TV のルームでは表示されません。
                 </>
               ),
             },
@@ -82,10 +76,7 @@ export default function InvitePage(): React.JSX.Element {
         </Callout>
       </DocSection>
 
-      <DocSection
-        id="join"
-        title={["招待リンクから", "参加する", "（招待された人）"]}
-      >
+      <DocSection id="join" title={["招待リンクから", "参加する", "（招待された人）"]}>
         <Steps>
           <Step title="PC の Chrome / Edge でリンクを開く">
             <p>
@@ -95,8 +86,7 @@ export default function InvitePage(): React.JSX.Element {
           </Step>
           <Step title="プレイヤーへ自動で移動する">
             <p>
-              確認できると、ルームで見ている話のプレイヤー（dアニメストアか DMM
-              TV
+              確認できると、ルームで見ている話のプレイヤー（dアニメストアか DMM TV
               の再生ページ）へ自動で移動し、ルームに参加します。「ルームに参加」と通知され、再生位置・速度・再生中かどうかがすぐにルームの再生状況に合わせられます。
             </p>
           </Step>
@@ -167,23 +157,17 @@ export default function InvitePage(): React.JSX.Element {
         </p>
         <p>
           リンクが間違っているか、ルームがすでに終わっている場合は「ルームが見つかりませんでした」と表示されます（
-          <TextLink href={`${docPath("troubleshooting")}#room-not-found`}>
-            対処
-          </TextLink>
+          <TextLink href={`${docPath("troubleshooting")}#room-not-found`}>対処</TextLink>
           ）。
         </p>
       </DocSection>
 
-      <DocSection
-        id="timer"
-        title={["タイマー画面", "（拡張機能なしで", "再生位置を", "見る）"]}
-      >
+      <DocSection id="timer" title={["タイマー画面", "（拡張機能なしで", "再生位置を", "見る）"]}>
         <p>
           タイマー画面は、拡張機能を入れられない人や、別の端末で
           dアニメストアを見ている人のための画面です。いまのところ
           dアニメストアのルームだけで使えます。ルームの今の作品名・再生位置・再生中かどうかを表示します。開くには、招待リンクの末尾に{" "}
-          <code>&amp;timer=true</code>{" "}
-          が付いた「タイマーのみのURL」を使うか、上の画面で{" "}
+          <code>&amp;timer=true</code> が付いた「タイマーのみのURL」を使うか、上の画面で{" "}
           <Ui>タイマーを見る</Ui> を押します。
         </p>
         <DocFigure

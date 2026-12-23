@@ -15,9 +15,7 @@ export function ReactionPicker({
   const [query, setQuery] = useState("");
   const selectedSet = new Set(selected);
   const q = query.trim();
-  const items = q
-    ? EXTRA_REACTIONS.filter((r) => r.label.includes(q))
-    : EXTRA_REACTIONS;
+  const items = q ? EXTRA_REACTIONS.filter((r) => r.label.includes(q)) : EXTRA_REACTIONS;
 
   return (
     <div className="flex flex-col gap-2">
@@ -50,10 +48,7 @@ export function ReactionPicker({
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              <ReactionIcon
-                iconKey={r.reactIcon}
-                className="size-4 @lg:size-5"
-              />
+              <ReactionIcon iconKey={r.reactIcon} className="size-4 @lg:size-5" />
               {isSelected && (
                 <Check
                   className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-white text-red-600"

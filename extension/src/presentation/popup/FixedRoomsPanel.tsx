@@ -51,14 +51,7 @@ import {
   updateFixedRoom,
 } from "@/infrastructure/api/fixedRooms";
 import { forgetFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
-import {
-  Switch,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-  cn,
-} from "@d-party/ui";
+import { Switch, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, cn } from "@d-party/ui";
 import { Loader } from "@d-party/ui/loader";
 import { DEFAULT_ROOM_ICON, ROOM_ICONS } from "@d-party/ui/room-icons";
 
@@ -67,10 +60,7 @@ import type { PanelLayout, TabValue } from "./tabs";
 /** 常設ルームの一覧と、オーナーの操作の口（Storybook で差し替える）。操作は成功したら true。 */
 export interface FixedRoomsApi extends FixedRoomSource {
   /** 名前 · アイコンのうち、変えたものだけを送る。 */
-  edit: (
-    code: string,
-    change: { name?: string; icon?: string },
-  ) => Promise<boolean>;
+  edit: (code: string, change: { name?: string; icon?: string }) => Promise<boolean>;
   setOwnerOnly: (code: string, ownerOnly: boolean) => Promise<boolean>;
   clearBookmark: (code: string) => Promise<boolean>;
   clearHistory: (code: string) => Promise<boolean>;
@@ -85,8 +75,7 @@ const DEFAULT_API: FixedRoomsApi = {
   load: fetchFixedRoomOptions,
   create: createFixedRoom,
   edit: updateFixedRoom,
-  setOwnerOnly: (code, ownerOnly) =>
-    updateFixedRoom(code, { loadByOwnerOnly: ownerOnly }),
+  setOwnerOnly: (code, ownerOnly) => updateFixedRoom(code, { loadByOwnerOnly: ownerOnly }),
   clearBookmark: clearFixedRoomBookmark,
   clearHistory: clearFixedRoomHistory,
   rotate: reissueFixedRoomCode,
@@ -140,10 +129,7 @@ export function FixedRoomsPanel({
         >
           <div
             aria-busy={reloading}
-            className={cn(
-              "flex flex-col gap-4 transition-opacity",
-              reloading && "opacity-60",
-            )}
+            className={cn("flex flex-col gap-4 transition-opacity", reloading && "opacity-60")}
           >
             <Rooms
               rooms={rooms}
@@ -177,15 +163,8 @@ function Rooms({
   if (rooms === null) {
     return (
       <div className="flex flex-col items-center gap-3 py-6 text-center">
-        <p className="text-xs text-muted-foreground">
-          常設ルームを取得できませんでした。
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={reloading}
-          onClick={onChanged}
-        >
+        <p className="text-xs text-muted-foreground">常設ルームを取得できませんでした。</p>
+        <Button variant="outline" size="sm" disabled={reloading} onClick={onChanged}>
           <RefreshCw className={cn(reloading && "animate-spin")} aria-hidden />
           もう一度
         </Button>
@@ -195,12 +174,7 @@ function Rooms({
   const owned = rooms.filter((room) => room.owned);
   const visited = rooms.filter((room) => !room.owned);
   return layout === "page" ? (
-    <ManagedRooms
-      owned={owned}
-      visited={visited}
-      api={api}
-      onChanged={onChanged}
-    />
+    <ManagedRooms owned={owned} visited={visited} api={api} onChanged={onChanged} />
   ) : (
     <RoomList owned={owned} visited={visited} />
   );
@@ -219,9 +193,7 @@ function RoomList({
 }): React.JSX.Element {
   if (owned.length === 0 && visited.length === 0) {
     return (
-      <p className="py-6 text-center text-xs text-muted-foreground">
-        常設ルームはまだありません。
-      </p>
+      <p className="py-6 text-center text-xs text-muted-foreground">常設ルームはまだありません。</p>
     );
   }
   return (
@@ -258,14 +230,8 @@ function RoomGroup({
 }): React.JSX.Element {
   const headingId = useId();
   return (
-    <section
-      className={cn("flex flex-col gap-2", className)}
-      aria-labelledby={headingId}
-    >
-      <h3
-        id={headingId}
-        className="flex items-center justify-between text-sm font-semibold"
-      >
+    <section className={cn("flex flex-col gap-2", className)} aria-labelledby={headingId}>
+      <h3 id={headingId} className="flex items-center justify-between text-sm font-semibold">
         {title}
         {aside}
       </h3>
@@ -337,12 +303,7 @@ function ManagedRooms({
           </p>
         )}
         {owned.map((room) => (
-          <OwnedRoom
-            key={room.code}
-            room={room}
-            api={api}
-            onChanged={onChanged}
-          />
+          <OwnedRoom key={room.code} room={room} api={api} onChanged={onChanged} />
         ))}
         <CreateForm
           create={api.create}
@@ -352,17 +313,12 @@ function ManagedRooms({
       </RoomGroup>
 
       {visited.length > 0 && (
-        <RoomGroup
-          title={VISITED_TITLE}
-          className="border-t border-border pt-4"
-        >
+        <RoomGroup title={VISITED_TITLE} className="border-t border-border pt-4">
           {visited.map((room) => (
             <RoomRow key={room.code} room={room}>
               <IconButton
                 label="一覧から外す"
-                onClick={() =>
-                  void api.forget(room.code).then((ok) => ok && onChanged())
-                }
+                onClick={() => void api.forget(room.code).then((ok) => ok && onChanged())}
               >
                 <X aria-hidden />
               </IconButton>
@@ -430,10 +386,7 @@ function OwnedRoom({
         )}
       </div>
 
-      <label
-        htmlFor={switchId}
-        className="flex items-center justify-between gap-3 text-xs"
-      >
+      <label htmlFor={switchId} className="flex items-center justify-between gap-3 text-xs">
         <span>
           読み込みをオーナーだけにする
           <span className="block text-[11px] text-muted-foreground">
@@ -444,9 +397,7 @@ function OwnedRoom({
           id={switchId}
           checked={room.loadByOwnerOnly}
           disabled={busy}
-          onCheckedChange={(checked) =>
-            void run(() => api.setOwnerOnly(room.code, checked))
-          }
+          onCheckedChange={(checked) => void run(() => api.setOwnerOnly(room.code, checked))}
         />
       </label>
 
@@ -461,12 +412,7 @@ function OwnedRoom({
               : "新しい URL にします。今の URL は使えなくなり、視聴中の人は退室になります（しおりは残るので、新しい URL から続きを見られます）。"}
           </p>
           <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="flex-1"
-              onClick={() => setConfirm(null)}
-            >
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => setConfirm(null)}>
               キャンセル
             </Button>
             <Button
@@ -476,9 +422,7 @@ function OwnedRoom({
               disabled={busy}
               onClick={() =>
                 void run(() =>
-                  confirm === "remove"
-                    ? api.remove(room.code)
-                    : api.rotate(room.code),
+                  confirm === "remove" ? api.remove(room.code) : api.rotate(room.code),
                 )
               }
             >
@@ -503,10 +447,7 @@ function OwnedRoom({
           >
             <Eraser aria-hidden /> 履歴を消す
           </SmallAction>
-          <SmallAction
-            disabled={busy || editing}
-            onClick={() => setConfirm("rotate")}
-          >
+          <SmallAction disabled={busy || editing} onClick={() => setConfirm("rotate")}>
             <RefreshCw aria-hidden /> URL を再発行
           </SmallAction>
           <SmallAction
@@ -583,10 +524,7 @@ function CopyUrlButton({ code }: { code: string }): React.JSX.Element {
           <Button
             variant="ghost"
             size="icon"
-            className={cn(
-              "size-7 shrink-0",
-              copied && "text-emerald-400 hover:text-emerald-400",
-            )}
+            className={cn("size-7 shrink-0", copied && "text-emerald-400 hover:text-emerald-400")}
             aria-label="URL をコピー"
             onClick={copy}
           >
@@ -597,15 +535,8 @@ function CopyUrlButton({ code }: { code: string }): React.JSX.Element {
             )}
           </Button>
         </TooltipTrigger>
-        <TooltipContent
-          collisionPadding={8}
-          className={copied ? COPIED_TOOLTIP_CLASS : undefined}
-        >
-          {copied ? (
-            <CopiedLabel className="motion-safe:animate-pop-in" />
-          ) : (
-            "URL をコピー"
-          )}
+        <TooltipContent collisionPadding={8} className={copied ? COPIED_TOOLTIP_CLASS : undefined}>
+          {copied ? <CopiedLabel className="motion-safe:animate-pop-in" /> : "URL をコピー"}
         </TooltipContent>
       </Tooltip>
       <CopiedAnnouncement copied={copied} />
@@ -700,18 +631,11 @@ function CreateForm({
   const form = useFixedRoomCreateForm(create, onCreated);
 
   if (full) {
-    return (
-      <p className="text-[11px] text-muted-foreground">
-        {FIXED_ROOM_CREATE_ERRORS.limit}
-      </p>
-    );
+    return <p className="text-[11px] text-muted-foreground">{FIXED_ROOM_CREATE_ERRORS.limit}</p>;
   }
 
   return (
-    <form
-      className="flex flex-col gap-1.5"
-      onSubmit={(event) => void form.submit(event)}
-    >
+    <form className="flex flex-col gap-1.5" onSubmit={(event) => void form.submit(event)}>
       <label htmlFor={inputId} className="sr-only">
         新しい常設ルームの名前
       </label>
@@ -722,11 +646,7 @@ function CreateForm({
         placeholder="新しい常設ルームの名前"
       >
         <Button type="submit" size="sm" disabled={!form.canSubmit}>
-          {form.busy ? (
-            <LoaderCircle className="animate-spin" aria-hidden />
-          ) : (
-            <Plus aria-hidden />
-          )}
+          {form.busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
           作成
         </Button>
       </FixedRoomNameRow>

@@ -6,10 +6,7 @@ import type { Announcement } from "@/domain/announcement";
 import { fetchActiveAnnouncements } from "@/infrastructure/api/announcements";
 import { watchOptionsSectionRequests } from "@/infrastructure/optionsPage";
 import { BrandHeader } from "@/presentation/popup/BrandHeader";
-import {
-  type FixedRoomsApi,
-  FixedRoomsPanel,
-} from "@/presentation/popup/FixedRoomsPanel";
+import { type FixedRoomsApi, FixedRoomsPanel } from "@/presentation/popup/FixedRoomsPanel";
 import { InfoPanel } from "@/presentation/popup/InfoPanel";
 import { PersonalStatsPanel } from "@/presentation/popup/PersonalStatsPanel";
 import { ReactionsPanel } from "@/presentation/popup/ReactionsPanel";
@@ -129,11 +126,7 @@ export function OptionsApp({
 
           <main className="@container min-w-0 flex-1 space-y-14 pt-4 md:pt-0">
             <OptionsSection id="settings">
-              <SettingsPanel
-                settings={settings}
-                update={update}
-                layout="page"
-              />
+              <SettingsPanel settings={settings} update={update} layout="page" />
             </OptionsSection>
 
             <OptionsSection id="fixed">

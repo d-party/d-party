@@ -10,9 +10,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** DMM TV のロビー（id で開く）。タイマー画面はまだ無いので `?timer=true` は扱わない。 */
-export default async function DmmTvLobbyPage({
-  params,
-}: Props): Promise<React.JSX.Element> {
+export default async function DmmTvLobbyPage({ params }: Props): Promise<React.JSX.Element> {
   const { roomId } = await params;
   return <LobbyPage link={{ roomId, service: "dmm-tv" }} />;
 }

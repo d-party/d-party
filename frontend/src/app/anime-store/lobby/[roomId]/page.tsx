@@ -10,9 +10,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** dアニメストアのロビー（id で開く）。タイマー画面（`?timer=true`）も持つ。 */
-export default async function AnimeStoreLobbyPage({
-  params,
-}: Props): Promise<React.JSX.Element> {
+export default async function AnimeStoreLobbyPage({ params }: Props): Promise<React.JSX.Element> {
   const { roomId } = await params;
   return <LobbyPage link={{ roomId, service: "anime-store" }} />;
 }

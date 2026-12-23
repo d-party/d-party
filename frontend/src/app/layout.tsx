@@ -15,14 +15,7 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
-  keywords: [
-    "d-party",
-    "dパーティー",
-    "ウォッチパーティー",
-    "dアニメストア",
-    "DMM TV",
-    "同時視聴",
-  ],
+  keywords: ["d-party", "dパーティー", "ウォッチパーティー", "dアニメストア", "DMM TV", "同時視聴"],
   authors: [{ name: "U-Not" }],
   icons: {
     icon: [

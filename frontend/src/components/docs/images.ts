@@ -208,9 +208,6 @@ export const DOC_IMAGES = {
   },
   "timer-popup": { src: "/img/docs/timer-popup.webp", width: 760, height: 560 },
   timer: { src: "/img/docs/timer.webp", width: 2048, height: 1152 },
-} as const satisfies Record<
-  string,
-  { src: string; width: number; height: number }
->;
+} as const satisfies Record<string, { src: string; width: number; height: number }>;
 
 export type DocImageName = keyof typeof DOC_IMAGES;

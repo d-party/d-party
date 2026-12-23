@@ -6,8 +6,7 @@ const root = import.meta.dirname;
 const src = (p: string) => path.resolve(root, "src", p);
 const isProduction = process.env.D_PARTY_ENV === "production";
 
-const isLocalhost = (pattern: string) =>
-  /^https?:\/\/localhost[/:]/.test(pattern);
+const isLocalhost = (pattern: string) => /^https?:\/\/localhost[/:]/.test(pattern);
 
 interface Manifest {
   host_permissions?: string[];
@@ -24,12 +23,8 @@ class StripLocalhostFromManifestPlugin {
         () => {
           const asset = compilation.getAsset("manifest.json");
           if (!asset) return;
-          const manifest = JSON.parse(
-            asset.source.source().toString(),
-          ) as Manifest;
-          manifest.host_permissions = manifest.host_permissions?.filter(
-            (p) => !isLocalhost(p),
-          );
+          const manifest = JSON.parse(asset.source.source().toString()) as Manifest;
+          manifest.host_permissions = manifest.host_permissions?.filter((p) => !isLocalhost(p));
           manifest.content_scripts = manifest.content_scripts
             ?.map((cs) => ({
               ...cs,
@@ -38,9 +33,7 @@ class StripLocalhostFromManifestPlugin {
             .filter((cs) => cs.matches.length > 0);
           compilation.updateAsset(
             "manifest.json",
-            new rspack.sources.RawSource(
-              `${JSON.stringify(manifest, null, 2)}\n`,
-            ),
+            new rspack.sources.RawSource(`${JSON.stringify(manifest, null, 2)}\n`),
           );
         },
       );
@@ -108,9 +101,7 @@ const config: Configuration = {
   },
   plugins: [
     new rspack.DefinePlugin({
-      "process.env.D_PARTY_ENV": JSON.stringify(
-        process.env.D_PARTY_ENV ?? "development",
-      ),
+      "process.env.D_PARTY_ENV": JSON.stringify(process.env.D_PARTY_ENV ?? "development"),
     }),
     new rspack.HtmlRspackPlugin({
       template: "public/popup.html",

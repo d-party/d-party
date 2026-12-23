@@ -26,23 +26,8 @@ const DURATION_MS: Record<EffectType, number> = {
   missile: 3800,
 };
 
-const COLORS = [
-  "#ff4d5e",
-  "#ffd23f",
-  "#3ddc97",
-  "#4cc9f0",
-  "#b388ff",
-  "#ff8fab",
-  "#ffffff",
-];
-const LIGHT_COLORS = [
-  "#ff4d8d",
-  "#4cc9f0",
-  "#ffd23f",
-  "#3ddc97",
-  "#b388ff",
-  "#ff7a45",
-];
+const COLORS = ["#ff4d5e", "#ffd23f", "#3ddc97", "#4cc9f0", "#b388ff", "#ff8fab", "#ffffff"];
+const LIGHT_COLORS = ["#ff4d8d", "#4cc9f0", "#ffd23f", "#3ddc97", "#b388ff", "#ff7a45"];
 
 interface Base {
   life: number;
@@ -241,9 +226,7 @@ export class EffectEngine {
     this.step(dt);
     this.draw();
     this.raf =
-      this.parts.length > 0 || this.queue.length > 0
-        ? requestAnimationFrame(this.tick)
-        : 0;
+      this.parts.length > 0 || this.queue.length > 0 ? requestAnimationFrame(this.tick) : 0;
   };
 
   private at(delay: number, fn: () => void): void {
@@ -691,14 +674,7 @@ export class EffectEngine {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const shake = this.shake * 22 * this.scale;
-    c.setTransform(
-      this.scale,
-      0,
-      0,
-      this.scale,
-      rand(-0.5, 0.5) * shake,
-      rand(-0.5, 0.5) * shake,
-    );
+    c.setTransform(this.scale, 0, 0, this.scale, rand(-0.5, 0.5) * shake, rand(-0.5, 0.5) * shake);
     c.lineCap = "round";
     c.lineJoin = "round";
     for (const p of this.parts) {
@@ -898,14 +874,8 @@ export class EffectEngine {
       c.fillStyle = gradient;
       c.beginPath();
       c.moveTo(cx, by);
-      c.lineTo(
-        cx + Math.sin(angle - half) * reach,
-        by + Math.cos(angle - half) * reach,
-      );
-      c.lineTo(
-        cx + Math.sin(angle + half) * reach,
-        by + Math.cos(angle + half) * reach,
-      );
+      c.lineTo(cx + Math.sin(angle - half) * reach, by + Math.cos(angle - half) * reach);
+      c.lineTo(cx + Math.sin(angle + half) * reach, by + Math.cos(angle + half) * reach);
       c.fill();
     }
     for (const d of p.dots) {
@@ -944,15 +914,7 @@ export class EffectEngine {
     // 縦の継ぎ目の幅を変えて、回っているように見せる。
     for (let i = 0; i < 3; i++) {
       c.beginPath();
-      c.ellipse(
-        cx,
-        by,
-        44 * Math.abs(Math.sin(t * 0.8 + i * 1.05)),
-        44,
-        0,
-        0,
-        TAU,
-      );
+      c.ellipse(cx, by, 44 * Math.abs(Math.sin(t * 0.8 + i * 1.05)), 44, 0, 0, TAU);
       c.stroke();
     }
   }

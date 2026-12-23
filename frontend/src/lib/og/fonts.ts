@@ -2,12 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { OG_FONT_FAMILY } from "@/lib/og/card";
-import {
-  type Coverage,
-  fontCoverage,
-  intersect,
-  ogSafeTitle,
-} from "@/lib/og/glyphs";
+import { type Coverage, fontCoverage, intersect, ogSafeTitle } from "@/lib/og/glyphs";
 
 // Noto Sans JP weights are bundled in the repo (`public/fonts/`) and read from
 // disk. The JP glyph set covers anime titles; characters outside it are dropped
@@ -78,8 +73,7 @@ function buffersFor(bytes: FontBytes, text: string): [Buffer, Buffer] {
   const next = new Set(drawn);
   for (const char of text) next.add(char.codePointAt(0)!);
   if (!generation || next.size > GLYPH_BUDGET) {
-    const view = (b: Buffer) =>
-      Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+    const view = (b: Buffer) => Buffer.from(b.buffer, b.byteOffset, b.byteLength);
     generation = [view(bytes.regular), view(bytes.bold)];
     drawn = new Set([...text].map((char) => char.codePointAt(0)!));
   } else {

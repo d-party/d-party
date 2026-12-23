@@ -1,8 +1,4 @@
-import {
-  DEFAULT_SETTINGS,
-  type Settings,
-  isServiceEnabled,
-} from "@/domain/settings";
+import { DEFAULT_SETTINGS, type Settings, isServiceEnabled } from "@/domain/settings";
 import { ChromeStorageSettingsRepository } from "@/infrastructure/storage/ChromeStorageSettingsRepository";
 
 import { iconButton } from "../dom/iconButton";
@@ -44,9 +40,7 @@ ready(main);
 // Subscribe before the first read so a change in between is not lost. A failed
 // read falls back to the defaults.
 settingsRepo.onChange(applySettings);
-settingsRepo
-  .getAll()
-  .then(applySettings, () => applySettings(DEFAULT_SETTINGS));
+settingsRepo.getAll().then(applySettings, () => applySettings(DEFAULT_SETTINGS));
 
 function main(): void {
   decorate();
@@ -75,8 +69,7 @@ function applySettings(next: Settings): void {
 }
 
 function decorateEpisodes(): void {
-  const itemList =
-    document.querySelectorAll<HTMLAnchorElement>(".itemModule.list a");
+  const itemList = document.querySelectorAll<HTMLAnchorElement>(".itemModule.list a");
 
   for (const item of itemList) {
     const href = item.getAttribute("href");
@@ -210,9 +203,7 @@ function currentPartId(): string | null {
   const img = document.querySelector<HTMLImageElement>("#modalThumbImg");
   const src = img?.getAttribute("src") ?? img?.getAttribute("data-src") ?? "";
   const match = src.match(/\/(\d+)_\d+_\d+\.(?:png|jpe?g)/i);
-  return (
-    match?.[1] ?? new URLSearchParams(window.location.search).get("partId")
-  );
+  return match?.[1] ?? new URLSearchParams(window.location.search).get("partId");
 }
 
 /** Content scripts often start after `load`, so run now if it already fired. */

@@ -14,9 +14,7 @@ import { loadOgCardFonts } from "@/lib/og/fonts";
  * ロビーの OGP 画像の本体。id で開くロビーの `opengraph-image.tsx` と、コードで開くロビーの
  * `/room/og-image` が `link` 付きで呼ぶ。
  */
-export async function roomImageResponse(
-  link: RoomLink,
-): Promise<ImageResponse> {
+export async function roomImageResponse(link: RoomLink): Promise<ImageResponse> {
   const fixedCode = fixedRoomCodeOf(link);
   if (fixedCode) {
     const fixed = await resolveFixedRoomForMetadata(fixedCode);

@@ -1,11 +1,4 @@
-import {
-  BarChart3,
-  Info,
-  type LucideIcon,
-  Settings,
-  Smile,
-  Sofa,
-} from "lucide-react";
+import { BarChart3, Info, type LucideIcon, Settings, Smile, Sofa } from "lucide-react";
 
 /** ポップアップと設定タブ（options.html）で共通の項目。 */
 export const TABS = [

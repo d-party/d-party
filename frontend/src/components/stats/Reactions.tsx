@@ -32,9 +32,7 @@ export function Reactions({
   /** 読み込み中は undefined。 */
   reactions: ReactionTypeCount[] | undefined;
 }): React.JSX.Element {
-  const sorted = reactions
-    ? [...reactions].sort((a, b) => b.count - a.count)
-    : undefined;
+  const sorted = reactions ? [...reactions].sort((a, b) => b.count - a.count) : undefined;
   const max = Math.max(1, ...(sorted ?? []).map((r) => r.count));
 
   const card = (
@@ -67,17 +65,9 @@ export function Reactions({
             const label = meta?.label ?? r.reaction_type;
             return (
               <li key={r.reaction_type} className={styles.rx}>
-                <span
-                  className={styles.rxIco}
-                  role="img"
-                  aria-label={label}
-                  title={label}
-                >
+                <span className={styles.rxIco} role="img" aria-label={label} title={label}>
                   {meta ? (
-                    <span
-                      className={cn(styles.emo, notoColorEmoji.className)}
-                      aria-hidden="true"
-                    >
+                    <span className={cn(styles.emo, notoColorEmoji.className)} aria-hidden="true">
                       {meta.emoji}
                     </span>
                   ) : (

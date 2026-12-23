@@ -179,9 +179,7 @@ function OpenSettingsTabLink(): React.JSX.Element {
           </button>
         </TooltipTrigger>
         {/* 右端のボタンなので、ポップアップの縁に張り付かないよう少し離す。 */}
-        <TooltipContent collisionPadding={8}>
-          {OPEN_SETTINGS_TAB_LABEL}
-        </TooltipContent>
+        <TooltipContent collisionPadding={8}>{OPEN_SETTINGS_TAB_LABEL}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );
@@ -226,15 +224,11 @@ function LabeledTab({
           // 角丸は style で渡す（framer-motion が、幅の違うタブへ滑る間の伸び縮みを補正する。
           // class の角丸は補正されずにゆがむ）。8px は rounded-md と同じ。
           style={{ borderRadius: 8 }}
-          transition={
-            reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }
-          }
+          transition={reduce ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
         />
       )}
       <Icon className="size-4 shrink-0" aria-hidden />
-      <span className="max-w-[84px] overflow-x-clip text-ellipsis whitespace-nowrap">
-        {label}
-      </span>
+      <span className="max-w-[84px] overflow-x-clip text-ellipsis whitespace-nowrap">{label}</span>
     </TabsTrigger>
   );
 }

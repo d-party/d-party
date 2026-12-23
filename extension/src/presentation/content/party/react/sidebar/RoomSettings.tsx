@@ -38,9 +38,7 @@ export function RoomSettings({
         description="オーナーが退室すると、ルームを自動的に削除します。"
         checked={value.ownerLeaveDelete}
         disabled={disabled}
-        onCheckedChange={(ownerLeaveDelete) =>
-          onChange({ ...value, ownerLeaveDelete })
-        }
+        onCheckedChange={(ownerLeaveDelete) => onChange({ ...value, ownerLeaveDelete })}
       />
       <SettingRow
         id="room-setting-disable-reaction"
@@ -49,9 +47,7 @@ export function RoomSettings({
         description="リアクションは送信・記録されません（自分の画面にだけ表示されます）。"
         checked={value.disableReaction}
         disabled={disabled}
-        onCheckedChange={(disableReaction) =>
-          onChange({ ...value, disableReaction })
-        }
+        onCheckedChange={(disableReaction) => onChange({ ...value, disableReaction })}
       />
     </div>
   );
@@ -81,9 +77,7 @@ function SettingRow({
         <Label htmlFor={id} className="text-xs font-semibold leading-tight">
           {title}
         </Label>
-        <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
-          {description}
-        </p>
+        <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{description}</p>
       </div>
       <Switch
         id={id}

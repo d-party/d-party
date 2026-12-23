@@ -13,19 +13,13 @@ import type {
 } from "@/infrastructure/api/generated/model";
 import type { RoomLink } from "@/lib/links";
 
-export type {
-  FixedRoomDetail,
-  FixedRoomHistoryEntry,
-  FixedRoomHistoryPage,
-  Room,
-};
+export type { FixedRoomDetail, FixedRoomHistoryEntry, FixedRoomHistoryPage, Room };
 
 /** 視聴履歴の続きを待つ上限。応答の無い backend で、読み込み中のまま止めない。 */
 const HISTORY_TIMEOUT_MS = 10_000;
 
 /** Same shape Django's `<uuid:room_id>` converter accepts. */
-const ROOM_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ROOM_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * 共有 URL のコードの形（backend の `streamer/codes.py`。base62 の 11 文字）。常設ルームは 12 文字で、
@@ -55,10 +49,7 @@ type RequestOptions = Parameters<typeof roomById>[1];
  * - id で開くロビー: `GET /api/v1/rooms/{room_id}`。別のサービスのルームは無いものとして扱う
  *   （そのパスで動く拡張機能は、パスのサービスの再生ページでしか入室できない）。
  */
-export async function resolveRoom(
-  link: RoomLink,
-  options?: RequestOptions,
-): Promise<Room | null> {
+export async function resolveRoom(link: RoomLink, options?: RequestOptions): Promise<Room | null> {
   try {
     if ("code" in link) {
       if (!ROOM_CODE_PATTERN.test(link.code)) return null;
@@ -69,9 +60,7 @@ export async function resolveRoom(
     // it would reach other paths on the internal backend origin.
     if (!isRoomId(link.roomId)) return null;
     const res = await roomById(link.roomId, options);
-    return res.status === 200 && res.data.service === link.service
-      ? res.data
-      : null;
+    return res.status === 200 && res.data.service === link.service ? res.data : null;
   } catch {
     return null;
   }
@@ -124,9 +113,7 @@ export function loadFixedRoomOnServer(code: string): Promise<FixedRoomLoad> {
 }
 
 /** メタデータと OGP 画像のための常設ルーム（名前）。引けなければ `null`。 */
-export async function resolveFixedRoomForMetadata(
-  code: string,
-): Promise<FixedRoomDetail | null> {
+export async function resolveFixedRoomForMetadata(code: string): Promise<FixedRoomDetail | null> {
   const load = await loadFixedRoom(code, {
     next: { revalidate: 600 },
     signal: AbortSignal.timeout(1500),

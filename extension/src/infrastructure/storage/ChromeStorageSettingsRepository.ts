@@ -18,26 +18,14 @@ export class ChromeStorageSettingsRepository {
         stored[STORAGE_KEYS.enableAnimeStore],
         DEFAULT_SETTINGS.enableAnimeStore,
       ),
-      enableDmmTv: bool(
-        stored[STORAGE_KEYS.enableDmmTv],
-        DEFAULT_SETTINGS.enableDmmTv,
-      ),
-      autoAnotherTab: bool(
-        stored[STORAGE_KEYS.autoAnotherTab],
-        DEFAULT_SETTINGS.autoAnotherTab,
-      ),
+      enableDmmTv: bool(stored[STORAGE_KEYS.enableDmmTv], DEFAULT_SETTINGS.enableDmmTv),
+      autoAnotherTab: bool(stored[STORAGE_KEYS.autoAnotherTab], DEFAULT_SETTINGS.autoAnotherTab),
       enablePictureInPicture: bool(
         stored[STORAGE_KEYS.enablePictureInPicture],
         DEFAULT_SETTINGS.enablePictureInPicture,
       ),
-      hideReaction: bool(
-        stored[STORAGE_KEYS.hideReaction],
-        DEFAULT_SETTINGS.hideReaction,
-      ),
-      hideEffect: bool(
-        stored[STORAGE_KEYS.hideEffect],
-        DEFAULT_SETTINGS.hideEffect,
-      ),
+      hideReaction: bool(stored[STORAGE_KEYS.hideReaction], DEFAULT_SETTINGS.hideReaction),
+      hideEffect: bool(stored[STORAGE_KEYS.hideEffect], DEFAULT_SETTINGS.hideEffect),
       hideReactionIcon: bool(
         stored[STORAGE_KEYS.hideReactionIcon],
         DEFAULT_SETTINGS.hideReactionIcon,
@@ -59,10 +47,7 @@ export class ChromeStorageSettingsRepository {
     };
   }
 
-  async set<K extends keyof Settings>(
-    key: K,
-    value: Settings[K],
-  ): Promise<void> {
+  async set<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void> {
     await chrome.storage.sync.set({ [STORAGE_KEYS[key]]: value });
   }
 
@@ -84,9 +69,6 @@ function strArray(value: unknown, fallback: string[]): string[] {
   return value.filter((v) => typeof v === "string");
 }
 
-function reactionDisplay(
-  value: unknown,
-  fallback: ReactionDisplayMode,
-): ReactionDisplayMode {
+function reactionDisplay(value: unknown, fallback: ReactionDisplayMode): ReactionDisplayMode {
   return REACTION_DISPLAY_MODES.find((mode) => mode === value) ?? fallback;
 }

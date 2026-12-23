@@ -17,8 +17,7 @@ export const SAMPLE_INFO: Announcement = {
 export const SAMPLE_LINK: Announcement = {
   id: 3,
   level: "info",
-  message:
-    "同時視聴の使い方をまとめました。[マニュアルを見る](https://d-party.net/docs)",
+  message: "同時視聴の使い方をまとめました。[マニュアルを見る](https://d-party.net/docs)",
 };
 
 /** リンクを 2 つ含む重要なお知らせ。 */
@@ -30,8 +29,6 @@ export const SAMPLE_WARNING_LINKS: Announcement = {
 };
 
 /** `announcements` をすぐ返す `load`。 */
-export function loadOf(
-  ...announcements: Announcement[]
-): () => Promise<Announcement[]> {
+export function loadOf(...announcements: Announcement[]): () => Promise<Announcement[]> {
   return () => Promise.resolve(announcements);
 }

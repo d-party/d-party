@@ -74,11 +74,7 @@ export function ChapterReel(): React.JSX.Element {
   return (
     <div
       ref={startReel}
-      className={cn(
-        styles.chapters,
-        paused && styles.isPaused,
-        hold && styles.isHold,
-      )}
+      className={cn(styles.chapters, paused && styles.isPaused, hold && styles.isHold)}
       onMouseLeave={release}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) release();
@@ -142,10 +138,7 @@ export function ChapterReel(): React.JSX.Element {
               as="li"
               key={chapter.slug}
               delay={(i % 3) * 0.06}
-              className={cn(
-                i < cur && styles.isDone,
-                i === cur && styles.isCur,
-              )}
+              className={cn(i < cur && styles.isDone, i === cur && styles.isCur)}
             >
               <Link
                 className={cn(styles.chCard, `c-${color}`)}

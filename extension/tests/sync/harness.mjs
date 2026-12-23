@@ -79,10 +79,7 @@ export class World {
   /** 利用者の操作以外で送られた `video_operation`（ホストの定期報告を除く）。 */
   operations() {
     return this.server.received
-      .filter(
-        ({ message }) =>
-          message.action === "video_operation" && message.operation !== "sync",
-      )
+      .filter(({ message }) => message.action === "video_operation" && message.operation !== "sync")
       .map(({ userId, message }) => ({ userId, operation: message.operation }));
   }
 
@@ -101,13 +98,8 @@ export class World {
         problems.push(`${where}: 再生 / 停止が違う`);
       } else if (Math.abs(snapshot.rate - state.rate) > 0.001) {
         problems.push(`${where}: 速度が違う（ルームは ${state.rate}）`);
-      } else if (
-        !snapshot.ended &&
-        Math.abs(snapshot.time - expected) > tolerance
-      ) {
-        problems.push(
-          `${where}: 位置が違う（ルームは ${expected.toFixed(2)}）`,
-        );
+      } else if (!snapshot.ended && Math.abs(snapshot.time - expected) > tolerance) {
+        problems.push(`${where}: 位置が違う（ルームは ${expected.toFixed(2)}）`);
       }
     }
     return problems;
@@ -258,20 +250,12 @@ export class FakePlayer {
   }
 
   get running() {
-    return (
-      !this.paused &&
-      !this.seeking &&
-      this.ready &&
-      Date.now() >= this.stalledUntil
-    );
+    return !this.paused && !this.seeking && this.ready && Date.now() >= this.stalledUntil;
   }
 
   currentTime() {
     if (!this.running) return this.time;
-    return Math.min(
-      this.time + ((Date.now() - this.at) / 1000) * this.rate,
-      this.duration,
-    );
+    return Math.min(this.time + ((Date.now() - this.at) / 1000) * this.rate, this.duration);
   }
 
   /** 進んだ分を `time` へ反映してから、状態を変える。 */
@@ -323,8 +307,7 @@ export class FakePlayer {
 
   doSeek(time) {
     this.freeze();
-    const target =
-      this.snap > 0 ? Math.round(time / this.snap) * this.snap : time;
+    const target = this.snap > 0 ? Math.round(time / this.snap) * this.snap : time;
     this.time = Math.min(Math.max(target, 0), this.duration);
     this.ended = false;
     this.seeking = true;

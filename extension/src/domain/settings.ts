@@ -77,7 +77,5 @@ export function isServiceEnabled(
   settings: Pick<Settings, "enableAnimeStore" | "enableDmmTv">,
   service: StreamingService,
 ): boolean {
-  return service === "dmm-tv"
-    ? settings.enableDmmTv
-    : settings.enableAnimeStore;
+  return service === "dmm-tv" ? settings.enableDmmTv : settings.enableAnimeStore;
 }

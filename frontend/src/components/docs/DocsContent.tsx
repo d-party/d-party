@@ -16,11 +16,7 @@ import { DOC_IMAGES, type DocImageName } from "./images";
  * `DocsArticle.module.css`。
  */
 
-export function DocSubheading({
-  children,
-}: {
-  children: React.ReactNode;
-}): React.JSX.Element {
+export function DocSubheading({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <h3>{children}</h3>;
 }
 
@@ -39,9 +35,7 @@ export function DocJumpList({
           <li key={item.id}>
             <a href={`#${item.id}`}>
               {/* a は flex なので、区切りの <wbr> が項目に分かれないよう包む */}
-              <span className={phrasedClass(item.title)}>
-                {phrased(item.title)}
-              </span>
+              <span className={phrasedClass(item.title)}>{phrased(item.title)}</span>
             </a>
           </li>
         ))}
@@ -97,34 +91,21 @@ export function DocFigure({
           height={image.height}
           alt={alt}
           preload={preload}
-          sizes={
-            sizes ??
-            (maxWidth ? `${maxWidth}px` : "(min-width: 800px) 760px, 100vw")
-          }
+          sizes={sizes ?? (maxWidth ? `${maxWidth}px` : "(min-width: 800px) 760px, 100vw")}
         />
       </a>
-      {caption ? (
-        <figcaption className={styles.figCap}>{caption}</figcaption>
-      ) : null}
+      {caption ? <figcaption className={styles.figCap}>{caption}</figcaption> : null}
     </figure>
   );
 }
 
 /** 縦長の画像を横に並べる（狭い画面では縦に積む）。 */
-export function DocFigureRow({
-  children,
-}: {
-  children: React.ReactNode;
-}): React.JSX.Element {
+export function DocFigureRow({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <div className={styles.figRow}>{children}</div>;
 }
 
 /** 番号つきの手順。 */
-export function Steps({
-  children,
-}: {
-  children: React.ReactNode;
-}): React.JSX.Element {
+export function Steps({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <ol className={styles.steps}>{children}</ol>;
 }
 
@@ -144,11 +125,7 @@ export function Step({
 }
 
 /** 画面に出る文言・ボタン名。 */
-export function Ui({
-  children,
-}: {
-  children: React.ReactNode;
-}): React.JSX.Element {
+export function Ui({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <span className="ui">{children}</span>;
 }
 
@@ -191,11 +168,7 @@ export function Dot({ color }: { color: string }): React.JSX.Element {
   );
 }
 
-export function Kbd({
-  children,
-}: {
-  children: React.ReactNode;
-}): React.JSX.Element {
+export function Kbd({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <kbd className={styles.kbd}>{children}</kbd>;
 }
 

@@ -11,7 +11,8 @@
  */
 
 export type AnnouncementSegment =
-  { kind: "text"; text: string } | { kind: "link"; text: string; href: string };
+  | { kind: "text"; text: string }
+  | { kind: "link"; text: string; href: string };
 
 /**
  * `[テキスト](URL)`。各グループは否定の文字クラス 1 つだけで、その直後の区切り文字

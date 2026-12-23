@@ -79,8 +79,7 @@ const FOLLOW_FAILED =
   "参加者が別の話へ移りましたが、この画面では自動で移れませんでした。同じ話を開くと同期が続きます";
 const LOAD_FAILED =
   "常設ルームに読み込めませんでした（常設ルームが削除された · オーナーだけが読み込める設定です）";
-const CREATE_LIMITED =
-  "ルームを作った回数が多すぎます。しばらく時間をおいてから作成してください";
+const CREATE_LIMITED = "ルームを作った回数が多すぎます。しばらく時間をおいてから作成してください";
 /**
  * サーバーがこの code で閉じたら入り直さない。1008 は送った内容を受け付けなかった（入り直しても
  * 繰り返す）、4001 は同じ参加者の別の接続に取って代わられた。
@@ -195,8 +194,7 @@ export class RoomSession {
       requestState: () => this.requestSync(),
       newOpId: deps.newOpId ?? randomOpId,
       // 対応していない環境では、操作かどうかを見分けられない。操作として扱う。
-      userActive:
-        deps.userActive ?? (() => navigator.userActivation?.isActive ?? true),
+      userActive: deps.userActive ?? (() => navigator.userActivation?.isActive ?? true),
       blocked: () => this.operationBlocked,
       isHost: () => this._isHost,
       events: {
@@ -337,10 +335,7 @@ export class RoomSession {
   private handleDrop(roomId: string): void {
     const { sidebar, notifier } = this.deps;
     if (this.joined) {
-      if (
-        this.reconnect &&
-        this.reconnect.rejoins >= RoomSession.RECONNECT_MAX_REJOINS
-      ) {
+      if (this.reconnect && this.reconnect.rejoins >= RoomSession.RECONNECT_MAX_REJOINS) {
         this.giveUpReconnect();
         return;
       }
@@ -362,8 +357,7 @@ export class RoomSession {
       });
     }
     this._inRoom = false;
-    if (this.reconnect?.timer != null)
-      window.clearTimeout(this.reconnect.timer);
+    if (this.reconnect?.timer != null) window.clearTimeout(this.reconnect.timer);
     this.reconnect ??= {
       startedAt: now(),
       attempt: 0,
@@ -407,8 +401,7 @@ export class RoomSession {
   }
 
   private cancelReconnect(): void {
-    if (this.reconnect?.timer != null)
-      window.clearTimeout(this.reconnect.timer);
+    if (this.reconnect?.timer != null) window.clearTimeout(this.reconnect.timer);
     this.reconnect = null;
   }
 
@@ -498,8 +491,7 @@ export class RoomSession {
       this.schedulePing(
         this.pingsSent < RoomSession.PING_BURST
           ? RoomSession.PING_BURST_INTERVAL_MS
-          : RoomSession.PING_INTERVAL_MS +
-              Math.random() * RoomSession.PING_JITTER_MS,
+          : RoomSession.PING_INTERVAL_MS + Math.random() * RoomSession.PING_JITTER_MS,
       );
     }, delayMs);
   }
@@ -536,8 +528,7 @@ export class RoomSession {
   // seek / ratechange は連続して発火するので間引く。
   private noticeOneWayBlocked(): void {
     const t = now();
-    if (t - this.lastOneWayNoticeAt < RoomSession.ONE_WAY_NOTICE_THROTTLE_MS)
-      return;
+    if (t - this.lastOneWayNoticeAt < RoomSession.ONE_WAY_NOTICE_THROTTLE_MS) return;
     this.lastOneWayNoticeAt = t;
     this.deps.notifier.alert("一方通行モードでは操作できません");
   }
@@ -563,9 +554,7 @@ export class RoomSession {
       ...(operation.opId === undefined ? {} : { op_id: operation.opId }),
       base_rev: operation.baseRev,
       ...(operation.at === undefined ? {} : { at: Math.round(operation.at) }),
-      ...(operation.fromPartId === undefined
-        ? {}
-        : { from_part_id: operation.fromPartId }),
+      ...(operation.fromPartId === undefined ? {} : { from_part_id: operation.fromPartId }),
       request_id: now(),
     });
   }
@@ -654,9 +643,7 @@ export class RoomSession {
     if (this.roomSettings.disableReaction) {
       return true;
     }
-    if (
-      this.send({ action: "effect", effect_type: effect, request_id: now() })
-    ) {
+    if (this.send({ action: "effect", effect_type: effect, request_id: now() })) {
       this.deps.stats.effectSent(effect);
     }
     return true;
@@ -724,12 +711,7 @@ export class RoomSession {
         if (message.state) this.engine.remoteState(message.state);
         break;
       case "op_result":
-        this.engine.ack(
-          message.op_id,
-          message.status,
-          message.reason,
-          message.state,
-        );
+        this.engine.ack(message.op_id, message.status, message.reason, message.state);
         break;
       case "pong":
         this.clock.addSample(message.client_time, message.server_time);
@@ -758,10 +740,7 @@ export class RoomSession {
             label: "ルームを作成しました",
           });
         }
-        if (
-          this.pendingSettings &&
-          !isDefaultRoomSettings(this.pendingSettings)
-        ) {
+        if (this.pendingSettings && !isDefaultRoomSettings(this.pendingSettings)) {
           this.updateSetting(this.pendingSettings);
         }
         this.pendingSettings = null;
@@ -844,11 +823,7 @@ export class RoomSession {
         this.engine.remoteState(message.state);
         break;
       case "operation_notification":
-        this.notifyOperation(
-          message.operation,
-          message.user.user_name,
-          message.user.user_icon,
-        );
+        this.notifyOperation(message.operation, message.user.user_name, message.user.user_icon);
         break;
       case "reaction":
         if (!settings.current().hideReaction) {
@@ -990,11 +965,7 @@ export class RoomSession {
     sidebar.setConnectionStatus("idle");
   }
 
-  private notifyOperation(
-    operation: string,
-    userName: string,
-    userIcon?: string,
-  ): void {
+  private notifyOperation(operation: string, userName: string, userIcon?: string): void {
     const meta = describeOperation(operation);
     if (!meta) return;
     this.deps.notifier.info(`『${userName}』さんが${meta.label}`);
@@ -1007,14 +978,9 @@ export class RoomSession {
     });
   }
 
-  private notifyRoomSettingChanges(
-    previous: RoomSettings,
-    next: RoomSettings,
-  ): void {
+  private notifyRoomSettingChanges(previous: RoomSettings, next: RoomSettings): void {
     for (const change of diffRoomSettings(previous, next)) {
-      const label = `『${change.label}』を${
-        change.enabled ? "有効化" : "無効化"
-      }しました`;
+      const label = `『${change.label}』を${change.enabled ? "有効化" : "無効化"}しました`;
       this.deps.notifier.info(label);
       this.deps.sidebar.addHistory({
         direction: "system",

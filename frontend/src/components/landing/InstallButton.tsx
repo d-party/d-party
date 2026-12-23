@@ -4,11 +4,7 @@ import { DownloadIcon } from "@/components/ui/icons";
 import { CHROME_WEBSTORE_URL } from "@/lib/links";
 
 /** 「今すぐインストール」（Chrome ウェブストアを新しいタブで開く主ボタン）。トップの頭と最後の呼びかけ。 */
-export function InstallButton({
-  className,
-}: {
-  className?: string;
-}): React.JSX.Element {
+export function InstallButton({ className }: { className?: string }): React.JSX.Element {
   return (
     <a
       className={cn("btn", "btn-pri", className)}

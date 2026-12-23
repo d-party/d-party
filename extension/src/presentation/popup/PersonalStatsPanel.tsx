@@ -51,9 +51,7 @@ function StatCard({
         <Icon className="size-3.5" aria-hidden />
         <p className="text-xs">{label}</p>
       </div>
-      <p className="mt-1.5 text-2xl font-bold tabular-nums leading-none">
-        {value}
-      </p>
+      <p className="mt-1.5 text-2xl font-bold tabular-nums leading-none">{value}</p>
     </div>
   );
 }
@@ -94,9 +92,7 @@ function Breakdown({
                 title={item.label}
               >
                 {item.icon}
-                {item.showLabel && (
-                  <span className="w-16 truncate text-xs">{item.label}</span>
-                )}
+                {item.showLabel && <span className="w-16 truncate text-xs">{item.label}</span>}
               </span>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                 <span

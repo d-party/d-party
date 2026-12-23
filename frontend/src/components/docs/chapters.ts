@@ -30,9 +30,7 @@ type DocChapter = {
 };
 
 /** 題を文節に区切って書く（`title` は区切りをつないだもの）。 */
-function titled(
-  ...parts: string[]
-): Pick<DocChapter, "title" | "titlePhrases"> {
+function titled(...parts: string[]): Pick<DocChapter, "title" | "titlePhrases"> {
   return { title: parts.join(""), titlePhrases: parts };
 }
 
@@ -96,8 +94,7 @@ export const DOC_CHAPTERS = [
   {
     slug: "leave",
     ...titled("退室と", "ルームの", "終了"),
-    description:
-      "ルームからの退室、オーナーによるルームの削除、ルームが自動的に閉じられる条件。",
+    description: "ルームからの退室、オーナーによるルームの削除、ルームが自動的に閉じられる条件。",
     icon: LogOut,
     color: "cracker",
   },
@@ -112,8 +109,7 @@ export const DOC_CHAPTERS = [
   {
     slug: "troubleshooting",
     ...titled("困ったときは"),
-    description:
-      "サイドバーが出ない、参加できない、再生がずれるなど、よくあるトラブルと対処。",
+    description: "サイドバーが出ない、参加できない、再生がずれるなど、よくあるトラブルと対処。",
     icon: LifeBuoy,
     color: "cracker",
   },

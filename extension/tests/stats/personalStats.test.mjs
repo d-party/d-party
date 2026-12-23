@@ -25,9 +25,7 @@ function fakeSyncStorage(t, initial) {
       sync: {
         get: async (keys) =>
           Object.fromEntries(
-            keys
-              .filter((k) => k in items)
-              .map((k) => [k, structuredClone(items[k])]),
+            keys.filter((k) => k in items).map((k) => [k, structuredClone(items[k])]),
           ),
         set: async (values) => {
           writes.push(Object.keys(values).sort());

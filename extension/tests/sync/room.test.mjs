@@ -8,10 +8,7 @@ import { test } from "node:test";
 import { World } from "./harness.mjs";
 
 /** ホストと `guests` 人のゲストが入り、ホストが再生を始めて落ち着いたルーム。 */
-async function room(
-  t,
-  { guests = 2, host = {}, guest = {}, world: options } = {},
-) {
+async function room(t, { guests = 2, host = {}, guest = {}, world: options } = {}) {
   const world = new World(t, options);
   const owner = world.client("host", {
     ...host,
@@ -212,8 +209,7 @@ test("ホストがいなくても、pong の rev で取りこぼしに気付い�
   const { world, host, guests } = await room(t);
   // 配信が 1 人にだけ届かない（定期報告の配信も含めて）。
   assert.equal(host.session.isHost, true);
-  guests[0].socket.dropIncoming = (message) =>
-    message.action === "video_operation";
+  guests[0].socket.dropIncoming = (message) => message.action === "video_operation";
 
   guests[1].player.userPause();
   await world.advance(45_000);
@@ -445,10 +441,7 @@ for (const gap of [800, 1500, 4000, 8000]) {
     for (const client of [host, ...guests]) {
       // 誰も読み込み直さず（入り直すと別の参加者になる）、ホストも取り残されない。
       assert.deepEqual(client.reloads, [], client.name);
-      assert.ok(
-        !client.notices.some((notice) => notice.includes("移れません")),
-        client.name,
-      );
+      assert.ok(!client.notices.some((notice) => notice.includes("移れません")), client.name);
     }
   });
 }
@@ -506,10 +499,7 @@ test("DMM TV: 話を変えた本人の位置（視聴履歴の位置）が、ル
   assert.equal(world.server.state.part_id, "3");
   assert.deepEqual(world.outOfSync(), []);
   // 追従した人たちの視聴履歴の位置（50 秒 · 700 秒）へは引きずられない。
-  assert.ok(
-    Math.abs(world.server.position() - 713) < 4,
-    `${world.server.position()}`,
-  );
+  assert.ok(Math.abs(world.server.position() - 713) < 4, `${world.server.position()}`);
   for (const guest of guests.slice(1)) assert.deepEqual(guest.operations(), []);
 });
 
@@ -623,9 +613,7 @@ test("移れないホストは読み込み直さず、ルームを前の話へ�
   assert.equal(world.server.state.part_id, "4");
   assert.deepEqual(host.reloads, []);
   assert.equal(host.player.partId, "1");
-  assert.ok(
-    host.notices.some((notice) => notice.includes("自動で移れませんでした")),
-  );
+  assert.ok(host.notices.some((notice) => notice.includes("自動で移れませんでした")));
   // ホストの定期報告（前の話の位置）は止まっている。ゲスト同士は合っている。
   for (const guest of guests) assert.equal(guest.player.partId, "4");
   const position = world.server.position();
@@ -716,9 +704,7 @@ test("常設ルームに別の作品が読み込まれたら、知らせてか�
   // 知らせを読む間は待つ。
   assert.deepEqual(guest.moves, []);
   await world.advance(3000);
-  assert.deepEqual(guest.moves, [
-    { service: "dmm-tv", partId: "s1/c4", roomId: "room-2" },
-  ]);
+  assert.deepEqual(guest.moves, [{ service: "dmm-tv", partId: "s1/c4", roomId: "room-2" }]);
 });
 
 test("新しい集まりへ移るのを待つ間にやめたら（再生ページを離れた · 別のルームへ入った）、移らない", async (t) => {
@@ -772,9 +758,7 @@ test("常設ルームに読み込めなければ、作成画面へ戻して接�
 
   assert.equal(host.session.inRoom, false);
   assert.equal(host.resets, 1);
-  assert.ok(
-    host.notices.some((n) => n.startsWith("常設ルームに読み込めませんでした")),
-  );
+  assert.ok(host.notices.some((n) => n.startsWith("常設ルームに読み込めませんでした")));
   assert.ok(!host.notices.includes("サーバーへの接続に失敗しました"));
 });
 
@@ -795,9 +779,7 @@ test("ルームを作る回数の上限で断られたら、作成画面へ戻�
 
   assert.equal(host.session.inRoom, false);
   assert.equal(host.resets, 1);
-  assert.ok(
-    host.notices.some((n) => n.startsWith("ルームを作った回数が多すぎます")),
-  );
+  assert.ok(host.notices.some((n) => n.startsWith("ルームを作った回数が多すぎます")));
   assert.ok(!host.notices.includes("サーバーへの接続に失敗しました"));
 });
 

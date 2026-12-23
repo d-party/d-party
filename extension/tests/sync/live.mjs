@@ -86,8 +86,7 @@ class LiveSocket {
     if (!socket || socket.readyState > WebSocket.OPEN) {
       throw new Error("socket not writable");
     }
-    this.world.sent[message.action] =
-      (this.world.sent[message.action] ?? 0) + 1;
+    this.world.sent[message.action] = (this.world.sent[message.action] ?? 0) + 1;
     const data = JSON.stringify(message);
     this.later(this.outbound, this.up, () => {
       if (this.socket === socket && socket.readyState === WebSocket.OPEN) {
@@ -155,8 +154,7 @@ class LiveWorld {
     const median = times[Math.floor(times.length / 2)];
     const majority = (field) => {
       const counts = new Map();
-      for (const s of snapshots)
-        counts.set(s[field], (counts.get(s[field]) ?? 0) + 1);
+      for (const s of snapshots) counts.set(s[field], (counts.get(s[field]) ?? 0) + 1);
       return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
     };
     const room = {
@@ -171,16 +169,11 @@ class LiveWorld {
       }
     }
     for (const s of snapshots) {
-      if (s.partId !== room.partId)
-        problems.push(`${s.name}: 話が違う（${s.partId}）`);
-      else if (s.paused !== room.paused && !s.ended)
-        problems.push(`${s.name}: 再生 / 停止が違う`);
-      else if (s.rate !== room.rate)
-        problems.push(`${s.name}: 速度が違う（${s.rate}）`);
+      if (s.partId !== room.partId) problems.push(`${s.name}: 話が違う（${s.partId}）`);
+      else if (s.paused !== room.paused && !s.ended) problems.push(`${s.name}: 再生 / 停止が違う`);
+      else if (s.rate !== room.rate) problems.push(`${s.name}: 速度が違う（${s.rate}）`);
       else if (!s.ended && Math.abs(s.time - median) > TOLERANCE) {
-        problems.push(
-          `${s.name}: 位置が ${(s.time - median).toFixed(2)} 秒ずれている`,
-        );
+        problems.push(`${s.name}: 位置が ${(s.time - median).toFixed(2)} 秒ずれている`);
       }
     }
     const spread = times.at(-1) - times[0];
@@ -189,28 +182,21 @@ class LiveWorld {
       `${verdict} ${label}: 話 ${room.partId} · ${room.paused ? "停止" : "再生"} · x${room.rate} · ` +
         `位置 ${median.toFixed(1)} 秒（最大差 ${spread.toFixed(2)} 秒）`,
     );
-    for (const problem of problems.slice(0, 8))
-      console.log(`       ${problem}`);
-    if (problems.length > 8)
-      console.log(`       … ほか ${problems.length - 8} 件`);
+    for (const problem of problems.slice(0, 8)) console.log(`       ${problem}`);
+    if (problems.length > 8) console.log(`       … ほか ${problems.length - 8} 件`);
     if (problems.length > 0) this.failures.push(label);
   }
 
   /** `label` の数が期待どおりか。 */
   expectCount(label, actual, expected) {
     const ok = actual === expected;
-    console.log(
-      `${ok ? "OK  " : "FAIL"} ${label}: ${actual}（期待は ${expected}）`,
-    );
+    console.log(`${ok ? "OK  " : "FAIL"} ${label}: ${actual}（期待は ${expected}）`);
     if (!ok) this.failures.push(label);
   }
 
   operations() {
     return Object.entries(this.received)
-      .filter(
-        ([key]) =>
-          key.startsWith("video_operation:") && key !== "video_operation:sync",
-      )
+      .filter(([key]) => key.startsWith("video_operation:") && key !== "video_operation:sync")
       .reduce((sum, [, count]) => sum + count, 0);
   }
 }
@@ -275,18 +261,10 @@ await operate("ゲストがシーク", () => guests[6].player.userSeek(600), 12_
 await operate("遅いゲストが停止", () => guests[19].player.userPause(), 10_000, {
   paused: true,
 });
-await operate(
-  "ゲストが再生",
-  () => guests[41 % others].player.userPlay(),
-  12_000,
-  { paused: false },
-);
-await operate(
-  "ゲストが 1.5 倍速",
-  () => guests[2].player.userRate(1.5),
-  10_000,
-  { rate: 1.5 },
-);
+await operate("ゲストが再生", () => guests[41 % others].player.userPlay(), 12_000, {
+  paused: false,
+});
+await operate("ゲストが 1.5 倍速", () => guests[2].player.userRate(1.5), 10_000, { rate: 1.5 });
 await operate("ホストが等速へ", () => host.player.userRate(1), 10_000, {
   rate: 1,
 });
@@ -300,9 +278,7 @@ await operate("ホストが等速へ", () => host.player.userRate(1), 10_000, {
   await sleep(15_000);
   const delivered = world.operations() - before;
   const ok = delivered <= 3 * others;
-  console.log(
-    `${ok ? "OK  " : "FAIL"} 同時のシーク: 配信の数 ${delivered}（${3 * others} 以下）`,
-  );
+  console.log(`${ok ? "OK  " : "FAIL"} 同時のシーク: 配信の数 ${delivered}（${3 * others} 以下）`);
   if (!ok) world.failures.push("同時のシーク: 配信の数");
   world.check("同時のシーク", { paused: false });
 }
@@ -311,11 +287,7 @@ await operate("ホストが等速へ", () => host.player.userRate(1), 10_000, {
 {
   const before = world.operations();
   await sleep(20_000);
-  world.expectCount(
-    "何もしない 20 秒: 配信された操作",
-    world.operations() - before,
-    0,
-  );
+  world.expectCount("何もしない 20 秒: 配信された操作", world.operations() - before, 0);
   world.check("何もしない 20 秒", { paused: false });
 }
 
@@ -324,24 +296,14 @@ if (RESTART) {
   const joined = world.received.join ?? 0;
   execSync(RESTART, { stdio: "ignore" });
   await sleep(45_000);
-  world.expectCount(
-    "再接続した人数",
-    (world.received.join ?? 0) - joined,
-    CLIENTS,
-  );
+  world.expectCount("再接続した人数", (world.received.join ?? 0) - joined, CLIENTS);
   world.check("サーバーの入れ替えの後", { paused: false });
-  await operate(
-    "入れ替えの後にゲストが停止",
-    () => guests[3].player.userPause(),
-    10_000,
-    { paused: true },
-  );
-  await operate(
-    "入れ替えの後にホストが再生",
-    () => host.player.userPlay(),
-    12_000,
-    { paused: false },
-  );
+  await operate("入れ替えの後にゲストが停止", () => guests[3].player.userPause(), 10_000, {
+    paused: true,
+  });
+  await operate("入れ替えの後にホストが再生", () => host.player.userPlay(), 12_000, {
+    paused: false,
+  });
 }
 
 // 話の切り替え（dアニメストアの「次の話」）。ルームを移すのは最初の 1 人の loaded だけ。
@@ -355,9 +317,7 @@ if (RESTART) {
     others,
   );
   world.check("次の話", { partId: "2" });
-  const reloads = world.clients.filter(
-    (client) => client.reloads.length > 0,
-  ).length;
+  const reloads = world.clients.filter((client) => client.reloads.length > 0).length;
   world.expectCount("次の話: 読み込み直した人", reloads, 0);
 }
 

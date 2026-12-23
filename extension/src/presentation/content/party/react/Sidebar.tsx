@@ -1,12 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  History,
-  LogOut,
-  PanelRightClose,
-  PanelRightOpen,
-  Share2,
-  Users,
-} from "lucide-react";
+import { History, LogOut, PanelRightClose, PanelRightOpen, Share2, Users } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 import { Announcements } from "@/components/Announcements";
@@ -30,12 +23,7 @@ import type { SidebarState, SidebarStore, SidebarTab } from "./sidebarStore";
 import { ConnectionBadge, UserCountBadge } from "./sidebar/badges";
 import { FixedRoomPicker } from "./sidebar/FixedRoomPicker";
 import { HistoryPanel } from "./sidebar/HistoryPanel";
-import {
-  ControlPanel,
-  CreatePanel,
-  UsersPanel,
-  createDisabledReason,
-} from "./sidebar/panels";
+import { ControlPanel, CreatePanel, UsersPanel, createDisabledReason } from "./sidebar/panels";
 import { SharePanel } from "./sidebar/SharePanel";
 
 export interface SidebarProps {
@@ -160,9 +148,7 @@ function Panel({
       <header className="flex items-center justify-between bg-neutral-950/50 px-3 py-2.5 text-white">
         <div className="flex items-center gap-2">
           <Logo className="size-5" aria-hidden />
-          <span className="text-sm font-bold tracking-tight text-[#cc0033]">
-            d-party
-          </span>
+          <span className="text-sm font-bold tracking-tight text-[#cc0033]">d-party</span>
         </div>
         <div className="flex items-center gap-2">
           <ConnectionBadge status={state.connectionStatus} />
@@ -182,9 +168,7 @@ function Panel({
           </Tooltip>
         </div>
       </header>
-      {loadAnnouncements && (
-        <Announcements load={loadAnnouncements} itemClassName="px-2" />
-      )}
+      {loadAnnouncements && <Announcements load={loadAnnouncements} itemClassName="px-2" />}
 
       {state.mode === "create" &&
       !state.joined &&
@@ -202,18 +186,14 @@ function Panel({
       ) : state.mode === "create" && !state.joined ? (
         <CreatePanel
           onOpenFixedRooms={
-            fixedRooms && onLoadFixedRoom
-              ? () => store.setPickingFixedRoom(true)
-              : undefined
+            fixedRooms && onLoadFixedRoom ? () => store.setPickingFixedRoom(true) : undefined
           }
           onCreateRoom={onCreateRoom}
           maintenance={state.connectionStatus === "maintenance"}
           updateRequired={state.updateRequired}
           pending={state.createPending}
           draftSettings={state.draftRoomSettings}
-          onChangeDraftSettings={(settings) =>
-            store.setDraftRoomSettings(settings)
-          }
+          onChangeDraftSettings={(settings) => store.setDraftRoomSettings(settings)}
         />
       ) : (
         <Tabs

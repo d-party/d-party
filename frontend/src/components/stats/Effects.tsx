@@ -1,13 +1,7 @@
 "use client";
 
 import type { IconType } from "react-icons";
-import {
-  FaBullhorn,
-  FaBurst,
-  FaHandsClapping,
-  FaMusic,
-  FaRocket,
-} from "react-icons/fa6";
+import { FaBullhorn, FaBurst, FaHandsClapping, FaMusic, FaRocket } from "react-icons/fa6";
 
 import { cn } from "@d-party/ui";
 
@@ -25,10 +19,7 @@ import styles from "./Stats.module.css";
  * 色はサイトの色の名前（`globals.css`）を使う（大拍手の黄色だけは無いので値で書く）。
  * キーは backend の `EffectType` と `test_protocol_contract.py` が突き合わせる。
  */
-const EFFECT_META: Record<
-  string,
-  { label: string; icon: IconType; color: string }
-> = {
+const EFFECT_META: Record<string, { label: string; icon: IconType; color: string }> = {
   fireworks: { label: "花火", icon: FaBurst, color: "var(--fw)" },
   clap: { label: "大拍手", icon: FaHandsClapping, color: "#ffd23f" },
   party: { label: "パーティー", icon: FaMusic, color: "var(--party)" },
@@ -49,9 +40,7 @@ export function Effects({
   effects: EffectTypeCount[] | null | undefined;
 }): React.JSX.Element {
   const sorted =
-    effects === undefined
-      ? undefined
-      : [...(effects ?? [])].sort((a, b) => b.count - a.count);
+    effects === undefined ? undefined : [...(effects ?? [])].sort((a, b) => b.count - a.count);
   const max = Math.max(1, ...(sorted ?? []).map((e) => e.count));
 
   const card = (
@@ -87,18 +76,12 @@ export function Effects({
               <li
                 key={e.effect_type}
                 className={cn(styles.rx, styles.fx)}
-                style={
-                  meta
-                    ? ({ "--c": meta.color } as React.CSSProperties)
-                    : undefined
-                }
+                style={meta ? ({ "--c": meta.color } as React.CSSProperties) : undefined}
               >
                 <span className={styles.rxIco} aria-hidden="true">
                   {Icon && <Icon className={styles.fxIcon} />}
                 </span>
-                <span className={styles.fxName}>
-                  {meta?.label ?? e.effect_type}
-                </span>
+                <span className={styles.fxName}>{meta?.label ?? e.effect_type}</span>
                 <span className={styles.rxTrack} aria-hidden="true">
                   <i
                     style={{

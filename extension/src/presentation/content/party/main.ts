@@ -24,8 +24,7 @@ import { ReactionViewReact } from "./ReactionViewReact";
 const video = () => document.getElementById("video") as HTMLVideoElement;
 /** video の readyState。これ以上なら loadeddata は過ぎている。 */
 const HAVE_CURRENT_DATA = 2;
-const byClass = (cls: string) =>
-  document.getElementsByClassName(cls)[0] as HTMLElement | undefined;
+const byClass = (cls: string) => document.getElementsByClassName(cls)[0] as HTMLElement | undefined;
 
 const reactions = new ReactionViewReact();
 const effects = new EffectViewCanvas(reactions);
@@ -260,9 +259,7 @@ function addControlButtons(): void {
 async function togglePictureInPicture(): Promise<void> {
   const v = video();
   if (!document.pictureInPictureEnabled || v.disablePictureInPicture) {
-    notifier.alert(
-      "このブラウザ／動画ではピクチャーインピクチャーを利用できません",
-    );
+    notifier.alert("このブラウザ／動画ではピクチャーインピクチャーを利用できません");
     return;
   }
   try {

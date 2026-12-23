@@ -1,12 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { Copy } from "lucide-react";
 
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "./tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
 /**
  * トリガーは素の <button>。Button は各アプリが自前で持つ（意図的にスタイルが

@@ -44,8 +44,7 @@ export function countUp(el: HTMLElement | null): (() => void) | void {
   const reveal = el.closest<HTMLElement>("[data-reveal]");
   if (reveal) {
     const shown =
-      reveal.hasAttribute("data-in") ||
-      (!reveal.hasAttribute("data-out") && inViewport(reveal));
+      reveal.hasAttribute("data-in") || (!reveal.hasAttribute("data-out") && inViewport(reveal));
     if (shown) return;
   } else if (shownOpacity(el) > 0.5) return;
 

@@ -8,10 +8,7 @@ import { openTimerPopup } from "@/components/timer/openTimerPopup";
 import { WEBSOCKET_ENDPOINT } from "@/infrastructure/env";
 import { pad2 } from "@/lib/format";
 import type { RoomLink } from "@/lib/links";
-import {
-  TimerSpectatorClient,
-  type TimerPlayback,
-} from "@/infrastructure/ws/timerClient";
+import { TimerSpectatorClient, type TimerPlayback } from "@/infrastructure/ws/timerClient";
 
 type Status = "connecting" | "live" | "ended" | "not-found";
 
@@ -66,8 +63,7 @@ export function TimerView({
         if (title) setLiveTitle(title);
       },
       onDisconnected: () => setStatus("connecting"),
-      onEnded: (reason) =>
-        setStatus(reason === "failed_spectate" ? "not-found" : "ended"),
+      onEnded: (reason) => setStatus(reason === "failed_spectate" ? "not-found" : "ended"),
     });
     client.connect();
     return () => client.close();
@@ -92,12 +88,8 @@ export function TimerView({
   if (status === "not-found") {
     return (
       <Centered popup={popup}>
-        <p className="text-xl font-black sm:text-2xl">
-          ルームが見つかりませんでした
-        </p>
-        <p className="text-body">
-          リンクが正しいか、ルームがまだ有効かをご確認ください。
-        </p>
+        <p className="text-xl font-black sm:text-2xl">ルームが見つかりませんでした</p>
+        <p className="text-body">リンクが正しいか、ルームがまだ有効かをご確認ください。</p>
       </Centered>
     );
   }
@@ -127,11 +119,7 @@ export function TimerView({
         {liveTitle || initialTitle || "視聴中の作品"}
       </p>
 
-      <div
-        className="num text-6xl leading-none font-bold text-ink"
-        role="timer"
-        aria-live="off"
-      >
+      <div className="num text-6xl leading-none font-bold text-ink" role="timer" aria-live="off">
         {position === null ? "--:--" : formatTime(position)}
       </div>
 
@@ -148,9 +136,7 @@ export function TimerView({
       </div>
 
       {anchor === null && (
-        <p className="text-xs text-mute">
-          再生状況を待っています…（数秒で表示されます）
-        </p>
+        <p className="text-xs text-mute">再生状況を待っています…（数秒で表示されます）</p>
       )}
 
       {/* すでに別窓（ポップアップ）で開いているときは出さない。 */}

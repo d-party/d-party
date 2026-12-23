@@ -349,9 +349,7 @@ export class SyncEngine {
 
   /** 通常の状態で、結果待ちも無い（ホストが定期報告を送ってよい）か。 */
   get steady(): boolean {
-    return (
-      this.phase === "syncing" && this.pending.size === 0 && !this.seekDirty
-    );
+    return this.phase === "syncing" && this.pending.size === 0 && !this.seekDirty;
   }
 
   /** 当て終えている再生状態の `rev`（まだ無ければ 0）。 */
@@ -408,10 +406,7 @@ export class SyncEngine {
       } else if (reason === "one_way") this.deps.events.onBlocked();
     }
     const switching = this.switching;
-    if (
-      switching &&
-      (switching.sentOpId === opId || switching.retriedOpId === opId)
-    ) {
+    if (switching && (switching.sentOpId === opId || switching.retriedOpId === opId)) {
       // 同じ接続の結果は送った順に届くので、前の `loaded` の結果が先に来る。
       if (status === "applied") this.becomeLeader(now);
       // 先に誰かが同じ話へ移していた（noop）か、ルームは別の話へ行った（rejected）。合わせる側になる。
@@ -564,10 +559,7 @@ export class SyncEngine {
   /** 頼んだ再生 / 停止 · 速度が反映されていたら、頼んだことを忘れる。 */
   private forgetLanded(snapshot: PlayerSnapshot): void {
     this.commandedPaused.delete(snapshot.paused);
-    if (
-      this.commandedRate &&
-      sameRate(this.commandedRate.value, snapshot.rate)
-    ) {
+    if (this.commandedRate && sameRate(this.commandedRate.value, snapshot.rate)) {
       this.commandedRate = null;
     }
   }
@@ -640,11 +632,7 @@ export class SyncEngine {
       paused: target.paused,
       rate: target.rate,
       position:
-        serverNow === null
-          ? target.paused
-            ? target.time
-            : null
-          : positionAt(target, serverNow),
+        serverNow === null ? (target.paused ? target.time : null) : positionAt(target, serverNow),
     };
   }
 
@@ -705,15 +693,8 @@ export class SyncEngine {
   }
 
   /** 映像が読み込まれたかを追う。読み込み直されたら、通常の状態から合わせ直しへ戻る。 */
-  private trackLoad(
-    snapshot: PlayerSnapshot,
-    now: number,
-    event?: PlayerEvent,
-  ): void {
-    if (
-      this.phase === "syncing" &&
-      (event === "emptied" || event === "loadeddata")
-    ) {
+  private trackLoad(snapshot: PlayerSnapshot, now: number, event?: PlayerEvent): void {
+    if (this.phase === "syncing" && (event === "emptied" || event === "loadeddata")) {
       // 同じ話のまま映像が読み込み直された（か、これから話が変わる）。読み込み直後に
       // プレイヤーが自分で起こす再生やシークを、利用者の操作として送らない。
       this.enterSettling(now, "reload");
@@ -725,8 +706,7 @@ export class SyncEngine {
     // 読み込み直しではないので、シークの前の判断のままにする（合わせ直しの間隔も戻さない）。
     else if (snapshot.seeking) return;
     const ready =
-      snapshot.ready &&
-      (!this.awaitingLoad || now - this.partChangedAt >= LOAD_GRACE_MS);
+      snapshot.ready && (!this.awaitingLoad || now - this.partChangedAt >= LOAD_GRACE_MS);
     if (!ready) {
       this.readySince = null;
     } else if (this.readySince === null) {
@@ -774,9 +754,7 @@ export class SyncEngine {
     }
     const serverNow = this.deps.clock.now();
     const expected =
-      target.paused || serverNow === null
-        ? target.time
-        : positionAt(target, serverNow);
+      target.paused || serverNow === null ? target.time : positionAt(target, serverNow);
     const detect = snapshot.paused ? SEEK_DETECT_PAUSED : SEEK_DETECT_PLAYING;
     if (Math.abs(snapshot.time - expected) > detect) {
       this.emit("seek", snapshot, now, { silent: true });
@@ -833,11 +811,7 @@ export class SyncEngine {
 
   // --- 手元の操作を見つけて送る -----------------------------------------------
 
-  private detectLocal(
-    snapshot: PlayerSnapshot,
-    now: number,
-    event?: PlayerEvent,
-  ): void {
+  private detectLocal(snapshot: PlayerSnapshot, now: number, event?: PlayerEvent): void {
     const observed = this.observed;
     if (!observed || !this.target) return;
     if (snapshot.partId !== this.target.part_id) return;
@@ -864,9 +838,7 @@ export class SyncEngine {
       snapshot.rate !== observed.rate &&
       reference !== null &&
       !sameRate(snapshot.rate, reference.rate) &&
-      !echoes(this.commandedRate, now, (value) =>
-        sameRate(value, snapshot.rate),
-      )
+      !echoes(this.commandedRate, now, (value) => sameRate(value, snapshot.rate))
     ) {
       this.tryEmit("ratechange", snapshot, now);
     }
@@ -889,11 +861,7 @@ export class SyncEngine {
   }
 
   /** `seeking` が、利用者のシークかどうかを見る。 */
-  private noteSeek(
-    snapshot: PlayerSnapshot,
-    now: number,
-    observed: Observed,
-  ): void {
+  private noteSeek(snapshot: PlayerSnapshot, now: number, observed: Observed): void {
     const commanded = this.commandedSeek;
     if (commanded) {
       const age = now - commanded.at;
@@ -918,11 +886,7 @@ export class SyncEngine {
       ? observed.time
       : observed.time + ((now - observed.at) / 1000) * observed.rate;
     const jump =
-      snapshot.time < low
-        ? low - snapshot.time
-        : snapshot.time > high
-          ? snapshot.time - high
-          : 0;
+      snapshot.time < low ? low - snapshot.time : snapshot.time > high ? snapshot.time - high : 0;
     if (jump <= detect) return;
     if (this.nearReference(snapshot, now)) return;
     this.seekDirty = true;
@@ -947,17 +911,12 @@ export class SyncEngine {
     if (this.tryEmit("seek", snapshot, now)) this.lastSeekEmitAt = now;
   }
 
-  private tryEmit(
-    kind: OperationKind,
-    snapshot: PlayerSnapshot,
-    now: number,
-  ): boolean {
+  private tryEmit(kind: OperationKind, snapshot: PlayerSnapshot, now: number): boolean {
     if (this.deps.blocked()) {
       // 送らない。結果待ちが無いので、この後の合わせ直しが手元を基準へ戻す。
       this.deps.events.onBlocked();
       const commanded = this.commandedSeek;
-      const reaction =
-        commanded !== null && now - commanded.at < SEEK_REACTION_MS;
+      const reaction = commanded !== null && now - commanded.at < SEEK_REACTION_MS;
       if (kind === "seek" && this.deps.userActive() && !reaction) {
         // 利用者が動かした分は、合わせ直しの失敗ではない。間隔を空けずにすぐ戻す（何度か触ると、
         // ルームと違う場面に取り残される）。再生 / 停止は戻さない（逆らうプレイヤーと連打になる）。
@@ -991,10 +950,7 @@ export class SyncEngine {
     kind: OperationKind,
     snapshot: PlayerSnapshot,
     now: number,
-    {
-      fromPartId,
-      silent = false,
-    }: { fromPartId?: string; silent?: boolean } = {},
+    { fromPartId, silent = false }: { fromPartId?: string; silent?: boolean } = {},
   ): string | null {
     const opId = this.deps.newOpId();
     const sent = this.deps.send({
@@ -1052,12 +1008,8 @@ export class SyncEngine {
       // 前に頼んだ同じ操作が、まだ反映されるかもしれない間は重ねて頼まない。遅い端末で 2 回目が
       // 遅れて届くと、間に利用者がした操作を打ち消す（dアニメストアのボタンは押すたびに切り替わる
       // ので、重ねて押すと元に戻る）。
-      if (
-        now >= this.nextToggleAt &&
-        !this.awaitingToggle(target.paused, now)
-      ) {
-        this.nextToggleAt =
-          now + Math.min(RETRY_MS * 2 ** this.toggleAttempts, MAX_BACKOFF_MS);
+      if (now >= this.nextToggleAt && !this.awaitingToggle(target.paused, now)) {
+        this.nextToggleAt = now + Math.min(RETRY_MS * 2 ** this.toggleAttempts, MAX_BACKOFF_MS);
         this.toggleAttempts += 1;
         this.commandedPaused.set(target.paused, now);
         this.lastCommandAt = now;
@@ -1083,11 +1035,7 @@ export class SyncEngine {
     return this.reconcilePosition(snapshot, now, target) && inSync;
   }
 
-  private reconcilePosition(
-    snapshot: PlayerSnapshot,
-    now: number,
-    target: PlaybackState,
-  ): boolean {
+  private reconcilePosition(snapshot: PlayerSnapshot, now: number, target: PlaybackState): boolean {
     // 最後まで再生し終えた動画は、今の位置の映像を持たなくてもシークできる。
     if (!snapshot.ready && !snapshot.ended) return false;
     let expected = target.time;
@@ -1103,9 +1051,7 @@ export class SyncEngine {
     const end = Number.isFinite(snapshot.duration)
       ? snapshot.duration - END_MARGIN
       : Number.POSITIVE_INFINITY;
-    const tolerance = target.paused
-      ? DRIFT_TOLERANCE_PAUSED
-      : DRIFT_TOLERANCE_PLAYING;
+    const tolerance = target.paused ? DRIFT_TOLERANCE_PAUSED : DRIFT_TOLERANCE_PLAYING;
     // ルームはこの動画の終わり（の手前）より先にいる。終わりの手前より先へはシークしないので、
     // そこまで来ていれば合っている（再生中なら、そこから自分で見終えて次の話へ進む）。
     const beyond = expected > end;
@@ -1203,8 +1149,7 @@ export class SyncEngine {
 
   private settle(snapshot: PlayerSnapshot, now: number): void {
     // 読み込み直しの直後は、話が変わるのかどうかが分かるまで待つ（前の話の位置を当てない）。
-    const holding =
-      this.settleOrigin === "reload" && now - this.phaseSince < RELOAD_HOLD_MS;
+    const holding = this.settleOrigin === "reload" && now - this.phaseSince < RELOAD_HOLD_MS;
     const inSync = !holding && this.reconcile(snapshot, now);
     if (this.readySince === null) {
       this.quietSince = null;
@@ -1285,19 +1230,11 @@ function runningOut(snapshot: PlayerSnapshot, target: PlaybackState): boolean {
 }
 
 /** 再生を頼んでも始まらない（自動再生の制限など）まま、止まっているか。 */
-function stuckPaused(
-  snapshot: PlayerSnapshot,
-  target: PlaybackState,
-  attempts: number,
-): boolean {
+function stuckPaused(snapshot: PlayerSnapshot, target: PlaybackState, attempts: number): boolean {
   return snapshot.paused && !target.paused && !snapshot.ended && attempts >= 2;
 }
 
-function observe(
-  snapshot: PlayerSnapshot,
-  now: number,
-  previous: Observed | null,
-): Observed {
+function observe(snapshot: PlayerSnapshot, now: number, previous: Observed | null): Observed {
   // シーク中の位置は、もう移った先を指している。シークの前に見た位置を残して、
   // 遅れて届く `seeking` で「どこから飛んだか」が分かるようにする。
   const keep = snapshot.seeking && previous !== null;
@@ -1326,9 +1263,5 @@ function echoes<T>(
   now: number,
   matches: (value: T) => boolean,
 ): boolean {
-  return (
-    command !== null &&
-    now - command.at < COMMAND_ECHO_MS &&
-    matches(command.value)
-  );
+  return command !== null && now - command.at < COMMAND_ECHO_MS && matches(command.value);
 }

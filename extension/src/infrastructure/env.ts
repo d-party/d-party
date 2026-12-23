@@ -23,8 +23,7 @@ export const WEBSOCKET_ENDPOINT = `${IS_PRODUCTION ? "wss" : "ws"}://${HOST}/ani
  * 共有リンク（ロビー）。拡張機能の有無を確かめてから、ルームのサービスの再生ページへ送る。
  * `code` は create / join の応答の `room_code`。サービスはルームから分かるので URL には持たない。
  */
-export const roomUrl = (code: string): string =>
-  `${SITE_URL}room?code=${encodeURIComponent(code)}`;
+export const roomUrl = (code: string): string => `${SITE_URL}room?code=${encodeURIComponent(code)}`;
 
 // DMM TV 用（backend の dmm-tv/* ルート）。同期プロトコルは dアニメと共通で、接続先だけが違う。
 export const DMM_WEBSOCKET_ENDPOINT = `${IS_PRODUCTION ? "wss" : "ws"}://${HOST}/dmm-tv/party/`;

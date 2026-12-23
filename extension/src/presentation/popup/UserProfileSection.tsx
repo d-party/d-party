@@ -44,18 +44,11 @@ export function UserProfileSection({
         />
       ) : (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">
-            表示名・アイコン
-          </span>
+          <span className="text-xs text-muted-foreground">表示名・アイコン</span>
           <div className="flex items-center gap-2">
-            <UserAvatar
-              iconKey={settings.userIcon}
-              className="size-5 shrink-0 text-red-600"
-            />
+            <UserAvatar iconKey={settings.userIcon} className="size-5 shrink-0 text-red-600" />
             <p className="flex-1 truncate text-sm font-medium">
-              {settings.userName || (
-                <span className="text-muted-foreground">未設定</span>
-              )}
+              {settings.userName || <span className="text-muted-foreground">未設定</span>}
             </p>
             <Button
               type="button"

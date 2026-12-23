@@ -21,9 +21,7 @@ export interface ExtensionFieldState {
   version: string | undefined;
 }
 
-export function readExtensionField(
-  field: HTMLElement | null | undefined,
-): ExtensionFieldState {
+export function readExtensionField(field: HTMLElement | null | undefined): ExtensionFieldState {
   return {
     verdict: field?.innerText.trim() ?? "",
     version: field?.dataset.extensionVersion,
@@ -35,11 +33,7 @@ export function readExtensionField(
  * 中身は拡張機能のもの。hydrate より先に書かれても React が消さないよう、子を持たない
  * innerHTML として扱わせる。古い版は script が動いた時点で要素を探すので、サーバーで描く所に置く。
  */
-export function ExtensionField({
-  ref,
-}: {
-  ref?: React.Ref<HTMLDivElement>;
-}): React.JSX.Element {
+export function ExtensionField({ ref }: { ref?: React.Ref<HTMLDivElement> }): React.JSX.Element {
   return (
     <div
       ref={ref}

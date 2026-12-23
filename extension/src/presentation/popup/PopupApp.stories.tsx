@@ -12,9 +12,7 @@ import { STORAGE_KEYS } from "@/domain/settings";
 
 import { PopupApp } from "./PopupApp";
 
-function withChromeMock(
-  initial: Record<string, string | boolean> = {},
-): Decorator {
+function withChromeMock(initial: Record<string, string | boolean> = {}): Decorator {
   return (Story) => {
     installChromeMock(initial);
     // 実際のポップアップの幅（styles.css の #root）。

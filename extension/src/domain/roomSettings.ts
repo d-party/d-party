@@ -22,14 +22,10 @@ export const ROOM_SETTING_LABELS: Record<keyof RoomSettings, string> = {
   disableReaction: "リアクション禁止",
 };
 
-const ROOM_SETTING_KEYS = Object.keys(
-  ROOM_SETTING_LABELS,
-) as (keyof RoomSettings)[];
+const ROOM_SETTING_KEYS = Object.keys(ROOM_SETTING_LABELS) as (keyof RoomSettings)[];
 
 export function isDefaultRoomSettings(settings: RoomSettings): boolean {
-  return ROOM_SETTING_KEYS.every(
-    (key) => settings[key] === DEFAULT_ROOM_SETTINGS[key],
-  );
+  return ROOM_SETTING_KEYS.every((key) => settings[key] === DEFAULT_ROOM_SETTINGS[key]);
 }
 
 export interface RoomSettingChange {
@@ -38,17 +34,12 @@ export interface RoomSettingChange {
   enabled: boolean;
 }
 
-export function diffRoomSettings(
-  previous: RoomSettings,
-  next: RoomSettings,
-): RoomSettingChange[] {
-  return ROOM_SETTING_KEYS.filter((key) => previous[key] !== next[key]).map(
-    (key) => ({
-      key,
-      label: ROOM_SETTING_LABELS[key],
-      enabled: next[key],
-    }),
-  );
+export function diffRoomSettings(previous: RoomSettings, next: RoomSettings): RoomSettingChange[] {
+  return ROOM_SETTING_KEYS.filter((key) => previous[key] !== next[key]).map((key) => ({
+    key,
+    label: ROOM_SETTING_LABELS[key],
+    enabled: next[key],
+  }));
 }
 
 export function fromWire(wire: Omit<RoomSettingEvent, "action">): RoomSettings {

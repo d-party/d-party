@@ -1,11 +1,5 @@
 import { Lottie } from "lottie-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ReactionIcon } from "@/components/reactionIcons";
 import { EXTRA_REACTIONS } from "@/domain/extraReactions";
@@ -108,10 +102,7 @@ function NormalItem({ entry, onDone }: ItemProps) {
   // entry も onDone も変わらないので、タイマーはマウント時に 1 回だけ張られる。
   useEffect(() => {
     const raf = requestAnimationFrame(() => setBottom(entry.bottomEndPx));
-    const fade = window.setTimeout(
-      () => setOpacity(0),
-      RISE_MS + NORMAL_HOLD_MS,
-    );
+    const fade = window.setTimeout(() => setOpacity(0), RISE_MS + NORMAL_HOLD_MS);
     const done = window.setTimeout(
       () => onDone(entry.key),
       RISE_MS + NORMAL_HOLD_MS + NORMAL_FADE_MS,
@@ -156,8 +147,7 @@ function LeftItem({ entry, onDone }: ItemProps) {
     const apply = (t: number): void => {
       const bottomPct = t * 100; // 最下部 → 最上部
       const x =
-        entry.baseLeftPct +
-        entry.ampPct * Math.sin(t * entry.cycles * Math.PI * 2 + entry.phase);
+        entry.baseLeftPct + entry.ampPct * Math.sin(t * entry.cycles * Math.PI * 2 + entry.phase);
       const fadeIn = Math.min(1, t / 0.06);
       const fadeOut = t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.15) : 1;
       el.style.bottom = `${bottomPct}%`;

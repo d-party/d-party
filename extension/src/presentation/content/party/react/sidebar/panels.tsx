@@ -146,10 +146,7 @@ export function CreatePanel({
               詳細設定
             </AccordionTrigger>
             <AccordionContent>
-              <RoomSettings
-                value={draftSettings}
-                onChange={onChangeDraftSettings}
-              />
+              <RoomSettings value={draftSettings} onChange={onChangeDraftSettings} />
             </AccordionContent>
           </AccordionItem>
         </Accordion>
@@ -169,12 +166,7 @@ export function CreatePanel({
             <TooltipContent>{disabledReason}</TooltipContent>
           </Tooltip>
         ) : (
-          <Button
-            onClick={onCreateRoom}
-            disabled={pending}
-            aria-busy={pending}
-            className="w-full"
-          >
+          <Button onClick={onCreateRoom} disabled={pending} aria-busy={pending} className="w-full">
             {pending ? (
               <>
                 <LoaderCircle className="animate-spin" aria-hidden />
@@ -208,19 +200,13 @@ export function CreatePanel({
   );
 }
 
-export function UsersPanel({
-  state,
-}: {
-  state: SidebarState;
-}): React.JSX.Element {
+export function UsersPanel({ state }: { state: SidebarState }): React.JSX.Element {
   if (state.users.length === 0) {
     return <EmptyHint text="参加者はいません" />;
   }
   return (
     <div className="px-1">
-      <p className="mb-2 text-xs text-muted-foreground">
-        {state.users.length}人が参加中
-      </p>
+      <p className="mb-2 text-xs text-muted-foreground">{state.users.length}人が参加中</p>
       <ul className="flex flex-col gap-1">
         {state.users.map((user) => {
           const isSelf = user.user_id === state.selfUserId;
@@ -230,10 +216,7 @@ export function UsersPanel({
               key={user.user_id}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60"
             >
-              <UserAvatar
-                iconKey={user.user_icon}
-                className="size-4 shrink-0 text-red-600"
-              />
+              <UserAvatar iconKey={user.user_icon} className="size-4 shrink-0 text-red-600" />
               <span className="truncate">{user.user_name}</span>
               {/* you と owner が両方付く場合は you を左、owner を右に並べる。 */}
               {(isSelf || isOwner) && (
@@ -279,12 +262,7 @@ export function ControlPanel({
             退室するとサイドバーが閉じます。
           </p>
         </div>
-        <Button
-          variant="destructive"
-          size="lg"
-          className="w-full gap-1.5"
-          onClick={onLeave}
-        >
+        <Button variant="destructive" size="lg" className="w-full gap-1.5" onClick={onLeave}>
           <LogOut className="size-4" aria-hidden /> 退室する
         </Button>
       </div>
@@ -319,16 +297,10 @@ export function ControlPanel({
           {isOwner ? (
             <OwnerBadge />
           ) : (
-            <span className="text-[11px] text-muted-foreground">
-              （オーナーのみ変更可能）
-            </span>
+            <span className="text-[11px] text-muted-foreground">（オーナーのみ変更可能）</span>
           )}
         </div>
-        <RoomSettings
-          value={roomSettings}
-          onChange={onChangeRoomSettings}
-          disabled={!isOwner}
-        />
+        <RoomSettings value={roomSettings} onChange={onChangeRoomSettings} disabled={!isOwner} />
       </div>
     </div>
   );
@@ -368,10 +340,7 @@ function HoldToDeleteButton({
     startRef.current = null;
     const loop = (timestamp: number): void => {
       if (startRef.current === null) startRef.current = timestamp;
-      const ratio = Math.min(
-        1,
-        (timestamp - startRef.current) / DELETE_HOLD_MS,
-      );
+      const ratio = Math.min(1, (timestamp - startRef.current) / DELETE_HOLD_MS);
       setProgress(ratio);
       if (ratio >= 1) {
         rafRef.current = null;
@@ -423,9 +392,5 @@ function HoldToDeleteButton({
 }
 
 export function EmptyHint({ text }: { text: string }): React.JSX.Element {
-  return (
-    <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-      {text}
-    </p>
-  );
+  return <p className="px-2 py-6 text-center text-xs text-muted-foreground">{text}</p>;
 }

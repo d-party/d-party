@@ -12,12 +12,8 @@ function trackReading(root: HTMLElement | null): (() => void) | void {
   const body = root?.querySelector<HTMLElement>("[data-read-body]");
   if (!root || !body) return;
   const fills = Array.from(root.querySelectorAll<HTMLElement>("[data-read]"));
-  const dots = Array.from(
-    root.querySelectorAll<HTMLElement>("[data-read-dot]"),
-  );
-  const links = Array.from(
-    root.querySelectorAll<HTMLAnchorElement>("a[data-sec]"),
-  );
+  const dots = Array.from(root.querySelectorAll<HTMLElement>("[data-read-dot]"));
+  const links = Array.from(root.querySelectorAll<HTMLAnchorElement>("a[data-sec]"));
   const sections = Array.from(new Set(links.map((a) => a.dataset.sec ?? "")))
     .map((id) => document.getElementById(id))
     .filter((el) => el !== null);
@@ -34,9 +30,7 @@ function trackReading(root: HTMLElement | null): (() => void) | void {
     );
     for (const el of fills) {
       el.style.transform =
-        el.dataset.read === "y"
-          ? `scaleY(${read.toFixed(4)})`
-          : `scaleX(${read.toFixed(4)})`;
+        el.dataset.read === "y" ? `scaleY(${read.toFixed(4)})` : `scaleX(${read.toFixed(4)})`;
     }
     for (const el of dots) el.style.top = `${(read * 100).toFixed(2)}%`;
 
@@ -55,10 +49,7 @@ function trackReading(root: HTMLElement | null): (() => void) | void {
       // 章の一覧が画面より長いとき、いまの節が一覧の中で見えるように一覧だけを動かす（ページは動かさない）。
       const box = a.closest<HTMLElement>("[data-nav-scroll]");
       if (!box || box.scrollHeight <= box.clientHeight) continue;
-      const top =
-        a.getBoundingClientRect().top -
-        box.getBoundingClientRect().top +
-        box.scrollTop;
+      const top = a.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
       if (top < box.scrollTop + 72) box.scrollTop = Math.max(0, top - 72);
       else if (top + a.offsetHeight > box.scrollTop + box.clientHeight - 28)
         box.scrollTop = top + a.offsetHeight - box.clientHeight + 28;
@@ -70,8 +61,7 @@ function trackReading(root: HTMLElement | null): (() => void) | void {
   window.addEventListener("scroll", request, { passive: true });
   window.addEventListener("resize", request);
   // 画像が読み込まれて本文の高さが変わったときも、測り直す。
-  const resize =
-    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(request);
+  const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(request);
   resize?.observe(body);
   update();
   return () => {

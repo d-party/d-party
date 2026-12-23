@@ -7,12 +7,7 @@ function Tabs({
   className,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Root>): React.JSX.Element {
-  return (
-    <TabsPrimitive.Root
-      className={cn("flex flex-col gap-2", className)}
-      {...props}
-    />
-  );
+  return <TabsPrimitive.Root className={cn("flex flex-col gap-2", className)} {...props} />;
 }
 
 function TabsList({

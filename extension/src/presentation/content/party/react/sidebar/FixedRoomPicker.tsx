@@ -92,8 +92,7 @@ export function FixedRoomPicker({
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-64 leading-relaxed">
-            いつも同じ URL
-            で集まれるルームに、この話を読み込みます。作品を替えても URL
+            いつも同じ URL で集まれるルームに、この話を読み込みます。作品を替えても URL
             は変わりません。
           </TooltipContent>
         </Tooltip>
@@ -140,17 +139,14 @@ function PickerBody({
 }): React.JSX.Element {
   const options = use(promise);
   const [selected, setSelected] = useState<string | null>(
-    () =>
-      initialSelect ?? options?.find((option) => canLoad(option))?.code ?? null,
+    () => initialSelect ?? options?.find((option) => canLoad(option))?.code ?? null,
   );
   const [confirming, setConfirming] = useState(false);
 
   if (options === null) {
     return (
       <div className="flex flex-col items-center gap-3 py-8 text-center">
-        <p className="text-xs text-muted-foreground">
-          常設ルームの一覧を取得できませんでした。
-        </p>
+        <p className="text-xs text-muted-foreground">常設ルームの一覧を取得できませんでした。</p>
         <Button
           variant="outline"
           size="sm"
@@ -190,15 +186,10 @@ function PickerBody({
     <>
       {options.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs leading-relaxed text-muted-foreground">
-          常設ルームはまだありません。作るか、ほかの人の常設ルームの URL
-          を開くと、ここに出ます。
+          常設ルームはまだありません。作るか、ほかの人の常設ルームの URL を開くと、ここに出ます。
         </p>
       ) : (
-        <div
-          role="radiogroup"
-          aria-label="読み込む常設ルーム"
-          className="flex flex-col gap-1.5"
-        >
+        <div role="radiogroup" aria-label="読み込む常設ルーム" className="flex flex-col gap-1.5">
           {options.map((option) => (
             <OptionRow
               key={option.code}
@@ -219,9 +210,7 @@ function PickerBody({
       <div className="mt-auto flex flex-col gap-1.5 pt-2">
         <Button
           className="w-full"
-          disabled={
-            !chosen || !canLoad(chosen) || disabledReason !== null || pending
-          }
+          disabled={!chosen || !canLoad(chosen) || disabledReason !== null || pending}
           aria-busy={pending}
           onClick={load}
         >
@@ -237,9 +226,7 @@ function PickerBody({
           )}
         </Button>
         {disabledReason && (
-          <p className="text-center text-[11px] text-muted-foreground">
-            {disabledReason}
-          </p>
+          <p className="text-center text-[11px] text-muted-foreground">{disabledReason}</p>
         )}
       </div>
     </>
@@ -265,9 +252,7 @@ function OptionRow({
       onClick={onSelect}
       className={cn(
         "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
-        checked
-          ? "border-amber-500/70 bg-amber-500/10"
-          : "border-border hover:bg-muted/60",
+        checked ? "border-amber-500/70 bg-amber-500/10" : "border-border hover:bg-muted/60",
       )}
     >
       <FixedRoomSummary option={option} forLoading />
@@ -276,8 +261,7 @@ function OptionRow({
 }
 
 /** ページのキー操作（スペースで再生 · 停止など）に、入力中のキーを渡さない。 */
-const keepKeysInside = (event: React.KeyboardEvent): void =>
-  event.stopPropagation();
+const keepKeysInside = (event: React.KeyboardEvent): void => event.stopPropagation();
 
 function CreateFixedRoomForm({
   create,
@@ -330,11 +314,7 @@ function CreateFixedRoomForm({
         placeholder="例：金曜アニメ会"
         className="gap-2"
       />
-      <FixedRoomIconChoices
-        form={form}
-        iconsId={iconsId}
-        className="max-h-36"
-      />
+      <FixedRoomIconChoices form={form} iconsId={iconsId} className="max-h-36" />
       <p className="text-[11px] leading-snug text-muted-foreground">
         名前は共有したリンクのプレビューにも出ます。
       </p>
@@ -354,15 +334,8 @@ function CreateFixedRoomForm({
         >
           キャンセル
         </Button>
-        <Button
-          type="submit"
-          size="sm"
-          className="flex-1"
-          disabled={!form.canSubmit}
-        >
-          {form.busy ? (
-            <LoaderCircle className="animate-spin" aria-hidden />
-          ) : null}
+        <Button type="submit" size="sm" className="flex-1" disabled={!form.canSubmit}>
+          {form.busy ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
           作成
         </Button>
       </div>
@@ -405,9 +378,7 @@ function ConfirmReplace({
         <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
           <Clapperboard className="size-3" aria-hidden /> 読み込む話
         </span>
-        <span className="text-[13px] font-semibold">
-          {episodeTitle || "この話"}
-        </span>
+        <span className="text-[13px] font-semibold">{episodeTitle || "この話"}</span>
       </div>
       <div className="mt-auto flex flex-col gap-2 pt-2">
         <Button className="w-full" disabled={disabled} onClick={onConfirm}>

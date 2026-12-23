@@ -12,11 +12,7 @@ import { InstallButton } from "./InstallButton";
  */
 export function FinalCta(): React.JSX.Element {
   return (
-    <section
-      id="download"
-      className={cn("wrap", styles.cta)}
-      aria-labelledby="cta-title"
-    >
+    <section id="download" className={cn("wrap", styles.cta)} aria-labelledby="cta-title">
       <Reveal className={styles.card}>
         <Loop className={styles.ppl}>
           <span className={cn(styles.dot, styles.side, "c-missile")} />

@@ -1,10 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { SAMPLE_FIXED_ROOMS } from "@/components/fixedRoomSamples";
-import type {
-  CreateFixedRoomResult,
-  FixedRoomOption,
-} from "@/domain/fixedRooms";
+import type { CreateFixedRoomResult, FixedRoomOption } from "@/domain/fixedRooms";
 import type { User } from "@/domain/protocol";
 
 import { Sidebar } from "./Sidebar";

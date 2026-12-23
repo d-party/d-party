@@ -1,21 +1,11 @@
-import {
-  cx,
-  Star,
-  LiquidStops,
-  onClock,
-  type LiquidArtProps,
-} from "./artParts";
+import { cx, Star, LiquidStops, onClock, type LiquidArtProps } from "./artParts";
 
 /**
  * ローディングの絵「注ぐ」（大きい絵 · 20px の小さい絵）。共通の部品は `artParts.tsx`。
  * 銀のシェーカーから注がれて満ち、きらめいて空に戻る。液面の動き（data-lq-clock）が色の時計。
  */
 
-export function PourArt({
-  uid,
-  color,
-  onRefill,
-}: LiquidArtProps): React.JSX.Element {
+export function PourArt({ uid, color, onRefill }: LiquidArtProps): React.JSX.Element {
   return (
     <svg
       className={cx("l02", color)}
@@ -38,23 +28,11 @@ export function PourArt({
         </clipPath>
       </defs>
       <g transform="translate(0 5)">
-        <path
-          className={cx("strm")}
-          d="M44.6 24.8 C49 27.5 55 29 58 37 L60 69"
-          pathLength="100"
-        />
+        <path className={cx("strm")} d="M44.6 24.8 C49 27.5 55 29 58 37 L60 69" pathLength="100" />
         <g clipPath={`url(#${uid}c)`}>
           <g className={cx("lqr")} data-lq-clock="">
             <rect x="50" y="39" width="24" height="34" fill={`url(#${uid}q)`} />
-            <rect
-              className={cx("fz")}
-              x="50"
-              y="37.6"
-              width="24"
-              height="2"
-              rx="1"
-              fill="#fff"
-            />
+            <rect className={cx("fz")} x="50" y="37.6" width="24" height="2" rx="1" fill="#fff" />
           </g>
           <circle className={cx("bb", "b1")} cx="59.5" cy="66" r="1" />
           <circle className={cx("bb", "b2")} cx="63.5" cy="64.5" r=".8" />
@@ -62,14 +40,7 @@ export function PourArt({
           <circle className={cx("bb", "b4")} cx="65" cy="62.5" r=".8" />
           <circle className={cx("bb", "b5")} cx="60" cy="63.5" r=".9" />
           <g transform="rotate(24 62 53)">
-            <rect
-              className={cx("gl")}
-              x="38"
-              y="12"
-              width="4"
-              height="84"
-              fill="#fff"
-            />
+            <rect className={cx("gl")} x="38" y="12" width="4" height="84" fill="#fff" />
           </g>
         </g>
         <path
@@ -99,10 +70,7 @@ export function PourArt({
               d="M-7.6 -13 L7.6 -13 L2.6 -5 L2.2 .6 L-2.2 .6 L-2.6 -5 Z"
               fill={`url(#${uid}m)`}
             />
-            <path
-              className={cx("sk-hl")}
-              d="M-4.4 -19 L-3.7 -37.4 M-3.9 -11.6 L-1.4 -7.4"
-            />
+            <path className={cx("sk-hl")} d="M-4.4 -19 L-3.7 -37.4 M-3.9 -11.6 L-1.4 -7.4" />
           </g>
         </g>
         <Star cx={74} cy={31} r={4.6} className={cx("tw", "t1")} />

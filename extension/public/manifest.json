@@ -35,9 +35,7 @@
     },
     {
       "matches": ["https://animestore.docomo.ne.jp/animestore/*"],
-      "exclude_matches": [
-        "https://animestore.docomo.ne.jp/animestore/sc_d_pc?*"
-      ],
+      "exclude_matches": ["https://animestore.docomo.ne.jp/animestore/sc_d_pc?*"],
       "js": ["js/content-store.js"],
       "css": ["css/style.css"]
     },

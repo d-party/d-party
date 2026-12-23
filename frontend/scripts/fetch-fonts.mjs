@@ -45,9 +45,7 @@ async function get(url, type) {
     try {
       const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
       if (!res.ok) throw new Error(`${res.status} ${url}`);
-      return type === "text"
-        ? await res.text()
-        : Buffer.from(await res.arrayBuffer());
+      return type === "text" ? await res.text() : Buffer.from(await res.arrayBuffer());
     } catch (error) {
       if (attempt >= 5) throw error;
       await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
@@ -72,17 +70,17 @@ async function getAll(jobs, concurrency = 6) {
  * 和文 · 絵文字の分割の番号（URL の末尾の `.12.woff2`）。
  */
 function parseFaces(css) {
-  return [
-    ...css.matchAll(/(?:\/\* ([\w-]+) \*\/\s*)?@font-face \{([^}]*)\}/g),
-  ].map(([, comment, body]) => {
-    const url = /src: url\(([^)]+)\)/.exec(body)[1];
-    return {
-      subset: comment ?? /\.(\d+)\.woff2$/.exec(url)[1],
-      weight: /font-weight: ([^;]+);/.exec(body)[1],
-      url,
-      range: /unicode-range: ([^;]+);/.exec(body)[1],
-    };
-  });
+  return [...css.matchAll(/(?:\/\* ([\w-]+) \*\/\s*)?@font-face \{([^}]*)\}/g)].map(
+    ([, comment, body]) => {
+      const url = /src: url\(([^)]+)\)/.exec(body)[1];
+      return {
+        subset: comment ?? /\.(\d+)\.woff2$/.exec(url)[1],
+        weight: /font-weight: ([^;]+);/.exec(body)[1],
+        url,
+        range: /unicode-range: ([^;]+);/.exec(body)[1],
+      };
+    },
+  );
 }
 
 function coversAll(range, text) {
@@ -161,8 +159,7 @@ async function notoColorEmoji() {
   );
   const text = EMOJI.join("").replace(/️/g, "");
   const face = parseFaces(css).find((f) => coversAll(f.range, text));
-  if (!face)
-    throw new Error("No single Noto Color Emoji file has all of EMOJI");
+  if (!face) throw new Error("No single Noto Color Emoji file has all of EMOJI");
   await writeFile(join(dir, "reactions.woff2"), await get(face.url, "binary"));
   console.log(`Noto Color Emoji: [${face.subset}]`);
 }

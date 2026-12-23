@@ -23,16 +23,8 @@
       rgb(13 14 19 / 55%) 68%,
       rgb(13 14 19 / 22%) 100%
     ),
-    radial-gradient(
-      26% 62% at 82% 34%,
-      rgb(255 208 150 / 60%),
-      rgb(255 208 150 / 0%) 72%
-    ),
-    radial-gradient(
-      50% 80% at 62% 112%,
-      rgb(127 200 248 / 24%),
-      rgb(127 200 248 / 0%) 70%
-    ),
+    radial-gradient(26% 62% at 82% 34%, rgb(255 208 150 / 60%), rgb(255 208 150 / 0%) 72%),
+    radial-gradient(50% 80% at 62% 112%, rgb(127 200 248 / 24%), rgb(127 200 248 / 0%) 70%),
     linear-gradient(160deg, #1b1e46 0%, #3b2a68 42%, #7e3762 72%, #bd6a4c 100%);
 }
 .screen::before {
@@ -342,18 +334,8 @@
         rgb(13 14 19 / 86%) 44%,
         rgb(13 14 19 / 97%) 100%
       ),
-      radial-gradient(
-        42% 52% at 80% 18%,
-        rgb(255 208 150 / 60%),
-        rgb(255 208 150 / 0%) 72%
-      ),
-      linear-gradient(
-        160deg,
-        #1b1e46 0%,
-        #3b2a68 42%,
-        #7e3762 72%,
-        #bd6a4c 100%
-      );
+      radial-gradient(42% 52% at 80% 18%, rgb(255 208 150 / 60%), rgb(255 208 150 / 0%) 72%),
+      linear-gradient(160deg, #1b1e46 0%, #3b2a68 42%, #7e3762 72%, #bd6a4c 100%);
   }
   .screen::before {
     display: none;

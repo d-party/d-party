@@ -27,19 +27,14 @@ import { LobbyView } from "./LobbyView";
  * `imagePath` は OGP 画像（PNG）の URL。id で開くロビーは隣の `opengraph-image.tsx` が自動で
  * 付くので渡さない。
  */
-export async function lobbyMetadata(
-  link: RoomLink,
-  imagePath?: string,
-): Promise<Metadata> {
+export async function lobbyMetadata(link: RoomLink, imagePath?: string): Promise<Metadata> {
   const fixedCode = fixedRoomCodeOf(link);
   const { title, description } = fixedCode
     ? await fixedRoomWording(fixedCode)
     : await roomWording(link);
   const images = imagePath
     ? {
-        images: [
-          { url: imagePath, ...OG_SIZE, alt: ROOM_OG_ALT, type: "image/png" },
-        ],
+        images: [{ url: imagePath, ...OG_SIZE, alt: ROOM_OG_ALT, type: "image/png" }],
       }
     : {};
   return {
@@ -84,8 +79,7 @@ async function roomWording(link: RoomLink): Promise<Wording> {
 async function fixedRoomWording(code: string): Promise<Wording> {
   const fixed = await resolveFixedRoomForMetadata(code);
   const name = fixed?.name.trim() ?? "";
-  const rest =
-    "dアニメストア・DMM TV の動画を、リンクを開いて友だちと同時視聴しよう。";
+  const rest = "dアニメストア・DMM TV の動画を、リンクを開いて友だちと同時視聴しよう。";
   return name
     ? {
         title: `「${name}」で一緒に視聴`,
@@ -108,10 +102,7 @@ export function LobbyPage({ link }: { link: RoomLink }): React.JSX.Element {
         }
       >
         {fixedCode ? (
-          <FixedRoomLobby
-            code={fixedCode}
-            initial={loadFixedRoomOnServer(fixedCode)}
-          />
+          <FixedRoomLobby code={fixedCode} initial={loadFixedRoomOnServer(fixedCode)} />
         ) : (
           <LobbyView link={link} />
         )}

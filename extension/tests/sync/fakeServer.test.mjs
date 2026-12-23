@@ -10,10 +10,7 @@ import { decide } from "./fakeServer.mjs";
 
 const CASES = JSON.parse(
   readFileSync(
-    new URL(
-      "../../../backend/streamer/testdata/playback_cases.json",
-      import.meta.url,
-    ),
+    new URL("../../../backend/streamer/testdata/playback_cases.json", import.meta.url),
     "utf8",
   ),
 );

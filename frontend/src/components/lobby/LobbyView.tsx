@@ -2,13 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  BookOpen,
-  Clock,
-  Download,
-  PictureInPicture2,
-  RotateCw,
-} from "lucide-react";
+import { BookOpen, Clock, Download, PictureInPicture2, RotateCw } from "lucide-react";
 
 import { docPath } from "@/components/docs/chapters";
 import { openTimerPopup } from "@/components/timer/openTimerPopup";
@@ -25,11 +19,7 @@ import {
   timerPath,
 } from "@/lib/links";
 
-import {
-  ExtensionField,
-  MIN_EXTENSION_VERSION,
-  readExtensionField,
-} from "./extension";
+import { ExtensionField, MIN_EXTENSION_VERSION, readExtensionField } from "./extension";
 import {
   EXTENSION_TITLE,
   extensionRequiredText,
@@ -52,13 +42,9 @@ const NOTICE_FADE_MS = 2000;
  * `unmarked` は、コードで開くロビー（`/room`）に目印が書かれなかった。このパスに対応する前の版か
  * 未インストールなので、id で開くロビーへ移って確かめる。
  */
-type Extension =
-  "pending" | "supported" | "outdated" | "disabled" | "missing" | "unmarked";
+type Extension = "pending" | "supported" | "outdated" | "disabled" | "missing" | "unmarked";
 
-type RoomState =
-  | { status: "loading" }
-  | { status: "found"; room: Room }
-  | { status: "missing" };
+type RoomState = { status: "loading" } | { status: "found"; room: Room } | { status: "missing" };
 
 /**
  * 確かめている間の文言（文節に分けてある。題にするときは文節で改行する）。`disabled` は確かめるのを
@@ -119,9 +105,7 @@ export function LobbyView({
 
   const [resolved, setResolved] = useState<RoomState>({ status: "loading" });
   // 呼ぶ側が渡したルームがあれば、それを使う（自分で引いた結果より優先する）。
-  const room: RoomState = initialRoom
-    ? { status: "found", room: initialRoom }
-    : resolved;
+  const room: RoomState = initialRoom ? { status: "found", room: initialRoom } : resolved;
   const [extension, setExtension] = useState<Extension>("pending");
   // 判定の文言をしばらく見せてから選択肢に切り替える。
   const [noticeShown, setNoticeShown] = useState(false);
@@ -141,18 +125,14 @@ export function LobbyView({
   // タイマーを持つサービスかどうかが、まだ分からない。
   const timerUndecided = wantsTimer && service === null;
   const minVersion = service ? MIN_EXTENSION_VERSION[service] : undefined;
-  const serviceName = service
-    ? LOBBY_SERVICE_NAME[service]
-    : "この動画配信サービス";
+  const serviceName = service ? LOBBY_SERVICE_NAME[service] : "この動画配信サービス";
 
   useEffect(() => {
     if (initialRoom) return;
     let cancelled = false;
     void resolveRoom(link).then((result) => {
       if (cancelled) return;
-      setResolved(
-        result ? { status: "found", room: result } : { status: "missing" },
-      );
+      setResolved(result ? { status: "found", room: result } : { status: "missing" });
     });
     return () => {
       cancelled = true;
@@ -191,30 +171,17 @@ export function LobbyView({
     }, POLL_INTERVAL_MS);
 
     return () => window.clearInterval(interval);
-  }, [
-    fieldRef,
-    isTimer,
-    timerUndecided,
-    roomMissing,
-    byCode,
-    minVersion,
-    probed,
-    roomId,
-    service,
-  ]);
+  }, [fieldRef, isTimer, timerUndecided, roomMissing, byCode, minVersion, probed, roomId, service]);
 
   // id で開くロビーは、どの版の拡張機能でも動く。未インストールかどうかもそこで確かめる。
   const legacyUrl =
-    !isTimer && extension === "unmarked" && found
-      ? lobbyPath(found.room_id, found.service)
-      : null;
+    !isTimer && extension === "unmarked" && found ? lobbyPath(found.room_id, found.service) : null;
 
   useEffect(() => {
     if (legacyUrl) window.location.replace(legacyUrl);
   }, [legacyUrl]);
 
-  const redirectUrl =
-    !isTimer && extension === "supported" && found ? found.redirect_url : null;
+  const redirectUrl = !isTimer && extension === "supported" && found ? found.redirect_url : null;
 
   useEffect(() => {
     if (redirectUrl) window.location.href = redirectUrl;
@@ -231,12 +198,7 @@ export function LobbyView({
   if (isTimer && roomId) {
     // タイマーはルームの有無を spectate で判定する。
     return (
-      <TimerView
-        roomId={roomId}
-        link={link}
-        initialTitle={found?.title ?? ""}
-        popup={isPopup}
-      />
+      <TimerView roomId={roomId} link={link} initialTitle={found?.title ?? ""} popup={isPopup} />
     );
   }
 
@@ -266,28 +228,17 @@ export function LobbyView({
           なっています
         </>
       ),
-      text: phrases(
-        "有効にしてから、",
-        "もう一度",
-        "この",
-        "リンクを",
-        "開いてください。",
-      ),
+      text: phrases("有効にしてから、", "もう一度", "この", "リンクを", "開いてください。"),
       how: (
         <>
-          ツールバーの <span className="nw">d-party</span>{" "}
-          のアイコンから設定を開き、「<span className="nw">d-party</span>{" "}
-          の有効化」の「<span className="nw">{serviceName}</span>{" "}
-          で有効にする」をオンにします。
+          ツールバーの <span className="nw">d-party</span> のアイコンから設定を開き、「
+          <span className="nw">d-party</span> の有効化」の「
+          <span className="nw">{serviceName}</span> で有効にする」をオンにします。
         </>
       ),
       actions: (
         <>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="btn btn-pri"
-          >
+          <button type="button" onClick={() => window.location.reload()} className="btn btn-pri">
             <RotateCw aria-hidden="true" strokeWidth={2.2} />
             もう一度開く
           </button>
@@ -303,12 +254,7 @@ export function LobbyView({
       state: extension === "outdated" ? "outdated" : "missing",
       title: EXTENSION_TITLE[extension === "outdated" ? "outdated" : "missing"],
       text: timer
-        ? phrases(
-            "拡張機能なしでも、",
-            "タイマーで",
-            "再生状況を",
-            "見られます。",
-          )
+        ? phrases("拡張機能なしでも、", "タイマーで", "再生状況を", "見られます。")
         : extensionRequiredText(serviceName),
       actions: (
         <>
@@ -318,11 +264,7 @@ export function LobbyView({
                 <Clock aria-hidden="true" strokeWidth={2.2} />
                 タイマーを見る
               </a>
-              <button
-                type="button"
-                onClick={() => openTimerPopup(link)}
-                className="btn btn-sec"
-              >
+              <button type="button" onClick={() => openTimerPopup(link)} className="btn btn-sec">
                 <PictureInPicture2 aria-hidden="true" strokeWidth={2.1} />
                 ポップアップで開く
               </button>

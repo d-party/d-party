@@ -144,8 +144,7 @@ export function Loader({
   const uid = `ld${useId().replace(/[^\w-]/g, "")}`;
 
   const shown = variant ?? (isClient ? picked : null);
-  const refill = (): void =>
-    setColor((current) => pick(LIQUID_COLORS, current));
+  const refill = (): void => setColor((current) => pick(LIQUID_COLORS, current));
 
   let art: React.ReactNode = null;
   if (shown && size === "sm") {

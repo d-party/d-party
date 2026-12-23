@@ -44,11 +44,7 @@ function barsPath(values: number[], max: number): string {
  * 左から右へ早送りし、なぞるとヘッドがその日へ動いて、2 本の値がそろって出る。
  * `rows` が無い間（読み込み中）は、同じ枠にローディングを出す。
  */
-export function DailyChart({
-  rows,
-}: {
-  rows: DailyRow[] | undefined;
-}): React.JSX.Element {
+export function DailyChart({ rows }: { rows: DailyRow[] | undefined }): React.JSX.Element {
   const [scrub, setScrub] = useState<Scrub | null>(null);
   const n = rows?.length ?? 0;
 
@@ -89,9 +85,7 @@ export function DailyChart({
     const left = box.left - cardBox.left + ((i + 0.5) * box.width) / n;
     const top = box.top - cardBox.top;
     setScrub((current) =>
-      current?.i === i && current.left === left && current.top === top
-        ? current
-        : { i, left, top },
+      current?.i === i && current.left === left && current.top === top ? current : { i, left, top },
     );
   };
 
@@ -101,13 +95,7 @@ export function DailyChart({
   return (
     <div
       ref={loading ? undefined : runOnView}
-      className={cn(
-        "card c-red",
-        styles.chart,
-        styles.daily,
-        styles.rise,
-        styles.rise3,
-      )}
+      className={cn("card c-red", styles.chart, styles.daily, styles.rise, styles.rise3)}
       data-scrub={scrub ? "" : undefined}
       onPointerMove={move}
       onPointerDown={move}
@@ -115,20 +103,13 @@ export function DailyChart({
       onPointerCancel={() => setScrub(null)}
     >
       {lanes.map((lane) => (
-        <section
-          key={lane.key}
-          className={styles.lane}
-          aria-labelledby={lane.id}
-        >
+        <section key={lane.key} className={styles.lane} aria-labelledby={lane.id}>
           <div className={styles.laneHead}>
             <h2 id={lane.id} className={styles.chartTitle}>
               {lane.title}
             </h2>
             {loading ? (
-              <span
-                className={cn(styles.ph, styles.phMax)}
-                aria-hidden="true"
-              />
+              <span className={cn(styles.ph, styles.phMax)} aria-hidden="true" />
             ) : empty ? null : (
               <p className={styles.laneMax}>
                 最大 <span className="num">{formatCount(lane.max)}</span>
@@ -175,9 +156,7 @@ export function DailyChart({
                   />
                 </>
               )}
-              {!loading && (
-                <span className={styles.laneSweep} aria-hidden="true" />
-              )}
+              {!loading && <span className={styles.laneSweep} aria-hidden="true" />}
             </div>
           )}
         </section>
@@ -193,11 +172,7 @@ export function DailyChart({
               />
               <span
                 className={styles.railHead}
-                style={
-                  k === null
-                    ? undefined
-                    : { transform: `translateX(${(k - 1) * 100}%)` }
-                }
+                style={k === null ? undefined : { transform: `translateX(${(k - 1) * 100}%)` }}
               >
                 <i className={styles.railDot} />
               </span>
@@ -216,15 +191,12 @@ export function DailyChart({
           style={{ left: scrub.left, top: scrub.top }}
           aria-hidden="true"
         >
-          <span className={cn("num", styles.roT, styles.roDate)}>
-            {rows[scrub.i].day}
-          </span>
+          <span className={cn("num", styles.roT, styles.roDate)}>{rows[scrub.i].day}</span>
           {lanes.map((lane) => (
             <span key={lane.key} className={styles.roV}>
               <span className={styles.roKey} />
               <span>
-                <span className="num">{formatCount(lane.values[scrub.i])}</span>{" "}
-                {lane.unit}
+                <span className="num">{formatCount(lane.values[scrub.i])}</span> {lane.unit}
               </span>
             </span>
           ))}

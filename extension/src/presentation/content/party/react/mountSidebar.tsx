@@ -1,10 +1,7 @@
 import { createRoot } from "react-dom/client";
 
 import { requestAnnouncements } from "@/infrastructure/api/announcements";
-import {
-  requestCreateFixedRoom,
-  requestFixedRoomOptions,
-} from "@/infrastructure/api/fixedRooms";
+import { requestCreateFixedRoom, requestFixedRoomOptions } from "@/infrastructure/api/fixedRooms";
 import { rememberFixedRoom } from "@/infrastructure/storage/fixedRoomStorage";
 import type {
   HealthCheckRequest,
@@ -56,14 +53,12 @@ export function mountSidebar(handlers: SidebarHandlers): MountedSidebar {
   if (videoWrapper?.parentElement) {
     const playerWrapper = document.createElement("div");
     playerWrapper.id = "d-party-player-wrapper";
-    playerWrapper.style.cssText =
-      "display:flex;width:100%;height:100%;align-items:stretch;";
+    playerWrapper.style.cssText = "display:flex;width:100%;height:100%;align-items:stretch;";
     videoWrapper.parentElement.insertBefore(playerWrapper, videoWrapper);
     playerWrapper.appendChild(videoWrapper);
     videoWrapper.style.flex = "1 1 auto";
     videoWrapper.style.minWidth = "0";
-    host.style.cssText =
-      "flex:0 0 auto;height:100%;overflow:hidden;transition:width 0.22s ease;";
+    host.style.cssText = "flex:0 0 auto;height:100%;overflow:hidden;transition:width 0.22s ease;";
     playerWrapper.appendChild(host);
   } else {
     host.style.cssText =

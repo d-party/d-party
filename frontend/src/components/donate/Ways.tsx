@@ -18,13 +18,7 @@ function GitHubMark(): React.JSX.Element {
 }
 
 /** カードの上半分: 暗い面に、大きなアイコンと行き先の名前。飾りなので読み上げない。 */
-function Stage({
-  name,
-  children,
-}: {
-  name: string;
-  children: React.ReactNode;
-}): React.JSX.Element {
+function Stage({ name, children }: { name: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <div className={styles.stage} aria-hidden="true">
       <svg className={styles.rings} viewBox="0 0 360 360">
@@ -89,42 +83,27 @@ export function Ways({
   );
 
   return (
-    <div
-      ref={pauseWhenOffscreen}
-      className={cn(styles.grid, !wishlistUrl && styles.gridSoon)}
-    >
+    <div ref={pauseWhenOffscreen} className={cn(styles.grid, !wishlistUrl && styles.gridSoon)}>
       <ul className={styles.list}>
         <li className="enter" style={{ animationDelay: "0.5s" }}>
-          <a
-            className={styles.card}
-            href={sponsorsUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
+          <a className={styles.card} href={sponsorsUrl} target="_blank" rel="noreferrer noopener">
             <Stage name="GitHub">
               <GitHubMark />
             </Stage>
             <div className={styles.body}>
               <h3 className={styles.title}>GitHub Sponsors</h3>
-              <p className={styles.text}>
-                GitHub アカウントで、d-party の開発を支援できます。
-              </p>
+              <p className={styles.text}>GitHub アカウントで、d-party の開発を支援できます。</p>
               <div className={styles.act}>
                 <span className="btn btn-pri">
                   GitHub Sponsors で支援する
                   <ArrowUpRight aria-hidden="true" strokeWidth={2.2} />
                 </span>
-                <span className={styles.url}>
-                  {sponsorsUrl.replace(/^https:\/\//, "")}
-                </span>
+                <span className={styles.url}>{sponsorsUrl.replace(/^https:\/\//, "")}</span>
               </div>
             </div>
           </a>
         </li>
-        <li
-          className={cn("enter", styles.second)}
-          style={{ animationDelay: "0.62s" }}
-        >
+        <li className={cn("enter", styles.second)} style={{ animationDelay: "0.62s" }}>
           {wishlistUrl ? (
             <a
               className={cn(styles.card, styles.amazon)}
@@ -135,9 +114,7 @@ export function Ways({
               {amazon}
             </a>
           ) : (
-            <div className={cn(styles.card, styles.amazon, styles.soon)}>
-              {amazon}
-            </div>
+            <div className={cn(styles.card, styles.amazon, styles.soon)}>{amazon}</div>
           )}
         </li>
       </ul>

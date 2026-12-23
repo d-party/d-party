@@ -18,12 +18,7 @@ export function Table({
   className?: string;
 }): React.JSX.Element {
   return (
-    <div
-      className="table-wrap table-stack"
-      role="region"
-      aria-label={label}
-      tabIndex={0}
-    >
+    <div className="table-wrap table-stack" role="region" aria-label={label} tabIndex={0}>
       <table className={className}>
         <thead>
           <tr>

@@ -26,10 +26,7 @@ import { mountPlayerControls } from "@/presentation/content/party/react/PlayerCo
 import { ReactionLayer } from "@/presentation/content/party/react/reactions/ReactionLayer";
 import { ReactionStore } from "@/presentation/content/party/react/reactions/reactionStore";
 import { Sidebar } from "@/presentation/content/party/react/Sidebar";
-import {
-  SidebarStore,
-  sidebarWidth,
-} from "@/presentation/content/party/react/sidebarStore";
+import { SidebarStore, sidebarWidth } from "@/presentation/content/party/react/sidebarStore";
 import {
   Toast,
   ToastBody,
@@ -118,8 +115,7 @@ function PlayerScene({
         anchor: spaceRef.current,
         settings,
         handlers: {
-          onReaction: (id) =>
-            reactionStore.push({ id, userName: "さくら", mode: "normal" }),
+          onReaction: (id) => reactionStore.push({ id, userName: "さくら", mode: "normal" }),
           onEffect: (id) => {
             effectView.play(id, { userName: "さくら" });
             return true;
@@ -134,9 +130,7 @@ function PlayerScene({
         onToggle: () => undefined,
       });
     }
-    const timers = reactions.map((r) =>
-      window.setTimeout(() => reactionStore.push(r), r.delay),
-    );
+    const timers = reactions.map((r) => window.setTimeout(() => reactionStore.push(r), r.delay));
     if (effect) effectView.play(effect, { userName: "たけし" });
     return () => timers.forEach((t) => window.clearTimeout(t));
     // oxlint-disable-next-line react/exhaustive-deps
@@ -197,9 +191,7 @@ function PlayerScene({
           </div>
         </div>
       </div>
-      <div
-        style={{ width, flex: "0 0 auto", height: "100%", overflow: "hidden" }}
-      >
+      <div style={{ width, flex: "0 0 auto", height: "100%", overflow: "hidden" }}>
         {store && (
           <Sidebar
             store={store}
@@ -449,14 +441,7 @@ export const WatchingAnnouncement: Story = {
     const store = hostRoom();
     addHostHistory(store);
     store.setActiveTab("history");
-    return (
-      <PlayerScene
-        store={store}
-        time="08:42"
-        playing
-        announcements={[MAINTENANCE_NOTICE]}
-      />
-    );
+    return <PlayerScene store={store} time="08:42" playing announcements={[MAINTENANCE_NOTICE]} />;
   },
 };
 
@@ -650,20 +635,14 @@ export const Failed: Story = {
 export const Badges: Story = {
   render: () => (
     <div className="flex flex-col gap-2 bg-background p-4 [&_[role=status]>span:last-child]:ml-1.5 [&_[role=status]>span:last-child]:max-w-[8rem] [&_[role=status]>span:last-child]:opacity-100">
-      {(["idle", "connected", "failed", "maintenance"] as const).map(
-        (status) => (
-          <BadgeRow key={status} status={status} />
-        ),
-      )}
+      {(["idle", "connected", "failed", "maintenance"] as const).map((status) => (
+        <BadgeRow key={status} status={status} />
+      ))}
     </div>
   ),
 };
 
-function BadgeRow({
-  status,
-}: {
-  status: "idle" | "connected" | "failed" | "maintenance";
-}) {
+function BadgeRow({ status }: { status: "idle" | "connected" | "failed" | "maintenance" }) {
   const store = new SidebarStore();
   store.setMode("join");
   store.setJoined(true);

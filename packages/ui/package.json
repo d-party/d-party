@@ -1,8 +1,8 @@
 {
   "name": "@d-party/ui",
   "version": "3.9.2",
-  "description": "d-party の extension と frontend で共有する shadcn/ui プリミティブと、常設ルームのアイコン · 読み込み中の表示",
   "private": true,
+  "description": "d-party の extension と frontend で共有する shadcn/ui プリミティブと、常設ルームのアイコン · 読み込み中の表示",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -32,10 +32,6 @@
     "react-icons": "^5.7.0",
     "tailwind-merge": "^3.7.3"
   },
-  "peerDependencies": {
-    "react": "^19",
-    "react-dom": "^19"
-  },
   "devDependencies": {
     "@storybook/react": "^11.0.7",
     "@types/react": "^19.3.4",
@@ -43,5 +39,9 @@
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
     "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19"
   }
 }

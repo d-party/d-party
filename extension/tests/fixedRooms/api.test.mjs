@@ -133,12 +133,7 @@ test("オーナーの操作は、リソースとメソッドで表す", async (t
   assert.deepEqual(
     calls.map((call) => [call.method, call.path, call.key, call.body]),
     [
-      [
-        "PATCH",
-        `/api/v1/fixed-rooms/${CODE}`,
-        KEY,
-        { load_by_owner_only: true },
-      ],
+      ["PATCH", `/api/v1/fixed-rooms/${CODE}`, KEY, { load_by_owner_only: true }],
       ["PATCH", `/api/v1/fixed-rooms/${CODE}`, KEY, { name: "新しい名前" }],
       ["DELETE", `/api/v1/fixed-rooms/${CODE}/bookmark`, KEY, undefined],
       ["POST", `/api/v1/fixed-rooms/${CODE}/codes`, KEY, undefined],

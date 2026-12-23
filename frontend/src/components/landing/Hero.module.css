@@ -33,11 +33,7 @@
   position: absolute;
   inset: -24px;
   border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    rgb(251 44 54 / 24%),
-    rgb(251 44 54 / 0%)
-  );
+  background: radial-gradient(closest-side, rgb(251 44 54 / 24%), rgb(251 44 54 / 0%));
 }
 .logo svg {
   position: relative;

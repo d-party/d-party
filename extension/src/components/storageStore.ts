@@ -27,10 +27,7 @@ export interface StorageSource<T> {
   onChange: (listener: (value: T) => void) => () => void;
 }
 
-export function createStorageStore<T>(
-  initial: () => T,
-  source: StorageSource<T>,
-): StorageStore<T> {
+export function createStorageStore<T>(initial: () => T, source: StorageSource<T>): StorageStore<T> {
   let value = initial();
   const listeners = new Set<() => void>();
   let stopWatching: (() => void) | null = null;

@@ -47,11 +47,7 @@ export function PageHead({
  */
 export function PageRule(): React.JSX.Element {
   return (
-    <div
-      className="page-rule enter-fade"
-      aria-hidden="true"
-      style={{ animationDelay: "0.4s" }}
-    >
+    <div className="page-rule enter-fade" aria-hidden="true" style={{ animationDelay: "0.4s" }}>
       <i />
     </div>
   );

@@ -45,11 +45,7 @@ const SELF_FILTER = "__self__";
 /** `gap-0.5`. Used to fit rows to the height. */
 const ROW_GAP_PX = 2;
 
-export function HistoryPanel({
-  state,
-}: {
-  state: SidebarState;
-}): React.JSX.Element {
+export function HistoryPanel({ state }: { state: SidebarState }): React.JSX.Element {
   const [filter, setFilter] = useState(ALL_FILTER);
   const [page, setPage] = useState(0);
   const [perPage, setPerPage] = useState(8);
@@ -67,8 +63,7 @@ export function HistoryPanel({
 
   // 選んだ人が履歴から消えたら "すべて" として扱う（state は残し、戻れば復帰する）。
   const filterValid =
-    filter === ALL_FILTER ||
-    (filter === SELF_FILTER ? hasSent : actors.includes(filter));
+    filter === ALL_FILTER || (filter === SELF_FILTER ? hasSent : actors.includes(filter));
   const activeFilter = filterValid ? filter : ALL_FILTER;
 
   const visible = useMemo(
@@ -94,9 +89,7 @@ export function HistoryPanel({
       if (!row || containerHeight <= 0) return;
       const rowHeight = row.getBoundingClientRect().height;
       if (rowHeight <= 0) return;
-      const fit = Math.floor(
-        (containerHeight + ROW_GAP_PX) / (rowHeight + ROW_GAP_PX),
-      );
+      const fit = Math.floor((containerHeight + ROW_GAP_PX) / (rowHeight + ROW_GAP_PX));
       setPerPage(Math.max(1, fit));
     };
     recompute();
@@ -138,11 +131,7 @@ export function HistoryPanel({
             </ul>
           </div>
           {totalPages > 1 && (
-            <HistoryPagination
-              page={currentPage}
-              totalPages={totalPages}
-              onChange={setPage}
-            />
+            <HistoryPagination page={currentPage} totalPages={totalPages} onChange={setPage} />
           )}
         </>
       )}
@@ -236,19 +225,11 @@ function HistoryRow({ entry }: { entry: HistoryEntry }): React.JSX.Element {
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {entry.direction === "received" && entry.user && (
           <span className="flex max-w-[5.5rem] shrink-0 items-center gap-1 text-xs font-semibold text-foreground">
-            <UserAvatar
-              iconKey={entry.userIcon}
-              className="size-3 shrink-0 text-red-600"
-            />
+            <UserAvatar iconKey={entry.userIcon} className="size-3 shrink-0 text-red-600" />
             <span className="truncate">{entry.user}</span>
           </span>
         )}
-        {!isSystem && (
-          <OpIcon
-            className="size-3.5 shrink-0 text-muted-foreground"
-            aria-hidden
-          />
-        )}
+        {!isSystem && <OpIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
         <span className="truncate text-xs text-foreground">{entry.label}</span>
       </div>
     </li>

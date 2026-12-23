@@ -74,8 +74,7 @@ export function AverageChart({
   const [hot, setHot] = useState<Hot | null>(null);
   const n = bars.length;
   const peakIndex = bars.reduce(
-    (best, bar, index) =>
-      bar.average > (bars[best]?.average ?? 0) ? index : best,
+    (best, bar, index) => (bar.average > (bars[best]?.average ?? 0) ? index : best),
     -1,
   );
   const peak: AverageBar | undefined = bars[peakIndex];
@@ -159,17 +158,12 @@ export function AverageChart({
                     );
                   })}
                 </svg>
-                <span
-                  className={styles.peakDot}
-                  style={{ left: `${(peakIndex + 0.5) * slot}%` }}
-                />
+                <span className={styles.peakDot} style={{ left: `${(peakIndex + 0.5) * slot}%` }} />
                 <div
                   className={cn(styles.readout, hot?.flip && styles.flip)}
                   style={hot ? { left: hot.left, top: hot.top } : undefined}
                 >
-                  <span className={styles.roT}>
-                    {bars[hot?.i ?? peakIndex].title}
-                  </span>
+                  <span className={styles.roT}>{bars[hot?.i ?? peakIndex].title}</span>
                   <span className={styles.roV}>
                     <span>
                       平均{" "}
