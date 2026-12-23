@@ -16,6 +16,8 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "turbo.json"
+      # lint の共通の規則（各パッケージの oxlint.config.ts が読む）。
+      - "oxlint.base.ts"
       - ".github/workflows/extension-ci.yml"
   pull_request:
     paths:
@@ -27,6 +29,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "turbo.json"
+      - "oxlint.base.ts"
       - ".github/workflows/extension-ci.yml"
   workflow_dispatch:
 
