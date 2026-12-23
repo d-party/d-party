@@ -4,7 +4,8 @@ import { base, layerBoundaries, STORYBOOK_RENDERER } from "../oxlint.base.ts";
 
 export default defineConfig({
   extends: [base],
-  plugins: ["typescript", "react", "nextjs"],
+  // base のプラグインに nextjs を足す（今の版は nextjs だけでも足されるが、並べておく）。
+  plugins: [...base.plugins, "nextjs"],
   ignorePatterns: [
     ".next/**",
     "src/infrastructure/api/generated/**",
@@ -13,28 +14,6 @@ export default defineConfig({
   ],
   rules: {
     "no-restricted-imports": ["error", { paths: [STORYBOOK_RENDERER] }],
-    // @next/eslint-plugin-next の core-web-vitals。no-location-assign-relative-destination は oxlint に無い。
-    "nextjs/google-font-display": "warn",
-    "nextjs/google-font-preconnect": "warn",
-    "nextjs/inline-script-id": "error",
-    "nextjs/next-script-for-ga": "warn",
-    "nextjs/no-assign-module-variable": "error",
-    "nextjs/no-async-client-component": "warn",
-    "nextjs/no-before-interactive-script-outside-document": "warn",
-    "nextjs/no-css-tags": "warn",
-    "nextjs/no-document-import-in-page": "error",
-    "nextjs/no-duplicate-head": "error",
-    "nextjs/no-head-element": "warn",
-    "nextjs/no-head-import-in-document": "error",
-    "nextjs/no-html-link-for-pages": "error",
-    "nextjs/no-img-element": "warn",
-    "nextjs/no-page-custom-font": "warn",
-    "nextjs/no-script-component-in-head": "error",
-    "nextjs/no-styled-jsx-in-document": "warn",
-    "nextjs/no-sync-scripts": "error",
-    "nextjs/no-title-in-document-head": "warn",
-    "nextjs/no-typos": "warn",
-    "nextjs/no-unwanted-polyfillio": "warn",
   },
   overrides: [
     // 層の依存方向。内側から lib ← infrastructure ← components ← app。
