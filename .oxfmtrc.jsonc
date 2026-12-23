@@ -1,0 +1,14 @@
+{
+  "$schema": "./extension/node_modules/oxfmt/configuration_schema.json",
+  // extension · frontend · packages/ui の `pnpm run format`（各パッケージのディレクトリで `oxfmt`）が、
+  // 上へたどってこのファイルを読む。整形の値は oxfmt の既定のまま（幅 100 · package.json のキーの並べ替え）。
+  // ここには整形しないものだけを書く。.gitignore（dist · .next · storybook-static）は oxfmt が読む。
+  "ignorePatterns": [
+    // orval の生成物。CI が生成し直して差分を見るので、整形しない。
+    "**/src/infrastructure/api/generated/",
+    // リアクションの Lottie 素材（Google Noto Emoji）。1 行に詰めたまま置く。
+    "extension/src/presentation/content/party/react/reactions/lottie/",
+    // Markdown は手で整える（長い日本語の表が桁揃えで横に広がり、インラインコードの `|` で列が崩れる）。
+    "*.md",
+  ],
+}

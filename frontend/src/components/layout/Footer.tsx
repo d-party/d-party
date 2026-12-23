@@ -57,6 +57,7 @@ export function Footer(): React.JSX.Element {
         </div>
         <div className={styles.bottom}>
           <p className={styles.copy}>
+            {/* oxlint-disable-next-line react/purity -- サーバーコンポーネント。年は描くときに 1 回読むだけで、ブラウザで描き直さない */}
             © {new Date().getFullYear()} d-party
             {APP_VERSION && (
               <>

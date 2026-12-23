@@ -121,7 +121,6 @@ function PlayerScene({
           onReaction: (id) =>
             reactionStore.push({ id, userName: "さくら", mode: "normal" }),
           onEffect: (id) => {
-            // eslint-disable-next-line storybook/context-in-play-function -- Storybook の play 関数ではなく EffectView.play
             effectView.play(id, { userName: "さくら" });
             return true;
           },
@@ -138,10 +137,9 @@ function PlayerScene({
     const timers = reactions.map((r) =>
       window.setTimeout(() => reactionStore.push(r), r.delay),
     );
-    // eslint-disable-next-line storybook/context-in-play-function -- Storybook の play 関数ではなく EffectView.play
     if (effect) effectView.play(effect, { userName: "たけし" });
     return () => timers.forEach((t) => window.clearTimeout(t));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   return (

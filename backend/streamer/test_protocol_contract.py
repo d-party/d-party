@@ -137,7 +137,7 @@ class TestActions:
 
     def test_server_message_types_match_the_ones_the_backend_sends(self):
         """``server_message`` の種類は、backend が送るものと同じ。"""
-        # prettier が型を折り返しても読めるよう、":" の後の空白（改行を含む）を許す。
+        # oxfmt が型を折り返しても読めるよう、":" の後の空白（改行を含む）を許す。
         (union,) = re.findall(r"message_type:\s*([^;]+);", INCOMING_TS)
         sent = set()
         for module in (consumers, notify):

@@ -34,7 +34,7 @@
         "src/**",
         "*.ts",
         "*.mjs",
-        "eslint.config.mjs",
+        "$TURBO_ROOT$/oxlint.base.ts",
         ".storybook/**",
         "scripts/**",
         "store/src/**",

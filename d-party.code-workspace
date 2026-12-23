@@ -1,6 +1,6 @@
 {
   // マルチルートのワークスペース（「ファイル > ファイルでワークスペースを開く」でこのファイルを開く）。
-  // パッケージごとにフォルダを分けると、言語サーバ（ESLint / TypeScript / Python）がパッケージ単位で
+  // パッケージごとにフォルダを分けると、言語サーバ（oxc / TypeScript / Python）がパッケージ単位で
   // 設定を拾い、エクスプローラと検索もパッケージで絞り込める。
   //
   // マルチルートでは、ルートの .vscode/settings.json は "d-party (root)" フォルダの中のファイルにしか
@@ -53,10 +53,10 @@
     // 先頭の "extension/" はワークスペースのフォルダ名として解決される。版はロックファイルで
     // 全パッケージ共通。
     "js/ts.tsdk.path": "extension/node_modules/typescript/lib",
-    "[typescript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
-    "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
-    "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
-    "eslint.workingDirectories": [{ "mode": "auto" }],
+    // lint は oxlint、整形は oxfmt（oxc.oxc-vscode）。
+    "[typescript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+    "[typescriptreact]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+    "[javascript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
 
     // ── Search / watch ────────────────────────────────────────────────────────
     "search.exclude": {

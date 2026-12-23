@@ -64,7 +64,8 @@
         "mtxr.sqltools-driver-pg",
         "Redis.redis-for-vscode",
         "lottiefiles.vscode-lottie",
-        "esbenp.prettier-vscode",
+        // lint（oxlint）と整形（oxfmt）。
+        "oxc.oxc-vscode",
         "bradlc.vscode-tailwindcss"
       ],
       // 整形とインタプリタの設定は .vscode/settings.json にある。

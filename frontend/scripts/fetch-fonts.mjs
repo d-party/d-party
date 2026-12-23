@@ -16,13 +16,19 @@
  * - Noto Color Emoji: 統計のリアクションの 5 つの絵文字（`components/stats/Reactions.tsx` の
  *   `REACTION_META`）が入っているファイルだけ。絵文字を足したら `EMOJI` にも足して、取り直す。
  */
+import { execFileSync } from "node:child_process";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import prettier from "prettier";
-
 const FONTS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../src/fonts");
+
+/** 整形に使う oxfmt（`pnpm run format` と同じもの。設定はリポジトリのルートの `.oxfmtrc.jsonc`）。 */
+const OXFMT = join(
+  dirname(createRequire(import.meta.url).resolve("oxfmt/package.json")),
+  "bin/oxfmt",
+);
 
 // woff2 と unicode-range の分割は User-Agent で決まる（next/font/google と同じ値）。
 const USER_AGENT =
@@ -128,7 +134,9 @@ async function zenKakuGothicNew() {
 ${rules.join("\n")}
 `;
   const path = join(dir, "zen-kaku-gothic-new.css");
-  await writeFile(path, await prettier.format(out, { filepath: path }));
+  await writeFile(path, out);
+  // oxfmt の Node API は設定ファイルを読まないので、CLI で整形する（`pnpm run format` と同じ結果になる）。
+  execFileSync(process.execPath, [OXFMT, path], { stdio: "inherit" });
   console.log(`Zen Kaku Gothic New: ${faces.length} files`);
 }
 
