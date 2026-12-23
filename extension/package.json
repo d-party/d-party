@@ -44,7 +44,7 @@
     "postcss-loader": "^8.2.2",
     "storybook": "^11.0.2",
     "tailwindcss": "^4.3.5",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vite": "^8.4.4"
   },
   "packageManager": "pnpm@12.30.1"

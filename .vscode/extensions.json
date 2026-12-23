@@ -4,6 +4,7 @@
     "ms-python.vscode-pylance",
     "charliermarsh.ruff",
     "oxc.oxc-vscode",
+    "TypeScriptTeam.native-preview",
     "bradlc.vscode-tailwindcss",
     "ms-azuretools.vscode-docker",
     "redhat.vscode-yaml",
