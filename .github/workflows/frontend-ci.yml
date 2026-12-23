@@ -15,6 +15,7 @@ on:
       - "pnpm-workspace.yaml"
       - "turbo.json"
       - "oxlint.base.ts"
+      - ".oxfmtrc.jsonc"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
     paths:
@@ -26,6 +27,7 @@ on:
       - "pnpm-workspace.yaml"
       - "turbo.json"
       - "oxlint.base.ts"
+      - ".oxfmtrc.jsonc"
       - ".github/workflows/frontend-ci.yml"
   workflow_dispatch:
 
@@ -89,6 +91,9 @@ jobs:
 
       - name: Lint
         run: pnpm exec turbo run lint --filter=d-party-frontend...
+
+      - name: Format check
+        run: pnpm exec turbo run format:check --filter=d-party-frontend...
 
   license-check:
     name: Check dependency licenses

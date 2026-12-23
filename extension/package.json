@@ -13,6 +13,7 @@
     "lint:fix": "oxlint --fix",
     "test": "node --import ./tests/register.mjs --test \"tests/**/*.test.mjs\"",
     "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "api:generate": "orval --config orval.config.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",

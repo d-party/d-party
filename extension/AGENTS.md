@@ -496,5 +496,5 @@ node extension/store/src/render.mjs   # extension/store/*.png を書き、寸法
 
 ## CI
 
-`Extension / CI`（生成物の drift · typecheck · lint · test · license-check）と
+`Extension / CI`（生成物の drift · typecheck · lint · 整形 · test · license-check）と
 `Extension / Build`（build:prod と manifest の参照先の実在確認 · zip · storybook）。

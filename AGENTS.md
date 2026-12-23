@@ -124,7 +124,8 @@ DB は VS Code の SQLTools（接続は定義済み）、Redis は Redis for VS 
 - lint は oxlint、整形は oxfmt（ESLint · Prettier は使わない）。規則はルートの `oxlint.base.ts`
   （以前の ESLint の推奨の組を 1 つずつ書いたもの）を、各パッケージの `oxlint.config.ts` が読む。整形は oxfmt の
   既定のまま（幅 100 · package.json のキーの並べ替え）で、ルートの `.oxfmtrc.jsonc` には整形しないものだけを書く
-  （各パッケージで走らせても上へたどって読む）。CI は lint を見るが整形は見ない。`pnpm run format` で書き戻す。
+  （各パッケージで走らせても上へたどって読む）。CI は lint と整形（`pnpm run format:check`）を見る。整形で落ちたら
+  `pnpm run format` で書き戻す。
 - `typecheck` · `lint` · `build` 系は `^transit` に依存させる。`transit` はスクリプトを持たない
   タスクで、依存する workspace パッケージ（`@d-party/ui`）のファイルを消費側のハッシュに入れる。
   外すと `packages/ui` だけを変えた PR で、frontend · 拡張機能の検査が CI のキャッシュヒットで素通りする。
