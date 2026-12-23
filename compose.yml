@@ -103,7 +103,7 @@ services:
   # ── backup profile ──────────────────────────────────────────────────────────
   # S3 互換のストレージ（本番の R2 の代わり）。
   rustfs:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     container_name: rustfs
     profiles: ["backup"]
     # ./rustfs/data は docker が root の所有で作るので、イメージの uid 10001 では書けない。
