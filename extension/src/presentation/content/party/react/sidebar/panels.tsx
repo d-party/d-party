@@ -128,12 +128,7 @@ export function CreatePanel({
       <div className="m-auto flex w-full flex-col gap-4">
         <div className="flex flex-col items-center gap-3 text-center">
           <PartyPopper className="size-8 text-red-600" aria-hidden />
-          <div>
-            <p className="text-sm font-semibold">パーティールームを作成</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              パーティーを主催して、みんなで同時に鑑賞しよう！
-            </p>
-          </div>
+          <p className="text-sm font-semibold">パーティールームを作成</p>
         </div>
 
         <Accordion type="single" collapsible className="w-full">
