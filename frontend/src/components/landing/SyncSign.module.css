@@ -1,5 +1,5 @@
 /*
- * トップの看板「同期の連鎖」（SyncSign.tsx）。デザインの Top の `.stage-box` · `.mini` を写したもの。
+ * トップの看板「同期の連鎖」（SyncSign.tsx）。デザインの Top の `.stage-box` を写したもの。
  * 人の印（名前は出さない）: 1 台目 = ミサイル · 2 台目（押す画面）= パーティー · 3 台目 = クラッカー（`.c-*` が --c を決める）。
  * 操作のパルスと通った線は、押した画面の色で配られる。d-party の補正は赤。
  * 間合いはユーザーが採用した所なので、値を変えるときはデザインの Top / Pulse と突き合わせる。
@@ -1325,104 +1325,7 @@
     opacity: 1;
   }
 }
-/* ===== 小さな看板（スマホ幅だけ。最初の画面で 3 台の位置がそろうのを見せる） ===== */
-.miniWrap {
-  display: none;
-}
-.mini .pp {
-  width: 22px;
-  height: 22px;
-}
-.mini .ppStrip svg {
-  width: 22px;
-  height: 22px;
-}
-.lanes {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.lane {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  height: 16px;
-  color: var(--c);
-}
-.lane svg {
-  width: 14px;
-  height: 14px;
-}
-.rail {
-  position: relative;
-  height: 16px;
-  overflow-x: clip;
-}
-.rail::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 7px;
-  height: 2px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 12%);
-}
-.mini .fill::before {
-  right: 5px;
-  top: 7px;
-  height: 2px;
-  margin-top: 0;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--c) 55%, transparent);
-}
-.mini .fill::after {
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
-  background: var(--c);
-  box-shadow: 0 0 0 3px var(--card);
-}
-.mini .fix {
-  right: -4px;
-  width: 18px;
-  height: 18px;
-  margin-top: -9px;
-  border-width: 2px;
-}
-.mini .tc {
-  width: auto;
-  font-size: 13px;
-}
-.l1 {
-  animation: bar-1 12s linear 0.2s infinite both;
-}
-.l2 {
-  animation: bar-2 12s linear 0.2s infinite both;
-}
-.l3 {
-  animation: bar-3 12s linear 0.2s infinite both;
-}
-
 @media (max-width: 640px) {
-  /* 小さな看板は、舞台が最初の画面に入らないスマホ幅だけ */
-  .miniWrap {
-    position: relative;
-    display: block;
-    margin-top: 16px;
-  }
-  .mini {
-    display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    box-sizing: border-box;
-    border-radius: 14px;
-    background: rgb(24 25 30 / 86%);
-    border: 1px solid var(--line);
-  }
   .toast {
     top: auto;
     bottom: 1.4cqw;

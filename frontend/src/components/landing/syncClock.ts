@@ -8,7 +8,7 @@ import { pad2 } from "@/lib/format";
  * バーの中央（50%）= 12:00。1 周で進む量（37.848%）= スキップで戻る量 = 10 秒にとるので、時刻はほぼ
  * 1 秒に 1 ずつ進む（`SyncSign.module.css` の `bar-*` の値と組みになっている）。
  *
- * 入れ物の中の `[data-sync]`（入れ物そのものでもよい）ごとに、`[data-src]`（読むバー）と
+ * 入れ物の中の `[data-sync]` ごとに、`[data-src]`（読むバー）と
  * `[data-tc]`（書く時刻）を 1 つずつ持たせる。
  */
 
@@ -32,9 +32,7 @@ function readTime(fill: HTMLElement): string | null {
 }
 
 function clocksIn(root: HTMLElement): Clock[] {
-  const boxes = root.matches("[data-sync]")
-    ? [root]
-    : Array.from(root.querySelectorAll<HTMLElement>("[data-sync]"));
+  const boxes = Array.from(root.querySelectorAll<HTMLElement>("[data-sync]"));
   return boxes.flatMap((box) => {
     const fill = box.querySelector<HTMLElement>("[data-src]");
     // 時刻はサーバーで描いた文字（React の持つテキストノード）を書き換える。
