@@ -271,11 +271,11 @@ export function ControlPanel({
               </p>
               <OwnerBadge />
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              {fixedRoom
-                ? "オーナーのみが実行できます。全員が退室になります。常設ルームは残り、同じ URL から続きを見られます。"
-                : "オーナーのみが実行できます。全員が退室になります。"}
-            </p>
+            {fixedRoom && (
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                常設ルームは残り、同じ URL から続きを見られます。
+              </p>
+            )}
           </div>
           <HoldToDeleteButton
             onConfirm={onDeleteRoom}
