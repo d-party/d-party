@@ -38,7 +38,7 @@ export const Default: Story = {
         </TabsTrigger>
       </TabsList>
       <TabsContent value="share" className="px-1 py-2 text-sm text-muted-foreground">
-        パーティーリンクを共有して友達をルームに招待
+        リンクを共有してルームに招待
       </TabsContent>
       <TabsContent value="history" className="px-1 py-2 text-sm text-muted-foreground">
         まだ履歴はありません
