@@ -8,7 +8,7 @@ import type { HeroTotals } from "@/infrastructure/stats";
 
 import { HeroStats } from "./HeroStats";
 import { InstallButton } from "./InstallButton";
-import { SyncMini, SyncStage } from "./SyncSign";
+import { SyncStage } from "./SyncSign";
 import styles from "./Hero.module.css";
 
 const BADGES = [
@@ -23,7 +23,7 @@ const TITLE = "d-party";
 
 /**
  * トップの最初の画面。PC は左に文 · 右に看板（3 台のプレイヤー）→ 対応サービス → 実績。
- * 1020px 以下は 文 → 対応サービス → 実績 → 看板（スマホでは文の下に小さな看板）。
+ * 1020px 以下は 文 → 対応サービス → 実績 → 看板。
  *
  * 読み込み時に順に現れる（`.enter`。CSS だけで動くので、スクリプトを待たない）。
  */
@@ -79,7 +79,6 @@ export function Hero({ totals }: { totals: Promise<HeroTotals | null> }): React.
             <ArrowIcon />
           </Link>
         </div>
-        <SyncMini className="enter" style={{ animationDelay: "1s" }} />
       </div>
 
       <section
