@@ -251,12 +251,7 @@ export function ControlPanel({
   return (
     <div className="flex flex-col gap-8 px-1 pb-3 pt-6">
       <div className="flex flex-col gap-3">
-        <div>
-          <p className="text-sm font-semibold">ルームから退室</p>
-          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-            退室するとサイドバーが閉じます。
-          </p>
-        </div>
+        <p className="text-sm font-semibold">ルームから退室</p>
         <Button variant="destructive" size="lg" className="w-full gap-1.5" onClick={onLeave}>
           <LogOut className="size-4" aria-hidden /> 退室する
         </Button>
