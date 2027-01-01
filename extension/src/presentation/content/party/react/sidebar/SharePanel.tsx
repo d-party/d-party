@@ -154,9 +154,7 @@ export function SharePanel({
           </p>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">
-          パーティーリンクを共有して友達をルームに招待
-        </p>
+        <p className="text-xs text-muted-foreground">リンクを共有してルームに招待</p>
       )}
       <Tooltip>
         <TooltipTrigger asChild>
