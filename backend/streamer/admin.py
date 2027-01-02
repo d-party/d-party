@@ -1,4 +1,5 @@
 import logging
+from typing import ClassVar
 
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
@@ -82,7 +83,7 @@ class LogicalDeletionModelAdmin(ModelAdmin):
     """Admin base for models using logical deletion (django-unfold themed)."""
 
     actions = [logically_delete, revive]
-    readonly_fields: tuple[str, ...] = ("deleted_at",)
+    readonly_fields: ClassVar[tuple[str, ...]] = ("deleted_at",)
     ordering = ("-created_at",)
 
     def get_queryset(self, request):
